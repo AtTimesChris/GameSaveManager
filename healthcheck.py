@@ -50,6 +50,30 @@ def read_meta(sm, folder):
     return sm.read_meta(folder)
 
 
+class _NoProgress:
+    """Silent stand-in when an older savemanager.py (without Progress) loads this file."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def step(self, detail=""):
+        pass
+
+    def set(self, count=None, detail=None, total=None):
+        pass
+
+
+def progress(sm, label, total=None):
+    """The manager's progress line (it only shows when a step is slow)."""
+    return getattr(sm, "Progress", _NoProgress)(label, total=total)
+
+
 # ----------------------------------------------------------------------
 # HEALTH CHECK
 # ----------------------------------------------------------------------
@@ -247,15 +271,21 @@ def pending_uploads(sm, config, platform):
 
     pending = []
 
-    for folder in sorted(Path(fallback).iterdir()):
-        if not (folder / "Current").exists():
-            continue
+    with progress(sm, "Comparing local backups with the NAS") as bar:
+        folders = sorted(Path(fallback).iterdir())
+        bar.set(total=len(folders))
 
-        local = sm.read_meta(folder).get("digest")
-        remote = sm.read_meta(Path(primary) / folder.name).get("digest") if (Path(primary) / folder.name / "Current").exists() else None
+        for folder in folders:
+            bar.step(folder.name)
 
-        if local != remote:
-            pending.append(folder.name)
+            if not (folder / "Current").exists():
+                continue
+
+            local = sm.read_meta(folder).get("digest")
+            remote = sm.read_meta(Path(primary) / folder.name).get("digest") if (Path(primary) / folder.name / "Current").exists() else None
+
+            if local != remote:
+                pending.append(folder.name)
 
     return pending
 
@@ -387,9 +417,14 @@ def health(sm, config, platform):
     print(f" HEALTH CHECK   {sm.get_device_name(config.get('Settings', {}), platform)} ({platform})")
     print("=" * 56)
 
+    labels = {check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
+              check_network: "Checking the network and the NAS", check_pending: "Checking uploads",
+              check_steam: "Checking Steam shortcuts", check_switch: "Checking Switch games and categories"}
+
     for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch):
         try:
-            check(sm, config, platform)
+            with progress(sm, labels[check]):
+                check(sm, config, platform)
         except Exception as error:
             say("fail", f"{check.__name__} crashed", repr(error)[:120])
 
@@ -402,9 +437,10 @@ def health(sm, config, platform):
 # ----------------------------------------------------------------------
 # DASHBOARD
 # ----------------------------------------------------------------------
-def folder_size(path, limit_seconds=15):
+def folder_size(path, limit_seconds=15, bar=None):
     total = 0
     started = time.time()
+    count = 0
 
     for folder, _, files in os.walk(path):
         for name in files:
@@ -412,6 +448,11 @@ def folder_size(path, limit_seconds=15):
                 total += os.path.getsize(os.path.join(folder, name))
             except OSError:
                 pass
+
+        count += len(files)
+
+        if bar is not None:
+            bar.set(count, f"{human(total)} so far")
 
         if time.time() - started > limit_seconds:
             return total, False
@@ -430,35 +471,50 @@ def dashboard(sm, config, platform):
     metas = {}
 
     for where, root in (("NAS", primary), ("Local", fallback)):
-        if not root or not sm.reachable(root):
-            continue
+        with progress(sm, f"Reading the {where} backup records") as bar:
+            if not root or not sm.reachable(root):
+                continue
 
-        for folder in Path(root).iterdir():
-            meta = sm.read_meta(folder) if folder.is_dir() else {}
+            folders = list(Path(root).iterdir())
+            bar.set(total=len(folders))
 
-            if meta.get("last_backup"):
-                name = meta.get("game") or folder.name
-                stamp = datetime.fromisoformat(meta["last_backup"])
+            for folder in folders:
+                bar.step(folder.name)
+                meta = sm.read_meta(folder) if folder.is_dir() else {}
 
-                if name not in metas or stamp > metas[name][0]:
-                    metas[name] = (stamp, meta.get("last_device", "?"), where)
+                if meta.get("last_backup"):
+                    name = meta.get("game") or folder.name
+                    stamp = datetime.fromisoformat(meta["last_backup"])
 
-    here = [g for g in config["Games"] if sm.resolve_source(g, settings, platform) and not g.get("Hidden")]
+                    if name not in metas or stamp > metas[name][0]:
+                        metas[name] = (stamp, meta.get("last_device", "?"), where)
+
+    here = []
+
+    with progress(sm, "Finding the games that are on this device", total=len(config["Games"])) as bar:
+        for game in config["Games"]:
+            bar.step(game.get("Name", ""))
+
+            if sm.resolve_source(game, settings, platform) and not game.get("Hidden"):
+                here.append(game)
+
     title("Not backed up for more than %d days (games that exist on this device)" % days)
     now = datetime.now()
     stale = []
     never = []
 
-    for game in here:
-        save_set = sm.get_save_set(game, settings, platform)
+    with progress(sm, "Checking save folders", total=len(here)) as bar:
+        for game in here:
+            bar.step(game["Name"])
+            save_set = sm.get_save_set(game, settings, platform)
 
-        if not save_set or not save_set.exists():
-            continue
+            if not save_set or not save_set.exists():
+                continue
 
-        if game["Name"] not in metas:
-            never.append(game["Name"])
-        elif (now - metas[game["Name"]][0]).days >= days:
-            stale.append((metas[game["Name"]][0], game["Name"]))
+            if game["Name"] not in metas:
+                never.append(game["Name"])
+            elif (now - metas[game["Name"]][0]).days >= days:
+                stale.append((metas[game["Name"]][0], game["Name"]))
 
     if never:
         say("warn", f"{len(never)} game(s) have a save here but have NEVER been backed up", ", ".join(never[:8]) + (" ..." if len(never) > 8 else ""))
@@ -488,7 +544,9 @@ def dashboard(sm, config, platform):
     title("Storage")
 
     if fallback and sm.reachable(fallback):
-        size, complete = folder_size(fallback)
+        with progress(sm, "Adding up the size of the local backups (files)") as bar:
+            size, complete = folder_size(fallback, bar=bar)
+
         say("info", f"Local backups use {human(size)}" + ("" if complete else " (at least - stopped counting)"))
         try:
             say("info", f"Free space there: {human(shutil.disk_usage(fallback).free)}")
@@ -524,24 +582,26 @@ def verify(sm, config, platform):
     bad = []
     unknown = 0
 
-    for number, folder in enumerate(folders, start=1):
-        meta = sm.read_meta(folder)
+    with progress(sm, "Checking backups", total=len(folders)) as bar:
+        for number, folder in enumerate(folders, start=1):
+            bar.step(folder.name)
+            meta = sm.read_meta(folder)
 
-        if not meta.get("digest"):
-            unknown += 1
-            continue
+            if not meta.get("digest"):
+                unknown += 1
+                continue
 
-        try:
-            digest = sm.folder_digest(sm.list_files(folder / "Current", [], []))
-        except OSError as error:
-            bad.append((folder.name, f"cannot read: {error}"))
-            continue
+            try:
+                digest = sm.folder_digest(sm.list_files(folder / "Current", [], []))
+            except OSError as error:
+                bad.append((folder.name, f"cannot read: {error}"))
+                continue
 
-        if digest != meta["digest"]:
-            bad.append((folder.name, "files differ from the fingerprint"))
+            if digest != meta["digest"]:
+                bad.append((folder.name, "files differ from the fingerprint"))
 
-        if number % 10 == 0:
-            print(f"  ...{number} of {len(folders)}")
+            if number % 10 == 0:
+                print(f"  ...{number} of {len(folders)}")
 
     print()
 

@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.6.0"
+__version__ = "14.6.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -507,6 +507,220 @@ def setup_logging(label, device_name):
     log.addHandler(console_handler)
 
     return log_file
+
+
+# ----------------------------------------------------------------------
+# Progress line for slow steps (terminal only)
+# ----------------------------------------------------------------------
+PROGRESS_AFTER = {"seconds": 2.0}          # Settings.ProgressAfterSeconds
+SPINNER = "|/-\\"
+
+
+class _ClearingStream:
+    """Stands in for stdout / stderr while a progress line is up: wipes the line before anything else is written."""
+
+    def __init__(self, progress, stream):
+        self._progress = progress
+        self._stream = stream
+
+    def write(self, text):
+        self._progress._before_output(text)
+        return self._stream.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+class Progress:
+    """
+    One updating line such as   ...  Checking 120 game(s)  45/120  Hollow Knight  (6s)
+    for steps that can take a while. Nothing shows for the first few seconds (Settings.ProgressAfterSeconds,
+    default 2), so quick steps look exactly as before. Only in a terminal: under Steam, in the pop-up
+    windows and in the log files nothing changes.
+        with Progress("Checking games", total=len(games)) as bar:
+            for game in games:
+                bar.step(game["Name"])
+    Anything printed or logged while it runs clears the line first, so output never gets mixed up, and
+    while a question waits for an answer the line stays hidden. A Progress started inside another one
+    borrows the same line and gives it back when it ends.
+    """
+    _active = None
+
+    def __init__(self, label, total=None, delay=None):
+        self.label = label
+        self.total = total
+        self.count = 0
+        self.detail = ""
+        self.delay = PROGRESS_AFTER["seconds"] if delay is None else max(0.0, float(delay))
+        self._lock = threading.RLock()
+        self._shown = 0                # characters of the progress line on screen
+        self._line_open = False        # something wrote half a line (a question is waiting)
+        self._stop = threading.Event()
+        self._thread = None
+        self._saved = None
+        self._outer = None
+        self._started = time.time()
+
+    def __enter__(self):
+        return self.start()
+
+    def __exit__(self, *exc):
+        self.finish()
+        return False
+
+    # ---- what callers use ----
+    def step(self, detail=""):
+        """One more item done (or started): count + 1 and show its name."""
+        target = self._outer_target()
+        target.count += 1
+        target.detail = str(detail)
+
+    def set(self, count=None, detail=None, total=None):
+        target = self._outer_target()
+
+        if count is not None:
+            target.count = count
+
+        if detail is not None:
+            target.detail = str(detail)
+
+        if total is not None:
+            target.total = total
+
+    # ---- start / stop ----
+    def start(self):
+        self._started = time.time()
+
+        if Progress._active is not None:            # nested: borrow the outer line
+            self._outer = Progress._active
+            outer = self._outer
+            self._saved = (outer.label, outer.total, outer.count, outer.detail)
+            outer.label, outer.total, outer.count, outer.detail = self.label, self.total, 0, ""
+            return self
+
+        try:
+            interactive = bool(sys.stdout is not None and sys.stdout.isatty())
+        except (AttributeError, ValueError, OSError):
+            interactive = False
+
+        if not interactive or launched_by_steam():
+            return self
+
+        Progress._active = self
+        out, err = sys.stdout, sys.stderr
+        self._real = out
+        proxies = {id(out): _ClearingStream(self, out)}
+
+        if err is not None:
+            proxies[id(err)] = _ClearingStream(self, err)
+
+        handlers = []
+
+        for logger in (log, flog, logging.getLogger()):
+            for handler in logger.handlers:
+                if type(handler) is logging.StreamHandler and id(handler.stream) in proxies:
+                    handlers.append((handler, handler.setStream(proxies[id(handler.stream)])))
+
+        self._saved = (out, err, handlers)
+        sys.stdout = proxies[id(out)]
+
+        if err is not None:
+            sys.stderr = proxies[id(err)]
+
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        return self
+
+    def finish(self):
+        if self._outer is not None:                 # nested: give the line back
+            outer = self._outer
+            outer.label, outer.total, outer.count, outer.detail = self._saved
+            self._outer = None
+            return
+
+        if self._thread is None:
+            return
+
+        self._stop.set()
+        self._thread.join(2)
+        self._thread = None
+
+        with self._lock:
+            self._wipe()
+            out, err, handlers = self._saved
+            sys.stdout = out
+
+            if err is not None:
+                sys.stderr = err
+
+            for handler, stream in handlers:
+                try:
+                    handler.setStream(stream)
+                except (ValueError, OSError):
+                    pass
+
+        Progress._active = None
+
+    # ---- drawing ----
+    def _outer_target(self):
+        return self._outer if self._outer is not None else self
+
+    def _run(self):
+        turn = 0
+
+        while not self._stop.wait(0.25):
+            if time.time() - self._started < self.delay:
+                continue
+
+            turn += 1
+
+            with self._lock:
+                if not self._line_open:
+                    self._draw(turn)
+
+    def _draw(self, turn):
+        seconds = int(time.time() - self._started)
+        count = f"  {self.count}/{self.total}" if self.total else (f"  {self.count}" if self.count else "")
+        text = f"  {SPINNER[turn % len(SPINNER)]}  {self.label}{count}"
+
+        if self.detail:
+            text += f"  {self.detail}"
+
+        tail = f"  ({seconds}s)"
+
+        try:
+            width = shutil.get_terminal_size((80, 20)).columns - 1
+        except (OSError, ValueError):
+            width = 79
+
+        if len(text) + len(tail) > width:
+            text = text[:max(10, width - len(tail) - 3)] + "..."
+
+        text += tail
+
+        try:
+            self._real.write("\r" + text + " " * max(0, self._shown - len(text)))
+            self._real.flush()
+            self._shown = len(text)
+        except (OSError, ValueError, UnicodeError):
+            self._shown = 0
+
+    def _wipe(self):
+        if self._shown:
+            try:
+                self._real.write("\r" + " " * self._shown + "\r")
+                self._real.flush()
+            except (OSError, ValueError):
+                pass
+
+            self._shown = 0
+
+    def _before_output(self, text):
+        with self._lock:
+            self._wipe()
+
+            if text:
+                self._line_open = not text.endswith("\n")
 
 
 # ----------------------------------------------------------------------
@@ -1596,15 +1810,18 @@ def cmd_backup(args, config, platform):
     counts = {}
     failed = []
 
-    for game in final:
-        try:
-            result = backup_game(game, settings, platform, backup_root, device_name, args.dry_run, using_fallback)
-        except Exception:
-            log.exception("FAILED: %s", game["Name"])
-            failed.append(game["Name"])
-            result = "failed"
+    with Progress("Backing up", total=len(final)) as bar:
+        for game in final:
+            bar.step(game["Name"])
 
-        counts[result] = counts.get(result, 0) + 1
+            try:
+                result = backup_game(game, settings, platform, backup_root, device_name, args.dry_run, using_fallback)
+            except Exception:
+                log.exception("FAILED: %s", game["Name"])
+                failed.append(game["Name"])
+                result = "failed"
+
+            counts[result] = counts.get(result, 0) + 1
 
     log.info("")
     log.info("=" * 45)
@@ -1912,25 +2129,27 @@ def cmd_sync(args, config, platform):
     stale = 0
     folders = [f for f in sorted(fallback.iterdir()) if (f / "Current").exists()]
 
-    for number, local_game in enumerate(folders, start=1):
-        log.info("[%d/%d] %s", number, len(folders), local_game.name)
+    with Progress("Sending local backups to the NAS", total=len(folders)) as bar:
+        for number, local_game in enumerate(folders, start=1):
+            log.info("[%d/%d] %s", number, len(folders), local_game.name)
+            bar.step(local_game.name)
 
-        try:
-            status, game_name = sync_game_folder(local_game, primary, device_name)
-        except Exception:
-            log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
-            failed.append(local_game.name)
-            continue
+            try:
+                status, game_name = sync_game_folder(local_game, primary, device_name)
+            except Exception:
+                log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
+                failed.append(local_game.name)
+                continue
 
-        if status == "pushed":
-            log.info("    local backup copied to the NAS")
-            pushed += 1
-        elif status == "nas_newer":
-            nas_newer.append(game_name)
-        elif status == "stale_local":
-            stale += 1
-        elif status == "conflict":
-            conflicts.append(game_name)
+            if status == "pushed":
+                log.info("    local backup copied to the NAS")
+                pushed += 1
+            elif status == "nas_newer":
+                nas_newer.append(game_name)
+            elif status == "stale_local":
+                stale += 1
+            elif status == "conflict":
+                conflicts.append(game_name)
 
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
@@ -3146,6 +3365,7 @@ SETTING_ITEMS = [
     ("This device's name", "DeviceNames", None, "text", "shown in versions and logs"),
     ("NAS backup folder on this device", "BackupRoots", None, "text", "e.g. N:/ or /home/deck/nas"),
     ("Local backup folder on this device", "FallbackRoots", None, "text", "used when the NAS is unreachable"),
+    ("Show a progress line after N seconds (slow steps)", None, "ProgressAfterSeconds", "float", "default 2"),
 ]
 
 
@@ -3551,91 +3771,93 @@ def cmd_syncall(args, config, platform):
     failed = []
     policy_default = settings.get("ConflictPolicy", "Ask")
 
-    for number, game in enumerate(games, start=1):
-        name = game["Name"]
-
-        try:
-            state, details = analyze_for_pull(game, settings, platform, device_name, primary)
-        except Exception:
-            log.exception("FAILED: %s", name)
-            failed.append(name)
-            continue
-
-        if state in ("local_ahead", "nocloud"):
-            save_set = get_save_set(game, settings, platform)
-            include = game.get("Include", [])
-            exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-
-            if not (save_set and save_set.exists() and save_set.files(include, exclude)):
-                results["nolocal"] += 1
-                continue
+    with Progress("Checking for newer saves", total=len(games)) as bar:
+        for number, game in enumerate(games, start=1):
+            name = game["Name"]
+            bar.step(name)
 
             try:
-                result, nas_status = post_game_backup(game, settings, platform, device_name)
-                log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), name, nas_status)
-                uploaded.append(name)
+                state, details = analyze_for_pull(game, settings, platform, device_name, primary)
             except Exception:
-                log.exception("FAILED to upload %s", name)
+                log.exception("FAILED: %s", name)
                 failed.append(name)
+                continue
 
-            continue
+            if state in ("local_ahead", "nocloud"):
+                save_set = get_save_set(game, settings, platform)
+                include = game.get("Include", [])
+                exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
 
-        if state in ("uptodate", "busy"):
-            results[state] += 1
+                if not (save_set and save_set.exists() and save_set.files(include, exclude)):
+                    results["nolocal"] += 1
+                    continue
 
-            if state == "uptodate" and details:
-                set_base(device_name, name, details["remote_digest"])
+                try:
+                    result, nas_status = post_game_backup(game, settings, platform, device_name)
+                    log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), name, nas_status)
+                    uploaded.append(name)
+                except Exception:
+                    log.exception("FAILED to upload %s", name)
+                    failed.append(name)
 
-            continue
+                continue
 
-        if state == "nopath":
-            continue
+            if state in ("uptodate", "busy"):
+                results[state] += 1
 
-        if state == "pull":
-            ok = do_pull(game, settings, platform, device_name, details)
-            log.info("[%d/%d] %s: %s", number, len(games), name, f"newer save fetched from {details['device']}" if ok else "could not fetch")
-            (pulled if ok else failed).append(name)
-            continue
+                if state == "uptodate" and details:
+                    set_base(device_name, name, details["remote_digest"])
 
-        # a real conflict: both devices changed it
-        policy = game.get("ConflictPolicy") or policy_default
+                continue
 
-        if policy == "AlwaysLocal":
-            set_base(device_name, name, details["remote_digest"])
-            kept.append(name)
-            continue
+            if state == "nopath":
+                continue
 
-        if policy == "AutoNewest":
-            use_remote = details["remote_newest"] > (details["local_newest"] or 0)
-        elif interactive:
-            message = (f"{name}\n\nBoth devices changed this save.\n\n"
-                       f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
-                       f"{len(details['local_files'])} file(s)\n\n"
-                       f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
-                       f"{len(details['remote_files'])} file(s)\n\nThe one you do not pick is kept in Versions.")
-            choice = prompt_choice(f"Save conflict - {name}", message,
-                                   [f"Use the NAS save ({details['device']})", "Keep this device's save", "Skip for now"])
+            if state == "pull":
+                ok = do_pull(game, settings, platform, device_name, details)
+                log.info("[%d/%d] %s: %s", number, len(games), name, f"newer save fetched from {details['device']}" if ok else "could not fetch")
+                (pulled if ok else failed).append(name)
+                continue
 
-            if choice == 0:
-                use_remote = True
-            elif choice == 1:
+            # a real conflict: both devices changed it
+            policy = game.get("ConflictPolicy") or policy_default
+
+            if policy == "AlwaysLocal":
                 set_base(device_name, name, details["remote_digest"])
                 kept.append(name)
                 continue
+
+            if policy == "AutoNewest":
+                use_remote = details["remote_newest"] > (details["local_newest"] or 0)
+            elif interactive:
+                message = (f"{name}\n\nBoth devices changed this save.\n\n"
+                           f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
+                           f"{len(details['local_files'])} file(s)\n\n"
+                           f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
+                           f"{len(details['remote_files'])} file(s)\n\nThe one you do not pick is kept in Versions.")
+                choice = prompt_choice(f"Save conflict - {name}", message,
+                                       [f"Use the NAS save ({details['device']})", "Keep this device's save", "Skip for now"])
+
+                if choice == 0:
+                    use_remote = True
+                elif choice == 1:
+                    set_base(device_name, name, details["remote_digest"])
+                    kept.append(name)
+                    continue
+                else:
+                    conflicts.append(name)
+                    continue
             else:
                 conflicts.append(name)
                 continue
-        else:
-            conflicts.append(name)
-            continue
 
-        if use_remote:
-            ok = do_pull(game, settings, platform, device_name, details)
-            log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
-            (pulled if ok else failed).append(name)
-        else:
-            set_base(device_name, name, details["remote_digest"])
-            kept.append(name)
+            if use_remote:
+                ok = do_pull(game, settings, platform, device_name, details)
+                log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
+                (pulled if ok else failed).append(name)
+            else:
+                set_base(device_name, name, details["remote_digest"])
+                kept.append(name)
 
     log.info("")
     log.info("=" * 45)
@@ -4089,6 +4311,100 @@ def ryujinx_folder_id(sub):
     return (parts[-2] if len(parts) >= 2 and re.match(r"^([A-Za-z]:|/)", str(sub)) else parts[0] if parts else "").lower()
 
 
+RYUJINX_KINDS = {0: "system save", 1: "game save", 2: "download cache", 3: "device save"}
+
+
+def ryujinx_folder_info(folder):
+    """
+    (TITLE ID, save type) that Ryujinx recorded for one of its numbered save folders, or None.
+    Ryujinx writes an ExtraData0 file into every save folder: its first 8 bytes are the game's title ID
+    and byte 0x20 the save type (1 = the player's game save, 3 = a device save, 2 = a download cache).
+    """
+    try:
+        with open(Path(folder) / "ExtraData0", "rb") as f:
+            raw = f.read(0x40)
+    except OSError:
+        return None
+
+    if len(raw) < 0x21:
+        return None
+
+    program = int.from_bytes(raw[:8], "little")
+    return (f"{program:016X}", raw[0x20]) if program else None
+
+
+def ryujinx_detect(ryu):
+    """
+    { TITLE ID: "<folder>/0" } for every game Ryujinx has a save folder for, read from Ryujinx itself, so
+    nobody has to link folders by hand. The player's game save is used; a device save only for games
+    without one (e.g. Mario Kart 8). Two folders for one game (two profiles): the newest one.
+    """
+    found = {}
+
+    try:
+        folders = [d for d in Path(ryu).iterdir() if d.is_dir() and re.fullmatch(r"[0-9A-Fa-f]{16}", d.name)]
+    except OSError:
+        return {}
+
+    for folder in folders:
+        info = ryujinx_folder_info(folder)
+
+        if not info or info[1] not in (1, 3) or not (folder / "0").is_dir():
+            continue
+
+        title_id, kind = info
+        rank = (1 if kind == 1 else 0, newest_time(folder))
+
+        if title_id not in found or rank > found[title_id][0]:
+            found[title_id] = (rank, f"{folder.name}/0")
+
+    return {title_id: sub for title_id, (rank, sub) in found.items()}
+
+
+def add_detected_ryujinx(titles, ryu, suffix, settings=None, changes=None):
+    """
+    Fills in each title's Ryujinx folder on this device from ryujinx_detect (SwitchTitles.json itself is not changed).
+    What Ryujinx recorded wins over a link that points at another game's folder; a link given as a full path is kept.
+    Setting SwitchRyujinxAutoLink: false switches this off. 'changes' (a list) receives (title ID, old, new).
+    """
+    if settings is not None and not settings.get("SwitchRyujinxAutoLink", True):
+        return titles
+
+    if not ryu or not Path(ryu).is_dir():
+        return titles
+
+    detected = ryujinx_detect(ryu)
+    owner = {ryujinx_folder_id(sub): title_id for title_id, sub in detected.items()}
+    keys = ["Ryujinx" + suffix] + (["RyujinxPC", "RyujinxWindows"] if suffix == "" else [])
+
+    for title_id, info in titles.items():                  # links that point at ANOTHER game's folder
+        sub = ryujinx_sub(info, suffix)
+
+        if sub and not re.match(r"^([A-Za-z]:[\\/]|/)", str(sub)):
+            folder = ryujinx_folder_id(sub)
+
+            if folder in owner and owner[folder] != title_id:
+                for key in keys:
+                    info.pop(key, None)
+
+                if changes is not None:
+                    changes.append((title_id, sub, None))
+
+    for title_id, sub in detected.items():
+        info = titles.setdefault(title_id, {"Name": title_id})
+        current = ryujinx_sub(info, suffix)
+
+        if current and (re.match(r"^([A-Za-z]:[\\/]|/)", str(current)) or ryujinx_folder_id(current) == ryujinx_folder_id(sub)):
+            continue
+
+        info["Ryujinx" + suffix] = sub
+
+        if changes is not None:
+            changes.append((title_id, current, sub))
+
+    return titles
+
+
 def switch_emulator_label(base):
     """The emulator a Switch source entry belongs to: SwitchEmulator, else the end of its name ('zEmu_Switch - Eden' -> Eden)."""
     if base.get("SwitchEmulator"):
@@ -4119,6 +4435,13 @@ def expand_switch(config, platform):
     settings = config.get("Settings", {})
     suffix = "" if platform == "Windows" else platform
     titles = load_switch_titles()
+
+    # Ryujinx records which game each of its numbered save folders belongs to: use that (no hand linking needed)
+    for game in config["Games"]:
+        if game.get("SwitchRyujinxSource" + suffix):
+            add_detected_ryujinx(titles, Path(expand_path(game["SwitchRyujinxSource" + suffix], settings, platform)),
+                                 suffix, settings)
+
     games = []
     primary, fallback = get_roots(settings, platform)
     backed_up = set()
@@ -4580,7 +4903,7 @@ def cmd_switch(args, config, platform):
 
     for game in sorted(found, key=lambda g: g["Name"].lower()):
         title_id = game["SwitchTitleID"]
-        known = title_id in titles
+        known = title_id in titles and str(titles[title_id].get("Name", "")).upper() not in ("", title_id)
         source = resolve_source(game, settings, platform)
         print(f"  {title_id}  {game['Name'] if known else '(unknown - not named yet)'}   {format_time(newest_time(source)) if source else ''}")
 
@@ -4593,22 +4916,44 @@ def cmd_switch(args, config, platform):
         for number, title_id in enumerate(unknown, start=1):
             print(f"  {number}  {title_id}")
 
-        pick = ask("Name which one? (number, Enter = skip): ").strip()
+        pick = ask("Name which one? (number or title ID, optionally followed by the name; Enter = skip): ").strip()
+        match = re.fullmatch(r"([0-9A-Fa-f]{16}|\d{1,3})\s*[,;:=-]?\s*(.*)", pick)
 
-        if not (pick.isdigit() and 1 <= int(pick) <= len(unknown)):
+        if not match:
+            if pick:
+                print("Type the number from the list (or the 16-character title ID), e.g.  1  or  1, Pokemon Brilliant Diamond")
             break
 
-        title_id = unknown[int(pick) - 1]
-        name = ask(f"Game name for {title_id}: ").strip()
+        key, name = match.group(1), match.group(2).strip()
+
+        if len(key) == 16:
+            if key.upper() not in unknown:
+                print(f"{key.upper()} is not in the list above.")
+                continue
+
+            title_id = key.upper()
+        elif 1 <= int(key) <= len(unknown):
+            title_id = unknown[int(key) - 1]
+        else:
+            print(f"There is no number {key} in the list.")
+            continue
+
+        if not name:
+            name = ask(f"Game name for {title_id}: ").strip()
 
         if name:
             data = read_switch_raw()
-            data[title_id] = {"Name": name}
+            entry = data.get(title_id)
+            entry = dict(entry) if isinstance(entry, dict) else {}
+            entry["Name"] = name                              # other keys (Ryujinx links) are kept
+            data[title_id] = entry
             write_switch_titles(data)
+            titles = load_switch_titles()
             unknown.remove(title_id)
             print(f"Saved: {name}")
 
-    # Ryujinx save folders (numbered, different on every install) that are not linked to a game yet
+    # Ryujinx save folders (numbered, different on every install): Ryujinx itself records which game each
+    # belongs to, so they are linked automatically; only folders it says nothing about are asked about.
     for base in config.get("_SwitchBases", []):
         text = base.get("SwitchRyujinxSource" + suffix)
 
@@ -4616,11 +4961,39 @@ def cmd_switch(args, config, platform):
             continue
 
         ryu = Path(expand_path(text, settings, platform))
+
+        if not ryu.is_dir():
+            continue
+
+        changes = []
+        add_detected_ryujinx(titles, ryu, suffix, settings, changes)
+        detected = ryujinx_detect(ryu) if settings.get("SwitchRyujinxAutoLink", True) else {}
+
+        if detected:
+            print()
+            print(f"Ryujinx save folders found automatically ({len(detected)} game(s), read from Ryujinx itself):")
+
+            for title_id, sub in sorted(detected.items(), key=lambda item: titles.get(item[0], {}).get("Name", item[0]).lower()):
+                print(f"  {ryujinx_folder_id(sub)}  {titles.get(title_id, {}).get('Name', title_id)}")
+
+            for title_id, old, new in changes:
+                if new is None:
+                    print(f"  (ignored a saved link of {titles.get(title_id, {}).get('Name', title_id)} to {old}: "
+                          f"Ryujinx says that folder belongs to another game)")
+
         mapped = {ryujinx_folder_id(ryujinx_sub(info, suffix) or "") for info in titles.values()}
 
-        while ryu.is_dir():
-            loose = [d for d in sorted(ryu.iterdir())
-                     if d.is_dir() and (d / "0").is_dir() and d.name.lower() not in mapped]
+        while True:
+            loose = []
+
+            for d in sorted(ryu.iterdir()):
+                if d.is_dir() and (d / "0").is_dir() and d.name.lower() not in mapped:
+                    info = ryujinx_folder_info(d)
+
+                    if info and info[1] not in (1, 3):              # download caches / system saves: nothing to link
+                        continue
+
+                    loose.append(d)
 
             if not loose:
                 break
@@ -4632,12 +5005,24 @@ def cmd_switch(args, config, platform):
             for number, folder in enumerate(loose, start=1):
                 print(f"  {number}  {folder.name}   last changed {format_time(newest_time(folder))}")
 
-            pick = ask("Link which folder? (number, Enter = finish): ").strip()
+            pick = ask("Link which folder? (list number or the folder name, Enter = finish): ").strip()
 
-            if not (pick.isdigit() and 1 <= int(pick) <= len(loose)):
+            if re.fullmatch(r"[0-9A-Fa-f]{16}", pick):                 # a folder NAME (it is all digits, so check first)
+                matches = [d for d in loose if d.name.lower() == pick.lower()]
+
+                if not matches:
+                    print(f"{pick} is not in the list above (already linked, or not a Ryujinx save folder).")
+                    continue
+
+                folder = matches[0]
+            elif pick.isdigit() and 1 <= int(pick) <= len(loose):
+                folder = loose[int(pick) - 1]
+            else:
+                if pick:
+                    print("Type the number at the start of the line, or the whole folder name.")
                 break
 
-            folder = loose[int(pick) - 1]
+            print(f"\nFolder {folder.name} (last changed {format_time(newest_time(folder))})")
             known_titles = sorted(titles.items(), key=lambda item: item[1].get("Name", "").lower())
             print()
 
@@ -4647,10 +5032,10 @@ def cmd_switch(args, config, platform):
             choice = ask("Which game is this? (number, or type a title ID): ").strip()
             title_id = None
 
-            if choice.isdigit() and 1 <= int(choice) <= len(known_titles):
-                title_id = known_titles[int(choice) - 1][0]
-            elif re.fullmatch(r"[0-9A-Fa-f]{16}", choice):
+            if re.fullmatch(r"[0-9A-Fa-f]{16}", choice):
                 title_id = choice.upper()
+            elif choice.isdigit() and 1 <= int(choice) <= len(known_titles):
+                title_id = known_titles[int(choice) - 1][0]
 
             if title_id:
                 data = read_switch_raw()
@@ -4659,9 +5044,9 @@ def cmd_switch(args, config, platform):
                 entry["Ryujinx" + suffix] = f"{folder.name}/0"
                 data[title_id] = entry
                 write_switch_titles(data)
-                titles = load_switch_titles()
+                titles = add_detected_ryujinx(load_switch_titles(), ryu, suffix, settings)
                 mapped.add(folder.name.lower())
-                print("Linked.")
+                print(f"Linked folder {folder.name} to {entry.get('Name') or title_id}.")
 
     return 0
 
@@ -5187,7 +5572,8 @@ def run():
         for variable in ("SteamGameId", "SteamAppId", "SteamOverlayGameId"):
             os.environ.pop(variable, None)
     try:
-        config = expand_games(load_config(), platform)
+        with Progress("Loading your games (checking the backup folders)"):
+            config = expand_games(load_config(), platform)
     except FileNotFoundError:
         if args.command not in ("version", "upgrade"):
             print(f"Games.json was not found in {SCRIPT_DIR}")
@@ -5197,6 +5583,11 @@ def run():
         config = {"Settings": {}, "Games": []}
 
     REACH_TIMEOUT["seconds"] = float(config.get("Settings", {}).get("NasReachableSeconds", 5))
+
+    try:
+        PROGRESS_AFTER["seconds"] = max(0.0, float(config.get("Settings", {}).get("ProgressAfterSeconds", 2)))
+    except (TypeError, ValueError):
+        pass
 
     if args.command not in ("launch", "launchgroup", "upgrade"):     # never slow down a game start / never touch an upgrade
         try:
