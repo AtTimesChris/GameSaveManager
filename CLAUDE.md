@@ -15,6 +15,9 @@ Program version: `__version__` in `savemanager.py` (14.6.1). Shared working rule
   the testing workspace (AGENTS.md §3.4). Unprovable = do not run.
 - Preserve every existing feature, interface, default, menu number and config key (AGENTS.md §4). Menus and the
   Settings list (`SETTING_ITEMS`) are numbered: append new items at the end, never insert.
+- Always ask first (AGENTS.md §2.2): installing anything; environment, registry, service, scheduled-task or Steam
+  changes; any command whose writes may leave the testing workspace; sending project files, logs or saves to outside
+  services.
 - Git on live `main` only when the approval covers it; never commit `Games.json`, `SwitchTitles.json` or other user data.
 - Read-only for the user's sake: `C:\Users\chris\Documents\PCSX2\memcards` and the Manic Emu iCloud folder
   `D:\Clouds\iCloudDrive\iCloud~com~aoshuang~manicemu` (never delete there).

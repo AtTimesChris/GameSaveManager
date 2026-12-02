@@ -242,7 +242,7 @@ Protected functionality: any change needs a clear understanding of data-flow eff
 
 # 10. Steam integration and background work
 
-Launch hooks preserve `%command%` on the Deck; Windows uses non-Steam shortcuts; pre-launch sync and post-game backup; game-exit detection; duplicate-process prevention. Inspect current scripts, arguments, quoting (paths with spaces) and shortcuts; do not copy old commands blindly. Test with dummy executables and isolated Steam configuration. Never edit real Steam shortcuts/library files, and never install, start, stop or register background services, scheduled tasks or launch hooks, without explicit approval.
+In the code: the `launch` wrapper preserves `%command%`; Windows uses non-Steam shortcuts; pre-launch sync and post-game backup; game-exit detection; timed background backups while a game runs (`BackupIntervalMinutes`, see `docs/ARCHITECTURE.md` §5). Old requirement, not confirmed in the code: duplicate-process prevention. Inspect current scripts, arguments, quoting (paths with spaces) and shortcuts; do not copy old commands blindly. Test with dummy executables and isolated Steam configuration. Never edit real Steam shortcuts/library files, and never install, start, stop or register background services, scheduled tasks or launch hooks, without explicit approval.
 
 # 11. Logging, errors, reliability and security
 

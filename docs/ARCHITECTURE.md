@@ -46,6 +46,10 @@ devices skip the game for 2 h). Version pruning: `VersionCount`, `VersionThinAft
 
 ## 5. Data flow
 
+- What is copied: per game `Include` patterns, minus `Exclude` plus `Settings.GlobalExclude`; `SkipOn` / `--skip`
+  leave a game out.
+- While a game runs under `launch`, `start_timer_backups` backs up every `BackupIntervalMinutes` (game or Settings;
+  0 = off) in a background thread.
 - After a game, `post_game_backup` saves to the local fallback first, then pushes to the NAS within `NasPushSeconds`.
 - `sync` pushes waiting local backups only where the NAS still equals the base digest.
 - `syncall` (menu Y) = sync, then per game `analyze_for_pull` → upload (local newer), `do_pull` (NAS newer;
