@@ -3,7 +3,7 @@
 Last updated: 2026-12-02. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.6.1 = commit `a3445e4`; `main` is 2 commits ahead of `origin/main` (a3445e4, 30f50fa) — not pushed.
+- Live version 14.6.1 = commit `a3445e4`; pushed to `origin/main` 2026-12-02 (with 30f50fa and the docs commit 455fefa).
 - Uncommitted in live, user data or user files, never commit: `SwitchTitles.json` (the user's links), `__pycache__`,
   `Ryujinx and Yuzu Save Game Transfer Script.bat` (the user's old script, untracked).
 - Testing workspace `Baseline/` = 14.6.0, `ProjectCopy/` = live 14.6.1.
