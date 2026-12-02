@@ -1,0 +1,42 @@
+# Design notes — Game Save Manager 14.6.1
+
+Decisions with their evidence. Planned work itself: `docs/TODO.md`.
+
+## Ryujinx folder mapping (14.6.1)
+- Each numbered Ryujinx save folder's `ExtraData0` gives the title ID (bytes 0–7) and save type (0x20: 1 game save,
+  3 device save, 2 download cache). 43 games found on the PC. Evidence:
+  `GameSaveManager-Testing\Evidence\ryujinx-extradata.txt`, `ryujinx-auto-test.txt`.
+- Wrong saved links are ignored: the user's manual attempt had linked folder `…018` to Pokémon BDSP
+  `0100000011D90000`; the real folder is `…035`.
+- `switch` prompts accept `ID, Name` and folder names, and keep other keys when naming.
+
+## Per-game emulator saves, phase 1 (Games.json only)
+- DuckStation → one game per `.mcd` (15). Dolphin → one game per `.gci` for USA (13) and EUR (1); the old
+  `zEmu_GC - Dolphin` keeps only `SRAM.raw` + `MemoryCardA.USA.raw`.
+- Ryujinx/Eden/Suyu/Citron entries became Switch sources (39 Switch games); `SwitchUnify: false` for now.
+- Backup of the old Games.json: `Backups\Games.json\pre-emulator-split-20261123-022604`.
+
+## Switch phase 2 (open)
+Turning `SwitchUnify` on would make the newest copy win. Eden's bulk-copy time 19/10/26 14:30 would beat Citron
+(11/07/26) for Fire Emblem Engage, Fire Emblem Three Houses, Xenoblade 2, Mario + Rabbids Kingdom Battle, though Citron
+may hold more progress. The user must say which copy is right for each. Report:
+`GameSaveManager-Testing\Evidence\switch-report-dryrun.txt`.
+
+## Manic Emu (iOS) iCloud sync (planned)
+- iCloud for Windows is installed. Saves are per core: `Beetle PSX HW/<game>.srm` (raw 128 KB PS1 card, same format
+  as a DuckStation `.mcd`); bsnes, Mupen64Plus-Next, Nestopia, Gearsystem, ClownMDEmu `.srm`; PPSSPP `PSP/SAVEDATA`;
+  3DS; dolphin-emu `User/GC`.
+- Plan: treat the iCloud folder as another copy of each game (like `SwitchCopies`): pull before play, push after,
+  snapshot first, map file names per game, handle iCloud duplicates like `3DS(1)`.
+- Transport options: rclone on the NAS (Apple ID + 2FA re-auth, ADP off, new dependency → approval), iPhone Shortcuts
+  automations to an SMB share, or the PC as a bridge (PC must be on between iPhone and Deck play). Decided by the NAS
+  model / Docker answer.
+- The user plays Parasite Eve (PS1) now and plans Skies of Arcadia (GC).
+
+## PCSX2
+Two shared 8 MB cards (`Mcd001.ps2`, `Mcd002.ps2`). Suggested: switch to Folder memory cards (believed available in
+stable 2.x; the user is to check Settings > Memory Cards), then back up per-game subfolders. Nothing changed yet.
+
+## Progress line (14.6.0/14.6.1)
+Shown in dashboard, health check, verify, backup all, sync, sync all, startup; terminal only. Tested: old/new output
+identical, 20/20 terminal tests, real Windows console. Evidence: `REPORT-progress-indicators.md`, `tty-test.txt`.
