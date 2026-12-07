@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.6.1"
+__version__ = "14.7.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -88,6 +88,16 @@ UPLOAD = {"stage": "not started"}
 # which prints its own tidy tables.
 flog = logging.getLogger("savemanager.filelog")
 flog.propagate = False
+
+# The PROGRAM log: one file per device per month (Logs/<device>/Program-YYYY-MM.log). It records every start and
+# end, every answer typed, which run log each job wrote, every on-screen line that reports a problem, and the full
+# details of any error. The run logs (Backup-..., Sync-...) still hold the per-file detail.
+plog = logging.getLogger("savemanager.program")
+plog.propagate = False
+plog.addHandler(logging.NullHandler())      # until the log file is open: never print log lines on the screen
+PROBLEM_WORDS = re.compile(
+    r"\b(error|errors|failed|fails|missing|could not|couldn't|cannot|can't|not reachable|not found|refused|"
+    r"conflict|warning|crash|crashed|denied|timed out|too slow|traceback|exception)\b", re.IGNORECASE)
 
 
 # ----------------------------------------------------------------------
@@ -170,12 +180,25 @@ def get_roots(settings, platform):
     elif platform == "Windows" and settings.get("BackupRoot"):
         primary = Path(expand_path(settings["BackupRoot"], settings, platform))
 
+    if holiday_mode(settings, platform):
+        primary = None             # Holiday mode: local backups only, no waiting for a NAS that is far away
+
     fallbacks = settings.get("FallbackRoots", {})
 
     if fallbacks.get(platform):
         fallback = Path(expand_path(fallbacks[platform], settings, platform))
 
     return primary, fallback
+
+
+def holiday_mode(settings, platform):
+    """Settings.HolidayMode: true (every device) or { "SteamDeck": true } (one device). Default off."""
+    value = settings.get("HolidayMode", False)
+
+    if isinstance(value, dict):
+        value = value.get(platform, False)
+
+    return value is True or str(value).lower() in ("true", "on", "yes", "1")
 
 
 REACH_TIMEOUT = {"seconds": 5.0}
@@ -235,6 +258,43 @@ def probe_nas(root, timeout=10.0):
     thread.join(timeout)
 
     return result.get("value")
+
+
+def clock_skew(root, timeout=5.0):
+    """Seconds this device's clock is ahead (+) or behind (-) the NAS, measured with a tiny file; None if unknown."""
+    box = {}
+
+    def work():
+        probe = Path(root) / f".clock-{os.getpid()}.tmp"
+
+        try:
+            before = time.time()
+            probe.write_bytes(b"x")
+            after = time.time()
+            box["skew"] = (before + after) / 2 - probe.stat().st_mtime
+        except OSError:
+            pass
+        finally:
+            try:
+                probe.unlink()
+            except OSError:
+                pass
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    return box.get("skew")
+
+
+def warn_if_clock_off(root):
+    """Logs a warning when this device's clock is more than 2 minutes off the NAS (dates still matter in conflicts)."""
+    skew = clock_skew(root)
+
+    if skew is not None and abs(skew) > 120:
+        log.warning("This device's clock is %d minute(s) %s the NAS. Check the date/time settings: save dates "
+                    "are compared in conflicts.", round(abs(skew) / 60), "ahead of" if skew > 0 else "behind")
+
+    return skew
 
 
 def nas_state(settings, platform, total_bytes=0, file_count=1):
@@ -449,9 +509,12 @@ def ask(prompt):
         return ""
 
     try:
-        return input(prompt)
+        answer = input(prompt)
     except EOFError:
         return ""
+
+    plog.info("ANSWER   %s -> %r", " ".join(str(prompt).split())[-90:], answer)
+    return answer
 
 
 def human_size(num):
@@ -506,7 +569,79 @@ def setup_logging(label, device_name):
     console_handler.setFormatter(logging.Formatter("%(message)s"))
     log.addHandler(console_handler)
 
+    plog.info("RUN LOG  %s", log_file)
     return log_file
+
+
+class _ProgramLogTee:
+    """
+    Stands in for the screen (stdout / stderr). Everything still appears on screen exactly as before; a finished
+    line that reports a problem ("failed", "missing", "error" ...) is ALSO written to the program log.
+    """
+
+    paused = False                     # 14.7.1: True while "What's new" is printed (its text is not a problem report)
+
+    def __init__(self, stream):
+        self._stream = stream
+        self._buffer = ""
+
+    def write(self, text):
+        written = self._stream.write(text)
+
+        try:
+            self._buffer += text
+
+            while "\n" in self._buffer:
+                line, self._buffer = self._buffer.split("\n", 1)
+                line = line.strip()
+
+                if line and not _ProgramLogTee.paused and PROBLEM_WORDS.search(line):
+                    plog.warning("SCREEN   %s", line[:500])
+        except Exception:
+            pass                       # the log must never break the screen
+
+        return written
+
+    def flush(self):
+        self._stream.flush()
+
+    def __getattr__(self, name):       # isatty, encoding, fileno ... behave like the real screen
+        return getattr(self._stream, name)
+
+
+def start_program_log(device_name, command):
+    """Opens this month's program log for this device and records the start. Never stops the program."""
+    try:
+        folder = SCRIPT_DIR / "Logs" / safe_name(device_name)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"Program-{datetime.now():%Y-%m}.log"
+
+        handler = logging.FileHandler(path, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s  %(levelname)-7s %(message)s", "%d-%m-%Y %H:%M:%S"))
+        plog.handlers.clear()
+        plog.addHandler(handler)
+        plog.setLevel(logging.INFO)
+
+        if not isinstance(sys.stdout, _ProgramLogTee) and sys.stdout is not None:
+            sys.stdout = _ProgramLogTee(sys.stdout)
+
+        if not isinstance(sys.stderr, _ProgramLogTee) and sys.stderr is not None:
+            sys.stderr = _ProgramLogTee(sys.stderr)
+
+        plog.info("START    v%s  %s  pid %s  command: %s  args: %s",
+                  __version__, device_name, os.getpid(), command, " ".join(sys.argv[1:]))
+        return path
+    except Exception:
+        return None
+
+
+def program_log_path():
+    """Where the program log is being written (for messages), or 'Logs' if it is not open."""
+    for handler in plog.handlers:
+        if isinstance(handler, logging.FileHandler):
+            return handler.baseFilename
+
+    return str(SCRIPT_DIR / "Logs")
 
 
 # ----------------------------------------------------------------------
@@ -726,14 +861,39 @@ class Progress:
 # ----------------------------------------------------------------------
 # Listing and comparing files
 # ----------------------------------------------------------------------
+_HASH_CACHE = {}                      # (path, size, modified time, change time) -> sha256, for this run only
+_HASH_CACHE_LIMIT = 50000
+
+
 def file_hash(path):
+    """
+    SHA-256 of a file. Remembered for the rest of this run while the file's size and times stay the same, so one
+    backup no longer reads the same file up to three times (fingerprint, compare, fingerprint again).
+    """
+    try:
+        info = os.stat(path)
+        key = (str(path), info.st_size, info.st_mtime_ns, getattr(info, "st_ctime_ns", 0))
+    except OSError:
+        key = None
+
+    if key is not None and key in _HASH_CACHE:
+        return _HASH_CACHE[key]
+
     sha = hashlib.sha256()
 
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             sha.update(chunk)
 
-    return sha.hexdigest()
+    digest = sha.hexdigest()
+
+    if key is not None:
+        if len(_HASH_CACHE) >= _HASH_CACHE_LIMIT:
+            _HASH_CACHE.clear()
+
+        _HASH_CACHE[key] = digest
+
+    return digest
 
 
 def files_differ(file_a, file_b):
@@ -857,8 +1017,44 @@ def copy_atomic(src, dst):
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     temp = dst.with_name(dst.name + ".part")
-    shutil.copy2(src, temp)
+
+    for attempt in range(3):                     # a Deck on Wi-Fi can drop the share for a moment: try again twice
+        try:
+            shutil.copy2(src, temp)
+            break
+        except FileNotFoundError:
+            raise                                # the source is gone: retrying cannot help
+        except OSError:
+            if attempt == 2:
+                raise
+
+            time.sleep(1 + attempt)
+
     replace_retry(temp, dst)
+
+
+def write_json_atomic(path, data, **dump_options):
+    """
+    Writes JSON to a temporary file, then renames it over the real one. A crash, a closed window or a sleeping Deck
+    leaves the OLD file, never half a file (the same idea edit_games_json uses for Games.json).
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")   # unique: two threads never share it
+
+    try:
+        with open(temp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4, **dump_options)
+            f.flush()
+            os.fsync(f.fileno())          # really on the disk / NAS before the rename
+
+        replace_retry(temp, path)         # rename with retries (NAS / antivirus friendly)
+    finally:
+        if temp.exists():
+            try:
+                temp.unlink()             # only left behind if something failed
+            except OSError:
+                pass
 
 
 def quick_same(file_a, file_b):
@@ -919,12 +1115,26 @@ def version_time(folder):
     return folder.stat().st_mtime
 
 
+PIN_FILE = "PINNED.txt"          # inside a version folder: never delete this version (the file holds your label)
+
+
+def is_pinned(folder):
+    return (Path(folder) / PIN_FILE).is_file()
+
+
+def is_safety_snapshot(folder):
+    """Pre-restore and Unify snapshots: the copies that let you undo something. Never thinned to one per day."""
+    return "__PreRestore" in folder.name or "__Unify-" in folder.name
+
+
 def trim_versions(versions, keep, thin_after_days=0):
     """
     Keeps the newest 'keep' versions. Versions older than 'thin_after_days' days are thinned to the
     newest one per calendar day (0 = no thinning), so history stays long without piling up.
+    Pinned versions (PINNED.txt inside) are never deleted and do not count towards 'keep';
+    Pre-restore / Unify safety snapshots are kept by thinning (only 'keep' can remove them).
     """
-    folders = [p for p in versions.iterdir() if p.is_dir() and not p.name.endswith(".partial")]
+    folders = [p for p in versions.iterdir() if p.is_dir() and not p.name.endswith(".partial") and not is_pinned(p)]
     folders.sort(key=version_time, reverse=True)
 
     for old in folders[keep:]:
@@ -942,6 +1152,9 @@ def trim_versions(versions, keep, thin_after_days=0):
                 continue
 
             day = datetime.fromtimestamp(moment).date()
+
+            if is_safety_snapshot(folder):
+                continue
 
             if day in days:
                 shutil.rmtree(folder)
@@ -1000,11 +1213,7 @@ def get_base(device_name, game_name):
 def set_base(device_name, game_name, digest):
     data = read_state(device_name)
     data[game_name] = digest
-    path = state_file(device_name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4)
+    write_json_atomic(state_file(device_name), data)
 
 
 def write_if_changed(path, text, newline=None):
@@ -1174,6 +1383,14 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             return "unchanged"
 
     log.info("Reading the backup folder (slow on a slow connection)...")
+
+    if not dry_run:
+        try:
+            if remove_leftovers(game_folder):
+                log.info("Removed temporary files left by an interrupted copy.")
+        except OSError:
+            pass
+
     backup_files = {k: v for k, v in list_files(current, [], []).items() if save_set.owns(k)}
 
     if not source_files and backup_files:
@@ -1211,10 +1428,21 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # do not overwrite it with an older local save.
     last_device = meta.get("last_device")
 
+    base = get_base(device_name, name)
+
     if (not is_fallback and backup_files and meta.get("digest")
-            and get_base(device_name, name) != meta["digest"] and last_device != device_name):
+            and base != meta["digest"] and last_device != device_name):
         remote_newest = max(p.stat().st_mtime for p in backup_files.values())
         local_newest = max(p.stat().st_mtime for p in source_files.values())
+        # This device's save is exactly what it last synced: the backup's difference is the other device's work
+        # (or a restore it chose), whatever the file dates say.
+        unchanged_here = base is not None and base == folder_digest(source_files)
+
+        if unchanged_here:
+            log.warning("CONFLICT: %s changed this save since this device last synced, and nothing changed here.",
+                        last_device or "another device")
+            log.warning("Not uploading this device's older copy. Start the game with the launch option, or use Sync all, to fetch it.")
+            return "conflict"
 
         if remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
             log.warning("CONFLICT: %s saved a NEWER version (%s) than this device (%s).",
@@ -1228,6 +1456,19 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     current.mkdir(parents=True, exist_ok=True)
     versions.mkdir(parents=True, exist_ok=True)
+
+    # Tell other devices "an upload is in progress" (the same marker push_to_nas uses). It is removed only after
+    # meta.json is written, so an interrupted backup stays flagged and the other device does not pull a mixed save.
+    marker = None if is_fallback else mark_busy(game_folder, device_name)
+
+    if backup_files:
+        old_size = sum(p.stat().st_size for p in backup_files.values())
+        new_size = sum(p.stat().st_size for p in source_files.values())
+
+        if old_size >= 64 * 1024 and new_size < old_size / 2:
+            log.warning("WARNING: this save is much smaller than the last backup (%s now, %s before). If the game lost "
+                        "progress, the previous save is in Versions (Restore, menu E).", human_size(new_size),
+                        human_size(old_size))
 
     # 1. Snapshot the old Current into Versions, named by who wrote it.
     if backup_files:
@@ -1257,8 +1498,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         if diff["result"] == R_REMOVE:
             target.unlink()
         else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source_files[relative], target)   # copy2 keeps modified time
+            copy_atomic(source_files[relative], target)    # temp name then rename (copy2 keeps modified time)
 
     remove_empty_folders(current)
 
@@ -1277,8 +1517,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         "digest": digest,
     }
 
-    with open(game_folder / "meta.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=4)
+    write_json_atomic(game_folder / "meta.json", meta)
+
+    if marker is not None:
+        marker.unlink(missing_ok=True)                     # the backup is complete: other devices may use it
 
     if not is_fallback:
         set_base(device_name, name, digest)
@@ -1539,6 +1781,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
         snap = (active_root / safe_name(game["Name"]) / "Versions"
                 / make_stamp(safe_name(device_name) + "__PreRestore"))
 
+        while snap.exists():                 # two restores in the same second must not share (and overwrite) a snapshot
+            time.sleep(1)
+            snap = snap.with_name(make_stamp(safe_name(device_name) + "__PreRestore"))
+
         for relative, path in dest_files.items():
             target = snap / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1583,6 +1829,106 @@ def apply_restore(game, settings, platform, device_name, save_set,
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
     return copied
+
+
+def pin_version_menu(game, config, platform):
+    """Game menu 10: mark one version 'never delete' with a label (e.g. 'before the final boss'), or unpin it."""
+    settings = config.get("Settings", {})
+    folders = []
+
+    for root in get_roots(settings, platform):
+        versions = root / safe_name(game["Name"]) / "Versions" if root else None
+
+        if versions and reachable(versions):
+            folders = sorted((f for f in versions.iterdir() if f.is_dir() and not f.name.endswith(".partial")),
+                             key=version_time, reverse=True)[:25]
+            break
+
+    if not folders:
+        print("No versions of this game yet.")
+        return 1
+
+    print()
+
+    for number, folder in enumerate(folders, start=1):
+        label = (folder / PIN_FILE).read_text(encoding="utf-8").strip() if is_pinned(folder) else ""
+        print(f" {number:>2}  {folder.name}{'   [PINNED: ' + label + ']' if is_pinned(folder) else ''}")
+
+    pick = ask("\nPin / unpin which version? (number, Enter = cancel): ").strip()
+
+    if not (pick.isdigit() and 1 <= int(pick) <= len(folders)):
+        return 1
+
+    folder = folders[int(pick) - 1]
+
+    if is_pinned(folder):
+        (folder / PIN_FILE).unlink()
+        print(f"Unpinned {folder.name} (normal version limits apply again).")
+        return 0
+
+    label = ask("Label (e.g. before the final boss): ").strip() or "pinned"
+    write_if_changed(folder / PIN_FILE, label + "\n")
+    print(f"Pinned {folder.name}: it is never deleted by the version limits.")
+    return 0
+
+
+def find_last_prerestore(game, settings, platform, device_name):
+    """The newest '<date>__<this device>__PreRestore' snapshot of a game (NAS first, then local), or None."""
+    tag = f"__{safe_name(device_name)}__PreRestore"
+    best = None
+
+    for root in get_roots(settings, platform):
+        versions = root / safe_name(game["Name"]) / "Versions" if root else None
+
+        if not versions or not reachable(versions):
+            continue
+
+        for folder in versions.iterdir():
+            if folder.is_dir() and folder.name.endswith(tag) and (best is None or version_time(folder) > version_time(best)):
+                best = folder
+
+    return best
+
+
+def undo_last_restore(game, config, platform):
+    """
+    Puts back the save this device had before its last restore or pull (the Pre-restore snapshot).
+    The save it replaces gets its own Pre-restore snapshot first, so an undo can itself be undone.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    save_set = get_save_set(game, settings, platform)
+
+    if not save_set:
+        print("This game has no save path on this device.")
+        return 1
+
+    snapshot = find_last_prerestore(game, settings, platform, device_name)
+
+    if snapshot is None:
+        print("No earlier restore or pull of this game on this device - nothing to undo.")
+        return 1
+
+    include = game.get("Include", [])
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    restore_files = list_files(snapshot, [], [])
+    current_files = save_set.files(include, exclude)
+    changes = describe_restore(restore_files, current_files)
+    when = format_time(version_time(snapshot))
+    print(f"\nUndo: put back the save {game['Name']} had on {device_name} before {when}.")
+    print(f"  {len(restore_files)} file(s) from {snapshot.name}; your current save is kept as a new Pre-restore snapshot.")
+
+    if ask("Go ahead? [y/N]: ").strip().lower() != "y":
+        print("Nothing changed.")
+        return 1
+
+    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True)
+
+    if copied is None:
+        return 1
+
+    print(f"Done: {copied} file(s) put back. The next backup sends this save to the NAS.")
+    return 0
 
 
 def cmd_restore(args, config, platform):
@@ -1835,6 +2181,9 @@ def cmd_backup(args, config, platform):
 
     log.info("Log file: %s", log_file)
 
+    if not getattr(args, "dry_run", False):
+        backup_settings_to_nas(settings, platform)
+
     return 1 if failed else 0
 
 
@@ -1891,8 +2240,7 @@ def current_digest(game_folder, game_name):
     meta["adopted_from_v12"] = True
 
     try:
-        with open(game_folder / "meta.json", "w", encoding="utf-8") as f:
-            json.dump(meta, f, indent=4)
+        write_json_atomic(game_folder / "meta.json", meta)
     except OSError:
         pass
 
@@ -2106,6 +2454,10 @@ def cmd_sync(args, config, platform):
     setup_logging("Sync", device_name)
     primary, fallback = get_roots(settings, platform)
 
+    if holiday_mode(settings, platform):
+        log.error("Holiday mode is on - backups stay local. Switch it off in Settings (G) when you are home, then Sync.")
+        return 1
+
     if not primary or not fallback:
         log.error("Sync needs both BackupRoots and FallbackRoots set for %s.", platform)
         return 1
@@ -2311,7 +2663,7 @@ def pre_launch_check(game, settings, platform, device_name):
     if not local_files:
         use_remote = True
         log.info("No local save found - pulling the save from %s.", remote_device)
-    elif base is not None and base == local_digest and remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
+    elif base is not None and base == local_digest:          # nothing changed here since the last sync
         use_remote = True
         log.info("%s saved a newer version and nothing changed here - pulling it.", remote_device)
     else:
@@ -2341,6 +2693,11 @@ def pre_launch_check(game, settings, platform, device_name):
                        f"  {describe_side(len(remote_files), sum(p.stat().st_size for p in remote_files.values()), remote_newest)}\n\n"
                        f"Whichever you do not pick is kept in Versions.")
             labels = [f"Use the cloud save ({remote_device})", "Keep this device's save", "Cancel launch"]
+
+            if not enter_point_of_no_return():
+                log.warning("The game has already started - not asking about the cloud save now (nothing was changed).")
+                return True
+
             choice = prompt_choice(f"Save conflict - {name}", message, labels)
 
             if choice == 2:
@@ -2358,6 +2715,15 @@ def pre_launch_check(game, settings, platform, device_name):
         set_base(device_name, name, remote_digest)
         return True
 
+    if not nas_copy_complete(game_folder, remote_files):
+        log.warning("The cloud copy does not match its record (an upload may have been cut off) - keeping this "
+                    "device's save. The next backup from %s repairs the cloud copy.", remote_device)
+        return True
+
+    if not enter_point_of_no_return():
+        log.warning("The game has already started - not copying the cloud save in now (nothing was changed).")
+        return True
+
     changes = describe_restore(remote_files, local_files)
     copied = apply_restore(game, settings, platform, device_name, save_set,
                            remote_files, local_files, changes, True)
@@ -2369,6 +2735,133 @@ def pre_launch_check(game, settings, platform, device_name):
         set_base(device_name, name, remote_digest)
 
     return True
+
+
+# Before the game starts (cmd_launch): once the check is asking you, or copying a save into place, the game waits for
+# it to finish. If the time limit already started the game, the check must not ask or copy any more.
+LAUNCH_GATE = {"busy": False, "abandoned": False}
+LAUNCH_GATE_LOCK = threading.Lock()
+
+
+def enter_point_of_no_return():
+    """Called just before asking you or copying a save in. False = the game already started, so do nothing."""
+    with LAUNCH_GATE_LOCK:
+        if LAUNCH_GATE["abandoned"]:
+            return False
+
+        LAUNCH_GATE["busy"] = True
+        return True
+
+
+def leave_point_of_no_return():
+    with LAUNCH_GATE_LOCK:
+        LAUNCH_GATE["busy"] = False
+
+
+def pid_alive(pid):
+    """Is the program with this process number still running? (Windows and Linux)"""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+
+    if pid <= 0:
+        return False
+
+    if sys.platform.startswith("win"):
+        result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+        return str(pid) in result.stdout
+
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def claim_launch(device_name, game_name):
+    """
+    One 'launch' per game per device: returns the lock file when this launch owns the game, or None when another
+    launch of the same game is still running here (then this one starts the game without its own save sync, so two
+    wrappers never back up or pull the same save at once).
+    """
+    lock = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-launch-{safe_name(game_name)}.lock"
+
+    try:
+        if lock.exists() and pid_alive(lock.read_text(encoding="utf-8").strip()):
+            return None
+
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text(str(os.getpid()), encoding="utf-8")
+        return lock
+    except OSError:
+        return lock                  # cannot tell: behave as before
+
+
+PLAYING_MARKER = ".playing.json"
+PLAYING_FRESH_SECONDS = 300              # a heartbeat older than 5 minutes means that device stopped (or crashed)
+
+
+def playing_elsewhere(game_folder, device_name):
+    """(device, started) when ANOTHER device says it is playing this game right now, else None."""
+    marker = Path(game_folder) / PLAYING_MARKER
+
+    try:
+        if time.time() - marker.stat().st_mtime > PLAYING_FRESH_SECONDS:
+            return None
+
+        with open(marker, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+
+    if data.get("device") == device_name:
+        return None
+
+    return data.get("device") or "another device", data.get("started") or "?"
+
+
+def start_playing_marker(game_folder, device_name):
+    """
+    Writes '<game>/.playing.json' on the NAS and refreshes it every minute while the game runs, so the other device
+    can warn before starting the same game. Returns a stop function. Never stops the game if the NAS is gone.
+    """
+    marker = Path(game_folder) / PLAYING_MARKER
+    stop = threading.Event()
+    started = datetime.now().isoformat(timespec="seconds")
+
+    def beat():
+        try:
+            write_json_atomic(marker, {"device": device_name, "started": started,
+                                       "heartbeat": datetime.now().isoformat(timespec="seconds")})
+        except OSError:
+            pass
+
+    def loop():
+        while not stop.wait(60):
+            beat()
+
+    if not reachable(Path(game_folder).parent) or playing_elsewhere(game_folder, device_name):
+        return lambda: None              # NAS gone, or the other device's marker is fresh: leave its marker alone
+
+    beat()
+    threading.Thread(target=loop, daemon=True).start()
+
+    def finish():
+        stop.set()
+
+        try:
+            with open(marker, "r", encoding="utf-8") as f:
+                mine = json.load(f).get("device") == device_name
+
+            if mine:
+                marker.unlink()
+        except (OSError, ValueError):
+            pass
+
+    return finish
 
 
 def process_running(name):
@@ -2650,6 +3143,25 @@ def cmd_launch(args, config, platform):
 
     game = newest_switch_copy(game, platform)
     name = game["Name"]
+    launch_lock = claim_launch(device_name, name)
+
+    if launch_lock is None:
+        log.warning("%s is already running through another launch on this device - starting it without a second "
+                    "save sync (the first launch backs it up).", name)
+        return subprocess.run(command, cwd=cwd).returncode
+
+    try:
+        return launch_owned(game, command, cwd, args, settings, platform, device_name, log_file)
+    finally:
+        try:
+            launch_lock.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file):
+    """The rest of cmd_launch, run while this launch owns the game (see claim_launch)."""
+    name = game["Name"]
     started = datetime.now()
     record_played(device_name, name)
     log.info("Launching %s on %s", name, device_name)
@@ -2666,6 +3178,7 @@ def cmd_launch(args, config, platform):
 
         primary, fallback = get_roots(settings, platform)
         local_game = fallback / safe_name(name) if fallback else None
+        warn_if_clock_off(primary)
 
         # A save that was only backed up locally last time goes to the NAS first.
         if local_game and reachable(fallback) and (local_game / "Current").exists():
@@ -2674,6 +3187,21 @@ def cmd_launch(args, config, platform):
             finished, status = run_with_timeout(
                 lambda: push_to_nas(name, local_game, primary / safe_name(name), device_name), budget)
             log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
+
+        if game.get("PlayingWarning", settings.get("PlayingWarning", True)):
+            other = playing_elsewhere(primary / safe_name(name), device_name)
+
+            if other:
+                log.warning("%s says it is playing %s right now (since %s).", other[0], name, other[1])
+
+                if enter_point_of_no_return():
+                    choice = prompt_choice(f"Playing on {other[0]} - {name}",
+                                           f"{name}\n\n{other[0]} is playing this game right now (since {other[1]}).\n"
+                                           f"Playing on both at once makes two different saves (a conflict).",
+                                           ["Start here anyway", "Cancel launch"])
+
+                    if choice == 1:
+                        return False
 
         log.info("Step 3/3: looking for a newer save from another device ...")
         return pre_launch_check(game, settings, platform, device_name) is not False
@@ -2685,11 +3213,45 @@ def cmd_launch(args, config, platform):
     else:
         try:
             limit = float(settings.get("PreLaunchMaxSeconds", 120))
-            finished, proceed = run_with_timeout(before_the_game, limit)
+            box = {}
 
-            if not finished:
+            def checks():
+                try:
+                    box["proceed"] = before_the_game()
+                except Exception as error:
+                    box["error"] = error
+                finally:
+                    leave_point_of_no_return()
+
+            with LAUNCH_GATE_LOCK:
+                LAUNCH_GATE.update(busy=False, abandoned=False)
+
+            worker = threading.Thread(target=checks, daemon=True)
+            worker.start()
+            worker.join(limit)
+
+            # Never start the game half-way through a question or a save copy: wait for that to finish.
+            if worker.is_alive() and LAUNCH_GATE["busy"]:
+                log.info("Waiting for your answer / the save copy to finish before starting the game ...")
+
+            while worker.is_alive() and LAUNCH_GATE["busy"]:
+                worker.join(1)
+
+            with LAUNCH_GATE_LOCK:
+                timed_out = worker.is_alive() and not LAUNCH_GATE["busy"]
+
+                if timed_out:
+                    LAUNCH_GATE["abandoned"] = True    # too late now: the check must not ask or copy later
+
+            if timed_out:
                 log.warning("The checks before the game took more than %d seconds - starting the game anyway.", limit)
-            elif proceed is False:
+            elif worker.is_alive():
+                worker.join()                          # it started asking at the very last moment: let it finish
+
+            if "error" in box:
+                raise box["error"]
+
+            if box.get("proceed") is False:
                 log.info("Launch cancelled by the user.")
                 return 1
         except Exception:
@@ -2702,7 +3264,19 @@ def cmd_launch(args, config, platform):
             log.exception("Could not bring the emulators' copies in step - starting anyway")
 
     stop_timer = start_timer_backups(game, settings, platform, device_name)
-    exit_code = subprocess.run(command, cwd=cwd).returncode
+    stop_playing = lambda: None
+    primary_root, _ = get_roots(settings, platform)
+
+    if primary_root and game.get("PlayingWarning", settings.get("PlayingWarning", True)):
+        try:
+            stop_playing = start_playing_marker(primary_root / safe_name(name), device_name)
+        except Exception:
+            log.exception("Could not write the 'playing now' marker (carrying on)")
+
+    try:
+        exit_code = subprocess.run(command, cwd=cwd).returncode
+    finally:
+        stop_playing()
 
     if stop_timer is not None:
         stop_timer.set()
@@ -2724,12 +3298,15 @@ def cmd_launch(args, config, platform):
     result, nas_status = "failed", "not attempted"
 
     try:
-        BACKUP_LOCK.acquire(timeout=30)      # let a timed backup that is mid-way finish first
+        got_lock = BACKUP_LOCK.acquire(timeout=600)      # let a timed backup that is mid-way finish first
+
+        if not got_lock:
+            log.warning("A timed backup is still busy after 10 minutes - backing up anyway.")
 
         try:
             result, nas_status = post_game_backup(game, settings, platform, device_name, args.force_nas)
         finally:
-            if BACKUP_LOCK.locked():
+            if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
 
         notes = {"backed_up": "Save backed up.", "unchanged": "Save already up to date.",
@@ -2915,12 +3492,15 @@ def cmd_launchgroup(args, config, platform):
     summary = {}
 
     try:
-        BACKUP_LOCK.acquire(timeout=30)
+        got_lock = BACKUP_LOCK.acquire(timeout=600)      # let a timed backup that is mid-way finish first
+
+        if not got_lock:
+            log.warning("A timed backup is still busy after 10 minutes - backing up anyway.")
 
         try:
             summary = count_results(backup_group(games, settings, platform, device_name))
         finally:
-            if BACKUP_LOCK.locked():
+            if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
 
         log.info("Final group backup: %s", ", ".join(f"{k}={v}" for k, v in sorted(summary.items())))
@@ -3144,6 +3724,10 @@ def edit_games_json(change):
         json.dump(data, f, indent=4, ensure_ascii=False)
 
     os.replace(temp, CONFIG_PATH)
+
+    if SHARED["platform"]:                      # 14.7.0: the other device sees the change straight away
+        share_settings(data.get("Settings", {}), SHARED["platform"], interactive=False, quiet=True)
+
     return backup
 
 
@@ -3366,6 +3950,10 @@ SETTING_ITEMS = [
     ("NAS backup folder on this device", "BackupRoots", None, "text", "e.g. N:/ or /home/deck/nas"),
     ("Local backup folder on this device", "FallbackRoots", None, "text", "used when the NAS is unreachable"),
     ("Show a progress line after N seconds (slow steps)", None, "ProgressAfterSeconds", "float", "default 2"),
+    ("Delete this device's logs older than N days (0 = keep all)", None, "KeepLogDays", "int", "default 0"),
+    ("Warn if the other device is playing the same game", None, "PlayingWarning", "bool", "default on"),
+    ("Holiday mode: local backups only, no NAS (all devices)", None, "HolidayMode", "bool", "default off; Sync when home"),
+    ("Share Games.json, MyIDs and title lists through the NAS", None, "SharedConfig", "bool", "default on; this device only"),
 ]
 
 
@@ -3444,7 +4032,10 @@ def cmd_settings(args, config, platform):
 
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
-                 "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat"]
+                 "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat",
+                 "CHANGES.txt"]
+REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
+                  "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
 REPLACE_FILES = ["Games.catalogue.json"]
 UPGRADE_BACKUPS = BACKUP_UPGRADES
@@ -3456,6 +4047,100 @@ def read_version(path):
         return match.group(1) if match else "unknown"
     except OSError:
         return "unknown"
+
+
+NAS_UPDATES = "_GameSaveManager updates"        # on the NAS: packages one device installed, for the other device
+
+
+def nas_update_folders(config, platform):
+    """The NAS folder where installed packages are shared between devices, as a tuple (empty if unreachable)."""
+    try:
+        primary, _ = get_roots(config.get("Settings", {}), platform)
+    except Exception:
+        return ()
+
+    if primary and reachable(primary):
+        return (primary / NAS_UPDATES,)
+
+    return ()
+
+
+def version_key(text):
+    """'14.6.10' -> (14, 6, 10) so versions compare as numbers, not text."""
+    return tuple(int(part) for part in re.findall(r"\d+", str(text))[:4])
+
+
+def show_whats_new(lines=25):
+    """
+    First start after an Upgrade: prints the top of CHANGES.txt once, then remembers the version in
+    State/last-seen-version.txt so it is not shown again. Never stops the program if anything goes wrong.
+    """
+    try:
+        seen_file = SCRIPT_DIR / "State" / "last-seen-version.txt"
+        seen = seen_file.read_text(encoding="utf-8").strip() if seen_file.exists() else ""
+
+        if seen == __version__:
+            return
+
+        changes = SCRIPT_DIR / "CHANGES.txt"
+
+        if seen and changes.exists():
+            text = changes.read_text(encoding="utf-8", errors="replace").splitlines()[:lines]
+            _ProgramLogTee.paused = True       # words like "missing" in the change list are not problems to log
+
+            try:
+                print(f"\n=== What's new in {__version__} (you had {seen}) ===")
+                print("\n".join(text))
+                print("=== (full list in CHANGES.txt) ===")
+            finally:
+                _ProgramLogTee.paused = False
+
+        seen_file.parent.mkdir(parents=True, exist_ok=True)
+        seen_file.write_text(__version__, encoding="utf-8")
+    except Exception:
+        pass
+
+
+def newer_on_nas(config, platform):
+    """(version, zip path) of the newest package on the NAS that is newer than this program, else None."""
+    import zipfile
+
+    best = None
+
+    for folder in nas_update_folders(config, platform):
+        for zip_path in folder.glob("*.zip") if folder.is_dir() else []:
+            try:
+                with zipfile.ZipFile(zip_path) as archive:
+                    name = next((n for n in archive.namelist() if n.endswith("savemanager.py")), None)
+
+                    if not name:
+                        continue
+
+                    found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(name).decode("utf-8", "ignore"))
+            except (zipfile.BadZipFile, OSError):
+                continue
+
+            if found and version_key(found.group(1)) > version_key(__version__):
+                if best is None or version_key(found.group(1)) > version_key(best[0]):
+                    best = (found.group(1), zip_path)
+
+    return best
+
+
+def share_package_on_nas(source, config, platform):
+    """After installing from a zip, put a copy on the NAS so the other device's 'upgrade' lists it."""
+    for folder in nas_update_folders(config, platform):
+        try:
+            folder.mkdir(exist_ok=True)
+            target = folder / source.name
+
+            if not target.exists():
+                copy_atomic(source, target)
+
+            print(f"A copy is on the NAS for your other device: {target}")
+            print("  (on that device: Upgrade, menu U, lists it)")
+        except OSError as error:
+            print(f"(Could not put a copy on the NAS: {error})")
 
 
 def cmd_upgrade(args, config, platform):
@@ -3488,7 +4173,7 @@ def cmd_upgrade(args, config, platform):
         # look for a downloaded package in this folder and in Downloads
         found = []
 
-        for folder in (SCRIPT_DIR, Path.home() / "Downloads", BACKUP_PACKAGES):
+        for folder in (SCRIPT_DIR, Path.home() / "Downloads", BACKUP_PACKAGES) + nas_update_folders(config, platform):
             for zip_path in folder.glob("*.zip") if folder.exists() else []:
                 try:
                     with zipfile.ZipFile(zip_path) as archive:
@@ -3527,8 +4212,18 @@ def cmd_upgrade(args, config, platform):
     work = Path(tempfile.mkdtemp(prefix="gsm-upgrade-"))
 
     if source.is_file() and source.suffix.lower() == ".zip":
-        with zipfile.ZipFile(source) as archive:
-            archive.extractall(work)
+        try:
+            with zipfile.ZipFile(source) as archive:
+                broken = archive.testzip()                  # 14.7.1: a half-copied package is refused
+
+                if broken is None:
+                    archive.extractall(work)
+        except (zipfile.BadZipFile, OSError) as error:
+            broken = str(error)
+
+        if broken is not None:
+            print(f"That package is damaged ({broken}). Nothing was installed.")
+            return 1
 
         root = work
     else:
@@ -3549,6 +4244,17 @@ def cmd_upgrade(args, config, platform):
     if new_dir.resolve() == SCRIPT_DIR.resolve():
         print("That is this same folder - nothing to do.")
         return 0
+
+    for name in PROGRAM_FILES:                              # 14.7.1: never install a program file that cannot start
+        if name.endswith(".py") and (new_dir / name).exists():
+            try:
+                compile((new_dir / name).read_text(encoding="utf-8-sig"), name, "exec")
+            except (SyntaxError, ValueError, OSError) as error:
+                print(f"{name} in that package is damaged ({error}). Nothing was installed.")
+                return 1
+
+    if version_key(new_version) < version_key(old_version):
+        print(f"Note: that package is OLDER than the installed version ({new_version} < {old_version}).")
 
     if ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
@@ -3629,6 +4335,7 @@ def cmd_upgrade(args, config, platform):
 
     # keep the package you installed from, out of the main folder
     if source.is_file() and source.suffix.lower() == ".zip":
+        share_package_on_nas(source, config, platform)
         BACKUP_PACKAGES.mkdir(parents=True, exist_ok=True)
         kept = BACKUP_PACKAGES / source.name
 
@@ -3649,6 +4356,12 @@ def cmd_upgrade(args, config, platform):
 
     print(f"\nUpdated: {', '.join(copied) or '-'}")
     print(f"Merged:  {', '.join(merged) or '-'}")
+    plog.info("UPGRADE  %s -> %s  updated: %s", old_version, new_version, ", ".join(copied) or "-")
+    still_missing = [name for name in REQUIRED_FILES if not (SCRIPT_DIR / name).exists()]
+
+    if still_missing:
+        print(f"WARNING: still missing next to the program: {', '.join(still_missing)}. "
+              f"Some menu items will not work until a package that has them is installed.")
     print(f"The old version {old_version} is kept in  Backups/Program versions/{backup.name}  (undo with: upgrade --rollback)")
     print("Restart the program to use the new version.")
     return 0
@@ -3714,8 +4427,9 @@ def analyze_for_pull(game, settings, platform, device_name, root):
         return "pull", details
 
     if base is not None and base == local_digest:
-        # the NAS copy changed since we last synced - only fetch it when it really is the newer one
-        return ("pull" if details["remote_newest"] > details["local_newest"] + TIME_TOLERANCE_SECONDS else "conflict"), details
+        # Nothing changed HERE since we last synced, so the NAS copy is the other device's newer work (or a restore
+        # it chose on purpose), whatever the file dates say. Safe: apply_restore keeps a Pre-restore snapshot first.
+        return "pull", details
 
     if base is None and details["remote_newest"] <= details["local_newest"] + TIME_TOLERANCE_SECONDS:
         return "local_ahead", details
@@ -3723,7 +4437,30 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     return "conflict", details
 
 
+def nas_copy_complete(game_folder, remote_files):
+    """
+    True when the backup's Current really holds what its meta.json says (the digest matches), so it is safe to copy
+    into a game save. False means an upload was cut off or the files were changed by hand: do not pull it.
+    Old folders without a digest are trusted as before.
+    """
+    expected = read_meta(game_folder).get("digest")
+
+    if not expected:
+        return True
+
+    if remote_files and folder_digest(remote_files) == expected:
+        return True
+
+    everything = list_files(Path(game_folder) / "Current", [], [])     # the writing device may use other Include rules
+    return bool(everything) and folder_digest(everything) == expected
+
+
 def do_pull(game, settings, platform, device_name, details):
+    if not nas_copy_complete(details["game_folder"], details["remote_files"]):
+        log.warning("%s: the NAS copy does not match its record (an upload may have been cut off) - not fetching it. "
+                    "Your save is unchanged; the next backup from the other device repairs the NAS copy.", game["Name"])
+        return False
+
     changes = describe_restore(details["remote_files"], details["local_files"])
     copied = apply_restore(game, settings, platform, device_name, details["save_set"],
                            details["remote_files"], details["local_files"], changes, True)
@@ -3883,6 +4620,21 @@ def cmd_syncall(args, config, platform):
     if failed:
         log.warning("  Problems: %s", ", ".join(failed))
 
+    backup_settings_to_nas(settings, platform)
+
+    try:
+        write_rules_to_nas(config, platform)
+        differ = rules_differences(config, platform)
+
+        if differ:
+            log.warning("  These games use DIFFERENT Include/Exclude rules on another device, so their saves can never")
+            log.warning("  match (endless conflicts). Make the rules the same in both Games.json files:")
+
+            for device, name in differ[:20]:
+                log.warning("      %s  (on %s)", name, device)
+    except Exception as error:
+        log.warning("Could not compare the file rules with the other device (%s).", error)
+
     return 1 if failed else 0
 
 
@@ -3927,6 +4679,195 @@ def cmd_launchoption(args, config, platform):
 # ----------------------------------------------------------------------
 # Menu (what you get when you double-click / run with no arguments)
 # ----------------------------------------------------------------------
+LOW_SPACE_BYTES = 2 * 1024 ** 3            # Status warns when a backup folder has less free space than this
+
+
+KNOWN_GAME_KEYS = [
+    "Name", "Source", "Process", "Platform", "Category", "Catagory", "Include", "Exclude", "Locations", "Hidden",
+    "Favourite", "Pinned", "LastBackup", "BackupCount", "PlayCount", "Launcher", "SteamAppID", "SteamSetup", "SkipOn",
+    "ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "ForceNAS", "PlayingWarning", "SkipLaunchChecks",
+    "PerFileSource", "PerFileGlob", "PerFileLabel", "PerGameSource", "PerGameFilter", "PerGameFolder", "PerGameLabel",
+    "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
+    "SwitchTitleID"]
+KNOWN_SETTING_KEYS = [
+    "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
+    "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "Variables", "DeviceName", "NasReachableSeconds"]
+KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
+
+
+def config_typos(data):
+    """
+    14.7.1: keys in Games.json that look like a slip of a key the program reads ("Catagory" is accepted already;
+    "SourceSteamdeck", "Proccess", "VersionCont" are not and would be ignored silently). Only near misses are
+    listed - your own extra keys (notes, alternative paths) are left alone. Returns text lines; reads only.
+    """
+    import difflib
+
+    def near(key, known):
+        if key in known:
+            return None
+
+        lower = {name.lower(): name for name in known}
+
+        if key.lower() in lower:
+            return lower[key.lower()]                      # only the letter case differs
+
+        if len(key) < 6:
+            return None
+
+        close = difflib.get_close_matches(key, known, n=1, cutoff=0.9)
+        return close[0] if close else None
+
+    game_keys = set(KNOWN_GAME_KEYS)
+    game_keys.update(name + suffix for name in KNOWN_GAME_KEYS for suffix in KEY_SUFFIXES
+                     if name.endswith("Source") or name == "Process")
+    setting_keys = set(KNOWN_SETTING_KEYS) | {item[2] or item[1] for item in SETTING_ITEMS}
+    found = []
+
+    try:
+        for key in data.get("Settings", {}):
+            match = near(key, setting_keys)
+
+            if match:
+                found.append(f'Settings: "{key}" - did you mean "{match}"?')
+
+        for game in data.get("Games", []):
+            if not isinstance(game, dict):
+                continue
+
+            for key in game:
+                match = near(key, game_keys)
+
+                if match:
+                    found.append(f'{game.get("Name", "(no name)")}: "{key}" - did you mean "{match}"?')
+    except (AttributeError, TypeError):
+        pass
+
+    return found
+
+
+def cmd_status(args, config, platform):
+    """
+    One screen that answers "is everything OK?": version, device, Holiday mode, NAS reachable, clock,
+    backups waiting to upload, games being played on the other device, unfinished uploads, newer program on the NAS.
+    Read only: it changes nothing.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    primary, fallback = get_roots(settings, platform)
+
+    print()
+    print(f"  Game Save Manager {__version__} on {device_name} ({platform})")
+
+    if holiday_mode(settings, platform):
+        print("  HOLIDAY MODE is on: backups stay local; the NAS is not used.")
+
+    nas_ok = bool(primary) and reachable(primary)
+
+    def free_space(folder):
+        """14.7.1: ', 123.4 GB free' (with a warning under 2 GB), or '' when it cannot be read."""
+        try:
+            free = shutil.disk_usage(folder).free
+        except (OSError, ValueError):
+            return ""
+
+        return f", {human_size(free)} free" + ("  ** LOW: backups may fail **" if free < LOW_SPACE_BYTES else "")
+
+    if primary:
+        print(f"  NAS folder: {primary}  ->  {'reachable' + free_space(primary) if nas_ok else 'NOT reachable'}")
+
+    if fallback:
+        fallback_ok = reachable(fallback)
+        print(f"  Local fallback: {fallback}  ->  {'reachable' + free_space(fallback) if fallback_ok else 'NOT reachable'}")
+
+    if nas_ok:
+        skew = clock_skew(primary)
+
+        if skew is not None and abs(skew) > 120:
+            print(f"  Clock: this device is {abs(int(skew))} s {'ahead of' if skew > 0 else 'behind'} the NAS.")
+
+    if not shared_enabled(settings, platform):
+        print("  Shared settings: off on this device (SharedConfig).")
+    elif nas_ok:
+        try:
+            with open(Path(primary) / SHARED_FOLDER / "last-change.json", "r", encoding="utf-8") as f:
+                last = json.load(f)
+            print(f"  Shared settings: on. Last change: {last.get('file')} by {last.get('device')} at {last.get('when')}.")
+        except (OSError, ValueError):
+            print("  Shared settings: on (nothing shared yet).")
+
+    waiting, playing, unfinished = [], [], []
+
+    if fallback and reachable(fallback):
+        for game_folder in sorted(Path(fallback).iterdir()):
+            if not game_folder.is_dir():
+                continue
+
+            local_when = read_meta(game_folder).get("last_backup") or ""
+
+            if not local_when:
+                continue
+
+            nas_when = read_meta(Path(primary) / game_folder.name).get("last_backup") or "" if nas_ok else ""
+
+            if local_when > nas_when:
+                waiting.append(game_folder.name)
+
+    if nas_ok:
+        for game_folder in sorted(Path(primary).iterdir()):
+            if not game_folder.is_dir() or game_folder.name.startswith(("_", ".")):
+                continue
+
+            other = playing_elsewhere(game_folder, device_name)
+
+            if other:
+                playing.append(f"{game_folder.name} (on {other[0]} since {other[1]})")
+
+            if (game_folder / PUSH_MARKER).exists():
+                unfinished.append(game_folder.name)
+
+    def show(title, items, empty):
+        if not items:
+            print(f"  {empty}")
+            return
+
+        print(f"  {title} ({len(items)}):")
+
+        for item in items[:20]:
+            print(f"     - {item}")
+
+        if len(items) > 20:
+            print(f"     ... and {len(items) - 20} more")
+
+    show("Local backups waiting to upload", waiting, "No local backups waiting to upload.")
+
+    if nas_ok:
+        show("Being played on another device now", playing, "No game is being played on another device.")
+        show("Unfinished uploads (an upload stopped part way)", unfinished, "No unfinished uploads.")
+
+        try:
+            newer = newer_on_nas(config, platform)
+        except Exception:
+            newer = None
+
+        if newer:
+            print(f"  A newer program ({newer[0]}) is on the NAS: use Upgrade to install it.")
+
+    if waiting and nas_ok and not holiday_mode(settings, platform):
+        print("  Tip: run 'sync' (or Sync all) to upload the waiting backups now.")
+
+    try:                                                    # 14.7.1: likely typing mistakes in Games.json
+        typos = config_typos(read_games_json()[0])
+    except Exception:
+        typos = []
+
+    if typos:
+        show("Games.json: keys that look mistyped (the program ignores them)", typos, "")
+
+    return 0
+
+
 def cmd_recent(args, config, platform):
     """Recently backed-up games, read from each game's meta.json (newest first)."""
     settings = config.get("Settings", {})
@@ -4009,13 +4950,21 @@ def run_module(module_name, config, platform, args):
     """Runs categories.py / switchunify.py (they sit next to this file)."""
     sys.path.insert(0, str(SCRIPT_DIR))
 
+    plog.info("TOOL     %s", module_name)
+
     try:
         module = __import__(module_name)
     except ImportError as error:
+        plog.error("TOOL     %s could not be loaded from %s: %s", module_name, SCRIPT_DIR, error)
         print(f"{module_name}.py is missing next to the program ({error}). Install the full package with Upgrade.")
         return 1
 
-    return module.run(sys.modules[__name__], config, platform, args)
+    try:
+        return module.run(sys.modules[__name__], config, platform, args)
+    except Exception as error:
+        plog.exception("TOOL     %s stopped with an error", module_name)
+        print(f"{module_name} stopped with an error: {error}\nFull details: {program_log_path()}")
+        return 1
 
 
 def tools_menu(config, platform):
@@ -4036,6 +4985,9 @@ def tools_menu(config, platform):
         ("Restore a game", lambda: cmd_restore(argparse.Namespace(game=None), config, platform)),
         ("List games", lambda: cmd_list(argparse.Namespace(), config, platform)),
         ("Recently backed up", lambda: cmd_recent(argparse.Namespace(count=15), config, platform)),
+        ("Status (is everything OK?)", lambda: cmd_status(argparse.Namespace(), config, platform)),
+        ("Share settings now (Games.json, MyIDs, title lists via the NAS)",
+         lambda: cmd_share(argparse.Namespace(), config, platform)),
     ]
 
     if primary and fallback:
@@ -4068,7 +5020,15 @@ def tools_menu(config, platform):
             return 0
 
         if choice.isdigit() and 1 <= int(choice) <= len(items):
-            items[int(choice) - 1][1]()
+            label, action = items[int(choice) - 1]
+            plog.info("TOOLS    %s", label)
+
+            try:
+                action()
+            except Exception as error:
+                plog.exception("TOOLS    '%s' stopped with an error", label)
+                print(f"\n'{label}' stopped with an error: {error}\nFull details: {program_log_path()}")
+
             ask("\nPress Enter to continue...")
 
 
@@ -4181,11 +5141,7 @@ def load_menu_state(device_name):
 
 
 def save_menu_state(device_name, state):
-    path = menu_state_file(device_name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=4)
+    write_json_atomic(menu_state_file(device_name), state)
 
 
 def record_played(device_name, game_name):
@@ -5142,6 +6098,8 @@ def game_menu(game, config, platform):
         print(f" 6  {'Remove from favourites' if game_flag(state, game, 'Favourite') else 'Add to favourites'}")
         print(f" 7  {'Unhide' if game_flag(state, game, 'Hidden') else 'Hide'}")
         print(f" 8  Set category (now: {', '.join(game_categories(game, state)) or '-'})")
+        print(" 9  Undo the last restore / pull on this device")
+        print("10  Pin / unpin a version (never deleted)")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -5169,6 +6127,12 @@ def game_menu(game, config, platform):
         elif choice == "8":
             text = ask("Category (comma separated, empty = use the platform): ").strip()
             set_category(device_name, game, text)
+        elif choice == "9":
+            undo_last_restore(game, config, platform)
+            ask("\nPress Enter to continue...")
+        elif choice == "10":
+            pin_version_menu(game, config, platform)
+            ask("\nPress Enter to continue...")
 
 
 def monitor_game(game, config, platform):
@@ -5263,6 +6227,10 @@ def service_menu(config, platform):
         print()
         print("=" * 52)
         print(f" Game Save Manager v{__version__}   {device_name} ({platform})")
+
+        if holiday_mode(settings, platform):
+            print(" HOLIDAY MODE: saves stay local. Switch off in G Settings when home, then Y.")
+
         print("=" * 52)
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
@@ -5424,6 +6392,573 @@ def relaunch_in_terminal(argv):
     return True
 
 
+LEFTOVER_AGE_SECONDS = 7200          # the same 2 hours other devices wait for an upload marker
+
+
+def remove_leftovers(folder):
+    """
+    Deletes temporary files an interrupted copy left behind ('.part' from copy_atomic, '.tmp' from write_json_atomic),
+    but only ones older than 2 hours, so a copy another device is making right now is never touched.
+    Returns how many were removed.
+    """
+    removed = 0
+    folder = Path(folder)
+
+    if not folder.is_dir():
+        return 0
+
+    for path in folder.rglob("*"):
+        try:
+            if path.is_file() and path.name.endswith((".part", ".tmp")) and time.time() - path.stat().st_mtime > LEFTOVER_AGE_SECONDS:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+
+    return removed
+
+
+def tidy_old_logs(settings, device_name):
+    """Settings.KeepLogDays (0 = keep every log, the default): deletes this device's run logs older than that."""
+    try:
+        days = float(settings.get("KeepLogDays", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+    if days <= 0:
+        return 0
+
+    folder = SCRIPT_DIR / "Logs" / safe_name(device_name)
+    cutoff = time.time() - days * 86400
+    removed = 0
+
+    for path in folder.glob("*.log") if folder.is_dir() else []:
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+
+    return removed
+
+
+# ----------------------------------------------------------------------
+# Shared settings on the NAS (14.7.0)
+# ----------------------------------------------------------------------
+# Games.json, MyIDs.json and the title/category lists live in <NAS>/_GameSaveManager shared/ as well as next to the
+# program. At start (and when you quit) each device compares three copies of each file:
+#   base   = the copy this device and the NAS last agreed on (State/shared-base/<file>)
+#   mine   = this device's file now
+#   shared = the NAS copy now
+# A side that still equals the base did not change, so the other side's change is taken. If BOTH changed the same
+# setting, this device's value is kept and the difference is listed (and logged). Different games, different
+# settings and different IDs changed on each device are all kept - nothing is thrown away.
+SHARED_FOLDER = "_GameSaveManager shared"
+SHARED_FILES = ["Games.json", "MyIDs.json", "Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]
+LOCAL_ONLY_SETTINGS = {"SharedConfig", "DeviceName", "HolidayMode"}        # Settings keys that never leave this device
+SHARED_BASE = SCRIPT_DIR / "State" / "shared-base"
+SHARED_HISTORY_KEEP = 20                                     # dated NAS copies kept in <shared>/history
+SHARED = {"platform": None, "busy": False}                  # filled in by run(); lets edit_games_json share at once
+_MISSING = object()
+
+
+def shared_enabled(settings, platform):
+    """Settings.SharedConfig: true (default), false, or { "SteamDeck": false } for one device."""
+    value = settings.get("SharedConfig", True)
+
+    if isinstance(value, dict):
+        value = value.get(platform, True)
+
+    return not (value is False or str(value).lower() in ("false", "off", "no", "0"))
+
+
+def shared_folder(settings, platform):
+    """<NAS>/_GameSaveManager shared, or None when sharing is off, in Holiday mode, or the NAS is not reachable."""
+    if not shared_enabled(settings, platform):
+        return None
+
+    primary, _ = get_roots(settings, platform)       # None in Holiday mode
+
+    if not primary or not reachable(primary):
+        return None
+
+    return primary / SHARED_FOLDER
+
+
+def _read_json(path, notes_allowed=False):
+    """(data, had_notes) - data is _MISSING when the file does not exist; raises ValueError if it is not valid JSON."""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return _MISSING, False
+
+    had_notes = notes_allowed and any(line.lstrip().startswith("#") for line in text.splitlines())
+
+    if notes_allowed:
+        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+    return json.loads(text), had_notes
+
+
+def _named_list(value):
+    """True for a list like Games: every item is a {...} with a Name."""
+    return isinstance(value, list) and all(isinstance(item, dict) and "Name" in item for item in value)
+
+
+def merge3(base, mine, theirs, where, conflicts):
+    """
+    Three-way merge (like git does for text, but per setting): returns the merged value and adds
+    (where, mine, theirs) to conflicts when both sides changed the same thing differently (mine is kept).
+    """
+    if mine == theirs:
+        return mine
+
+    if mine == base:
+        return theirs              # only the other side changed it (or added / deleted it)
+
+    if theirs == base:
+        return mine                # only this side changed it
+
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        old = base if isinstance(base, dict) else {}
+        merged = {}
+
+        for key in list(mine) + [k for k in theirs if k not in mine]:
+            value = merge3(old.get(key, _MISSING), mine.get(key, _MISSING), theirs.get(key, _MISSING),
+                           where + [str(key)], conflicts)
+
+            if value is not _MISSING:
+                merged[key] = value
+
+        return merged
+
+    if _named_list(mine) and _named_list(theirs):
+        # Games: matched by Name (any letter case), so each game merges on its own and the order of mine is kept
+        def by_name(items):
+            return {str(item["Name"]).lower(): item for item in items}
+
+        old = by_name(base) if _named_list(base) else {}
+        mine_map, theirs_map = by_name(mine), by_name(theirs)
+
+        if len(mine_map) != len(mine) or len(theirs_map) != len(theirs):
+            # 14.7.1: two games with the same name - merging by name would drop one, so nothing is merged here
+            conflicts.append((where + ["(two games share a name)"], "this device's list", "the other device's list"))
+            return mine
+
+        merged = []
+
+        for key in list(mine_map) + [k for k in theirs_map if k not in mine_map]:
+            label = (mine_map.get(key) or theirs_map.get(key))["Name"]
+            value = merge3(old.get(key, _MISSING), mine_map.get(key, _MISSING), theirs_map.get(key, _MISSING),
+                           where + [str(label)], conflicts)
+
+            if value is not _MISSING:
+                merged.append(value)
+
+        return merged
+
+    conflicts.append((where, mine, theirs))
+    return mine if mine is not _MISSING else theirs     # changed-vs-deleted keeps the changed one
+
+
+def _to_shared(name, data):
+    """The part of a file that is shared: Games.json without this device's LOCAL_ONLY_SETTINGS."""
+    if name != "Games.json" or not isinstance(data, dict):
+        return data
+
+    data = json.loads(json.dumps(data))
+    settings = data.get("Settings")
+
+    if isinstance(settings, dict):
+        for key in LOCAL_ONLY_SETTINGS:
+            settings.pop(key, None)
+
+    return data
+
+
+def _with_local(name, shared, local):
+    """Puts this device's LOCAL_ONLY_SETTINGS back into a shared Games.json before it is saved here."""
+    if name != "Games.json" or not isinstance(shared, dict) or not isinstance(local, dict):
+        return shared
+
+    data = json.loads(json.dumps(shared))
+
+    for key in LOCAL_ONLY_SETTINGS:
+        if key in local.get("Settings", {}):
+            data.setdefault("Settings", {})[key] = local["Settings"][key]
+
+    return data
+
+
+def _short(value):
+    text = "(not there)" if value is _MISSING else json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 70 else text[:67] + "..."
+
+
+def _save_local(name, data):
+    """Saves a file next to the program, keeping a dated copy of the old one (Backups/Shared/<file>.bak-...)."""
+    path = SCRIPT_DIR / name
+
+    if path.exists():
+        folder = BACKUP_GAMES if name == "Games.json" else BACKUP_DIR / "Shared"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(path, folder / f"{name}.bak-{stamp}")
+
+        for old in sorted(folder.glob(f"{name}.bak-*"))[:-KEEP_GAMES_BACKUPS]:
+            old.unlink()
+
+    write_json_atomic(path, data, ensure_ascii=False)
+
+    if name == "MyIDs.json":
+        _MYIDS_CACHE.clear()
+
+
+def _save_shared(folder, name, data, device_name):
+    """Saves the NAS copy, keeping a dated copy of the old one in <shared>/history."""
+    target = folder / name
+
+    if target.exists():
+        history = folder / "history"
+        history.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        shutil.copy2(target, history / f"{name}.{stamp}.json")
+
+        for old in sorted(history.glob(f"{name}.*.json"))[:-SHARED_HISTORY_KEEP]:
+            old.unlink()
+
+    write_json_atomic(target, data, ensure_ascii=False)
+    write_json_atomic(folder / "last-change.json", {"device": device_name, "file": name,
+                                                    "when": datetime.now().isoformat(timespec="seconds")})
+
+
+def share_settings(settings, platform, interactive=False, quiet=False):
+    """
+    Brings Games.json, MyIDs.json and the title/category lists in step with <NAS>/_GameSaveManager shared.
+    Returns the names of the files that changed HERE (so the caller can reload them). Never stops the program.
+    """
+    if SHARED["busy"]:
+        return []
+
+    SHARED["busy"] = True
+    changed_here = []
+
+    try:
+        folder = shared_folder(settings, platform)
+
+        if folder is None:
+            return []
+
+        device_name = get_device_name(settings, platform)
+        folder.mkdir(parents=True, exist_ok=True)
+
+        with Progress("Sharing settings with the NAS", total=len(SHARED_FILES)) as bar:      # 14.7.1: a slow NAS shows
+            for name in SHARED_FILES:
+                bar.step(name)
+
+                try:
+                    result = _share_one(folder, name, settings, platform, device_name, interactive, quiet)
+                except Exception as error:
+                    plog.exception("SHARED   %s: not shared this time", name)
+
+                    if not quiet:
+                        print(f"Shared settings: {name} was not shared this time ({error}).")
+
+                    continue
+
+                if result == "here":
+                    changed_here.append(name)
+
+        return changed_here
+    except Exception:
+        plog.exception("SHARED   stopped with an error")
+        return changed_here
+    finally:
+        SHARED["busy"] = False
+
+
+def _share_one(folder, name, settings, platform, device_name, interactive, quiet):
+    """One file. Returns 'here' (this device's file changed), 'nas' (NAS copy changed), or '' (nothing to do)."""
+    local_path, nas_path, base_path = SCRIPT_DIR / name, folder / name, SHARED_BASE / name
+    local, had_notes = _read_json(local_path, notes_allowed=(name == "Games.json"))
+
+    try:
+        nas, _ = _read_json(nas_path)
+    except ValueError:
+        plog.error("SHARED   %s on the NAS is not valid JSON - left alone, this device's copy used", name)
+
+        if not quiet:
+            print(f"Shared settings: the NAS copy of {name} is damaged (not valid JSON). It was left alone; "
+                  f"older copies are in {folder / 'history'}.")
+        return ""
+
+    base, _ = _read_json(base_path)
+    mine = _to_shared(name, local)
+
+    if mine is _MISSING and nas is _MISSING:
+        return ""
+
+    if mine is _MISSING:
+        # 14.7.1: the file is not on this device (new device, or it was deleted here). A whole file is never
+        # removed from the NAS because of that: forget the base so the NAS copy is simply fetched again.
+        base = _MISSING
+
+    if nas is _MISSING:                                    # first device: put this one on the NAS
+        _save_shared(folder, name, mine, device_name)
+        write_json_atomic(base_path, mine, ensure_ascii=False)
+        plog.info("SHARED   %s put on the NAS (first copy)", name)
+        return "nas"
+
+    if base is _MISSING and mine is not _MISSING and mine != nas:
+        # First time on this device and the two copies differ: which one wins where they disagree?
+        conflicts = []
+        merged = merge3(_MISSING, mine, nas, [], conflicts)
+
+        if conflicts:
+            if not interactive:
+                plog.info("SHARED   %s: first share waits for the menu (%d differences)", name, len(conflicts))
+                return ""
+
+            who = "the other device"
+
+            try:
+                with open(folder / "last-change.json", "r", encoding="utf-8") as f:
+                    who = json.load(f).get("device") or who
+            except (OSError, ValueError):
+                pass
+
+            print(f"\nShared settings: {name} here and the shared copy on the NAS (from {who}) differ in "
+                  f"{len(conflicts)} place(s). Everything that is only on one side is kept either way.")
+
+            for where, a, b in conflicts[:8]:
+                print(f"   {' > '.join(where) or name}:  here {_short(a)}   |   NAS {_short(b)}")
+
+            if len(conflicts) > 8:
+                print(f"   ... and {len(conflicts) - 8} more")
+
+            pick = ask(f"Where they differ, keep  T = this device's   S = the shared copy ({who})   "
+                       f"Enter = decide later: ").strip().lower()
+
+            if pick == "s":
+                merged = merge3(_MISSING, nas, mine, [], [])          # same merge, other side wins disagreements
+            elif pick != "t":
+                return ""
+
+        if merged != mine and had_notes and not _notes_ok(interactive):
+            return ""
+
+        if not _nas_copy_still(nas_path, nas):       # 14.7.1: it changed while the question was on screen
+            plog.info("SHARED   %s: the other device changed the NAS copy just now - first share on the next run", name)
+            return ""
+
+        if merged != nas:
+            _save_shared(folder, name, merged, device_name)
+
+        if merged != mine:
+            _save_local(name, _with_local(name, merged, local))
+
+        write_json_atomic(base_path, merged, ensure_ascii=False)
+        plog.info("SHARED   %s: first share done", name)
+        return "here" if merged != mine else "nas"
+
+    if mine == nas:
+        if base != nas:
+            write_json_atomic(base_path, nas, ensure_ascii=False)
+        return ""
+
+    conflicts = []
+    merged = merge3(base, mine, nas, [], conflicts)
+
+    for where, a, b in conflicts:
+        plog.warning("SHARED   %s: both devices changed %s - kept this device's %s (other: %s)",
+                     name, " > ".join(where), _short(a), _short(b))
+
+    if conflicts and not quiet:
+        print(f"\nShared settings: both devices changed the same setting in {name}. This device's value was kept:")
+
+        for where, a, b in conflicts[:8]:
+            print(f"   {' > '.join(where)}:  kept {_short(a)}   (other device: {_short(b)})")
+
+        print(f"   The other value is in {folder / 'history'} if you want it back.")
+
+    result = ""
+
+    if merged != mine and had_notes and not _notes_ok(interactive):
+        return ""
+
+    if not _nas_copy_still(nas_path, nas):
+        plog.info("SHARED   %s: the other device changed the NAS copy just now - merged on the next run", name)
+        return ""
+
+    if merged != mine:
+        _save_local(name, _with_local(name, merged, local))
+        result = "here"
+        plog.info("SHARED   %s updated here from the NAS", name)
+
+        if not quiet:
+            print(f"Shared settings: {name} updated from the other device's changes.")
+
+    if merged != nas:
+        _save_shared(folder, name, merged, device_name)
+        result = result or "nas"
+        plog.info("SHARED   %s sent to the NAS", name)
+
+    write_json_atomic(base_path, merged, ensure_ascii=False)
+    return result
+
+
+def _nas_copy_still(nas_path, seen):
+    """14.7.1: True when the NAS copy is still what was read a moment ago (the other device did not save meanwhile)."""
+    try:
+        now, _ = _read_json(nas_path)
+    except (OSError, ValueError):
+        return False
+
+    return now == seen
+
+
+def _notes_ok(interactive):
+    """Games.json has # note lines, which a save removes: ask in the menu, skip otherwise."""
+    if not interactive:
+        plog.info("SHARED   Games.json has # note lines - waiting for the menu before saving it")
+        return False
+
+    print("Note: your Games.json has # note lines. Sharing saves it, which removes them (a backup copy is kept).")
+    return ask("Continue? [y/N]: ").strip().lower() == "y"
+
+
+def share_on_exit(platform):
+    """Sends anything changed during this run (new game, new setting, new ID) to the NAS copy. Quiet."""
+    try:
+        settings = load_config().get("Settings", {})
+    except Exception:
+        return
+
+    share_settings(settings, platform, interactive=False, quiet=True)
+
+
+def cmd_share(args, config, platform):
+    """'share': bring the shared files in step now and say what happened."""
+    settings = config.get("Settings", {})
+    folder = shared_folder(settings, platform)
+
+    if folder is None:
+        if not shared_enabled(settings, platform):
+            print("Sharing is off on this device (Settings.SharedConfig).")
+        elif holiday_mode(settings, platform):
+            print("Holiday mode is on: shared settings wait until you are home.")
+        else:
+            print("The NAS is not reachable, so nothing was shared. Your own copies are used meanwhile.")
+        return 1
+
+    changed = share_settings(settings, platform, interactive=True)
+    print(f"Shared folder: {folder}")
+    print(f"Updated here: {', '.join(changed) or 'nothing'}")
+    print("Everything is in step." if not changed else "Restart the menu to use the updated files.")
+    return 0
+
+
+NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
+SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json"]
+KEEP_SETTINGS_DAYS = 14
+
+
+RULES_FILE = "rules.json"
+
+
+def game_rules(config):
+    """{ game name: [Include list, Exclude list] } plus GlobalExclude: what decides which files count in a fingerprint."""
+    rules = {g["Name"]: [sorted(g.get("Include", [])), sorted(g.get("Exclude", []))] for g in config.get("Games", [])
+             if g.get("Name")}
+    return {"GlobalExclude": sorted(config.get("Settings", {}).get("GlobalExclude", [])), "Games": rules}
+
+
+def write_rules_to_nas(config, platform):
+    """Writes this device's file rules to <NAS>/_GameSaveManager settings/<device>/rules.json (for rules_differences)."""
+    settings = config.get("Settings", {})
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or not reachable(primary):
+        return None
+
+    target = primary / NAS_SETTINGS / safe_name(get_device_name(settings, platform)) / RULES_FILE
+    write_json_atomic(target, game_rules(config), ensure_ascii=False)
+    return target
+
+
+def rules_differences(config, platform):
+    """
+    [(other device, game name or 'GlobalExclude')] where the other device counts different files for the same game.
+    Different Include / Exclude rules make the two devices' fingerprints differ for ever (endless 'conflicts').
+    """
+    settings = config.get("Settings", {})
+    primary, _ = get_roots(settings, platform)
+    me = safe_name(get_device_name(settings, platform))
+    found = []
+
+    if not primary or not reachable(primary) or not (primary / NAS_SETTINGS).is_dir():
+        return found
+
+    mine = game_rules(config)
+
+    for folder in sorted((primary / NAS_SETTINGS).iterdir()):
+        if not folder.is_dir() or folder.name == me or not (folder / RULES_FILE).is_file():
+            continue
+
+        try:
+            with open(folder / RULES_FILE, "r", encoding="utf-8") as f:
+                theirs = json.load(f)
+        except (OSError, ValueError):
+            continue
+
+        if theirs.get("GlobalExclude", []) != mine["GlobalExclude"]:
+            found.append((folder.name, "GlobalExclude"))
+
+        for name, rule in sorted(mine["Games"].items()):
+            other = theirs.get("Games", {}).get(name)
+
+            if other is not None and other != rule:
+                found.append((folder.name, name))
+
+    return found
+
+
+def backup_settings_to_nas(settings, platform):
+    """
+    Copies this device's settings (Games.json, MyIDs.json, the title files and State/*.json) to
+    <NAS>/_GameSaveManager settings/<device>/<date>/, one folder per day, newest 14 kept. If the PC's disk dies or the
+    Deck is reset, everything needed to carry on is on the NAS. Never stops the caller.
+    """
+    try:
+        primary, _ = get_roots(settings, platform)
+
+        if not primary or not reachable(primary):
+            return None
+
+        device_folder = primary / NAS_SETTINGS / safe_name(get_device_name(settings, platform))
+        target = device_folder / datetime.now().strftime("%Y-%m-%d")
+        files = [SCRIPT_DIR / name for name in SETTINGS_FILES]
+        files += sorted((SCRIPT_DIR / "State").glob("*.json")) if (SCRIPT_DIR / "State").is_dir() else []
+
+        for path in files:
+            if path.is_file():
+                relative = path.relative_to(SCRIPT_DIR)
+                copy_atomic(path, target / relative)
+
+        days = sorted(p for p in device_folder.iterdir() if p.is_dir())
+
+        for old in days[:-KEEP_SETTINGS_DAYS]:
+            shutil.rmtree(old, ignore_errors=True)
+
+        log.info("Settings copied to the NAS: %s", target)
+        return target
+    except Exception as error:                       # a settings copy must never break a backup run
+        log.warning("Could not copy the settings to the NAS (%s).", error)
+        return None
+
+
 def tidy_old_backups():
     """Moves backup files that earlier versions left in the main folder into Backups/. Safe to run every time."""
     moved = 0
@@ -5507,6 +7042,11 @@ def run():
     p_recent.add_argument("--count", type=int, default=15)
     p_recent.set_defaults(func=cmd_recent)
 
+    sub.add_parser("share", help="bring Games.json, MyIDs and title lists in step with the NAS now").set_defaults(
+        func=cmd_share)
+    sub.add_parser("status", help="one screen: NAS, waiting uploads, games played elsewhere (changes nothing)").set_defaults(
+        func=cmd_status)
+
     sub.add_parser("desktopicon", help="Steam Deck: make a double-click icon").set_defaults(func=cmd_desktopicon)
 
     p_group = sub.add_parser("launchgroup", help="launch a command with save sync for a whole group of games (e.g. Switch)")
@@ -5575,6 +7115,8 @@ def run():
         with Progress("Loading your games (checking the backup folders)"):
             config = expand_games(load_config(), platform)
     except FileNotFoundError:
+        start_program_log(get_device_name({}, platform), args.command or "menu")
+
         if args.command not in ("version", "upgrade"):
             print(f"Games.json was not found in {SCRIPT_DIR}")
             print("Put Games.json in the same folder as savemanager.py and try again.")
@@ -5582,6 +7124,10 @@ def run():
 
         config = {"Settings": {}, "Games": []}
 
+    if not any(isinstance(handler, logging.FileHandler) for handler in plog.handlers):
+        start_program_log(get_device_name(config.get("Settings", {}), platform), args.command or "menu")
+
+    started = time.time()
     REACH_TIMEOUT["seconds"] = float(config.get("Settings", {}).get("NasReachableSeconds", 5))
 
     try:
@@ -5595,13 +7141,50 @@ def run():
         except OSError as error:
             print(f"(Could not tidy old backups: {error})")
 
+        try:
+            settings_now = config.get("Settings", {})
+            gone = tidy_old_logs(settings_now, get_device_name(settings_now, platform))
+
+            if gone:
+                print(f"Deleted {gone} log file(s) older than {settings_now.get('KeepLogDays')} days (setting KeepLogDays).")
+        except OSError as error:
+            print(f"(Could not tidy old logs: {error})")
+
     if args.command in (None, "service", "tools", "restore") and relaunch_in_terminal(sys.argv[1:]):
         sys.exit(0)
 
+    # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
+    SHARED["platform"] = platform
+    share_now = args.command not in ("launch", "launchgroup", "upgrade", "share")
+
+    if share_now:
+        interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
+
+        if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
+            config = expand_games(load_config(), platform)
+
     if args.command is None:
-        sys.exit(service_menu(config, platform))
+        show_whats_new()
+
+        try:
+            newer = newer_on_nas(config, platform)
+
+            if newer:
+                print(f"\n*** Version {newer[0]} is on the NAS (you have {__version__}). Press U to install it. ***")
+        except Exception:
+            pass
+
+        code = service_menu(config, platform)
+        share_on_exit(platform)
+        plog.info("END      menu  code %s  after %.0f s", code, time.time() - started)
+        sys.exit(code)
 
     code = args.func(args, config, platform)
+
+    if share_now:
+        share_on_exit(platform)
+
+    plog.info("END      %s  code %s  after %.1f s", args.command, code, time.time() - started)
 
     if args.command in ("launch", "launchgroup"):
         # Leave at once (even if a network thread is still stuck) so Steam never waits on us.
@@ -5635,6 +7218,7 @@ def main():
         import traceback
 
         text = traceback.format_exc()
+        plog.error("CRASH    %s\n%s", sys.argv, text)
         print(text)
 
         try:

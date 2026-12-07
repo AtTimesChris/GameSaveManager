@@ -1,0 +1,98 @@
+GAME SAVE MANAGER - CHANGES
+
+14.7.1
+  FIXED   Shared settings: if one of the shared files (for example EmulatorTitles.json) was deleted on a device,
+          every start said "was not shared this time" and added one more copy to <shared>/history, which slowly
+          pushed the real older copies out. The file is now simply fetched from the NAS again.
+  FIXED   Shared settings: if the other device saved the NAS copy in the same few seconds, this device now waits
+          for its next run instead of saving over it (the other device's change could have been undone).
+  FIXED   Program log: the "What's new" text shown after an upgrade is no longer logged as problem lines.
+  FIXED   Shared settings: if Games.json ever holds two games with the same name, the lists are no longer merged
+          game by game (one of the two would have been dropped); this device's list is kept and it is reported.
+  NEW     Safer Upgrade: a damaged zip or a program file that cannot start is refused before anything is
+          installed, and installing an OLDER version than the one you have says so before it asks.
+  NEW     Status lists keys in Games.json that look mistyped (for example "SourceSteamdeck" or "VersionCont"),
+          which the program would otherwise ignore without a word. Your own extra keys are left alone.
+          (TODO item 34, in the Status screen)
+  NEW     Status shows the free space of the NAS folder and the local folder, with a warning under 2 GB
+          (first part of TODO item 20).
+  NEW     Sharing settings shows the usual progress line when the NAS is slow (after ProgressAfterSeconds).
+
+14.7.0
+  NEW     Shared settings: Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are
+          kept in step through <NAS>/_GameSaveManager shared. Add a game, an ID or change a setting on one device
+          and the other device has it the next time it starts the menu (or runs Sync all / Backup / Status).
+          How: each device remembers the copy it last agreed with the NAS. Whatever only one device changed is
+          taken; different changes on each device are all kept (one adds a game, the other changes a setting -
+          both stay). If both devices changed the SAME setting, this device's value is kept, the difference is
+          shown and written to the program log, and the older NAS copy stays in <shared>/history (newest 20).
+          A local copy is always kept, so everything works when the NAS is away; Holiday mode pauses sharing.
+          The first time a device shares and its files differ from the NAS, the menu shows the differences and
+          asks which side wins where they disagree (games / IDs only on one side are kept either way).
+          Never shared: SharedConfig, DeviceName and HolidayMode (they stay per device). Game launches never
+          wait for sharing. Every local change keeps a dated backup first (Backups/Games.json, Backups/Shared).
+  NEW     Setting "Share Games.json, MyIDs and title lists through the NAS" (SharedConfig, default on); Tools menu
+          "Share settings now"; command: savemanager.py share. Status shows who changed what last.
+          (TODO items 1 and 57)
+
+14.6.10
+  FIXED   "Auto-assign categories" and "Switch unify" said categories.py / switchunify.py was missing: the packages
+          since 14.6.2 left those two files out. They are back in the package, and Upgrade now warns if any
+          program file is still missing after an install. NasMount.sh and NasAutoMount.sh are in the package
+          again too, so the Deck gets a full set.
+  NEW     Program log: Logs/<device>/Program-YYYY-MM.log (one per device per month). It records every start and
+          end (with how long it took), every answer typed in a menu, which run log each job wrote, every on-screen
+          line that reports a problem (failed, missing, error, not reachable ...), and the full details of any
+          error or crash. The existing run logs (Backup-..., Sync-..., Launch-...) still hold the per-file detail.
+  NEW     A tool that hits an error in the Tools menu no longer closes the program: it says what went wrong,
+          where the details are, and the menu carries on.
+
+14.6.9
+  NEW     Status screen (menu "Status (is everything OK?)" or `savemanager.py status`): version, device, Holiday
+          mode, NAS and local folder reachable, clock difference, local backups waiting to upload, games being
+          played on the other device right now, uploads that stopped part way, newer program on the NAS.
+          Read only: it changes nothing. (TODO item 76)
+  NEW     What's new: the first start after an Upgrade shows the top of this file once. CHANGES.txt is now
+          installed with the program. (TODO item 75)
+
+14.6.8
+  NEW     Faster backups of changed saves: each file's fingerprint is remembered for the rest of the run while the
+          file is unchanged, so a file is read once instead of up to three times.
+  NEW     File copies are retried twice (after 1 and 2 seconds) when the share drops for a moment, e.g. Deck Wi-Fi.
+
+14.6.7
+  NEW     One launch per game per device: if the same game is started again through the launch option while the
+          first launch is still running, the second one starts the game without its own save sync, so two
+          wrappers never back up or pull the same save at once. A lock left by a crash is ignored.
+  NEW     A backup warns when the save is less than half the size of the last backup (the previous save is kept
+          in Versions as always).
+
+14.6.6
+  NEW     Holiday mode (Settings, last item; or "HolidayMode": {"SteamDeck": true} for one device): saves stay on
+          the local folder, nothing waits for the NAS, and the menu shows a HOLIDAY MODE line. Switch it off when
+          home, then Sync all (Y) sends everything.
+  NEW     Sync all compares the file rules (Include / Exclude / GlobalExclude) with the other device and lists games
+          where they differ - those saves could never match and would show conflicts for ever.
+
+14.6.5
+  NEW     Pin a version: game menu 10. A pinned version (with your label, e.g. "before the final boss") is never
+          deleted by VersionCount or thinning. Pick it again to unpin.
+  NEW     Pre-restore and Unify safety snapshots are no longer thinned to one per day (VersionCount still applies).
+  NEW     Before a game starts, a warning in the log if this device's clock is more than 2 minutes off the NAS
+          (save dates are compared in conflicts).
+
+14.6.4
+  NEW     The NAS copy is checked before it is copied into your game save (Sync all, and the check before a
+          game starts). If its files do not match its meta.json fingerprint (an upload was cut off, or files
+          were changed by hand), it is NOT pulled and your save stays as it is.
+  NEW     Your settings are backed up to the NAS: after Backup all and Sync all, Games.json, MyIDs.json,
+          SwitchTitles.json, Categories.json, EmulatorTitles.json and State\*.json are copied to
+          "<NAS>\_GameSaveManager settings\<device>\<date>\" (one folder per day, newest 14 kept).
+  NEW     When the menu opens it tells you if a newer version is waiting on the NAS ("Press U to install").
+
+14.6.3  Playing-on-another-device warning, undo last restore (game menu 9), KeepLogDays, leftover clean-up,
+        packages shared through the NAS for the other device.
+14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
+        safe JSON writes.
+
+  Files changed in 14.7.1: savemanager.py and this file.

@@ -1,4 +1,4 @@
-# Design notes — Game Save Manager 14.6.1
+# Design notes — Game Save Manager 14.7.1
 
 Decisions with their evidence. Planned work itself: `docs/TODO.md`.
 
@@ -16,11 +16,14 @@ Decisions with their evidence. Planned work itself: `docs/TODO.md`.
 - Ryujinx/Eden/Suyu/Citron entries became Switch sources (39 Switch games); `SwitchUnify: false` for now.
 - Backup of the old Games.json: `Backups\Games.json\pre-emulator-split-20261123-022604`.
 
-## Switch phase 2 (open)
+## Switch phase 2 (answer recorded in TODO: Eden; not applied)
 Turning `SwitchUnify` on would make the newest copy win. Eden's bulk-copy time 19/10/26 14:30 would beat Citron
 (11/07/26) for Fire Emblem Engage, Fire Emblem Three Houses, Xenoblade 2, Mario + Rabbids Kingdom Battle, though Citron
-may hold more progress. The user must say which copy is right for each. Report:
+may hold more progress. `docs/TODO.md` ("Recommended order", 2026-12-06) records the answer as Eden for all four;
+nothing has been copied and `SwitchUnify` is still false. Report:
 `GameSaveManager-Testing\Evidence\switch-report-dryrun.txt`.
+Plan to resolve it (2026-12-06, proposed): `docs/SWITCH_UNIFY_PLAN.md`, a "Switch save transfer" screen building on
+Grahf Azura's Ryujinx/Yuzu transfer script, with per-title `Unify` answers in SwitchTitles.json.
 
 ## Manic Emu (iOS) iCloud sync (planned)
 - iCloud for Windows is installed. Saves are per core: `Beetle PSX HW/<game>.srm` (raw 128 KB PS1 card, same format

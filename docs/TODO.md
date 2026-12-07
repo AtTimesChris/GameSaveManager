@@ -1,13 +1,15 @@
-# To do — Game Save Manager 14.6.1
+# To do — Game Save Manager 14.7.1
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
 
 ## Planned
 - [ ] **Switch phase 2**: `SwitchUnify: true` (emulator copies kept in step). Needs the user's answer first (see
-      DESIGN_NOTES "Switch phase 2"), then a separate live-change proposal.
-- [ ] **Steam Deck upgrade**: Deck still on the old version; build the package (savemanager.py + healthcheck.py) for
-      Upgrade. Deck paths untested (DuckStation `saves/duckstation/saves` must hold the `.mcd` files; Ryujinx
+      DESIGN_NOTES "Switch phase 2"), then a separate live-change proposal. **Full plan: `docs/SWITCH_UNIFY_PLAN.md`**
+      (a "Switch save transfer" screen, building on Grahf Azura's Ryujinx/Yuzu transfer script, that answers the
+      open question per game and then switches unify on per title).
+- [ ] **Steam Deck upgrade**: the Deck shared its Games.json on 2026-12-06 20:28 (`last-change.json`), so it runs
+      14.7.0. 14.7.1 waits in the NAS updates folder: menu U on the Deck. Deck paths untested (DuckStation `saves/duckstation/saves` must hold the `.mcd` files; Ryujinx
       auto-link expected to work the same).
 - [ ] **Manic Emu (iOS) iCloud sync**: design in DESIGN_NOTES; transport depends on the NAS model / Docker answer.
 - [ ] **PCSX2 per-game saves**: after the user checks Folder memory cards (DESIGN_NOTES "PCSX2").
@@ -16,12 +18,255 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [ ] **Export / import setup + merge** of two Games.json files (add missing games, never overwrite).
 - [ ] **Dashboard speed**: reads every meta.json twice and walks local backups up to 15 s; read once, make the size
       count optional.
-- [ ] `categories.py` and `switchunify.py` are listed in `PROGRAM_FILES` but missing; the Tools menu items print
+- [x] (14.6.10) `categories.py` and `switchunify.py` are listed in `PROGRAM_FILES` but missing; the Tools menu items print
       "missing". Write them or drop them from the list (behaviour change: ask).
+      Found 2026-12-06: both files are inside `Backups/Packages/GameSaveManager-v14.6.0.zip` (built in 14.6.0, later lost
+      from the repo). Recovering them from there is the quickest fix.
+
+## Built
+- [x] 14.6.2 — game never starts mid-question or mid-pull (launch gate); interrupted direct NAS backup flagged with
+      the push marker and copied atomically; timed-backup lock only released by its owner; digests decide who changed
+      a save (a restore on one device is no longer undone by the other); meta.json / State written atomically.
+- [x] 14.6.3 — "playing on another device" warning (`.playing.json` heartbeat on the NAS, setting `PlayingWarning`);
+      undo the last restore / pull (game menu 9); `KeepLogDays`; old `.part`/`.tmp` leftovers removed; Upgrade puts
+      the installed zip in the NAS folder `_GameSaveManager updates` and lists packages found there (Deck updates
+      without copying by hand); two restores in one second no longer share a Pre-restore snapshot.
+- [x] 14.6.4 — NAS copy verified against its digest before any pull (`nas_copy_complete`); settings copied to
+      `<NAS>/_GameSaveManager settings/<device>/<date>/` after Backup all / Sync all (14 days kept); the menu says when
+      a newer version is in `_GameSaveManager updates`.
+- [x] 14.6.5 — pin / unpin a version with a label (game menu 10, `PINNED.txt`, never trimmed); Pre-restore and Unify
+      snapshots skip day-thinning; clock-difference warning before a game starts.
+- [x] 14.6.6 — Holiday mode (`HolidayMode`, all devices or per platform: primary root ignored, Sync refuses with a
+      message); Sync all writes `rules.json` to `<NAS>/_GameSaveManager settings/<device>/` and lists games whose
+      Include/Exclude differ on another device (shown in Sync all rather than Health check).
+- [x] 14.6.7 — one launch per game per device (`State/<device>-launch-<game>.lock` with the process number; a second
+      launch runs the game without sync); shrink warning (under half the last backup's size; it warns, the old save
+      is in Versions).
+- [x] 14.6.8 — `file_hash` remembers hashes per run (key: path, size, mtime_ns, ctime_ns); `copy_atomic` retries the
+      copy twice (1 s, 2 s) except when the source is missing.
+- [x] 14.6.9 — `status` screen (menu + command, read only: NAS, waiting uploads, played elsewhere, unfinished
+  uploads, newer program); what's new shown once after Upgrade (CHANGES.txt now installed).
+- [x] 14.6.10 — categories.py + switchunify.py back in the package (left out since 14.6.2), Upgrade warns about
+  missing program files; program log Logs/<device>/Program-YYYY-MM.log (starts/ends, answers, problem lines, errors);
+  a failing tool no longer closes the Tools menu.
+- [x] 14.7.0 — shared Games.json / MyIDs.json / Categories / SwitchTitles / EmulatorTitles via <NAS>/_GameSaveManager shared
+  (three-way merge per setting and per game, State/shared-base, NAS history, local-only SharedConfig/DeviceName/HolidayMode).
+- [x] 14.7.1 — shared-settings fixes (missing local file fetched again, NAS copy re-read before saving, lists with two
+  equal names not merged per name), "What's new" kept out of the problem log, safer Upgrade (damaged zip / broken
+  program file refused, older package announced), Status shows free space and near-miss keys in Games.json, progress
+  line while sharing. Tests: `Testing/14.7.1/tests`.
+
+## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
+Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
+outside service or system change (AGENTS.md §2.2).
+
+### Safer syncing between the PC and the Deck
+1. [x] (14.7.0) **One shared Games.json on the NAS, with per-device overrides** (M–L). Add a game once and both devices get it;
+       Include/Exclude can no longer differ between devices (a difference makes fingerprints never match = endless
+       conflicts). Each device keeps only its own paths locally.
+2. [x] (14.6.3) **"Playing on another device" warning** (S–M). While `launch` runs, a heartbeat file on the NAS says
+       "PC is playing X"; the Deck's launch asks before starting the same game. Stops the classic two-device conflict.
+3. [ ] **Send waiting saves as soon as the NAS is back** (M, approval: scheduled task / systemd user timer). Today a
+       save made on holiday sits on the SD card until the next launch or a manual Sync.
+4. [x] (14.6.4) **Check the NAS copy before pulling it** (S). Compare `Current` with meta.json's digest before a pull or
+       restore; refuse (and say why) if they differ, instead of copying a damaged or half-written backup in.
+5. [x] (14.6.3) **Undo the last pull / restore** (S). One menu item that puts back the Pre-restore snapshot just taken.
+6. [x] (14.6.5) **Never prune important versions; let me pin and label a version** (S). Pre-restore and Unify snapshots and
+       pinned versions ("before final boss") are skipped by `VersionCount` / thinning.
+7. [x] (14.6.6) **Health check: do both devices use the same rules?** (S). Each device writes its Include/Exclude per game to
+       the NAS; Health check lists games where they differ. A quick step towards item 1.
+8. [x] (14.6.5) **Clock check between devices** (S). Warn when the PC's or Deck's clock is more than a minute or two off the
+       NAS's (dates still decide AutoNewest and the conflict question).
+9. [ ] **Results you can see in gaming mode** (M). `notify-send` does not show under gamescope; show "Saved / NAS:
+       pushed / CONFLICT" in a way that is visible there (short full-screen message, or a Decky plugin later).
+10. [x] (14.6.6) **Holiday mode** (S). One switch: local-only backups, no NAS waits before or after games, and an automatic
+       Sync all the first time the NAS is reachable again.
+
+### Adding and managing games with less typing
+11. [ ] **Fill in the Deck path from the PC path for non-Steam games** (M). Work out the Proton prefix path
+       (`compatdata/<shortcut id>/pfx/drive_c/users/steamuser/...`) from the Windows `Source`.
+12. [ ] **Offline save-location database** (M, approval if downloaded automatically). Use the open Ludusavi manifest
+       (PCGamingWiki-based, thousands of games, Windows + Proton paths) to suggest paths in Add game, alongside gameinfo.
+13. [ ] **Offer to add games that Steam setup finds but Games.json lacks** (S–M), running findsaves for each.
+14. [ ] **Edit a game from the menu** (M): paths, Include/Exclude, ConflictPolicy, VersionCount, process names.
+15. [ ] **Rename a game safely** (M): renames the NAS and local backup folders, State and menu-state keys together.
+16. [ ] **Archive / remove a game** (S): hide it everywhere, keep its backups.
+17. [x] (14.6.7) **Stop the same game being launched twice** (S): a per-game lock in `launch` (old roadmap item, not built).
+18. [x] (14.6.7) **Warn when a save suddenly shrinks** (S): e.g. under half its last backed-up size, ask before backing up.
+
+### Keeping backups healthy and fast
+19. [ ] **Scheduled verify** (S, approval for the schedule): re-check every backup's digest weekly and report problems.
+20. [ ] (14.7.1: free space of both folders in Status, warning under 2 GB; the rest open) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
+21. [x] (14.6.8) **Remember file hashes during a run** (S): a changed save is hashed up to 3 times per backup today.
+22. [ ] **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
+23. [ ] **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
+24. [x] (14.6.8) **Retry all NAS writes, not just renames** (S): short retries for copies too (Deck Wi-Fi drops).
+25. [ ] **Try to remount the NAS on the Deck before giving up** (S): call NasAutoMount once if the share is missing.
+
+### Emulators
+26. [ ] **Ready-made entries for more emulators** (M): RetroArch (per core), PPSSPP, Cemu, RPCS3, Xenia, Azahar/Citra.
+27. [ ] **Save states as an option per emulator** (S): include, exclude, or keep fewer versions (they are large).
+
+### Restore and history
+28. [ ] **Version timeline** (S): one list per game of every version from both devices, with size and device.
+29. [ ] **Compare two versions** (S): which files were added, changed or removed between them.
+30. [ ] **Restore a version into another folder** (S): look inside an old save without touching the real one.
+31. [ ] **Export / import one game's save as a zip** (S): to share it or move it to another machine.
+32. [ ] **Warn about Steam Cloud double sync** (S): flag games where Steam Cloud also syncs the same folder.
+
+### Friendlier and sturdier program
+33. [ ] **Check the Python version at start with a friendly message** (S), important for the Deck.
+34. [ ] (14.7.1: near-miss keys listed in Status; `YOUR_` paths and bad types still open) **Check Games.json for mistakes at start** (S): unknown keys, misspellings, paths with `YOUR_`, bad types.
+35. [ ] **Keep `#` note lines when saving Games.json from the menu** (M): today saving from a menu removes them.
+36. [x] (14.6.3) **Delete old logs** (S): `KeepLogDays` setting at the end of `SETTING_ITEMS`, default 0 = keep all.
+37. [x] (14.6.3) **Clean up leftover `.part` / `.tmp` files** after an interrupted copy (S).
+38. [ ] **Troubleshooting bundle** (S): one zip of recent logs, version and a sanitised config, with personal paths removed.
+39. [ ] **Put the automated tests in the repo** (M): the GameSaveManager-Testing harness + the 14.6.2 tests, so every
+       change is checked the same way.
+40. [ ] **GitHub Actions checks** (S, approval): compile + tests on Windows and Linux for every push.
+41. [ ] **Split savemanager.py into modules** (L): 7,100 lines (14.7.0) is hard to change safely; keep the `sm` interface.
+42. [ ] (14.7.1: damaged zip / broken program file refused, older package announced; "show what changes" open) **Safer upgrade** (S): show what changes, refuse a downgrade unless asked, check the zip before installing.
+
+### Space
+43. [ ] **Compress old versions** (M): zip versions older than N days; Restore unpacks them.
+44. [ ] **Store identical files once across versions** (L): big saving for large saves with many versions.
+
+### Nice to have
+45. [ ] **Play time and play history** per game and device, from the launch wrapper (S).
+46. [ ] **Per-game notes and status** (playing / finished / dropped) in the menu (S).
+47. [ ] **Status page on the NAS** (M): a small HTML page after each sync (last backup per game per device), readable
+       on a phone.
+48. [ ] **Phone alerts** (S, approval: outside service such as ntfy or a Discord webhook) when a conflict needs you
+       or a backup fails.
+49. [ ] **Desktop window version of the menu** (L): tkinter, for Windows and Deck desktop mode.
+50. [ ] **Steam artwork for non-Steam shortcuts** (M, approval: SteamGridDB account/API).
+
+## More improvements, second batch, most helpful first (added 2026-12-06, not built, none agreed yet)
+Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
+
+51. [x] (14.6.4) **Back up the program's own settings to the NAS** (S). Games.json, MyIDs.json, SwitchTitles.json and State
+       live only on each device (Backups/Games.json is local too); a dead PC disk or a Deck reset loses them.
+52. [x] (14.6.4) **"A newer version is on the NAS" at start** (S). Completes 14.6.3's NAS update folder: the Deck offers the
+       upgrade itself instead of you opening menu U.
+53. [x] (2026-12-06, no code change) **Keep `Testing/` out of git, packages and tidy-ups** (S). `Testing/` is in
+       `.gitignore`; Upgrade replaces only named program files, so packages and tidy-ups never touch it.
+54. [ ] **NAS safety-net check** (S). Health check reminds you to switch on Btrfs snapshots (Snapshot Replication)
+       and an off-site Hyper Backup for the backup share: today the NAS is the only shared copy.
+55. [ ] **Sync when the Deck wakes from sleep** (M, approval: systemd sleep hook). The Deck mostly sleeps rather than
+       shuts down, so waiting local saves sit there until the next game launch.
+56. [ ] **Pick individual files in a conflict** (M). For games with separate slot files, take slot 1 from the PC and
+       slot 2 from the Deck instead of all-or-nothing.
+57. [x] (14.7.0) **Share SwitchTitles / Categories / EmulatorTitles between devices** (S–M). Names and links made on one device
+       show up on the other (merge, never overwrite).
+58. [ ] **"Save folder moved?" helper** (M). When a source goes missing (game update, emulator reinstall), look for the
+       same files nearby and offer the new path.
+59. [ ] **Record the game / emulator version with each backup** (M). Warn before restoring a save made by a newer
+       emulator or game version into an older one.
+60. [ ] **Switch profile change warning** (S). Notice when a yuzu-family emulator's user profile folder changes after a
+       reinstall, so saves don't look "missing".
+61. [ ] **Sync all preview** (S). Show what Sync all would upload, fetch or ask about, before it does anything.
+62. [ ] **Helper container on the DS920+** (L, approval: Docker). Run the status page, scheduled verify and phone
+       alerts on the NAS itself (always on), instead of on the PC or Deck.
+63. [ ] **RomM link** (M–L). Treat RomM's stored saves as another copy of an emulator game (like the Manic Emu plan),
+       so saves follow the ROM between devices and the web player.
+64. [ ] **PCSX2 per-game cards without Folder cards** (M). 2.8.2 shows only the two `.ps2` files: check the "Create"
+       memory-card dialog for the Folder type; otherwise assign one `.ps2` card per game in Game Properties and back up
+       each card as its own game (the per-file split already exists).
+65. [ ] **Decky plugin** (L). Sync status and conflict choices in the gaming-mode Quick Access menu.
+66. [ ] **Windows tray icon** (M). Last sync, waiting uploads and conflicts at a glance.
+67. [ ] **Free-space check before a backup or restore** (S), mainly for the Deck's SD card.
+68. [ ] **Second backup target** (M). Mirror the backups to a USB drive or another share as well as the NAS.
+
+## Recommended order from here (Claude's view, 2026-12-06)
+What would help this program most, in order. Item numbers refer to the lists in this file.
+1. **Install 14.7.0 on the PC and the Deck and use it for real** for a few sessions (Sync all, a launch on each
+   device, a Holiday-mode trip). Real-world bugs beat new features.
+2. **Switch transfer screen, step 1 (read-only)**, then make Eden the source for the open four games and switch unify on
+   per title (`docs/SWITCH_UNIFY_PLAN.md`). The answer is known (Eden), so this is now unblocked.
+3. **Saves leave the Deck without you doing anything**: items 3 and 55 (upload when the NAS returns / when the Deck
+   wakes) and 82 below.
+4. ~~One shared Games.json~~ done in 14.7.0 (items 1 and 57).
+5. **Tests in the repo + a release script** (items 39, 40, 79): every later change becomes faster and safer.
+6. **Gaming mode** (items 9, 74, 65): the Deck is mostly used there.
+7. **Docker on the DS920+** (items 62, 63, Manic Emu): RomM link, iPhone saves, always-on helper.
+
+## Third batch of improvements (added 2026-12-06, not built, none agreed yet)
+Not in the lists above or in `docs/SWITCH_UNIFY_PLAN.md`. Most helpful first.
+
+69. [ ] **Status marks in the game list** (S–M): ✓ in sync, ↑ waiting to upload, ↓ newer on the NAS, ! conflict, next to
+       each game in the menu, so you see problems without running anything.
+70. [ ] **Conflict inbox** (M): one screen listing every game that needs a decision, both sides side by side, choose
+       per line (instead of meeting them one at a time during Sync all).
+71. [ ] **"Get the other device's save now"** (S): one game-menu item that pulls the latest save from the NAS for this
+       game, with the usual snapshot, without going through Restore's list.
+72. [ ] **Recover an unfinished session** (S): if the program or PC crashed while a game ran (a stale 14.6.7 launch
+       lock), the next start says "Game X's last session was not backed up - back up now?".
+73. [ ] **First-run setup wizard for a new device** (M): device name, NAS folder, local fallback on the SD card,
+       test the NAS, fetch the shared settings (item 51 copy) - so setting up a Deck or a new PC takes minutes.
+74. [ ] **Gaming-mode shortcuts for the tools** (S–M): non-Steam shortcuts "Save Manager - Sync all" / "Backup all"
+       on the Deck, so they run from gaming mode with the controller.
+75. [x] (14.6.9) **What's new after an upgrade** (S): show the new CHANGES.txt section once after Upgrade.
+76. [x] (14.6.9, summary screen; per-game line for scripts still open) **`status` command** (S): one line per game with its sync state, for scripts, a Decky plugin or a desktop
+       widget (`python savemanager.py status --problems`).
+77. [ ] **Include / Exclude tester** (S): type a pattern and see which files of the game it would match, before saving
+       it (prevents the rules mistakes item 7 detects).
+78. [ ] **Games.json schema** (S): a JSON schema file so VS Code autocompletes keys and underlines typos such as
+       "Catagory" or "SourceSteamdeck".
+79. [ ] **Release script** (S–M): bump the version everywhere, run all tests, build the zip and CHANGES.txt, copy to
+       `Backups\Packages` and the NAS updates folder - the steps done by hand for 14.6.2-14.6.8.
+80. [ ] **EmuDeck / RetroDECK presets on the Deck** (M): know the standard emulator save folders of those installs, so
+       adding emulators on the Deck is a pick from a list.
+81. [ ] **Steam ROM Manager awareness** (M): read SRM's shortcuts so emulator games it created get the launch line and
+       the right per-game save automatically.
+82. [ ] **Background upload of big saves** (M): after a game, keep uploading a large save after the NAS time limit
+       instead of leaving it for the next launch (resume where it stopped).
+83. [ ] **Home network detection** (S–M): switch Holiday mode on and off by itself from the Wi-Fi name or from the NAS
+       being reachable for a few minutes.
+84. [ ] **Use the NAS over Tailscale when away** (M): your NasAutoMount already knows the Tailscale address; when the
+       home address fails, try it before falling back to Holiday mode.
+85. [ ] **Config / mod files as a separate location type** (M): keep settings or mod lists (e.g. Dragon Age mods) with
+       their own, smaller version history, apart from the saves.
+86. [ ] **Weekly summary** (S): one short log or pop-up each week: games backed up per device, conflicts solved,
+       anything not on the NAS yet, space used.
+87. [ ] **Which slot changed** (M): in the version timeline, name the files (slots) that changed in each version, so
+       "my slot 2 from Tuesday" is easy to find.
+
+## Found in the 2026-12-07 review
+Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and not agreed.
+
+88. [x] (14.7.1) **Shared settings: a shared file deleted on one device** (S, bug). Every start prints "was not shared this
+       time" and adds a copy to `<shared>/history`, pushing the real older copies out after 20 starts. Fix: fetch
+       the file from the NAS again.
+89. [x] (14.7.1) **Shared settings: two devices saving in the same few seconds** (S, bug). The second save replaces the
+       first on the NAS and the first device then drops its own change. Fix: re-read the NAS copy just before
+       saving; if it changed, merge on the next run.
+90. [x] (14.7.1) **Program log: "What's new" text logged as problem lines** (S, bug). Words such as "missing" in CHANGES.txt
+       match `PROBLEM_WORDS`.
+91. [ ] **`NasConnect.bat` is in `PROGRAM_FILES` but exists nowhere** (S): not in the folder, the repo or any
+       package back to v14. Write it or drop it from the list (ask).
+92. [ ] (14.6.2-14.7.1 committed and pushed 2026-12-07; the tracked-files part is open) **Git was ten versions
+       behind** (S): `__pycache__/*.pyc` and the user's `SwitchTitles.json` / `Categories.json` / `EmulatorTitles.json`
+       are tracked although `.gitignore` and the rules say never. Untracking removes them from GitHub: ask.
+93. [ ] (14.7.1: the progress line now shows while sharing; speed itself open) **First share took about 40 seconds at menu start** (PC, 2026-12-06 20:26:33-20:27:12, 2-12 s per file).
+       Measure a normal start; if it stays slow, share in the background or show the progress line.
+94. [ ] **The guides are behind** (S-M): `V14-GUIDE.txt` (installed with the program) stops at 14.6.0 and the public
+       `V14-GUIDE - Example.txt` at 14.5.4. Neither covers Holiday mode, pin a version, undo restore, the status
+       screen, the program log or shared settings.
+
+95. [ ] **First share brings back keys one device had removed** (M, design gap found 2026-12-07). With no base, the
+       first share is a union, so the Deck's old whole-folder `Source` / `SourceSteamDeck` keys returned to the PC's
+       `zEmu_PS1 - Duckstation` and `zEmu_Switch - Ryujinx / Eden / Suyu / Citron` entries (converted to
+       `PerFileSource` / `SwitchSource` on 2026-11-23), and the virtual Switch games on the PC now carry a stray
+       `SourceSteamDeck`. On the PC the expanded games and their `Source` are unchanged (checked); the Deck is
+       unchecked. Decide: remove the five stray keys (user data: ask), and make the first share show keys that
+       exist on one side only before taking them.
+96. [ ] **Old tests gone stale** (S): `test_1464.py` "mixed NAS copy" fails since 14.6.8 only because the copy
+       retry now recovers the one simulated failure (`Testing/14.7.1/tests/test_1464_pull_safety.py` fails the
+       copy for good and passes); its "newer version" case assumes 14.6.10 is newer than the program.
 
 ## Ideas offered, not agreed
-Restore preview of changes · sync summary pop-up on the Deck · scheduled verify · "in use on another device" warning ·
-shared memory-card handling for PS2/GC.
+Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
+verify and "in use on another device" moved into the list above as items 9, 19 and 2.)
 
 ## Old roadmap (from the original specs; audit before treating as missing)
 Search (partial/fuzzy/wildcard, ranking) · game organisation and categories (All, Pinned, Favourites, Hidden, Recently

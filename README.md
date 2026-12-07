@@ -1,4 +1,4 @@
-# Game Save Manager 14.6.1
+# Game Save Manager 14.7.1
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch
@@ -12,10 +12,12 @@ never uploaded (see `.gitignore`).
 
 | File | For |
 |---|---|
-| `AGENTS.md` | safety and process rules for every AI agent (the live folder is read-only; work in `GameSaveManager-Testing`) |
+| `AGENTS.md` | safety and process rules for every AI agent (relaxed rules at the top; test copies in `Testing/<version>/`) |
 | `CLAUDE.md` | Claude Code: commands, short architecture, which section to read for which job |
 | `docs/ARCHITECTURE.md` | how the program works, checked against the code |
 | `docs/TODO.md`, `docs/DESIGN_NOTES.md` | planned work; decisions and their evidence |
+| `docs/SWITCH_UNIFY_PLAN.md` | plan for the Switch save transfer screen (proposed, not built) |
+| `CHANGES.txt` | what changed in each version (shown once after an Upgrade) |
 | `SessionHandoff.md` | current state and unfinished work |
 | `.agents/skills/*` | step lists for staging, regression testing, review, packaging (local only) |
 

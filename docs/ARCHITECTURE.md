@@ -1,18 +1,21 @@
-# Architecture — Game Save Manager 14.6.1
+# Architecture — Game Save Manager 14.7.1
 
-Checked against `savemanager.py` 14.6.1 (2026-12-02). The code wins: if this file and the code disagree, fix this file.
+Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
+program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07. The code wins: if this file and the code disagree, fix this file.
 Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~5,500 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~7,250 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
-  `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main module as `sm`
+  `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR` (the script's folder): `Games.json`, `MyIDs.json`, `SwitchTitles.json`,
   `EmulatorTitles.json`, `Categories.json`, `State/<device>.json` (last-synced digests = "base"),
-  `State/<device>-menu.json`, `Logs/<device>/`, `Logs/crash.log` (any crash), `Backups/` (Games.json copies,
-  `Program versions/`, `Packages/`).
+  `State/<device>-menu.json`, `State/shared-base/` (14.7.0), `State/last-seen-version.txt` (14.6.9),
+  `Logs/<device>/` (run logs and, since 14.6.10, `Program-YYYY-MM.log`), `Logs/crash.log` (any crash), `Backups/`
+  (Games.json copies, `Shared/`, `Program versions/`, `Packages/`), `CHANGES.txt` (installed since 14.6.9).
+- `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 
 ## 2. Platforms
@@ -42,7 +45,11 @@ Shared code must not assume path syntax, process launch, permissions or mounts a
 Per game, on the NAS (primary root) and on the local fallback root: `<game>/Current/`,
 `<game>/Versions/<date>__<device>[__reason]/`, `meta.json` (written last: `digest`, `last_backup`, `last_device`),
 `Save Information.txt`, plus per-device helper `.bat`/`.lnk`. A `PUSH_MARKER` file marks an upload in progress (other
-devices skip the game for 2 h). Version pruning: `VersionCount`, `VersionThinAfterDays`.
+devices skip the game for 2 h); since 14.6.2 a direct NAS backup (`backup_one_game` on the primary root) writes it
+too and removes it only after meta.json, so an interrupted backup stays flagged. Files in `Current` are copied with
+`copy_atomic`; meta.json and `State/*.json` are written with `write_json_atomic` (temp file + rename).
+Version pruning: `VersionCount`, `VersionThinAfterDays`; a version holding `PINNED.txt` is never pruned and
+Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 
 ## 5. Data flow
 
@@ -55,9 +62,43 @@ devices skip the game for 2 h). Version pruning: `VersionCount`, `VersionThinAft
 - `syncall` (menu Y) = sync, then per game `analyze_for_pull` → upload (local newer), `do_pull` (NAS newer;
   pre-restore snapshot) or a conflict handled by `ConflictPolicy` (per game or Settings): `Ask` (default) /
   `AutoNewest` / `AlwaysLocal`.
-- Restore always snapshots the current save first.
+- Who changed a save is decided by digests (14.6.2): if this device's save still equals its base, any NAS
+  difference is the other device's work, so `analyze_for_pull` / `pre_launch_check` pull it and `backup_one_game`
+  returns `conflict` instead of uploading the older copy. Timestamps only decide within `AutoNewest` and the
+  conflict message.
+- Launch gate (14.6.2): `PreLaunchMaxSeconds` still limits the pre-launch checks, but once `pre_launch_check` is
+  asking or copying a save in (`enter_point_of_no_return`), `cmd_launch` waits for it; after a timeout the check is
+  told not to ask or copy any more.
+- Restore always snapshots the current save first. Each Pre-restore snapshot gets its own folder (14.6.3); game menu 9 (`undo_last_restore`)
+  puts the newest `__<device>__PreRestore` snapshot back.
+- Pull safety (14.6.4): `do_pull` and `pre_launch_check` copy a NAS save only when `nas_copy_complete` finds its files
+  match meta.json's digest.
+- Settings copy (14.6.4): `backup_settings_to_nas` after Backup all / Sync all writes Games.json, MyIDs.json, the
+  title JSON files and `State/*.json` to `<NAS>/_GameSaveManager settings/<device>/<date>/` (14 days kept).
+- Playing marker (14.6.3): during `launch`, `<NAS>/<game>/.playing.json` (device, started, heartbeat every 60 s);
+  another device's launch asks before starting when it is fresher than 5 minutes (`PlayingWarning`, default on).
+- Tidy-ups (14.6.3): `.part`/`.tmp` older than 2 h removed from the game's backup folder at each backup;
+  `KeepLogDays` (default 0 = keep) deletes old logs at start.
 - Games.json writes go through `edit_games_json` (dated backup, keeps the newest 20,
-  `json.dump(indent=4, ensure_ascii=False)`); # note lines are dropped on save.
+  `json.dump(indent=4, ensure_ascii=False)`); # note lines are dropped on save. Since 14.7.0 it also calls
+  `share_settings` straight away, and `_save_local` writes Games.json when a merge brings changes from the NAS.
+- Status (14.6.9): `cmd_status` (menu and `status` command) is read only: NAS reachable, clock difference, waiting
+  uploads, games played elsewhere, unfinished uploads, newer program, shared settings; since 14.7.1 also free space
+  of both backup folders (warning under `LOW_SPACE_BYTES`, 2 GB) and `config_typos` (keys in Games.json that are
+  near misses of `KNOWN_GAME_KEYS` / `KNOWN_SETTING_KEYS`; a new key the program reads must be added there).
+- Program log (14.6.10): `plog` writes `Logs/<device>/Program-YYYY-MM.log` (starts, ends, menu answers, errors);
+  `_ProgramLogTee` wraps the screen and also logs every finished line that matches `PROBLEM_WORDS`. A failing tool
+  in the Tools menu is caught and logged.
+- Shared settings (14.7.0): `share_settings` keeps `SHARED_FILES` (Games.json, MyIDs.json, Categories.json,
+  SwitchTitles.json, EmulatorTitles.json) in step with `<NAS>/_GameSaveManager shared/`. Per file, `_share_one`
+  runs `merge3(base, mine, NAS)`: base = `State/shared-base/<file>`; dicts merge per key, Games per `Name`; when
+  both sides changed the same value this device's is kept and logged, and the old NAS copy goes to
+  `<shared>/history` (20 kept). `LOCAL_ONLY_SETTINGS` (SharedConfig, DeviceName, HolidayMode) never leave the
+  device. Runs at start (not for `launch`, `launchgroup`, `upgrade`) and at exit; the first share with
+  differences, and a Games.json with # notes, wait for the menu. Off with `Settings.SharedConfig: false`, in
+  Holiday mode, or when the NAS is not reachable. 14.7.1: a file missing here is fetched again (base forgotten),
+  `_nas_copy_still` re-reads the NAS copy just before saving (changed = wait for the next run), and Games lists
+  holding two equal names are not merged per name. Open design gap: `docs/TODO.md` item 95.
 
 ## 6. Progress line
 
@@ -70,8 +111,13 @@ Use `with Progress(label, total=n) as bar: bar.step(name)`; nested ones share th
 `upgrade` installs a zip or folder (a bare name is looked for in `Backups/Packages`, the program folder, then
 Downloads): `PROGRAM_FILES` replaced (old copies go to `Backups/Program versions/v<old>_<stamp>`, undo with
 `upgrade --rollback`), `MERGE_FILES` (`Categories.json`, `SwitchTitles.json`, `EmulatorTitles.json`) merged, user data
-untouched; used zips are kept in `Backups/Packages`. `categories.py` and `switchunify.py` are listed in
-`PROGRAM_FILES` but missing from the repo and the live folder (the Tools menu items print "missing").
+untouched; used zips are kept in `Backups/Packages`. Since 14.6.3 the installed zip is also copied to `<NAS>/_GameSaveManager updates`, which
+Upgrade searches too, so the other device can install it from there. `categories.py` and `switchunify.py` are back in
+the package since 14.6.10, and Upgrade warns when a `REQUIRED_FILES` entry is missing after an install.
+Since 14.7.1 a damaged zip, or a `.py` in the package that does not compile, is refused before anything is copied,
+and an older package is announced before the question. `NasConnect.bat` is listed in `PROGRAM_FILES` but exists nowhere (TODO item 91). The first start after an Upgrade
+shows the top 25 lines of `CHANGES.txt` once (`show_whats_new`, 14.6.9); the menu says when a newer version is in
+the NAS updates folder (`newer_on_nas`, 14.6.4).
 Old specs described `GameSaveManager-v{version}.zip`, `Backups/Previous Versions/`, `CHANGELOG.md`, `ModifiedFiles/`:
 the installer does not use these.
 

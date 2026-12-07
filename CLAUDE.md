@@ -1,24 +1,27 @@
-# CLAUDE.md — Game Save Manager 14.6.1
+# CLAUDE.md — Game Save Manager 14.7.1
 
-Program version: `__version__` in `savemanager.py` (14.6.1). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.7.1). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
-- The main checkout `D:\Program Files - Mine\GameSaveManager` IS the live project (AGENTS.md's live root): it holds the
-  real `Games.json`, `MyIDs.json`, `State/`, `Logs/`, `Backups/`. Every file in it, documents included, is read-only.
-- All work and tests happen in `D:\Program Files - Mine\GameSaveManager-Testing` (`Baseline/`, `ProjectCopy/`, `Run/`,
-  `TestData/`, `TestOutput/`, `Tests/`, `Evidence/` for reports, diffs, proposals). Copy live → test one way only.
-- A live change needs a written proposal in the AGENTS.md §7 format and the user's approval for that prompt only
-  (exact paths and operations; it expires with the prompt). Before applying: verified timestamped backup with SHA-256
-  and a `ROLLBACK.txt`; hash-check after. If a live file changed since the proposal (hash differs), stop and ask.
-- Before running any code, prove every path (SCRIPT_DIR, Games.json roots, save sources, NAS, Steam) resolves inside
-  the testing workspace (AGENTS.md §3.4). Unprovable = do not run.
+- Relaxed rules, confirmed by the user 2026-12-06 and again 2026-12-07 (AGENTS.md, top section, overrides its
+  sections 3 and 7): the main checkout `D:\Program Files - Mine\GameSaveManager` is the live project and holds the
+  real `Games.json`, `MyIDs.json`, `State/`, `Logs/`, `Backups/`. Program files and documents in it may be changed
+  without a written proposal; take a dated backup of each file first and keep a short `ROLLBACK.txt`.
+  The user's data (`Games.json`, `MyIDs.json`, title lists, `State/`, `Logs/`, `Backups/`, saves, the NAS) is never
+  changed or removed by hand: flag and ask.
+- New versions are built and tested in `Testing/<planned version>/` inside the live folder (git-ignored, never
+  packaged), then installed with the program's own Upgrade. The older sibling `GameSaveManager-Testing` still holds
+  the earlier harness and `Evidence/`.
+- Tests run on copies with synthetic data in a temporary or `Testing/` work folder: before running test code, prove
+  every path (SCRIPT_DIR, Games.json roots, save sources, NAS, Steam) resolves inside that folder (AGENTS.md §3.4).
+  Unprovable = do not run. Starting the installed program itself shares settings with the NAS (14.7.0).
 - Preserve every existing feature, interface, default, menu number and config key (AGENTS.md §4). Menus and the
   Settings list (`SETTING_ITEMS`) are numbered: append new items at the end, never insert.
 - Always ask first (AGENTS.md §2.2): installing anything; environment, registry, service, scheduled-task or Steam
   changes; any command whose writes may leave the testing workspace; sending project files, logs or saves to outside
   services.
-- Git on live `main` only when the approval covers it; never commit `Games.json`, `SwitchTitles.json` or other user data.
+- Commit and push only on the user's yes; never commit `Games.json`, `SwitchTitles.json` or other user data.
 - Read-only for the user's sake: `C:\Users\chris\Documents\PCSX2\memcards` and the Manic Emu iCloud folder
   `D:\Clouds\iCloudDrive\iCloud~com~aoshuang~manicemu` (never delete there).
 - Claude Code worktrees (`.claude/worktrees/`) hold only git-tracked files (no Games.json, State, Logs, Backups,
@@ -37,7 +40,8 @@ python savemanager.py <command> -h
 python -m py_compile savemanager.py healthcheck.py findsaves.py gameinfo.py steamsetup.py
 ```
 
-No test suite in the repo. Tests live in `GameSaveManager-Testing\Tests`, each run with `python -I <file>`:
+No test suite in the repo. Version tests live in `Testing/<version>/tests` (`python -B -I <test> <program copy>
+<work folder>`; `common.py` refuses to load the live folder). Older harness in `GameSaveManager-Testing\Tests`:
 `make_fixture.py <Baseline|ProjectCopy> <n>` + `harness.py <Run folder> flow|health` + `compare.py flow|health`
 (old vs new output on synthetic data), `tty_test.py` (progress line), `emu_split_test.py` (per-file / Switch setup),
 `ryujinx_auto_test.py`, and read-only dry runs against the live config (`dryrun_emulators.py`,
@@ -45,7 +49,7 @@ No test suite in the repo. Tests live in `GameSaveManager-Testing\Tests`, each r
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~5,500 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+- `savemanager.py` (~7,250 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
   launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix

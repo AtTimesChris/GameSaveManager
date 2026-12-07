@@ -1,12 +1,23 @@
-# AGENTS.md — Game Save Manager 14.6.1
+# AGENTS.md — Game Save Manager 14.7.1
 
 **Purpose:** Authoritative, tool-independent safety and process rules for every AI coding agent on this project
 (Claude Code, LM Studio Bionic, any other). Read the section you need; Claude Code's `CLAUDE.md` maps tasks to sections.
 
-**Program version:** 14.6.1 (`__version__` in `savemanager.py`; always check the source before relying on a version).
+**Program version:** 14.7.1 (`__version__` in `savemanager.py`; always check the source before relying on a version).
 **Platforms:** Windows 11 and Steam Deck (SteamOS/Linux). **Program:** Python (`savemanager.py` + modules).
 **Configuration:** JSON (`Games.json`). **Dependencies:** Python standard library; approval before adding any.
 **Architecture:** `docs/ARCHITECTURE.md` (code-verified).
+
+---
+
+## Confirmed by the user on 2026-12-06, again on 2026-12-07 (overrides the matching rules below, e.g. sections 3 and 7)
+- **Testing location:** files to test with or edit go in `D:\Program Files - Mine\GameSaveManager\Testing\<planned version>\`
+  (inside the live root; `Testing/` is git-ignored and must never be swept into packages or tidy-ups).
+  The older sibling folder `GameSaveManager-Testing` is no longer the default.
+- **Documents** go in `docs\`, except `README.md`, which stays in the project root (GitHub).
+- **Relaxed approvals (confirmed):** live changes no longer need a written §7 proposal or a separate approval; version
+  bumps need no approval; a git commit after applying a change is fine. Still take a dated backup of any live file
+  before overwriting it, and keep a short ROLLBACK note.
 
 ---
 

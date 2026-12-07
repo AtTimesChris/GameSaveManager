@@ -53,3 +53,6 @@ myID*
 V14-GUIDE.txt
 NasAutoMount.sh
 NasMount.sh
+
+# Test copies of planned versions (live inside the program folder since 2026-12-06)
+Testing/

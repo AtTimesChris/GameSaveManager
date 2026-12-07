@@ -1,38 +1,40 @@
-# Session Handoff — Game Save Manager 14.6.1
+# Session Handoff — Game Save Manager 14.7.1
 
-Last updated: 2026-12-02. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
+Last updated: 2026-12-07. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.6.1 = commit `a3445e4`; pushed to `origin/main` 2026-12-02 (with 30f50fa and the docs commit 455fefa).
-- Uncommitted in live, user data or user files, never commit: `SwitchTitles.json` (the user's links), `__pycache__`,
-  `Ryujinx and Yuzu Save Game Transfer Script.bat` (the user's old script, untracked).
-- Testing workspace `Baseline/` = 14.6.0, `ProjectCopy/` = live 14.6.1.
-- Worktrees `claude/game-save-manager-setup-8f081a` and `claude/program-upgrade-features-1b2696` both sit at 30f50fa.
-- The user set `ProgressAfterSeconds: 3`.
-- Program backup from 14.6.1 install: `Backups\Program versions\v14.6.0_20261123-024342-pre-ryujinx-auto`.
-- Documents re-laid out 2026-12-02 (lean CLAUDE.md, docs/); originals with hashes in
-  `GameSaveManager-Testing\Evidence\docs-backup-20261202-152420`.
+- Live version 14.7.1, installed on the PC by Upgrade on 2026-12-07 03:22. Built and tested in `Testing/14.7.1/`
+  (package, diff, tests). Rollback: `python savemanager.py upgrade --rollback`
+  (`Backups\Program versions\v14.7.0_20261207-032220`).
+- The 14.7.1 package is in `<NAS>\_GameSaveManager updates` for the Deck (menu U).
+- Git: 14.6.2 to 14.7.1 committed and pushed on 2026-12-07. Left out on purpose (user data or user files):
+  `SwitchTitles.json`, `Categories.json`, `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat`.
+  Still tracked from earlier commits although the rules say never: the three title/category JSON files and
+  `__pycache__/*.pyc` (TODO item 92).
+- Rules: the relaxed rules hold (user, 2026-12-06 and 2026-12-07): see `CLAUDE.md` and the top of `AGENTS.md`.
+- Shared settings: the PC put the first copies on the NAS on 2026-12-06 20:26; the Deck shared Games.json at 20:28.
+  On 2026-12-07 03:22 the PC's Games.json took the Deck's changes: 2 games added (Onimusha Way of the Sword, The
+  Legend of Zelda - Ocarina of Time (2026)), `Catagory: Telltale` on 8 games, and old `Source` / `SourceSteamDeck`
+  keys back on 5 emulator entries (TODO item 95). Copy from before: `Backups\Games.json\Games.json.bak-20261207-032231`.
+- Document copies from before the 2026-12-07 edits: `Backups\Docs\pre-docfix-20261207-0317`.
+- The user set `ProgressAfterSeconds: 3`; `SwitchUnify` is false.
 
 ## In progress
-- **Real-data checks of 14.6.1**: built and installed, not yet run on real data. Next: the user runs the two items under
-  Waiting. Files: none until a result comes back.
-- **Switch phase 2** (`SwitchUnify: true`): stopped at the dry-run report. Next: the user's answer, then a live-change
-  proposal. Files: Games.json Settings, `GameSaveManager-Testing\Evidence\switch-report-dryrun.txt`.
-- **Steam Deck upgrade package**: not built. Next: build the package in the testing workspace, then Deck tests.
-- **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS model / Docker answer.
+- **Stray keys after the first share** (TODO item 95): on the PC the expanded games and their sources are unchanged
+  (checked); the Deck is unchecked. Next: the user decides whether the five stray keys are removed.
+- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.7.1 there, then a Sync all and one launch.
+- **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
+  (read-only report) when agreed.
+- **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
 
 ## Waiting on the user
-- Run `python savemanager.py switch` on the PC: check the automatic Ryujinx list, name BDSP
-  (`0100000011D90000, Pokémon Brilliant Diamond`).
-- First real Backup all / Sync all with the new per-card / per-title games (creates many new NAS folders).
-- Switch phase 2: which copy has more progress for Fire Emblem Engage, Fire Emblem Three Houses, Xenoblade 2,
-  Mario + Rabbids Kingdom Battle (Eden 19/10/26 vs Citron 11/07/26).
-- NAS model / Docker support (decides the Manic Emu design).
+- Status on the PC (2026-12-07 03:22) listed 5 local backups waiting to upload and 3 unfinished uploads (Blue Dragon
+  Recomp, ONE PIECE Grand Gourmet, The Blood of Dawnwalker): run Sync all.
+- Remove the five stray `Source` / `SourceSteamDeck` keys? (TODO item 95.)
+- `NasConnect.bat`: write it or drop it from `PROGRAM_FILES` (TODO item 91).
+- Untrack the title JSON files and `__pycache__` in git? (TODO item 92.)
 - PCSX2: whether Folder memory cards are available (Settings > Memory Cards).
-- Relaxed rules: the user said in pasted text, never confirmed, that proposals need no approval, version bumps need
-  no approval when applied, and a git commit after a live apply is fine. Not adopted until confirmed; if confirmed,
-  write it into AGENTS.md (a live change).
 
 ## Notes
-- Live-change process used so far: proposal in `Evidence\LIVE-CHANGE-PROPOSAL-<topic>.md`, approval, timestamped
-  backup + `ROLLBACK.txt`, hash check after.
+- Not tried on the user's screen: the menu, What's new after the upgrade, a backup, a launch, anything on the Deck.
+  Run for real on the PC: `upgrade`, `version`, `status` only.
