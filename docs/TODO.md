@@ -249,9 +249,9 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
        are tracked although `.gitignore` and the rules say never. Untracking removes them from GitHub: ask.
 93. [ ] (14.7.1: the progress line now shows while sharing; speed itself open) **First share took about 40 seconds at menu start** (PC, 2026-12-06 20:26:33-20:27:12, 2-12 s per file).
        Measure a normal start; if it stays slow, share in the background or show the progress line.
-94. [ ] **The guides are behind** (S-M): `V14-GUIDE.txt` (installed with the program) stops at 14.6.0 and the public
-       `V14-GUIDE - Example.txt` at 14.5.4. Neither covers Holiday mode, pin a version, undo restore, the status
-       screen, the program log or shared settings.
+94. [x] (2026-12-07) **The guides are behind** (S-M): section 18 (14.6.2 to 14.7.1) added to `V14-GUIDE.txt` and
+       `V14-GUIDE - Example.txt`; the Example also got sections 16 and 17. The 14.7.1 package still holds the old
+       guide: build the next package from the live `V14-GUIDE.txt`, or an Upgrade puts the old one back.
 
 95. [ ] **First share brings back keys one device had removed** (M, design gap found 2026-12-07). With no base, the
        first share is a union, so the Deck's old whole-folder `Source` / `SourceSteamDeck` keys returned to the PC's

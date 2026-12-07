@@ -228,3 +228,83 @@ Steam shortcut for the emulator:  launchgroup DuckStation -- %command%
     A problem copying versions can no longer leave a new Current with an old meta.json. Sync also puts
     the "upload in progress" marker on the game, like the normal upload does.
   - The PowerShell shortcut maker can no longer hang the program (20 second limit).
+
+
+---------------------------------------------------------------------
+16. SWITCH: ONE SAVE FOR EVERY EMULATOR  (14.6.0)
+---------------------------------------------------------------------
+Old entries such as "zEmu_Switch - Eden" back up a whole emulator folder (every game at once).
+T More tools > "Switch: one save for all emulators"  (or: python savemanager.py switchunify)
+  1. turns them into Switch SOURCES (Source -> SwitchSource / SwitchRyujinxSource, per device)
+     and the program makes ONE game per Switch title for all of them: "Switch - Metroid Dread".
+  2. lists which emulators hold an older copy of each game and copies the newest over them.
+From then on, by itself:
+  - before a game starts, the emulator you start gets the newest save,
+  - after a backup (or a restore / a newer save from the other device) every emulator gets it,
+  - the copy that was played last is the one backed up, whichever emulator it was.
+Every copy that is replaced is kept first in the game's Versions as  <date>__<device>__Unify-<emulator>
+(Restore shows them like any other version).
+  - Eden and Suyu using the same folder count as one copy ("Eden + Suyu").
+  - Ryujinx: a game is linked only once SwitchTitles.json knows its Ryujinx folder (python savemanager.py
+    switch helps). Folders not linked yet are still backed up as "Switch - Ryujinx other saves (<device>)".
+  - Your old whole-folder backups on the NAS are left alone (a frozen safety copy).
+  - Run it on each device (each converts its own paths). Settings: SwitchUnify (default true) turns the
+    automatic copying off; SwitchRyujinxOtherSaves (default true) the "other saves" entry.
+  - Tip: try one Ryujinx game first; Ryujinx and the yuzu family use the same save files, but test it.
+
+---------------------------------------------------------------------
+17. AUTO-ASSIGN CATEGORIES  (14.6.0)
+---------------------------------------------------------------------
+T More tools > "Auto-assign categories"  (or: python savemanager.py categories [--online] [--overwrite] [--yes])
+Gives games without genres some, saved in Categories.json (upgrades keep your entries):
+  1. the same game under a slightly different name ("yRecomp_Sonic 06" = "Sonic 06", "VII" = "7",
+     small typos; a different number is a different game, so "Dark Souls" never copies "Dark Souls 2"),
+  2. rules: emulators get "Emulator" + PlayStation / Nintendo / Xbox / Retro, recomps "Recomp", mods "Mods",
+  3. if you say yes: Steam's genres + top tags (by SteamAppID, or a close name match only).
+You see the whole list first. It also renames the misspelt "Catagory" key to "Category" in Games.json.
+The Health check (K) tells you when games still only show under their Platform.
+
+---------------------------------------------------------------------
+18. WHAT IS NEW FROM 14.6.2 TO 14.7.1  (full list: CHANGES.txt)
+---------------------------------------------------------------------
+STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
+  One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
+  local backups waiting to upload, games being played on the other device, uploads that stopped part way,
+  a newer program on the NAS, and keys in Games.json that look mistyped.
+
+SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
+  Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step
+  through <NAS>/_GameSaveManager shared. Add a game on one device and the other has it at its next start.
+  - Changes made on only one device are taken; different changes on each device are all kept.
+  - The SAME setting changed on both: this device's value is kept, the difference is shown, and the older
+    NAS copy stays in <shared>/history (newest 20).
+  - The first time a device shares, the menu shows the differences and asks which side wins.
+  - Never shared: SharedConfig, DeviceName, HolidayMode. Every local change keeps a dated copy first
+    (Backups/Games.json, Backups/Shared). Switch it off per device: Settings, "SharedConfig".
+
+HOLIDAY MODE  (14.6.6)   Settings, "Holiday mode"  (or "HolidayMode": {"SteamDeck": true} for one device)
+  Saves stay on the local folder and nothing waits for the NAS. Switch it off when home, then Sync all (Y).
+
+PLAYING ON THE OTHER DEVICE  (14.6.3)
+  A game started through the launch option leaves a note on the NAS while it runs; the other device asks
+  before starting the same game. Off with the setting PlayingWarning.
+
+GAME MENU   9  Undo the last restore / pull  (14.6.3)     10  Pin a version with a label  (14.6.5)
+  A pinned version ("before the final boss") is never deleted by VersionCount or thinning.
+
+SAFER COPIES
+  - The NAS copy is checked against its fingerprint before it is copied into your save (14.6.4).
+  - A backup warns when the save is under half the size of the last one (14.6.7).
+  - The same game started twice runs once with save sync; the second start skips it (14.6.7).
+  - Your settings files are also copied to <NAS>/_GameSaveManager settings/<device>/<date> (14.6.4).
+  - A warning when this device's clock is more than 2 minutes off the NAS (14.6.5).
+
+UPGRADES
+  - The installed zip is put in <NAS>/_GameSaveManager updates; the other device lists it under U and the
+    menu says when a newer version waits there (14.6.3, 14.6.4).
+  - After an upgrade the menu shows what is new once (14.6.9).
+  - A damaged zip or a broken program file is refused before anything is installed (14.7.1).
+
+LOGS
+  - Logs/<device>/Program-YYYY-MM.log: every start and end, every answer typed in a menu, problem lines
+    and full error details (14.6.10). KeepLogDays deletes old logs (default 0 = keep all).

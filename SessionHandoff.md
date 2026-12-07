@@ -17,6 +17,8 @@ Last updated: 2026-12-07. Read `CLAUDE.md` first, then this file. Planned work: 
   Legend of Zelda - Ocarina of Time (2026)), `Catagory: Telltale` on 8 games, and old `Source` / `SourceSteamDeck`
   keys back on 5 emulator entries (TODO item 95). Copy from before: `Backups\Games.json\Games.json.bak-20261207-032231`.
 - Document copies from before the 2026-12-07 edits: `Backups\Docs\pre-docfix-20261207-0317`.
+- `V14-GUIDE.txt` got section 18 after the 14.7.1 package was built: build the next package from the live guide
+  (copy from before: `Backups\Docs\pre-guide-20261207-0328`).
 - The user set `ProgressAfterSeconds: 3`; `SwitchUnify` is false.
 
 ## In progress
