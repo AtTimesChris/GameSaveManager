@@ -1,5 +1,23 @@
 GAME SAVE MANAGER - CHANGES
 
+14.7.2
+  NEW     Paste Windows paths straight into Games.json: a path with single \ (C:\Users\me\Saves, as copied from
+          Explorer) is rewritten with \\ the next time the program starts. A dated copy of Games.json is kept
+          first, only the path lines change, and nothing is saved unless the file is valid afterwards. Your editor
+          still underlines the line until then - save it anyway and start the program (or: savemanager.py status).
+  NEW     Status "Games.json: worth a look": a game listed twice, a path with a YOUR_ placeholder or a tab / line
+          break, a path that is not text, and old keys left beside the ones that replaced them (for example Source
+          beside SwitchSource, or both Category and Catagory).
+  NEW     savemanager.py status --problems : prints a count and ends with code 1 when anything needs you (scripts).
+  NEW     savemanager.py versions "<game>" : every kept version from the NAS and the local folder in one list,
+          newest first, with device, reason, size and pin. Changes nothing.
+  NEW     savemanager.py bundle : a support zip in Backups/Support (version, this month's program log, the end of
+          crash.log, Games.json) with your user name and network addresses blanked. Nothing is sent anywhere.
+  NEW     Upgrade lists which files will change before it asks.
+  NEW     What's new after an upgrade shows every version newer than the one you had, not just the top of the list.
+  NEW     Backup all and Sync all warn at the start when a backup folder has under 2 GB free.
+  NEW     Status in Holiday mode says when the NAS answers, as a reminder to switch Holiday mode off at home.
+
 14.7.1
   FIXED   Shared settings: if one of the shared files (for example EmulatorTitles.json) was deleted on a device,
           every start said "was not shared this time" and added one more copy to <shared>/history, which slowly
@@ -95,4 +113,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.1: savemanager.py and this file.
+  Files changed in 14.7.2: savemanager.py, V14-GUIDE.txt and this file.

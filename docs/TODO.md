@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.7.1
+# To do — Game Save Manager 14.7.2
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -55,6 +55,11 @@ Planned and requested work. Tick with the version when built; never delete an un
   equal names not merged per name), "What's new" kept out of the problem log, safer Upgrade (damaged zip / broken
   program file refused, older package announced), Status shows free space and near-miss keys in Games.json, progress
   line while sharing. Tests: `Testing/14.7.1/tests`.
+- [x] 14.7.2 — pasted Windows paths in Games.json repaired at load (single \ doubled, dated copy first); Status list
+  "worth a look" (game listed twice, YOUR_ placeholder, tab in a path, path not text, old keys beside new ones);
+  `status --problems`; `versions <game>`; `bundle`; Upgrade lists the files that change; What's new shows every
+  skipped version; low-space warning before Backup all / Sync all; Holiday-mode reminder in Status.
+  Tests: `Testing/14.7.2/tests/test_1472.py` (24 checks).
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -96,7 +101,7 @@ outside service or system change (AGENTS.md §2.2).
 
 ### Keeping backups healthy and fast
 19. [ ] **Scheduled verify** (S, approval for the schedule): re-check every backup's digest weekly and report problems.
-20. [ ] (14.7.1: free space of both folders in Status, warning under 2 GB; the rest open) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
+20. [ ] (14.7.1: free space in Status; 14.7.2: warning before Backup all / Sync all; biggest games / histories open) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
 21. [x] (14.6.8) **Remember file hashes during a run** (S): a changed save is hashed up to 3 times per backup today.
 22. [ ] **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
 23. [ ] **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
@@ -108,7 +113,7 @@ outside service or system change (AGENTS.md §2.2).
 27. [ ] **Save states as an option per emulator** (S): include, exclude, or keep fewer versions (they are large).
 
 ### Restore and history
-28. [ ] **Version timeline** (S): one list per game of every version from both devices, with size and device.
+28. [x] (14.7.2, command `versions <game>`; not in the game menu yet) **Version timeline** (S): one list per game of every version from both devices, with size and device.
 29. [ ] **Compare two versions** (S): which files were added, changed or removed between them.
 30. [ ] **Restore a version into another folder** (S): look inside an old save without touching the real one.
 31. [ ] **Export / import one game's save as a zip** (S): to share it or move it to another machine.
@@ -116,16 +121,16 @@ outside service or system change (AGENTS.md §2.2).
 
 ### Friendlier and sturdier program
 33. [ ] **Check the Python version at start with a friendly message** (S), important for the Deck.
-34. [ ] (14.7.1: near-miss keys listed in Status; `YOUR_` paths and bad types still open) **Check Games.json for mistakes at start** (S): unknown keys, misspellings, paths with `YOUR_`, bad types.
+34. [x] (14.7.1 near-miss keys, 14.7.2 placeholders / bad types / duplicates, all in Status rather than at start) **Check Games.json for mistakes at start** (S): unknown keys, misspellings, paths with `YOUR_`, bad types.
 35. [ ] **Keep `#` note lines when saving Games.json from the menu** (M): today saving from a menu removes them.
 36. [x] (14.6.3) **Delete old logs** (S): `KeepLogDays` setting at the end of `SETTING_ITEMS`, default 0 = keep all.
 37. [x] (14.6.3) **Clean up leftover `.part` / `.tmp` files** after an interrupted copy (S).
-38. [ ] **Troubleshooting bundle** (S): one zip of recent logs, version and a sanitised config, with personal paths removed.
+38. [x] (14.7.2, command `bundle`) **Troubleshooting bundle** (S): one zip of recent logs, version and a sanitised config, with personal paths removed.
 39. [ ] **Put the automated tests in the repo** (M): the GameSaveManager-Testing harness + the 14.6.2 tests, so every
        change is checked the same way.
 40. [ ] **GitHub Actions checks** (S, approval): compile + tests on Windows and Linux for every push.
 41. [ ] **Split savemanager.py into modules** (L): 7,100 lines (14.7.0) is hard to change safely; keep the `sm` interface.
-42. [ ] (14.7.1: damaged zip / broken program file refused, older package announced; "show what changes" open) **Safer upgrade** (S): show what changes, refuse a downgrade unless asked, check the zip before installing.
+42. [x] (14.7.1 and 14.7.2: damaged zip / broken file refused, older package announced, changed files listed) **Safer upgrade** (S): show what changes, refuse a downgrade unless asked, check the zip before installing.
 
 ### Space
 43. [ ] **Compress old versions** (M): zip versions older than N days; Restore unpacks them.
@@ -206,7 +211,7 @@ Not in the lists above or in `docs/SWITCH_UNIFY_PLAN.md`. Most helpful first.
 74. [ ] **Gaming-mode shortcuts for the tools** (S–M): non-Steam shortcuts "Save Manager - Sync all" / "Backup all"
        on the Deck, so they run from gaming mode with the controller.
 75. [x] (14.6.9) **What's new after an upgrade** (S): show the new CHANGES.txt section once after Upgrade.
-76. [x] (14.6.9, summary screen; per-game line for scripts still open) **`status` command** (S): one line per game with its sync state, for scripts, a Decky plugin or a desktop
+76. [x] (14.6.9 summary screen; 14.7.2 `status --problems` with exit code; one line per game still open) **`status` command** (S): one line per game with its sync state, for scripts, a Decky plugin or a desktop
        widget (`python savemanager.py status --problems`).
 77. [ ] **Include / Exclude tester** (S): type a pattern and see which files of the game it would match, before saving
        it (prevents the rules mistakes item 7 detects).
@@ -259,10 +264,15 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
        `PerFileSource` / `SwitchSource` on 2026-11-23), and the virtual Switch games on the PC now carry a stray
        `SourceSteamDeck`. On the PC the expanded games and their `Source` are unchanged (checked); the Deck is
        unchecked. Decide: remove the five stray keys (user data: ask), and make the first share show keys that
-       exist on one side only before taking them.
+       exist on one side only before taking them. 14.7.2: Status lists the stray keys under "worth a look".
 96. [ ] **Old tests gone stale** (S): `test_1464.py` "mixed NAS copy" fails since 14.6.8 only because the copy
        retry now recovers the one simulated failure (`Testing/14.7.1/tests/test_1464_pull_safety.py` fails the
        copy for good and passes); its "newer version" case assumes 14.6.10 is newer than the program.
+
+97. [ ] **Pasted paths: more than one value on a line** (S): `repair_pasted_paths` handles one text value per line
+       (how the program and editors lay Games.json out); `"Locations": ["C:", "D:"]` on one line is left alone.
+98. [ ] **Two Pokopia entries overlap** (user data, 2026-12-08): `Pokopia` now points at `...\PokopiaRecomp\saveccount`
+       and `Pokemon Pokopia Recomp` at `...\PokopiaRecomp\save` (its parent). Ask which one stays.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.7.1
+# CLAUDE.md — Game Save Manager 14.7.2
 
-Program version: `__version__` in `savemanager.py` (14.7.1). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.7.2). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -49,13 +49,14 @@ No test suite in the repo. Version tests live in `Testing/<version>/tests` (`pyt
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~7,250 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+- `savemanager.py` (~7,500 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
   launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
   (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
-- Games.json writes go only through `edit_games_json`.
+- Games.json writes go only through `edit_games_json` (plus `repair_pasted_paths` at load and the shared-settings
+  merge, both with a dated copy first).
 
 ## Document map — read only the section you need (find the heading with Grep)
 

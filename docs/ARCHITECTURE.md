@@ -1,12 +1,12 @@
-# Architecture — Game Save Manager 14.7.1
+# Architecture — Game Save Manager 14.7.2
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
-program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07. The code wins: if this file and the code disagree, fix this file.
+program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
 Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~7,250 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~7,500 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -82,6 +82,14 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - Games.json writes go through `edit_games_json` (dated backup, keeps the newest 20,
   `json.dump(indent=4, ensure_ascii=False)`); # note lines are dropped on save. Since 14.7.0 it also calls
   `share_settings` straight away, and `_save_local` writes Games.json when a merge brings changes from the NAS.
+- Pasted paths (14.7.2): `load_config` and `read_games_json` first call `repair_pasted_paths`. It works on the raw
+  text, line by line (`_PASTED_VALUE_LINE`: one text value per line): a value that starts like a Windows path
+  (`_PASTED_PATH_START`: drive letter, `%VAR%`, `\`) and holds a single backslash gets them doubled
+  (`_fix_pasted_path`). The `Name` key and # lines are skipped; nothing is saved unless the result parses; the copy
+  from before goes to `Backups/Games.json/Games.json.bak-<stamp>-pasted-paths`.
+- Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`
+  (`cmd_bundle`, zip in `Backups/Support`, user name / IPs / server names blanked), `status --problems` (exit code 1).
+  `config_notes` feeds the Status list "worth a look"; `warn_low_space` runs at the start of Backup all and Sync all.
 - Status (14.6.9): `cmd_status` (menu and `status` command) is read only: NAS reachable, clock difference, waiting
   uploads, games played elsewhere, unfinished uploads, newer program, shared settings; since 14.7.1 also free space
   of both backup folders (warning under `LOW_SPACE_BYTES`, 2 GB) and `config_typos` (keys in Games.json that are
@@ -115,7 +123,8 @@ untouched; used zips are kept in `Backups/Packages`. Since 14.6.3 the installed 
 Upgrade searches too, so the other device can install it from there. `categories.py` and `switchunify.py` are back in
 the package since 14.6.10, and Upgrade warns when a `REQUIRED_FILES` entry is missing after an install.
 Since 14.7.1 a damaged zip, or a `.py` in the package that does not compile, is refused before anything is copied,
-and an older package is announced before the question. `NasConnect.bat` is listed in `PROGRAM_FILES` but exists nowhere (TODO item 91). The first start after an Upgrade
+and an older package is announced before the question; since 14.7.2 the files that differ from the installed ones
+are listed first, and What's new shows every CHANGES.txt section newer than `last-seen-version.txt` (60 lines at most). `NasConnect.bat` is listed in `PROGRAM_FILES` but exists nowhere (TODO item 91). The first start after an Upgrade
 shows the top 25 lines of `CHANGES.txt` once (`show_whats_new`, 14.6.9); the menu says when a newer version is in
 the NAS updates folder (`newer_on_nas`, 14.6.4).
 Old specs described `GameSaveManager-v{version}.zip`, `Backups/Previous Versions/`, `CHANGELOG.md`, `ModifiedFiles/`:

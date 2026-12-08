@@ -265,12 +265,25 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.7.1  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.7.2  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
   local backups waiting to upload, games being played on the other device, uploads that stopped part way,
-  a newer program on the NAS, and keys in Games.json that look mistyped.
+  a newer program on the NAS, keys in Games.json that look mistyped, and other things worth a look (a game
+  listed twice, a YOUR_ placeholder, old keys left beside new ones).
+  For scripts: python savemanager.py status --problems  (ends with code 1 when anything needs you).
+
+PASTING PATHS INTO Games.json  (14.7.2)
+  Paste a Windows path as it is, with single \ :   "Source": "D:\Games\My Game\save",
+  Your editor underlines it (JSON wants \). Save anyway and start the program: it rewrites the pasted
+  paths with \ , keeps a dated copy in Backups/Games.json first and tells you which lines it fixed.
+  One path per line. If the file has another mistake as well, nothing is changed and the usual error shows.
+  Forward slashes also work everywhere:  "D:/Games/My Game/save".
+
+MORE COMMANDS  (14.7.2)
+  python savemanager.py versions "<game>"   every kept version (NAS and local), newest first; changes nothing
+  python savemanager.py bundle               a support zip in Backups/Support (names and addresses blanked)
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step
@@ -304,6 +317,7 @@ UPGRADES
     menu says when a newer version waits there (14.6.3, 14.6.4).
   - After an upgrade the menu shows what is new once (14.6.9).
   - A damaged zip or a broken program file is refused before anything is installed (14.7.1).
+  - Upgrade lists which files will change before it asks; What's new shows every version you skipped (14.7.2).
 
 LOGS
   - Logs/<device>/Program-YYYY-MM.log: every start and end, every answer typed in a menu, problem lines

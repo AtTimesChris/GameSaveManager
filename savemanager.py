@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.1"
+__version__ = "14.7.2"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -114,7 +114,108 @@ def detect_platform():
     return "Linux"
 
 
+_PASTED_PATH_START = re.compile(r'^(?:[A-Za-z]:[\\/]|%[^%"]+%|\\\\)')
+_PASTED_VALUE_LINE = re.compile(r'^(\s*(?:"[^"]*"\s*:\s*)?")(.*)("\s*,?\s*)$')
+
+
+def _fix_pasted_path(value):
+    """A path as pasted from Explorer (single backslashes) -> what JSON needs (double). Correct values come back unchanged."""
+    if "\\" not in value or not _PASTED_PATH_START.match(value):
+        return value
+
+    out, i, lone = [], 0, False
+
+    while i < len(value):
+        if value[i] == "\\":
+            if i + 1 < len(value) and value[i + 1] == "\\":
+                out.append("\\\\")              # already a doubled one
+                i += 2
+                continue
+
+            lone = True
+            out.append("\\\\")
+            i += 1
+            continue
+
+        out.append(value[i])
+        i += 1
+
+    if not lone:
+        return value
+
+    if value.startswith("\\\\") and not value.startswith("\\\\\\\\"):
+        return value.replace("\\", "\\\\")       # a pasted network path (\\nas\share): every one is single
+
+    return "".join(out)
+
+
+def repair_pasted_paths(path=None):
+    """
+    14.7.2: a Windows path pasted into Games.json with single backslashes (which JSON does not accept, or reads
+    as a tab / new line in a folder called temp or new) is rewritten with double ones. Only lines that hold one
+    text value starting like a path (drive letter, %VARIABLE% or a network name) are touched; the rest of the
+    file stays byte for byte the same, and a dated copy is kept first. Nothing is saved unless the result is valid JSON. Returns the number of lines fixed.
+    """
+    path = Path(path or CONFIG_PATH)
+
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return 0
+
+    if "\\" not in text:
+        return 0
+
+    lines = text.splitlines(keepends=True)
+    fixed = []
+
+    for number, line in enumerate(lines):
+        body = line.rstrip("\r\n")
+
+        if "\\" not in body or body.lstrip().startswith("#"):
+            continue
+
+        match = _PASTED_VALUE_LINE.match(body)
+
+        if not match or match.group(1).lstrip().startswith('"Name"'):
+            continue
+
+        new = _fix_pasted_path(match.group(2))
+
+        if new != match.group(2):
+            lines[number] = match.group(1) + new + match.group(3) + line[len(body):]
+            fixed.append(number + 1)
+
+    if not fixed:
+        return 0
+
+    new_text = "".join(lines)
+
+    try:
+        json.loads("\n".join(line for line in new_text.lstrip("\ufeff").splitlines() if not line.lstrip().startswith("#")))
+    except ValueError:
+        return 0                       # something else is wrong too: leave the file exactly as it is
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    BACKUP_GAMES.mkdir(parents=True, exist_ok=True)
+    backup = BACKUP_GAMES / f"{path.name}.bak-{stamp}-pasted-paths"
+    shutil.copy2(path, backup)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_bytes(new_text.encode("utf-8"))
+    os.replace(temp, path)
+    shown = ", ".join(str(n) for n in fixed[:10]) + (" ..." if len(fixed) > 10 else "")
+    print(f"{path.name}: {len(fixed)} pasted Windows path(s) fixed (single \\ made double) on line {shown}. "
+          f"Copy from before: {backup}")
+    plog.info("CONFIG   %s: %d pasted path(s) fixed on line %s (copy: %s)", path.name, len(fixed), shown, backup)
+    return len(fixed)
+
+
 def load_config():
+    try:
+        repair_pasted_paths()          # 14.7.2
+    except Exception:
+        pass
+
     # utf-8-sig quietly removes the invisible "BOM" mark that
     # PowerShell's Set-Content -Encoding UTF8 puts at the start of files.
     with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
@@ -2085,6 +2186,9 @@ def cmd_backup(args, config, platform):
     games = config["Games"]
     device_name = get_device_name(settings, platform)
 
+    if not args.game:
+        warn_low_space(settings, platform)                  # 14.7.2
+
     if args.game:
         selected = find_games(games, args.game)
 
@@ -3685,6 +3789,11 @@ def source_key(platform):
 
 
 def read_games_json():
+    try:
+        repair_pasted_paths()          # 14.7.2
+    except Exception:
+        pass
+
     with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
         text = f.read()
 
@@ -4085,7 +4194,29 @@ def show_whats_new(lines=25):
         changes = SCRIPT_DIR / "CHANGES.txt"
 
         if seen and changes.exists():
-            text = changes.read_text(encoding="utf-8", errors="replace").splitlines()[:lines]
+            everything = changes.read_text(encoding="utf-8", errors="replace").splitlines()
+            text, started = [], False
+
+            for line in everything:                         # 14.7.2: every version newer than the one you had
+                header = re.match(r"^(\d+\.\d+(?:\.\d+)*)\b", line)
+
+                if header:
+                    if version_key(header.group(1)) <= version_key(seen):
+                        break
+
+                    started = True
+
+                if started:
+                    text.append(line)
+
+            while text and not text[-1].strip():
+                text.pop()
+
+            if len(text) > 60:
+                text = text[:60] + ["  ... (more in CHANGES.txt)"]
+
+            if not text:
+                text = everything[:lines]
             _ProgramLogTee.paused = True       # words like "missing" in the change list are not problems to log
 
             try:
@@ -4255,6 +4386,25 @@ def cmd_upgrade(args, config, platform):
 
     if version_key(new_version) < version_key(old_version):
         print(f"Note: that package is OLDER than the installed version ({new_version} < {old_version}).")
+
+    try:                                                    # 14.7.2: say what will change before asking
+        differs, same, added = [], [], []
+
+        for name in PROGRAM_FILES + REPLACE_FILES:
+            if not (new_dir / name).exists():
+                continue
+
+            if not (SCRIPT_DIR / name).exists():
+                added.append(name)
+            elif (new_dir / name).read_bytes() != (SCRIPT_DIR / name).read_bytes():
+                differs.append(name)
+            else:
+                same.append(name)
+
+        print(f"Changes: {', '.join(differs) or 'none'}" + (f"   New: {', '.join(added)}" if added else "")
+              + f"   ({len(same)} file(s) the same as installed)")
+    except OSError:
+        pass
 
     if ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
@@ -4487,6 +4637,8 @@ def cmd_syncall(args, config, platform):
     if not primary or not reachable(primary):
         log.error("The NAS is not reachable - nothing to fetch.")
         return 1
+
+    warn_low_space(settings, platform)                      # 14.7.2
 
     if fallback and reachable(fallback) and any((f / "Current").exists() for f in Path(fallback).iterdir()):
         log.info("Step 1: sending saves that were waiting for the NAS ...")
@@ -4747,6 +4899,170 @@ def config_typos(data):
     return found
 
 
+def config_notes(data):
+    """
+    14.7.2: other things in Games.json worth a look (read only): two games with one name, a path that still holds
+    a YOUR_ placeholder or a tab / line break (a pasted path), a path that is not text, and old keys left beside
+    the ones that replaced them (they are not used any more). Returns text lines.
+    """
+    found = []
+
+    try:
+        games = [game for game in data.get("Games", []) if isinstance(game, dict)]
+        seen = {}
+
+        for game in games:
+            name = str(game.get("Name", ""))
+            seen.setdefault(name.lower(), []).append(name)
+
+        for names in seen.values():
+            if len(names) > 1:
+                found.append(f'"{names[0]}" is in the list {len(names)} times (only one can be used)')
+
+        for game in games:
+            name = game.get("Name", "(no name)")
+
+            for key, value in game.items():
+                if not (key.endswith("Source") or "Source" in key and key.endswith(KEY_SUFFIXES)):
+                    continue
+
+                if not isinstance(value, str):
+                    found.append(f'{name}: "{key}" is not text')
+                elif "YOUR_" in value:
+                    found.append(f'{name}: "{key}" still holds a YOUR_ placeholder')
+                elif any(ord(char) < 32 for char in value):
+                    found.append(f'{name}: "{key}" holds a tab or line break (a pasted path? use \\\\ or /)')
+
+            new_keys = [key for key in game if key.startswith(("SwitchSource", "SwitchRyujinxSource", "PerFileSource",
+                                                               "PerGameSource"))]
+            old_keys = [key for key in game if key == "Source" or key in ("Source" + suffix for suffix in KEY_SUFFIXES)]
+
+            if new_keys and old_keys:
+                found.append(f'{name}: {", ".join(old_keys)} left beside {new_keys[0]} (not used any more)')
+
+            if "Catagory" in game and "Category" in game:
+                found.append(f'{name}: has both "Category" and the old spelling "Catagory"')
+    except (AttributeError, TypeError):
+        pass
+
+    return found
+
+
+def warn_low_space(settings, platform, check_reachable=True):
+    """14.7.2: before Backup all / Sync all, says so when a backup folder has under 2 GB free. Never stops anything."""
+    try:
+        for label, root in zip(("NAS folder", "Local backup folder"), get_roots(settings, platform)):
+            if not root or (check_reachable and not reachable(root)):
+                continue
+
+            free = shutil.disk_usage(root).free
+
+            if free < LOW_SPACE_BYTES:
+                print(f"WARNING: only {human_size(free)} free on the {label} ({root}). Backups may fail.")
+    except (OSError, ValueError):
+        pass
+
+
+def cmd_versions(args, config, platform):
+    """
+    14.7.2  'versions <game>': every kept version of one game from the NAS and the local folder in one list,
+    newest first, with device, reason, size and pin. Read only.
+    """
+    settings = config.get("Settings", {})
+    selected = find_games(config["Games"], args.game)
+
+    if not selected:
+        print(f"No game matched: {args.game}")
+        return 1
+
+    if len(selected) > 1:
+        print(f"'{args.game}' matches several games, be more specific:")
+
+        for game in selected[:30]:
+            print(f"  - {game['Name']}")
+
+        return 1
+
+    game = selected[0]
+    rows = {}
+
+    for label, root in zip(("NAS", "local"), get_roots(settings, platform)):
+        if not root or not reachable(root):
+            continue
+
+        folder = Path(root) / safe_name(game["Name"]) / "Versions"
+
+        if not folder.is_dir():
+            continue
+
+        for version in folder.iterdir():
+            if not version.is_dir() or version.name.endswith((".partial", ".part", ".tmp")):
+                continue
+
+            try:
+                files = [f for f in version.rglob("*") if f.is_file() and f.name != "PINNED.txt"]
+                size = sum(f.stat().st_size for f in files)
+            except OSError:
+                files, size = [], 0
+
+            row = rows.setdefault(version.name, {"where": [], "size": size, "files": len(files), "pin": False})
+            row["where"].append(label)
+            row["pin"] = row["pin"] or (version / "PINNED.txt").exists()
+
+    print(f"\n  {game['Name']}: {len(rows)} version(s)")
+
+    for name in sorted(rows, reverse=True):
+        row = rows[name]
+        parts = name.split("__")
+        when = " ".join(parts[:2]).replace("-", ":").replace(":", "-", 2) if len(parts) >= 2 else name
+        device = parts[2] if len(parts) > 2 else "?"
+        reason = parts[3] if len(parts) > 3 else ""
+        print(f"   {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
+              f"{'+'.join(row['where']):<9} {'PINNED ' if row['pin'] else ''}{reason}")
+
+    return 0
+
+
+def cmd_bundle(args, config, platform):
+    """
+    14.7.2  'bundle': one zip for asking for help - version, this month's program log, the end of crash.log and
+    Games.json with your user name and network addresses blanked. Written to Backups/Support; nothing is sent.
+    """
+    import zipfile
+
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    user = Path.home().name
+
+    def clean(text):
+        if user and len(user) > 2:
+            text = re.sub(re.escape(user), "<user>", text, flags=re.IGNORECASE)
+
+        text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>", text)
+        return re.sub(r"(\\\\\\\\|//)[A-Za-z0-9_.-]+(?=[\\\\/])", r"\1<server>", text)
+
+    def tail(path, lines):
+        try:
+            return "\n".join(Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+        except OSError:
+            return ""
+
+    folder = BACKUP_DIR / "Support"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"GameSaveManager-support-{datetime.now():%Y%m%d-%H%M%S}.zip"
+    logs = SCRIPT_DIR / "Logs"
+
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("version.txt", f"Game Save Manager {__version__}\nPlatform: {platform}\nPython: {sys.version}\n")
+        archive.writestr("Program-log.txt", clean(tail(logs / safe_name(device_name) / f"Program-{datetime.now():%Y-%m}.log", 3000)))
+        archive.writestr("crash-log.txt", clean(tail(logs / "crash.log", 300)))
+        archive.writestr("Games.json.txt", clean(tail(CONFIG_PATH, 100000)))
+
+    print(f"Support bundle written: {target}")
+    print("Your user name and network addresses are blanked, MyIDs.json is not included. Look through it before you send it.")
+    return 0
+
+
 def cmd_status(args, config, platform):
     """
     One screen that answers "is everything OK?": version, device, Holiday mode, NAS reachable, clock,
@@ -4763,7 +5079,17 @@ def cmd_status(args, config, platform):
     if holiday_mode(settings, platform):
         print("  HOLIDAY MODE is on: backups stay local; the NAS is not used.")
 
+        try:                                                # 14.7.2: home again?
+            raw_root = settings.get("BackupRoots", {}).get(platform)
+
+            if raw_root and reachable(Path(expand_path(raw_root, settings, platform))):
+                print("  The NAS answers: if you are home, switch Holiday mode off (Settings) and run Sync all.")
+        except Exception:
+            pass
+
     nas_ok = bool(primary) and reachable(primary)
+
+    low_space = []
 
     def free_space(folder):
         """14.7.1: ', 123.4 GB free' (with a warning under 2 GB), or '' when it cannot be read."""
@@ -4771,6 +5097,9 @@ def cmd_status(args, config, platform):
             free = shutil.disk_usage(folder).free
         except (OSError, ValueError):
             return ""
+
+        if free < LOW_SPACE_BYTES:
+            low_space.append(str(folder))
 
         return f", {human_size(free)} free" + ("  ** LOW: backups may fail **" if free < LOW_SPACE_BYTES else "")
 
@@ -4864,6 +5193,20 @@ def cmd_status(args, config, platform):
 
     if typos:
         show("Games.json: keys that look mistyped (the program ignores them)", typos, "")
+
+    try:                                                    # 14.7.2
+        notes = config_notes(read_games_json()[0])
+    except Exception:
+        notes = []
+
+    if notes:
+        show("Games.json: worth a look", notes, "")
+
+    if getattr(args, "problems", False):                    # 14.7.2: for scripts - exit code 1 when something needs you
+        nas_down = bool(primary) and not nas_ok
+        count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down)
+        print(f"  Problems: {count}")
+        return 1 if count else 0
 
     return 0
 
@@ -7044,8 +7387,14 @@ def run():
 
     sub.add_parser("share", help="bring Games.json, MyIDs and title lists in step with the NAS now").set_defaults(
         func=cmd_share)
-    sub.add_parser("status", help="one screen: NAS, waiting uploads, games played elsewhere (changes nothing)").set_defaults(
-        func=cmd_status)
+    p_status = sub.add_parser("status", help="one screen: NAS, waiting uploads, games played elsewhere (changes nothing)")
+    p_status.add_argument("--problems", action="store_true", help="also print a count and exit with code 1 when anything needs you")
+    p_status.set_defaults(func=cmd_status)
+    p_versions = sub.add_parser("versions", help="list every kept version of one game (NAS and local), newest first")
+    p_versions.add_argument("game")
+    p_versions.set_defaults(func=cmd_versions)
+    sub.add_parser("bundle", help="write a support zip (version, logs, Games.json with names blanked) to Backups/Support").set_defaults(
+        func=cmd_bundle)
 
     sub.add_parser("desktopicon", help="Steam Deck: make a double-click icon").set_defaults(func=cmd_desktopicon)
 
