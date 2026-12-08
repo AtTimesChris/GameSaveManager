@@ -265,7 +265,7 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.7.2  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.7.3  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
@@ -278,12 +278,21 @@ PASTING PATHS INTO Games.json  (14.7.2)
   Paste a Windows path as it is, with single \ :   "Source": "D:\Games\My Game\save",
   Your editor underlines it (JSON wants \). Save anyway and start the program: it rewrites the pasted
   paths with \ , keeps a dated copy in Backups/Games.json first and tells you which lines it fixed.
-  One path per line. If the file has another mistake as well, nothing is changed and the usual error shows.
+  If the file has another mistake as well, nothing is changed and the usual error shows.
   Forward slashes also work everywhere:  "D:/Games/My Game/save".
 
 MORE COMMANDS  (14.7.2)
   python savemanager.py versions "<game>"   every kept version (NAS and local), newest first; changes nothing
   python savemanager.py bundle               a support zip in Backups/Support (names and addresses blanked)
+  python savemanager.py versions "<game>" --compare 2 1        what changed between two versions (14.7.3)
+  python savemanager.py versions "<game>" --extract 3 <folder> copy one version into a new or empty folder
+  python savemanager.py export "<game>"       the save on this device as one zip in Backups/Exports
+  python savemanager.py testrules "<game>" --include "*.sav" --exclude "cache/*"   try patterns, changes nothing
+  python savemanager.py space [--local]      the games that take the most room in the backups
+  python savemanager.py schema               writes Games.schema.json: add  "$schema": "./Games.schema.json",
+                                             as the first line inside Games.json for key suggestions
+  Game menu: 11 lists the versions and compares two, 12 exports the save. Tools: space, support bundle, schema.
+  Status also says which version the other device runs.
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step

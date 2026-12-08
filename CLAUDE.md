@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.7.2
+# CLAUDE.md — Game Save Manager 14.7.4
 
-Program version: `__version__` in `savemanager.py` (14.7.2). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.7.4). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -21,7 +21,8 @@ Program version: `__version__` in `savemanager.py` (14.7.2). Shared working rule
 - Always ask first (AGENTS.md §2.2): installing anything; environment, registry, service, scheduled-task or Steam
   changes; any command whose writes may leave the testing workspace; sending project files, logs or saves to outside
   services.
-- Commit and push only on the user's yes; never commit `Games.json`, `SwitchTitles.json` or other user data.
+- Commit and push after each tested, installed update without asking (user, 2026-12-08), checking first that nothing
+  compromising is staged; never a force push; never commit `Games.json`, `SwitchTitles.json` or other user data.
 - Read-only for the user's sake: `C:\Users\chris\Documents\PCSX2\memcards` and the Manic Emu iCloud folder
   `D:\Clouds\iCloudDrive\iCloud~com~aoshuang~manicemu` (never delete there).
 - Claude Code worktrees (`.claude/worktrees/`) hold only git-tracked files (no Games.json, State, Logs, Backups,
@@ -38,10 +39,13 @@ python savemanager.py                 # interactive menu (GameSaveManager.bat / 
 python savemanager.py version
 python savemanager.py <command> -h
 python -m py_compile savemanager.py healthcheck.py findsaves.py gameinfo.py steamsetup.py
+python -B -I tests/run_all.py                                   # whole test suite on a temporary copy
+python -B -I tools/build_package.py --overlay Testing/<version>  # build the upgrade zip
 ```
 
-No test suite in the repo. Version tests live in `Testing/<version>/tests` (`python -B -I <test> <program copy>
-<work folder>`; `common.py` refuses to load the live folder). Older harness in `GameSaveManager-Testing\Tests`:
+Tests are in `tests/` (since 14.7.3): `run_all.py` copies the program files only (no Games.json, State, Logs, Backups)
+to a temporary folder and runs every `test_*.py` there; `common.py` refuses to load the live folder. A new version is
+built in `Testing/<version>/` (patch script, diff, package) and its test file is added to `tests/`. Older harness in `GameSaveManager-Testing\Tests`:
 `make_fixture.py <Baseline|ProjectCopy> <n>` + `harness.py <Run folder> flow|health` + `compare.py flow|health`
 (old vs new output on synthetic data), `tty_test.py` (progress line), `emu_split_test.py` (per-file / Switch setup),
 `ryujinx_auto_test.py`, and read-only dry runs against the live config (`dryrun_emulators.py`,
@@ -49,7 +53,7 @@ No test suite in the repo. Version tests live in `Testing/<version>/tests` (`pyt
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~7,500 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+- `savemanager.py` (~7,950 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
   launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
@@ -64,6 +68,7 @@ No test suite in the repo. Version tests live in `Testing/<version>/tests` (`pyt
 |---|---|
 | Current state, unfinished work, what waits on the user | `SessionHandoff.md` (short, read whole) |
 | Planned features and ideas | `docs/TODO.md` |
+| What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
 | Data flow, backup layout, expansion, Progress, upgrade | `docs/ARCHITECTURE.md` |
 | Permissions and approval scope | `AGENTS.md` §2 |

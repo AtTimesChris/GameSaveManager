@@ -1,0 +1,60 @@
+"""
+Runs every test_*.py here against a temporary copy of the program (never the program folder itself).
+    python -B -I tests/run_all.py [program folder]      (default: the folder above this one)
+Each test gets a fresh copy of the program files only (no Games.json, State, Logs or Backups) and its own work
+folder in a temporary directory. Prints one line per test file and ends with code 1 if any check failed.
+"""
+import os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
+FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
+         "switchunify.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+
+def main():
+    temp = Path(tempfile.mkdtemp(prefix="gsm-tests-"))
+    master = temp / "program"
+    master.mkdir()
+
+    for name in FILES:
+        if (PROGRAM / name).is_file():
+            shutil.copy2(PROGRAM / name, master / name)
+
+    for name in ("V14-GUIDE.txt", "V14-GUIDE - Example.txt"):
+        if (PROGRAM / name).is_file():
+            shutil.copy2(PROGRAM / name, master / "V14-GUIDE.txt")
+            break
+
+    total_pass = total_fail = 0
+    bad_files = []
+
+    for test in sorted(HERE.glob("test_*.py")):
+        copy = temp / f"p_{test.stem}"
+        shutil.copytree(master, copy)
+        try:
+            run = subprocess.run([sys.executable, "-B", "-I", str(test), str(copy), str(temp / f"w_{test.stem}")],
+                                 capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+            out = run.stdout + run.stderr
+        except subprocess.TimeoutExpired:
+            out = "Traceback: timed out"
+        passed = len(re.findall(r"^PASS", out, re.M))
+        failed = len(re.findall(r"^FAIL", out, re.M))
+        crashed = "Traceback" in out
+        total_pass += passed
+        total_fail += failed + int(crashed)
+        state = "CRASHED" if crashed else ("FAIL" if failed else "ok")
+        print(f"{state:<8} {test.name:<26} pass {passed:>3}  fail {failed:>2}")
+
+        if failed or crashed:
+            bad_files.append(test.name)
+            for line in out.splitlines():
+                if line.startswith("FAIL") or "Error" in line:
+                    print(f"           {line[:200]}")
+
+    print(f"\n{total_pass} passed, {total_fail} failed" + (f" ({', '.join(bad_files)})" if bad_files else ""))
+    shutil.rmtree(temp, ignore_errors=True)
+    return 1 if total_fail else 0
+
+if __name__ == "__main__":
+    sys.exit(main())

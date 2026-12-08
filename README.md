@@ -1,4 +1,4 @@
-# Game Save Manager 14.7.2
+# Game Save Manager 14.7.4
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch
@@ -19,6 +19,8 @@ never uploaded (see `.gitignore`).
 | `docs/SWITCH_UNIFY_PLAN.md` | plan for the Switch save transfer screen (proposed, not built) |
 | `CHANGES.txt` | what changed in each version (shown once after an Upgrade) |
 | `SessionHandoff.md` | current state and unfinished work |
+| `docs/DATA_CHANGES.md` | everything removed or overwritten in the user's own files, with the copy from before |
+| `tests/`, `tools/` | the test suite (`python -B -I tests/run_all.py`) and the package builder |
 | `.agents/skills/*` | step lists for staging, regression testing, review, packaging (local only) |
 
 For an agent that does not load these files itself (for example LM Studio Bionic), start with: "Read `AGENTS.md`

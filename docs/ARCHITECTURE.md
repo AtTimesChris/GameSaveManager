@@ -1,12 +1,12 @@
-# Architecture — Game Save Manager 14.7.2
+# Architecture — Game Save Manager 14.7.4
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
-program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
+program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.4 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
 Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~7,500 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~7,950 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -87,6 +87,15 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   (`_PASTED_PATH_START`: drive letter, `%VAR%`, `\`) and holds a single backslash gets them doubled
   (`_fix_pasted_path`). The `Name` key and # lines are skipped; nothing is saved unless the result parses; the copy
   from before goes to `Backups/Games.json/Games.json.bak-<stamp>-pasted-paths`.
+- Commands added in 14.7.3, all read only for saves and backups: `versions <game> --compare A B` / `--extract N <folder>`
+  (`collect_versions` orders by `version_time`, so v12 day-month-year folder names sort correctly since 14.7.4),
+  `export <game>` (zip in `Backups/Exports`, the game's Include / Exclude), `testrules <game>`, `space`, `schema`
+  (writes `Games.schema.json` from `KNOWN_GAME_KEYS` / `KNOWN_SETTING_KEYS`). `note_version_on_nas` writes
+  `<NAS>/_GameSaveManager settings/<device>/version.json` when settings are shared; Status reads the other devices'.
+  Game menu 11 and 12 and three Tools items were appended (no number moved). `repair_pasted_paths` also handles
+  several values on one line (`_PASTED_TOKEN`, keys left alone).
+- Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
+  (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`
   (`cmd_bundle`, zip in `Backups/Support`, user name / IPs / server names blanked), `status --problems` (exit code 1).
   `config_notes` feeds the Status list "worth a look"; `warn_low_space` runs at the start of Backup all and Sync all.

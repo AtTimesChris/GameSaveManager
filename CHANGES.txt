@@ -1,5 +1,28 @@
 GAME SAVE MANAGER - CHANGES
 
+14.7.4
+  FIXED   versions: old backups whose folder name starts day-month-year (made by v12) were listed first as if they
+          were the newest. The list is now in true date order and shows every date as year-month-day.
+
+14.7.3
+  NEW     Compare two versions:  versions "<game>" --compare 2 1  (numbers from the list; added / removed / changed
+          files). Game menu 11 lists the versions and offers the comparison.
+  NEW     Look inside an old save:  versions "<game>" --extract 3 <new or empty folder>  copies one version out.
+          Your save and the backups are not touched.
+  NEW     Export a save:  export "<game>"  (or game menu 12) puts the game's save files on this device in one zip in
+          Backups/Exports.
+  NEW     Try Include / Exclude patterns:  testrules "<game>" --include "*.sav" --exclude "cache/*"  shows which files
+          would count, before you put the patterns into Games.json. Changes nothing.
+  NEW     Space report:  space [--local] [--top 20]  (or Tools): the games that take the most room, current save and
+          versions apart, and the free space.
+  NEW     Key suggestions in your editor:  schema  (or Tools) writes Games.schema.json; add
+          "$schema": "./Games.schema.json",  as the first line inside Games.json.
+  NEW     Status says which version the other device runs (each device notes its version on the NAS at start).
+  NEW     Pasted Windows paths are also fixed when several are on one line, e.g. "Locations": ["C:", "D:"].
+  NEW     Upgrade --rollback says which version it puts back.
+  NEW     Tools menu: three items added at the end (space, support bundle, key suggestions); game menu: 11 and 12
+          added at the end. No existing number moved.
+
 14.7.2
   NEW     Paste Windows paths straight into Games.json: a path with single \ (C:\Users\me\Saves, as copied from
           Explorer) is rewritten with \\ the next time the program starts. A dated copy of Games.json is kept
@@ -113,4 +136,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.2: savemanager.py, V14-GUIDE.txt and this file.
+  Files changed in 14.7.4: savemanager.py and this file.

@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.2"
+__version__ = "14.7.4"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -115,6 +115,7 @@ def detect_platform():
 
 
 _PASTED_PATH_START = re.compile(r'^(?:[A-Za-z]:[\\/]|%[^%"]+%|\\\\)')
+_PASTED_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"(\s*:)?')
 _PASTED_VALUE_LINE = re.compile(r'^(\s*(?:"[^"]*"\s*:\s*)?")(.*)("\s*,?\s*)$')
 
 
@@ -177,13 +178,18 @@ def repair_pasted_paths(path=None):
 
         match = _PASTED_VALUE_LINE.match(body)
 
-        if not match or match.group(1).lstrip().startswith('"Name"'):
+        if match and match.group(1).lstrip().startswith('"Name"'):
             continue
 
-        new = _fix_pasted_path(match.group(2))
+        if match and '"' not in match.group(2):
+            new_body = match.group(1) + _fix_pasted_path(match.group(2)) + match.group(3)
+        else:
+            # 14.7.3: several values on one line, e.g.  "Locations": ["C:\a", "D:\b"]  (keys are left alone)
+            new_body = _PASTED_TOKEN.sub(
+                lambda m: m.group(0) if m.group(2) else '"' + _fix_pasted_path(m.group(1)) + '"', body)
 
-        if new != match.group(2):
-            lines[number] = match.group(1) + new + match.group(3) + line[len(body):]
+        if new_body != body:
+            lines[number] = new_body + line[len(body):]
             fixed.append(number + 1)
 
     if not fixed:
@@ -204,7 +210,7 @@ def repair_pasted_paths(path=None):
     temp.write_bytes(new_text.encode("utf-8"))
     os.replace(temp, path)
     shown = ", ".join(str(n) for n in fixed[:10]) + (" ..." if len(fixed) > 10 else "")
-    print(f"{path.name}: {len(fixed)} pasted Windows path(s) fixed (single \\ made double) on line {shown}. "
+    print(f"{path.name}: pasted Windows path(s) fixed on {len(fixed)} line(s) (single \\ made double): line {shown}. "
           f"Copy from before: {backup}")
     plog.info("CONFIG   %s: %d pasted path(s) fixed on line %s (copy: %s)", path.name, len(fixed), shown, backup)
     return len(fixed)
@@ -4291,6 +4297,8 @@ def cmd_upgrade(args, config, platform):
             return 1
 
         newest = folders[-1]
+        back_to = read_version(newest / "savemanager.py") if (newest / "savemanager.py").exists() else "?"
+        print(f"Putting back version {back_to} (from {newest.name}) over {__version__} ...")   # 14.7.3
 
         for item in newest.iterdir():
             shutil.copy2(item, SCRIPT_DIR / item.name)
@@ -4963,27 +4971,8 @@ def warn_low_space(settings, platform, check_reachable=True):
         pass
 
 
-def cmd_versions(args, config, platform):
-    """
-    14.7.2  'versions <game>': every kept version of one game from the NAS and the local folder in one list,
-    newest first, with device, reason, size and pin. Read only.
-    """
-    settings = config.get("Settings", {})
-    selected = find_games(config["Games"], args.game)
-
-    if not selected:
-        print(f"No game matched: {args.game}")
-        return 1
-
-    if len(selected) > 1:
-        print(f"'{args.game}' matches several games, be more specific:")
-
-        for game in selected[:30]:
-            print(f"  - {game['Name']}")
-
-        return 1
-
-    game = selected[0]
+def collect_versions(game, settings, platform):
+    """14.7.3: [(name, row)] newest first; row = where (NAS / local), size, files, pin, path (NAS copy first)."""
     rows = {}
 
     for label, root in zip(("NAS", "local"), get_roots(settings, platform)):
@@ -5005,21 +4994,309 @@ def cmd_versions(args, config, platform):
             except OSError:
                 files, size = [], 0
 
-            row = rows.setdefault(version.name, {"where": [], "size": size, "files": len(files), "pin": False})
+            row = rows.setdefault(version.name, {"where": [], "size": size, "files": len(files), "pin": False,
+                                                 "path": version})
             row["where"].append(label)
             row["pin"] = row["pin"] or (version / "PINNED.txt").exists()
 
-    print(f"\n  {game['Name']}: {len(rows)} version(s)")
+    def when(name):                                         # 14.7.4: old day-month-year names sort by their real date
+        try:
+            return version_time(rows[name]["path"])
+        except OSError:
+            return 0
 
-    for name in sorted(rows, reverse=True):
-        row = rows[name]
+    return [(name, rows[name]) for name in sorted(rows, key=lambda name: (when(name), name), reverse=True)]
+
+
+def _pick_version(versions, text):
+    """A version by its number in the list (1 = newest) or by its folder name."""
+    text = str(text).strip()
+
+    if text.isdigit() and 1 <= int(text) <= len(versions):
+        return versions[int(text) - 1]
+
+    return next(((n, r) for n, r in versions if n == text), None)
+
+
+def cmd_versions(args, config, platform):
+    """
+    14.7.2  'versions <game>': every kept version of one game from the NAS and the local folder in one list,
+    newest first, with device, reason, size and pin. Read only.
+    """
+    settings = config.get("Settings", {})
+    selected = find_games(config["Games"], args.game)
+
+    if not selected:
+        print(f"No game matched: {args.game}")
+        return 1
+
+    if len(selected) > 1:
+        print(f"'{args.game}' matches several games, be more specific:")
+
+        for game in selected[:30]:
+            print(f"  - {game['Name']}")
+
+        return 1
+
+    game = selected[0]
+    versions = collect_versions(game, settings, platform)
+    compare_pair = getattr(args, "compare", None)
+    extract = getattr(args, "extract", None)
+
+    if compare_pair:                                        # 14.7.3: what changed between two versions
+        a, b = (_pick_version(versions, x) for x in compare_pair)
+
+        if not a or not b:
+            print("Pick two versions by their number in the list (1 = newest) or their folder name.")
+            return 1
+
+        files_a = {k: v for k, v in list_files(a[1]["path"], [], []).items() if k != "PINNED.txt"}
+        files_b = {k: v for k, v in list_files(b[1]["path"], [], []).items() if k != "PINNED.txt"}
+        added = sorted(set(files_b) - set(files_a))
+        removed = sorted(set(files_a) - set(files_b))
+        changed = sorted(k for k in set(files_a) & set(files_b)
+                         if files_a[k].stat().st_size != files_b[k].stat().st_size or file_hash(files_a[k]) != file_hash(files_b[k]))
+        same = len(set(files_a) & set(files_b)) - len(changed)
+        print(f"\n  {game['Name']}:  {a[0]}  ->  {b[0]}")
+
+        for title, items in (("Added", added), ("Removed", removed), ("Changed", changed)):
+            print(f"  {title} ({len(items)}):" + ("" if items else " -"))
+
+            for item in items[:40]:
+                print(f"     {item}")
+
+            if len(items) > 40:
+                print(f"     ... and {len(items) - 40} more")
+
+        print(f"  The same: {same} file(s)")
+        return 0
+
+    if extract:                                             # 14.7.3: look inside an old save without touching yours
+        version, target = _pick_version(versions, extract[0]), Path(extract[1]).expanduser()
+
+        if not version:
+            print("Pick the version by its number in the list (1 = newest) or its folder name.")
+            return 1
+
+        if target.exists() and any(target.iterdir()):
+            print(f"{target} is not empty - pick a new or empty folder (nothing was copied).")
+            return 1
+
+        count = 0
+
+        for relative, path in list_files(version[1]["path"], [], []).items():
+            if relative == "PINNED.txt":
+                continue
+
+            (target / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target / relative)
+            count += 1
+
+        print(f"Copied {count} file(s) of {version[0]} to {target}. Your save and the backups were not touched.")
+        return 0
+
+    print(f"\n  {game['Name']}: {len(versions)} version(s)")
+
+    for number, (name, row) in enumerate(versions, start=1):
         parts = name.split("__")
-        when = " ".join(parts[:2]).replace("-", ":").replace(":", "-", 2) if len(parts) >= 2 else name
+
+        try:
+            when = datetime.fromtimestamp(version_time(row["path"])).strftime("%Y-%m-%d %H:%M:%S")
+        except (OSError, ValueError, OverflowError):
+            when = name[:20]
+
         device = parts[2] if len(parts) > 2 else "?"
         reason = parts[3] if len(parts) > 3 else ""
-        print(f"   {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
+        print(f"  {number:>3}  {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
               f"{'+'.join(row['where']):<9} {'PINNED ' if row['pin'] else ''}{reason}")
 
+    if versions:
+        print("  Compare two:  versions \"<game>\" --compare 2 1     Copy one out:  versions \"<game>\" --extract 3 <empty folder>")
+
+    return 0
+
+
+def _one_game(config, query):
+    """The one game a name points at, or None after saying why."""
+    selected = find_games(config["Games"], query or "")
+
+    if len(selected) == 1:
+        return selected[0]
+
+    if not selected:
+        print(f"No game matched: {query}")
+    else:
+        print(f"'{query}' matches several games, be more specific:")
+
+        for game in selected[:30]:
+            print(f"  - {game['Name']}")
+
+    return None
+
+
+def cmd_export(args, config, platform):
+    """
+    14.7.3  'export <game>': the game's save files on THIS device in one zip (Backups/Exports), to keep or move.
+    Uses the game's Include / Exclude rules like a backup. Reads only.
+    """
+    import zipfile
+
+    settings = config.get("Settings", {})
+    game = _one_game(config, args.game)
+
+    if game is None:
+        return 1
+
+    save_set = get_save_set(game, settings, platform)
+
+    if not save_set or not save_set.exists():
+        print(f"{game['Name']} has no save folder on this device.")
+        return 1
+
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    files = save_set.files(game.get("Include", []), exclude)
+
+    if not files:
+        print(f"No save files of {game['Name']} found (check Include / Exclude).")
+        return 1
+
+    target = Path(args.to) if getattr(args, "to", None) else (
+        BACKUP_DIR / "Exports" / f"{safe_name(game['Name'])}-{datetime.now():%Y%m%d-%H%M%S}.zip")
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for relative, path in sorted(files.items()):
+            archive.write(path, relative)
+
+    print(f"Exported {len(files)} file(s) of {game['Name']} to {target}")
+    return 0
+
+
+def cmd_testrules(args, config, platform):
+    """
+    14.7.3  'testrules <game> [--include P ...] [--exclude P ...]': which files of the game count now, and which
+    would with the patterns you are thinking of. Changes nothing - copy the patterns into Games.json yourself.
+    """
+    settings = config.get("Settings", {})
+    game = _one_game(config, args.game)
+
+    if game is None:
+        return 1
+
+    save_set = get_save_set(game, settings, platform)
+
+    if not save_set or not save_set.exists():
+        print(f"{game['Name']} has no save folder on this device.")
+        return 1
+
+    include = game.get("Include", [])
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    every = save_set.files([], [])
+    now = save_set.files(include, exclude)
+    print(f"\n  {game['Name']}: {len(every)} file(s) in {save_set.describe()}")
+    print(f"  Counted now: {len(now)}   Left out now: {len(every) - len(now)}   "
+          f"(Include {include or 'everything'}, Exclude {exclude or 'nothing'})")
+
+    if args.include is None and args.exclude is None:
+        for relative in sorted(set(every) - set(now))[:40]:
+            print(f"     left out: {relative}")
+
+        return 0
+
+    trial_include = include if args.include is None else args.include
+    trial_exclude = exclude if args.exclude is None else list(settings.get("GlobalExclude", [])) + args.exclude
+    trial = save_set.files(trial_include, trial_exclude)
+    gained, lost = sorted(set(trial) - set(now)), sorted(set(now) - set(trial))
+    print(f"  With Include {trial_include or 'everything'} and Exclude {trial_exclude or 'nothing'}: {len(trial)} counted")
+
+    for title, items in (("would be added", gained), ("would be left out", lost)):
+        print(f"  {title} ({len(items)}):" + ("" if items else " -"))
+
+        for item in items[:40]:
+            print(f"     {item}")
+
+    print("  Nothing was changed. Copy the patterns into the game's Include / Exclude in Games.json if they are right.")
+    return 0
+
+
+def cmd_space(args, config, platform):
+    """
+    14.7.3  'space [--local] [--top N]': which games take the most room in the backups (Current + Versions),
+    and the free space left. Reads only; walking a large NAS can take a while.
+    """
+    settings = config.get("Settings", {})
+    primary, fallback = get_roots(settings, platform)
+    root = fallback if getattr(args, "local", False) else primary
+
+    if not root or not reachable(root):
+        print("That backup folder is not reachable.")
+        return 1
+
+    folders = sorted(f for f in Path(root).iterdir() if f.is_dir() and not f.name.startswith(("_", ".")))
+    sizes = []
+
+    with Progress("Measuring backups", total=len(folders)) as bar:
+        for folder in folders:
+            bar.step(folder.name)
+            current = versions = 0
+
+            for path in folder.rglob("*"):
+                try:
+                    if path.is_file():
+                        size = path.stat().st_size
+                        rel = path.relative_to(folder).parts
+
+                        if rel[0] == "Versions":
+                            versions += size
+                        else:
+                            current += size
+                except OSError:
+                    continue
+
+            kept = len([v for v in (folder / "Versions").iterdir() if v.is_dir()]) if (folder / "Versions").is_dir() else 0
+            sizes.append((current + versions, current, versions, kept, folder.name))
+
+    sizes.sort(reverse=True)
+    total = sum(s[0] for s in sizes)
+    top = getattr(args, "top", None) or 15
+    print(f"\n  {root}: {len(sizes)} game folder(s), {human_size(total)} in all, "
+          f"{human_size(shutil.disk_usage(root).free)} free")
+    print(f"  {'total':>10} {'current':>10} {'versions':>10}  kept  game")
+
+    for all_size, current, versions, kept, name in sizes[:top]:
+        print(f"  {human_size(all_size):>10} {human_size(current):>10} {human_size(versions):>10}  {kept:>4}  {name}")
+
+    print("  Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings).")
+    return 0
+
+
+def cmd_schema(args, config, platform):
+    """
+    14.7.3  'schema': writes Games.schema.json next to the program. Add  "$schema": "./Games.schema.json",  as the
+    first line inside Games.json and VS Code / Visual Studio suggest the key names as you type. Your own extra keys
+    stay allowed.
+    """
+    path_keys = sorted(KNOWN_GAME_KEYS + [k + s for k in KNOWN_GAME_KEYS for s in KEY_SUFFIXES
+                                          if k.endswith("Source") or k == "Process"])
+    text_keys = {k: {"type": "string"} for k in path_keys if "Source" in k}
+    game_props = {k: text_keys.get(k, {}) for k in path_keys}
+    game_props["Name"] = {"type": "string", "description": "Shown in the menu; the backup folder is named after it"}
+    game_props["Include"] = game_props["Exclude"] = {"type": "array", "items": {"type": "string"}}
+    setting_keys = sorted(set(KNOWN_SETTING_KEYS) | {item[2] or item[1] for item in SETTING_ITEMS})
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": f"Game Save Manager {__version__} Games.json",
+        "type": "object",
+        "properties": {
+            "$schema": {"type": "string"},
+            "Settings": {"type": "object", "properties": {k: {} for k in setting_keys}},
+            "Games": {"type": "array", "items": {"type": "object", "required": ["Name"], "properties": game_props}},
+        },
+    }
+    target = SCRIPT_DIR / "Games.schema.json"
+    write_json_atomic(target, schema, ensure_ascii=False)
+    print(f"Written: {target}")
+    print('Add  "$schema": "./Games.schema.json",  as the first line inside Games.json for key suggestions in your editor.')
     return 0
 
 
@@ -5125,6 +5402,15 @@ def cmd_status(args, config, platform):
             print(f"  Shared settings: on. Last change: {last.get('file')} by {last.get('device')} at {last.get('when')}.")
         except (OSError, ValueError):
             print("  Shared settings: on (nothing shared yet).")
+
+    if nas_ok:                                              # 14.7.3: which version the other devices run
+        for other, version, when in other_device_versions(settings, platform, primary):
+            if version_key(version) < version_key(__version__):
+                print(f"  {other} runs {version} (seen {when[:16].replace('T', ' ')}): older - install the newer one there with U.")
+            elif version_key(version) > version_key(__version__):
+                print(f"  {other} runs {version}: newer than this device - press U here.")
+            else:
+                print(f"  {other} runs the same version ({version}).")
 
     waiting, playing, unfinished = [], [], []
 
@@ -5346,6 +5632,14 @@ def tools_menu(config, platform):
     if platform != "Windows":
         items.append(("Create a desktop icon for this menu",
                       lambda: cmd_desktopicon(argparse.Namespace(), config, platform)))
+
+    # 14.7.3 (added at the end so the numbers above stay the same)
+    items.append(("Space used by the backups (biggest games)",
+                  lambda: cmd_space(argparse.Namespace(local=False, top=15), config, platform)))
+    items.append(("Support bundle (a zip to ask for help, names blanked)",
+                  lambda: cmd_bundle(argparse.Namespace(), config, platform)))
+    items.append(("Games.json key suggestions for your editor (Games.schema.json)",
+                  lambda: cmd_schema(argparse.Namespace(), config, platform)))
 
     while True:
         print()
@@ -6443,6 +6737,8 @@ def game_menu(game, config, platform):
         print(f" 8  Set category (now: {', '.join(game_categories(game, state)) or '-'})")
         print(" 9  Undo the last restore / pull on this device")
         print("10  Pin / unpin a version (never deleted)")
+        print("11  List versions (NAS + local) / compare two")
+        print("12  Export the save to a zip")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -6475,6 +6771,17 @@ def game_menu(game, config, platform):
             ask("\nPress Enter to continue...")
         elif choice == "10":
             pin_version_menu(game, config, platform)
+            ask("\nPress Enter to continue...")
+        elif choice == "11":                                # 14.7.3
+            cmd_versions(argparse.Namespace(game=game["Name"]), config, platform)
+            pair = ask("\nCompare two? Type two numbers (e.g. 2 1), Enter = back: ").split()
+
+            if len(pair) == 2:
+                cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
+
+            ask("\nPress Enter to continue...")
+        elif choice == "12":
+            cmd_export(argparse.Namespace(game=game["Name"], to=None), config, platform)
             ask("\nPress Enter to continue...")
 
 
@@ -6977,6 +7284,46 @@ def _save_shared(folder, name, data, device_name):
                                                     "when": datetime.now().isoformat(timespec="seconds")})
 
 
+def note_version_on_nas(settings, platform, primary=None):
+    """14.7.3: <NAS>/_GameSaveManager settings/<device>/version.json, so Status can say which version the other runs."""
+    try:
+        primary = primary or get_roots(settings, platform)[0]
+
+        if not primary:
+            return
+
+        target = Path(primary) / NAS_SETTINGS / safe_name(get_device_name(settings, platform)) / "version.json"
+
+        try:
+            with open(target, "r", encoding="utf-8") as f:
+                if json.load(f).get("version") == __version__:
+                    return
+        except (OSError, ValueError):
+            pass
+
+        write_json_atomic(target, {"version": __version__, "platform": platform,
+                                   "when": datetime.now().isoformat(timespec="seconds")})
+    except Exception:
+        pass
+
+
+def other_device_versions(settings, platform, primary):
+    """[(device, version, when)] from the other devices' version.json files."""
+    found = []
+    me = safe_name(get_device_name(settings, platform))
+
+    try:
+        for folder in sorted((Path(primary) / NAS_SETTINGS).iterdir()):
+            if folder.is_dir() and folder.name != me and (folder / "version.json").is_file():
+                with open(folder / "version.json", "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                found.append((folder.name, str(data.get("version", "?")), str(data.get("when", ""))))
+    except (OSError, ValueError):
+        pass
+
+    return found
+
+
 def share_settings(settings, platform, interactive=False, quiet=False):
     """
     Brings Games.json, MyIDs.json and the title/category lists in step with <NAS>/_GameSaveManager shared.
@@ -6996,6 +7343,7 @@ def share_settings(settings, platform, interactive=False, quiet=False):
 
         device_name = get_device_name(settings, platform)
         folder.mkdir(parents=True, exist_ok=True)
+        note_version_on_nas(settings, platform, folder.parent)       # 14.7.3
 
         with Progress("Sharing settings with the NAS", total=len(SHARED_FILES)) as bar:      # 14.7.1: a slow NAS shows
             for name in SHARED_FILES:
@@ -7392,7 +7740,23 @@ def run():
     p_status.set_defaults(func=cmd_status)
     p_versions = sub.add_parser("versions", help="list every kept version of one game (NAS and local), newest first")
     p_versions.add_argument("game")
+    p_versions.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), help="what changed between two versions (numbers from the list)")
+    p_versions.add_argument("--extract", nargs=2, metavar=("VERSION", "FOLDER"), help="copy one version into a new or empty folder")
     p_versions.set_defaults(func=cmd_versions)
+    p_export = sub.add_parser("export", help="the game's save files on this device in one zip (Backups/Exports)")
+    p_export.add_argument("game")
+    p_export.add_argument("--to", help="zip file to write (default Backups/Exports/<game>-<date>.zip)")
+    p_export.set_defaults(func=cmd_export)
+    p_rules = sub.add_parser("testrules", help="which files of a game count, and which would with other Include / Exclude")
+    p_rules.add_argument("game")
+    p_rules.add_argument("--include", nargs="*", help="patterns to try instead of the game's Include")
+    p_rules.add_argument("--exclude", nargs="*", help="patterns to try instead of the game's Exclude")
+    p_rules.set_defaults(func=cmd_testrules)
+    p_space = sub.add_parser("space", help="which games take the most room in the backups")
+    p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
+    p_space.add_argument("--top", type=int, default=15)
+    p_space.set_defaults(func=cmd_space)
+    sub.add_parser("schema", help="write Games.schema.json (key suggestions in VS Code / Visual Studio)").set_defaults(func=cmd_schema)
     sub.add_parser("bundle", help="write a support zip (version, logs, Games.json with names blanked) to Backups/Support").set_defaults(
         func=cmd_bundle)
 
