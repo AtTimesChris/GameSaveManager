@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.7.4
+# CLAUDE.md — Game Save Manager 14.7.5
 
-Program version: `__version__` in `savemanager.py` (14.7.4). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.7.5). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -53,7 +53,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~7,950 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+- `savemanager.py` (~8,050 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
   launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix

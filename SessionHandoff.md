@@ -1,13 +1,13 @@
-# Session Handoff — Game Save Manager 14.7.4
+# Session Handoff — Game Save Manager 14.7.5
 
 Last updated: 2026-12-08. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.7.4, installed on the PC by Upgrade on 2026-12-08 03:31 (14.7.3 at 03:29, 14.7.2 at 03:16). Each was
+- Live version 14.7.5, installed on the PC by Upgrade on 2026-12-08 03:35 (14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
   built in `Testing/<version>/` (patch script, diff, package). Rollback: `python savemanager.py upgrade --rollback`.
-- The packages up to 14.7.4 are in the NAS updates folder for the Deck (menu U).
-- Git: everything up to 14.7.4 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
-  (`python -B -I tests/run_all.py`: 123 checks passed on 14.7.4), the package builder in `tools/`.
+- The packages up to 14.7.5 are in the NAS updates folder for the Deck (menu U).
+- Git: everything up to 14.7.5 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
+  (`python -B -I tests/run_all.py`: 129 checks passed on 14.7.5), the package builder in `tools/`.
 - Every removal or overwrite in the user's files is listed in `docs/DATA_CHANGES.md` (the user asked for this).
 - Games.json edits asked for by the user on 2026-12-08 (through `edit_games_json`, copy from before:
   `Backups\Games.json\Games.json.bak-20261208-031039`): removed `The Legend of Zelda - Ocarina of Time (2026)`
@@ -31,14 +31,16 @@ Last updated: 2026-12-08. Read `CLAUDE.md` first, then this file. Planned work: 
 ## In progress
 - **Stray keys after the first share**: removed on the PC on 2026-12-08 (16 keys, `docs/DATA_CHANGES.md`); the
   removal is shared, so the Deck should drop them at its next start. Not checked on the Deck.
-- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.7.4 there, then a Sync all and one launch.
+- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.7.5 there, then a Sync all and one launch.
 - **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
   (read-only report) when agreed.
 - **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
 
 ## Waiting on the user
 - Which of `Pokopia` / `Pokemon Pokopia Recomp` stays (TODO item 98)? `Recompia` was confirmed as Pokopia's process.
-- Which of the seven open items of the fourth batch to build next (TODO items 99-105).
+- Which of the six open items of the fourth batch to build next (TODO items 99, 101-105).
+- The first real preview (TODO item 106): two games would be fetched from the PC's own NAS copy; about 60 new
+  per-title games wait for their first backup. Look, then run Sync all.
 - Status on the PC (2026-12-07 03:22) listed 5 local backups waiting to upload and 3 unfinished uploads (Blue Dragon
   Recomp, ONE PIECE Grand Gourmet, The Blood of Dawnwalker): run Sync all.
 - `NasConnect.bat`: write it or drop it from `PROGRAM_FILES` (TODO item 91).
@@ -46,6 +48,7 @@ Last updated: 2026-12-08. Read `CLAUDE.md` first, then this file. Planned work: 
 - PCSX2: whether Folder memory cards are available (Settings > Memory Cards).
 
 ## Notes
-- Not tried on the user's screen: the menu, What's new after the upgrade, a backup, a launch, anything on the Deck.
-  Run for real on the PC: `upgrade`, `version`, `status`, `status --problems`, `versions Pokopia` only. The pasted-path
-  repair has only run on test files and on a copy of the real Games.json (0 lines to fix).
+- Not tried on the user's screen: the menus (game menu 11 and 12, the new Tools items), What's new, pasting a path
+  into the real Games.json, a backup, a launch, anything on the Deck. Run for real on the PC by Claude: `upgrade`,
+  `status`, `status --problems`, `versions`, `testrules`, `syncall --preview` (all read only). The user installed
+  14.7.3 from the menu themselves at 03:30.

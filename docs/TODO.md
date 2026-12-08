@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.7.4
+# To do — Game Save Manager 14.7.5
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -64,6 +64,7 @@ Planned and requested work. Tick with the version when built; never delete an un
   version in Status, pasted paths with several values on a line, rollback names its version, game menu 11-12 and
   three Tools items appended, test suite in `tests/` with `run_all.py`, `tools/build_package.py`.
 - [x] 14.7.4 — versions list in true date order (v12 day-month-year folder names).
+- [x] 14.7.5 — `syncall --preview` (and Tools): what Sync all would do, nothing changed.
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -173,7 +174,7 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
        emulator or game version into an older one.
 60. [ ] **Switch profile change warning** (S). Notice when a yuzu-family emulator's user profile folder changes after a
        reinstall, so saves don't look "missing".
-61. [ ] **Sync all preview** (S). Show what Sync all would upload, fetch or ask about, before it does anything.
+61. [x] (14.7.5) **Sync all preview** (S). Show what Sync all would upload, fetch or ask about, before it does anything.
 62. [ ] **Helper container on the DS920+** (L, approval: Docker). Run the status page, scheduled verify and phone
        alerts on the NAS itself (always on), instead of on the PC or Deck.
 63. [ ] **RomM link** (M–L). Treat RomM's stored saves as another copy of an emulator game (like the Manic Emu plan),
@@ -278,7 +279,7 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
 98. [ ] **Two Pokopia entries overlap** (user data, 2026-12-08): `Pokopia` now points at `...\PokopiaRecomp\saveccount`
        and `Pokemon Pokopia Recomp` at `...\PokopiaRecomp\save` (its parent). Ask which one stays.
 
-## Fourth batch: 20 implementations offered 2026-12-08 (13 built in 14.7.3, 7 open)
+## Fourth batch: 20 implementations offered 2026-12-08 (13 built in 14.7.3, 1 in 14.7.5, 6 open)
 Built: compare two versions (29) · copy a version out (30) · export a save (31) · Include / Exclude tester (77) ·
 space report (20) · Games.schema.json (78) · the other device's version in Status · pasted paths, several on a line
 (97) · rollback names its version · menu entries for the new tools · tests in the repo (39) · package builder (79) ·
@@ -286,7 +287,7 @@ stale tests fixed (96).
 Open, most helpful first:
 99. [ ] **First share shows what only one side has** (M): before a first share takes keys or games that exist on one
        device only, list them and ask (prevents item 95 happening again on a new device).
-100. [ ] **Sync all preview** (S, item 61): what would be uploaded, fetched or asked, before anything is copied.
+100. [x] (14.7.5) **Sync all preview** (S, item 61): what would be uploaded, fetched or asked, before anything is copied.
 101. [ ] **Get the other device's save now** (S, item 71): one game-menu item, with the usual snapshot.
 102. [ ] **Recover an unfinished session** (S, item 72): after a crash, offer the backup that was missed.
 103. [ ] **Status marks in the game list** (S-M, item 69): in step / waiting / newer on the NAS / conflict.
@@ -294,6 +295,10 @@ Open, most helpful first:
 105. [ ] **Free-space check before a restore** (S, item 67): refuse when the save would not fit.
 Holiday mode is no longer needed by the user (2026-12-08): it stays in the program, and anything that builds on it
 (items 83, 84, the reminder in Status) is low priority.
+
+106. [ ] **Seen in the first real preview** (PC, 2026-12-08): about 60 per-title Switch and per-card DuckStation games
+       have never been backed up ("first backup"), and `Sonic 4 ep2` and `Super Mario Sunshine` would be fetched
+       from a NAS copy this PC itself wrote. Look at those two before the first real Sync all.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

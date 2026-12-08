@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.4"
+__version__ = "14.7.5"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4630,6 +4630,84 @@ def do_pull(game, settings, platform, device_name, details):
     return True
 
 
+def syncall_preview(args, config, platform, primary, fallback):
+    """
+    14.7.5  'syncall --preview': what Sync all would do for every game, without copying, asking or recording
+    anything (it uses the same check, analyze_for_pull, which only reads).
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    only = name_filter(getattr(args, "only", ""))
+    skip = name_filter(getattr(args, "skip", ""))
+    games = [g for g in available_games(config["Games"], settings, platform)
+             if (not only or matches_filter(g, only)) and not matches_filter(g, skip)]
+    waiting = []
+
+    if fallback and reachable(fallback):
+        for folder in sorted(Path(fallback).iterdir()):
+            if folder.is_dir() and (folder / "Current").exists():
+                local_when = read_meta(folder).get("last_backup") or ""
+
+                if local_when and local_when > (read_meta(Path(primary) / folder.name).get("last_backup") or ""):
+                    waiting.append(folder.name)
+
+    upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
+    policy_default = settings.get("ConflictPolicy", "Ask")
+
+    with Progress("Looking at every game (nothing is changed)", total=len(games)) as bar:
+        for game in games:
+            name = game["Name"]
+            bar.step(name)
+
+            try:
+                state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+            except Exception as error:
+                failed.append(f"{name} ({error})")
+                continue
+
+            if state in ("local_ahead", "nocloud"):
+                save_set = get_save_set(game, settings, platform)
+                exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+
+                if save_set and save_set.exists() and save_set.files(game.get("Include", []), exclude):
+                    upload.append(name + ("  (first backup)" if state == "nocloud" else ""))
+            elif state == "uptodate":
+                same += 1
+            elif state == "busy":
+                busy.append(name)
+            elif state == "pull":
+                fetch.append(f"{name}  (from {details.get('device', 'another device')})")
+            elif state == "conflict":
+                policy = game.get("ConflictPolicy") or policy_default
+                what = {"AlwaysLocal": "this device's save is kept", "AutoNewest": "the newer one is taken"}.get(policy, "you are asked")
+                ask_you.append(f"{name}  (both changed: {what})")
+
+    print()
+    print(f"  Sync all preview on {device_name}: {len(games)} game(s) looked at, nothing was changed")
+
+    for title, items in (("Step 1 - local backups that would be sent to the NAS", waiting),
+                         ("Would be uploaded (this device's save is newer)", upload),
+                         ("Would be fetched (the other device's save is newer; yours is kept in Versions first)", fetch),
+                         ("Changed on both devices", ask_you),
+                         ("Skipped for now (an upload is in progress)", busy),
+                         ("Could not be checked", failed)):
+        if items:
+            print(f"  {title} ({len(items)}):")
+
+            for item in items[:40]:
+                print(f"     - {item}")
+
+            if len(items) > 40:
+                print(f"     ... and {len(items) - 40} more")
+
+    print(f"  Already the same on both sides: {same}")
+
+    if not (waiting or upload or fetch or ask_you):
+        print("  Nothing to do.")
+
+    return 0
+
+
 def cmd_syncall(args, config, platform):
     """
     Sync everything: (1) send saves that were waiting for the NAS, (2) go through every game on this device
@@ -4647,6 +4725,9 @@ def cmd_syncall(args, config, platform):
         return 1
 
     warn_low_space(settings, platform)                      # 14.7.2
+
+    if getattr(args, "preview", False):                     # 14.7.5: say what would happen, do nothing
+        return syncall_preview(args, config, platform, primary, fallback)
 
     if fallback and reachable(fallback) and any((f / "Current").exists() for f in Path(fallback).iterdir()):
         log.info("Step 1: sending saves that were waiting for the NAS ...")
@@ -5640,6 +5721,9 @@ def tools_menu(config, platform):
                   lambda: cmd_bundle(argparse.Namespace(), config, platform)))
     items.append(("Games.json key suggestions for your editor (Games.schema.json)",
                   lambda: cmd_schema(argparse.Namespace(), config, platform)))
+    # 14.7.5 (again at the end)
+    items.append(("Sync all: preview (what would happen, nothing is changed)",
+                  lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True, preview=True), config, platform)))
 
     while True:
         print()
@@ -7779,6 +7863,7 @@ def run():
     p_all.add_argument("--only", default="", help='only games containing these names, e.g. "elden, dark souls"')
     p_all.add_argument("--skip", default="", help="leave these games out")
     p_all.add_argument("--yes", action="store_true", help="do not ask about conflicts (they are listed instead)")
+    p_all.add_argument("--preview", action="store_true", help="only list what would be uploaded, fetched or asked; change nothing")
     p_all.set_defaults(func=cmd_syncall)
 
     sub.add_parser("settings", help="change settings from a menu").set_defaults(func=cmd_settings)

@@ -1,12 +1,12 @@
-# Architecture — Game Save Manager 14.7.4
+# Architecture — Game Save Manager 14.7.5
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
-program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.4 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
+program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
 Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~7,950 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~8,050 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -94,6 +94,9 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   `<NAS>/_GameSaveManager settings/<device>/version.json` when settings are shared; Status reads the other devices'.
   Game menu 11 and 12 and three Tools items were appended (no number moved). `repair_pasted_paths` also handles
   several values on one line (`_PASTED_TOKEN`, keys left alone).
+- Sync all preview (14.7.5): `syncall --preview` returns from `cmd_syncall` before step 1 into `syncall_preview`,
+  which runs `analyze_for_pull` (read only) per game and lists upload / fetch / both changed / busy. It never calls
+  `set_base`, `do_pull` or `post_game_backup`. Tools menu item appended last.
 - Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
   (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`

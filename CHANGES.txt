@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+14.7.5
+  NEW     Sync all preview:  syncall --preview  (or Tools) lists what Sync all would upload, fetch or ask about,
+          game by game, and changes nothing. (TODO item 61)
+
 14.7.4
   FIXED   versions: old backups whose folder name starts day-month-year (made by v12) were listed first as if they
           were the newest. The list is now in true date order and shows every date as year-month-day.
@@ -136,4 +140,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.4: savemanager.py and this file.
+  Files changed in 14.7.5: savemanager.py, V14-GUIDE.txt and this file.

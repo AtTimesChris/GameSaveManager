@@ -120,8 +120,10 @@ buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
     sm.tools_menu(sm.expand_games(sm.load_config(), "Windows"), "Windows")
 menu = [l.strip() for l in buf.getvalue().splitlines() if l.strip()[:2].strip().isdigit()]
-report("10 Tools menu: new items are the last three", menu[-3:] and "Space used" in menu[-3] and "Support bundle" in menu[-2] and "Games.json key" in menu[-1]
-       and "Status (is everything OK?)" in " ".join(menu[:-3]), menu)
+new3 = [i for i, l in enumerate(menu) if "Space used" in l or "Support bundle" in l or "Games.json key" in l]
+old = [i for i, l in enumerate(menu) if "Status (is everything OK?)" in l or "Show the Steam launch option" in l]
+report("10 Tools menu: the 14.7.3 items come after every older item, in order", len(new3) == 3 and new3 == sorted(new3) and new3[1] == new3[0] + 1
+       and new3[2] == new3[0] + 2 and old and max(old) < new3[0], menu)
 answers = iter(["0"]); builtins.input = lambda p="": next(answers, "0")
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
