@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.7.6
+# Architecture — Game Save Manager 14.7.7
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -6,7 +6,7 @@ Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~8,350 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~8,750 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -112,6 +112,15 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   sides have; `_share_one` shows them and asks K (keep all) / R (one by one, a refused one is removed from both
   sides); outside the menu the first share waits. Whole games that one side lacks are always taken.
 - `remove_empty_folders` never raises (14.7.6): a folder Windows will not remove yet is tried twice and left.
+- Repair (14.7.7): `find_repairs` (read only, 6 threads) compares each game's NAS record with the save on this device and
+  a listing of the NAS `Current` folder. `refill` = record equals this device's save but files are missing: `repair --fix`
+  copies them in and keeps the result only if `nas_copy_complete` passes; `marker` = an upload marker older than 2 h on a
+  copy that passes; `ask` = damaged and this device cannot vouch for it (only listed). `--deep` reads every copy.
+  `local_backup_waiting` (Status, preview) decides "waiting" by digest, not by date.
+- Gaming mode (14.7.7): `gaming_mode()` (gamescope env, `SAVEMANAGER_BIG`) makes the start with no command open `big_menu`
+  instead of `service_menu`. Input comes from `_key_reader` (termios / msvcrt) and `_pad_reader` (`/dev/input/js*`,
+  `decode_pad_event`) through a queue; nothing calls `ask`. `relaunch_in_terminal` adds `--fullscreen` to Konsole there.
+  Not yet run on a Deck.
 - Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
   (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`

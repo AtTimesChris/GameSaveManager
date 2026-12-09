@@ -1,13 +1,13 @@
-# Session Handoff — Game Save Manager 14.7.6
+# Session Handoff — Game Save Manager 14.7.7
 
 Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.7.6, installed on the PC by Upgrade on 2026-12-09 02:18 (14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
+- Live version 14.7.7, installed on the PC by Upgrade on 2026-12-09 02:54 (14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
   built in `Testing/<version>/` (patch script, diff, package). Rollback: `python savemanager.py upgrade --rollback`.
-- The packages up to 14.7.6 are in the NAS updates folder for the Deck (menu U).
-- Git: everything up to 14.7.6 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
-  (`python -B -I tests/run_all.py`: 153 checks passed on 14.7.6), the package builder in `tools/`.
+- The packages up to 14.7.7 are in the NAS updates folder for the Deck (menu U).
+- Git: everything up to 14.7.7 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
+  (`python -B -I tests/run_all.py`: 171 checks passed on 14.7.7), the package builder in `tools/`.
 - Every removal or overwrite in the user's files is listed in `docs/DATA_CHANGES.md` (the user asked for this).
 - Games.json edits asked for by the user on 2026-12-08 (through `edit_games_json`, copy from before:
   `Backups\Games.json\Games.json.bak-20261208-031039`): removed `The Legend of Zelda - Ocarina of Time (2026)`
@@ -34,12 +34,16 @@ Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: 
   completes it) and `Sonic 4 ep2` (TODO item 122). Zelda Tears of the Kingdom's upload was too slow (item 124).
 - **Stray keys after the first share**: removed on the PC on 2026-12-08 (16 keys, `docs/DATA_CHANGES.md`); the
   removal is shared, so the Deck should drop them at its next start. Not checked on the Deck.
-- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.7.6 there, then a Sync all and one launch.
+- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.7.7 there, then a Sync all and one launch.
 - **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
   (read-only report) when agreed.
 - **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
 
 ## Waiting on the user
+- `repair --fix` (or Tools) on the PC: refills the empty NAS copies of Smash N64 and Sonic 4 ep1 and removes two old
+  upload markers. Listed on 2026-12-09, not run: it writes to the NAS backups, so it waits for a yes.
+- Gaming mode: upgrade the Deck, add `GameSaveManager.sh` as a non-Steam game, start it in gaming mode and say what
+  happens (does the menu show, does the D-pad move it, is the text big enough).
 - The four questions at the top of "The user's priorities, 2026-12-09" in docs/TODO.md (items 107-110), then which of
   the buildable ones (111-121) comes first.
 - `Sonic 4 ep2` is stuck (TODO item 122): which side holds the right save?

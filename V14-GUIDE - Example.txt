@@ -265,7 +265,7 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.7.6  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.7.7  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
@@ -298,6 +298,15 @@ MORE COMMANDS  (14.7.2)
   Play time is counted for games started through their Steam launch option. Game menu 13 marks a game
   Finished / Dropped / Playing; without a choice the status follows when it was last played.
   Speed: the Dashboard and Sync all check several games at a time (setting "CheckThreads": 6; 1 = one by one).
+  python savemanager.py repair [--fix] [--deep]   NAS copies that do not hold what their record says (14.7.7);
+                                             without --fix it only lists
+
+GAMING MODE ON THE STEAM DECK  (14.7.7)
+  Add GameSaveManager.sh to Steam as a non-Steam game and start it in gaming mode: a menu of six big lines
+  opens (Sync all, what would Sync all do, Back up everything, Status, Play time, Quit).
+  D-pad = move, A = choose, B = back / quit. Arrow keys, Enter and Esc do the same. Nothing needs typing:
+  a save changed on both devices is listed, not asked - decide it later in desktop mode.
+  In desktop mode the normal menu opens as before.  SAVEMANAGER_BIG=1 forces the big menu, =0 the normal one.
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step

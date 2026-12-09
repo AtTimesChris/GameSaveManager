@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.7.6
+# To do — Game Save Manager 14.7.7
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -68,6 +68,8 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [x] 14.7.6 — speed (dashboard, Sync all checks side by side, start), backup no longer stopped by an empty folder
   Windows refuses to remove, play time + status (`playtime`, game menu 13), first share shows one-sided settings,
   progress redraws kept out of the program log. Tests: `tests/test_1476.py` (24 checks).
+- [x] 14.7.7 — Status / preview "waiting" by fingerprint; `repair [--fix] [--deep]`; gaming-mode controller menu
+  (`big_menu`, not yet run on a Deck). Tests: `tests/test_1477.py` (18 checks).
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -305,7 +307,7 @@ Holiday mode is no longer needed by the user (2026-12-08): it stays in the progr
 
 ## The user's priorities, 2026-12-09 (their list; order = Claude's suggested order, nothing below is built)
 Needs an answer from the user first:
-107. [ ] **PCSX2 folder memory card** (S, no new code expected): add the `PerGameSource` entry in DESIGN_NOTES "PCSX2";
+107. [x] (2026-12-09: entry added for `Mcd001_converted.ps2`, 14 games) **PCSX2 folder memory card** (S, no new code expected): add the `PerGameSource` entry in DESIGN_NOTES "PCSX2";
        the card is empty until PCSX2 saves to it or the old card is converted. Waits for a yes (Games.json edit).
 108. [ ] **Backup folder layout `Emu/Switch/<game>`** (M-L, moves existing backups): today every game, Switch titles
        included, is one folder directly in the backup root (`Switch - <name>`, `DuckStation - <card>` ...). A
@@ -314,7 +316,7 @@ Needs an answer from the user first:
 109. [ ] **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
        token (the supported way to add a save to a ROM) against writing into its assets folder. Check RomM's API
        documentation for the installed version first. Outside service on the user's own network: ask before building.
-110. [ ] **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
+110. [x] (dropped: it was for another project of the user's) **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
        screen, or Visual Studio). Ask.
 Buildable, safest first:
 111. [ ] **Status page on the NAS** (M, item 47): one HTML file after each sync, readable on a phone.
@@ -327,7 +329,7 @@ Buildable, safest first:
 118. [ ] **Compress old versions** (M, item 43), then **store identical files once** (L, item 44): both change how
        versions are stored, so Restore, pin, compare and extract must read both forms; build behind a setting, off
        by default, with the old form always readable.
-119. [ ] **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
+119. [ ] (14.7.7: detection and the controller menu built and tested on the PC; needs a run on the Deck) **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
        driven by arrow keys / Enter / Esc (Steam Input maps D-pad / A / B to those, so no evdev is needed), and
        non-Steam shortcuts for Sync all / Backup all. Cannot be tested from the PC: needs the user on the Deck.
 120. [ ] **EmuDeck / Steam ROM Manager** (M, items 80 / 81): the Deck's emulators come from EmuDeck and its shortcuts
@@ -335,10 +337,12 @@ Buildable, safest first:
 121. [ ] **Desktop window version** (L, item 49, tkinter).
 Needs an outside service (ask each time): phone alerts (item 48, ntfy or Discord), Steam artwork (item 50, SteamGridDB).
 Seen on the real data on 2026-12-09:
-122. [ ] **`Sonic 4 ep2` is stuck**: its NAS copy does not match its record, so the PC will not fetch it, and the PC
+122. [ ] (14.7.7: `repair` lists it as needing a choice; its save file is not on the PC at all) **`Sonic 4 ep2` is stuck**: its NAS copy does not match its record, so the PC will not fetch it, and the PC
        has nothing new to upload, so nothing repairs it. Needs a "repair the NAS copy from this device" action (ask
        which side is right first).
-123. [ ] **Five local backups stay listed as waiting** after a full Sync all (Blue Dragon Recomp, Prince of Persia -
+123. [x] (14.7.7. Cause: Status compared dates; three were identical saves. Smash N64 and Sonic 4 ep1 really have an
+       EMPTY Current folder on the NAS since 2026-10-19 while their record says otherwise: `repair --fix` refills them, waiting
+       for the user's yes) **Five local backups stay listed as waiting** after a full Sync all (Blue Dragon Recomp, Prince of Persia -
        The Lost Crown, Smash N64, Sonic 4 ep1, Super Mario Sunshine): find out why the NAS record stays older.
 124. [ ] **Large Switch saves time out** (Zelda Tears of the Kingdom: 666 files, the album; "upload too slow" at file
        140): item 82 (carry on uploading in the background), or leave the album out with an Exclude.

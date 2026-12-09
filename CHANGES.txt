@@ -1,5 +1,18 @@
 GAME SAVE MANAGER - CHANGES
 
+14.7.7
+  FIXED   Status and the Sync all preview listed local backups as "waiting to upload" when the NAS already held the
+          very same save, only written on an earlier date. They now compare the save's fingerprint, as Sync does.
+  NEW     repair  (and two Tools items): finds NAS copies that do not hold what their own record says - for example
+          an empty Current folder - and old "upload in progress" markers.  repair  only lists.  repair --fix  copies
+          the missing files in again when the record matches the save on this device, checks the result against the
+          record, and removes a marker only from a copy that passed. Anything that needs a choice is only listed.
+          repair --deep  reads and checks every NAS copy (slow), not only empty ones and old markers.
+  NEW     Gaming mode on the Steam Deck: started from a Steam shortcut in gaming mode, the program opens a menu of
+          six big lines that works with the controller (D-pad, A, B) or the arrow keys: Sync all, what would Sync
+          all do, Back up everything, Status, Play time, Quit. Nothing in it needs typing. Also: bigmenu.
+          Not yet tried on a Deck.
+
 14.7.6
   FASTER  Dashboard: each backup record on the NAS is now read once instead of two or three times, and several at
           a time (it took 36 seconds on a 550-folder NAS). Health check's "uploads waiting" uses the same reader.
@@ -158,4 +171,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.6: savemanager.py, healthcheck.py, V14-GUIDE.txt and this file.
+  Files changed in 14.7.7: savemanager.py, V14-GUIDE.txt and this file.

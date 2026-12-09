@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.6"
+__version__ = "14.7.7"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4698,6 +4698,180 @@ def analyze_many(games, settings, platform, device_name, root, label):
     return results
 
 
+def local_backup_waiting(local_folder, nas_folder):
+    """
+    14.7.7: True when a local backup still has to go to the NAS. Decided by the save's fingerprint, as Sync does:
+    the same fingerprint on both sides is the same save, whatever the dates say. (Status used to compare the dates
+    and kept listing games whose NAS copy was identical but had been written earlier.)
+    """
+    local = read_meta(local_folder)
+
+    if not local.get("last_backup") and not local.get("digest"):
+        return False
+
+    remote = read_meta(nas_folder)
+
+    if local.get("digest") and remote.get("digest"):
+        return local["digest"] != remote["digest"]
+
+    return (local.get("last_backup") or "") > (remote.get("last_backup") or "")
+
+
+def _listing(files):
+    """{relative name: size} - enough to see that a copy is not what it should be, without reading the files."""
+    found = {}
+
+    for relative, path in files.items():
+        try:
+            found[relative] = path.stat().st_size
+        except OSError:
+            found[relative] = -1
+
+    return found
+
+
+def find_repairs(config, platform, deep=False):
+    """
+    14.7.7: NAS copies that do not hold what their own record says, and upload markers left behind. Reads only.
+    Returns a list of dicts: game, kind, text, and for the ones that can be mended safely what to copy.
+      refill  - the record's fingerprint equals the save on this device, but files are missing or different in the
+                NAS Current folder: the same save can simply be copied in again (nothing is decided, the record
+                already says this is the content).
+      marker  - an "upload in progress" marker older than 2 hours on a copy that is complete.
+      ask     - the NAS copy is damaged and this device does not have that save: you have to choose (Restore).
+    Without deep, a copy this device cannot vouch for is only examined when its Current folder is empty or it
+    carries an old marker (reading every file of every copy is what verify / --deep is for).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = config.get("Settings", {})
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or not reachable(primary):
+        return None
+
+    games = available_games(config["Games"], settings, platform)
+
+    def one(game):
+        try:
+            name = game["Name"]
+            folder = Path(primary) / safe_name(name)
+            meta = read_meta(folder)
+            digest = meta.get("digest")
+            marker = folder / PUSH_MARKER
+            stale_marker = marker.exists() and time.time() - marker.stat().st_mtime >= 7200
+
+            if not digest or (marker.exists() and not stale_marker):
+                return None
+
+            save_set = get_save_set(game, settings, platform)
+            include = game.get("Include", [])
+            exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+            local_files = save_set.files(include, exclude) if save_set and save_set.exists() else {}
+            nas_files = list_files(folder / "Current", include, exclude)
+
+            if local_files and folder_digest(local_files) == digest:
+                if _listing(local_files) != _listing(nas_files):
+                    wrong = sorted(k for k in local_files if _listing(local_files)[k] != _listing(nas_files).get(k))
+                    return {"game": name, "kind": "refill", "folder": folder, "files": local_files, "wrong": wrong,
+                            "text": f"{name}: {len(wrong)} of {len(local_files)} file(s) missing or different in the NAS copy "
+                                    f"(its record matches the save on this device)"}
+
+                if stale_marker:
+                    return {"game": name, "kind": "marker", "folder": folder,
+                            "text": f"{name}: an old 'upload in progress' marker on a complete copy"}
+
+                return None
+
+            if not nas_files or stale_marker or deep:      # deep: every copy is read and checked (slow on a big NAS)
+                if nas_copy_complete(folder, nas_files):
+                    if stale_marker:
+                        return {"game": name, "kind": "marker", "folder": folder,
+                                "text": f"{name}: an old 'upload in progress' marker on a complete copy"}
+
+                    return None
+
+                return {"game": name, "kind": "ask", "folder": folder,
+                        "text": f"{name}: the NAS copy does not hold what its record says, and the save on this device is "
+                                f"{'different' if local_files else 'not there'} - restore a version (game menu 3) or back up from "
+                                f"the device that has the right save"}
+        except Exception as error:
+            return {"game": game.get("Name", "?"), "kind": "error", "text": f"{game.get('Name', '?')}: could not be checked ({error})"}
+
+        return None
+
+    found = []
+
+    with Progress("Checking the NAS copies against their records", total=len(games)) as bar:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for game, result in zip(games, pool.map(one, games)):
+                bar.step(game["Name"])
+
+                if result:
+                    found.append(result)
+
+    return found
+
+
+def cmd_repair(args, config, platform):
+    """
+    14.7.7  'repair [--fix]': lists NAS copies that do not hold what their record says and old upload markers.
+    Without --fix nothing is changed. With --fix: a copy whose record matches the save on this device gets its
+    missing files copied in again and is then checked against the record; a marker is removed only from a copy that
+    passed the same check. Anything that needs a choice is only listed.
+    """
+    found = find_repairs(config, platform, deep=getattr(args, "deep", False))
+
+    if found is None:
+        print("The NAS is not reachable, so nothing was checked.")
+        return 1
+
+    if not found:
+        print("Every NAS copy looked at holds what its record says. Nothing to repair.")
+        return 0
+
+    fix = getattr(args, "fix", False)
+    mended = 0
+    print()
+
+    for item in found:
+        print(f"  {item['text']}")
+
+        if not fix or item["kind"] not in ("refill", "marker"):
+            continue
+
+        try:
+            folder = item["folder"]
+
+            if item["kind"] == "refill":
+                for relative in item["wrong"]:
+                    copy_atomic(item["files"][relative], folder / "Current" / relative)
+
+            if nas_copy_complete(folder, list_files(folder / "Current", [], [])):
+                marker = folder / PUSH_MARKER
+
+                if marker.exists() and time.time() - marker.stat().st_mtime >= 7200:
+                    marker.unlink()
+
+                mended += 1
+                plog.info("REPAIR   %s: %s - mended, the copy now matches its record", item["game"], item["kind"])
+                print("     -> mended: the NAS copy now matches its record")
+            else:
+                print("     -> still does not match its record: left as it is")
+        except OSError as error:
+            print(f"     -> could not be mended ({error})")
+
+    can = len([i for i in found if i["kind"] in ("refill", "marker")])
+    needs_you = len([i for i in found if i["kind"] == "ask"])
+
+    if fix:
+        print(f"\n  Mended {mended} of {can}. {needs_you} need your choice (listed above)." if (can or needs_you) else "")
+    else:
+        print(f"\n  {can} can be mended safely with:  repair --fix   (or Tools).  {needs_you} need your choice. Nothing was changed.")
+
+    return 0
+
+
 def syncall_preview(args, config, platform, primary, fallback):
     """
     14.7.5  'syncall --preview': what Sync all would do for every game, without copying, asking or recording
@@ -4714,9 +4888,7 @@ def syncall_preview(args, config, platform, primary, fallback):
     if fallback and reachable(fallback):
         for folder in sorted(Path(fallback).iterdir()):
             if folder.is_dir() and (folder / "Current").exists():
-                local_when = read_meta(folder).get("last_backup") or ""
-
-                if local_when and local_when > (read_meta(Path(primary) / folder.name).get("last_backup") or ""):
+                if read_meta(folder).get("last_backup") and local_backup_waiting(folder, Path(primary) / folder.name):
                     waiting.append(folder.name)
 
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
@@ -5575,14 +5747,10 @@ def cmd_status(args, config, platform):
             if not game_folder.is_dir():
                 continue
 
-            local_when = read_meta(game_folder).get("last_backup") or ""
-
-            if not local_when:
+            if not read_meta(game_folder).get("last_backup"):
                 continue
 
-            nas_when = read_meta(Path(primary) / game_folder.name).get("last_backup") or "" if nas_ok else ""
-
-            if local_when > nas_when:
+            if not nas_ok or local_backup_waiting(game_folder, Path(primary) / game_folder.name):     # 14.7.7
                 waiting.append(game_folder.name)
 
     if nas_ok:
@@ -5799,6 +5967,11 @@ def tools_menu(config, platform):
     # 14.7.5 (again at the end)
     items.append(("Sync all: preview (what would happen, nothing is changed)",
                   lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True, preview=True), config, platform)))
+    # 14.7.7
+    items.append(("Check the NAS copies against their records (lists only)",
+                  lambda: cmd_repair(argparse.Namespace(fix=False), config, platform)))
+    items.append(("Mend the NAS copies that can be mended safely",
+                  lambda: cmd_repair(argparse.Namespace(fix=True), config, platform)))
 
     while True:
         print()
@@ -5938,6 +6111,217 @@ def load_menu_state(device_name):
 
 def save_menu_state(device_name, state):
     write_json_atomic(menu_state_file(device_name), state)
+
+
+# ----------------------------------------------------------------------
+# 14.7.7  Gaming mode (Steam Deck): a few big choices, driven by the controller
+# ----------------------------------------------------------------------
+def gaming_mode():
+    """True inside the Deck's gaming mode (gamescope). SAVEMANAGER_BIG=1 forces it, =0 switches it off."""
+    forced = os.environ.get("SAVEMANAGER_BIG")
+
+    if forced in ("0", "1"):
+        return forced == "1"
+
+    return bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY")) or os.environ.get("XDG_CURRENT_DESKTOP", "").lower() == "gamescope"
+
+
+KEY_NAMES = {"\x1b[A": "up", "\x1b[B": "down", "\x1bOA": "up", "\x1bOB": "down", "\r": "select", "\n": "select", " ": "select",
+             "\x1b": "back", "\x7f": "back", "\x08": "back", "w": "up", "k": "up", "s": "down", "j": "down", "e": "select",
+             "q": "back", "b": "back", "a": "select"}
+
+
+def decode_pad_event(data, state):
+    """
+    One 8-byte Linux joystick event (time, value, type, number) -> "up" / "down" / "select" / "back" / None.
+    Buttons: 0 (A) = select, 1 (B) = back, on press. D-pad: axis 7 (or the left stick, axis 1), once per push.
+    """
+    import struct
+
+    if len(data) != 8:
+        return None
+
+    _, value, kind, number = struct.unpack("IhBB", data)
+
+    if kind & 0x80:                    # the first events only report where everything is
+        return None
+
+    if kind == 1 and value == 1:
+        return {0: "select", 1: "back"}.get(number)
+
+    if kind == 2 and number in (1, 7):
+        where = "up" if value < -16000 else "down" if value > 16000 else None
+
+        if where != state.get(number):
+            state[number] = where
+            return where
+
+    return None
+
+
+def _pad_reader(queue, stop):
+    """Reads every /dev/input/js* (the controller as Steam presents it) into the queue. Linux only; silent if none."""
+    import glob
+    import select
+
+    handles = []
+
+    for path in sorted(glob.glob("/dev/input/js*")):
+        try:
+            handles.append(open(path, "rb", buffering=0))
+        except OSError:
+            pass
+
+    states = {handle: {} for handle in handles}
+
+    try:
+        while handles and not stop.is_set():
+            ready, _, _ = select.select(handles, [], [], 0.3)
+
+            for handle in ready:
+                try:
+                    name = decode_pad_event(handle.read(8), states[handle])
+                except OSError:
+                    handles.remove(handle)
+                    continue
+
+                if name:
+                    queue.put(name)
+    finally:
+        for handle in handles:
+            handle.close()
+
+
+def _key_reader(queue, stop):
+    """Reads the keyboard one key at a time (arrows, Enter, Esc, W/S ...) into the queue."""
+    try:
+        if sys.platform.startswith("win"):
+            import msvcrt
+
+            while not stop.is_set():
+                if not msvcrt.kbhit():
+                    time.sleep(0.05)
+                    continue
+
+                char = msvcrt.getwch()
+
+                if char in ("\x00", "\xe0"):
+                    name = {"H": "up", "P": "down"}.get(msvcrt.getwch())
+                else:
+                    name = KEY_NAMES.get(char.lower() if len(char) == 1 else char)
+
+                if name:
+                    queue.put(name)
+        else:
+            import select
+            import termios
+            import tty
+
+            fd = sys.stdin.fileno()
+            saved = termios.tcgetattr(fd)
+
+            try:
+                tty.setcbreak(fd)
+
+                while not stop.is_set():
+                    if not select.select([fd], [], [], 0.3)[0]:
+                        continue
+
+                    char = os.read(fd, 1).decode("utf-8", "ignore")
+
+                    if char == "\x1b" and select.select([fd], [], [], 0.05)[0]:
+                        char += os.read(fd, 2).decode("utf-8", "ignore")
+
+                    name = KEY_NAMES.get(char) or KEY_NAMES.get(char.lower())
+
+                    if name:
+                        queue.put(name)
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+    except Exception:
+        pass                           # no keyboard here (the controller reader carries on)
+
+
+def big_menu(config, platform, keys=None):
+    """
+    The gaming-mode menu: five big lines, moved with the D-pad (or arrows / W S), A or Enter to choose, B or Esc to
+    go back. Nothing here asks for typed text: Sync all runs as with --yes (a save changed on both devices is listed,
+    not asked), and everything else only reads. keys: an iterator of "up" / "down" / "select" / "back" (tests).
+    """
+    import queue as queue_module
+
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    events = queue_module.Queue()
+    stop = threading.Event()
+
+    if keys is None:
+        for reader in (_key_reader, _pad_reader):
+            threading.Thread(target=reader, args=(events, stop), daemon=True).start()
+
+        def next_key():
+            return events.get()
+    else:
+        keys = iter(keys)
+
+        def next_key():
+            return next(keys, "back")
+
+    items = [
+        ("SYNC ALL  (send my saves, fetch newer ones)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True), config, platform)),
+        ("WHAT WOULD SYNC ALL DO?  (changes nothing)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True, preview=True), config, platform)),
+        ("BACK UP EVERYTHING NOW", lambda: cmd_backup(argparse.Namespace(game=None, skip=[], platform=None, dry_run=False, force_nas=False), config, platform)),
+        ("STATUS  (is everything OK?)", lambda: cmd_status(argparse.Namespace(), config, platform)),
+        ("PLAY TIME", lambda: cmd_playtime(argparse.Namespace(game=None), config, platform)),
+        ("QUIT", None),
+    ]
+    position = 0
+    code = 0
+
+    try:
+        while True:
+            print("\n" * 2)
+            print("  " + "=" * 56)
+            print(f"   GAME SAVE MANAGER {__version__}     {device_name}")
+            print("  " + "=" * 56)
+            print()
+
+            for number, (label, _) in enumerate(items):
+                print(f"   {'>>>' if number == position else '   '}  {label}")
+                print()
+
+            print("   D-pad / arrows: move      A / Enter: choose      B / Esc: quit")
+            key = next_key()
+
+            if key == "up":
+                position = (position - 1) % len(items)
+            elif key == "down":
+                position = (position + 1) % len(items)
+            elif key == "back":
+                break
+            elif key == "select":
+                label, action = items[position]
+
+                if action is None:
+                    break
+
+                plog.info("BIGMENU  %s", label)
+                print(f"\n   {label} ...\n")
+
+                try:
+                    action()
+                except Exception as error:
+                    plog.exception("BIGMENU  '%s' stopped with an error", label)
+                    print(f"\n   That stopped with an error: {error}")
+
+                print("\n   Done.  A / Enter: back to the menu")
+
+                while next_key() not in ("select", "back"):
+                    pass
+    finally:
+        stop.set()
+
+    return code
 
 
 def playtime_file(device_name):
@@ -7343,7 +7727,8 @@ def relaunch_in_terminal(argv):
     try:
         # --nofork: this program waits until the Konsole window is closed. Without it Konsole detaches, this program
         # ends at once, and Steam (gaming mode) believes the "game" stopped and switches back to the library.
-        subprocess.run([terminal, "--nofork", "-e", sys.executable, str(Path(__file__).resolve())] + list(argv), env=env)
+        extra = ["--fullscreen"] if gaming_mode() else []        # 14.7.7: gaming mode has no window frame to resize
+        subprocess.run([terminal, "--nofork"] + extra + ["-e", sys.executable, str(Path(__file__).resolve())] + list(argv), env=env)
     except OSError:
         return False
 
@@ -8141,6 +8526,12 @@ def run():
     p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
     p_space.add_argument("--top", type=int, default=15)
     p_space.set_defaults(func=cmd_space)
+    p_repair = sub.add_parser("repair", help="list NAS copies that do not hold what their record says (--fix mends the safe ones)")
+    p_repair.add_argument("--fix", action="store_true", help="copy the missing files in again where the record matches this device's save")
+    p_repair.add_argument("--deep", action="store_true", help="read and check every NAS copy, not only empty ones and old markers (slow)")
+    p_repair.set_defaults(func=cmd_repair)
+    sub.add_parser("bigmenu", help="the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode").set_defaults(
+        func=lambda a, c, p: big_menu(c, p))
     p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
     p_play.add_argument("game", nargs="?")
     p_play.set_defaults(func=cmd_playtime)
@@ -8276,7 +8667,11 @@ def run():
         except Exception:
             pass
 
-        code = service_menu(config, platform)
+        if gaming_mode():                                   # 14.7.7: the controller menu (the normal menu needs a keyboard)
+            code = big_menu(config, platform)
+        else:
+            code = service_menu(config, platform)
+
         share_on_exit(platform)
         plog.info("END      menu  code %s  after %.0f s", code, time.time() - started)
         sys.exit(code)

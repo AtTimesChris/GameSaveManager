@@ -1,4 +1,4 @@
-# Design notes — Game Save Manager 14.7.6
+# Design notes — Game Save Manager 14.7.7
 
 Decisions with their evidence. Planned work itself: `docs/TODO.md`.
 
@@ -41,7 +41,9 @@ Grahf Azura's Ryujinx/Yuzu transfer script, with per-title `Unify` answers in Sw
 `_pcsx2_superblock` so far (no saves yet; the old saves are still inside `Mcd001.ps2` / `Mcd002.ps2`; PCSX2 can
 convert a card to a folder card from its memory-card settings). A folder card keeps one sub folder per game, so the
 existing `PerGameSource` expansion (one game per sub folder, names in EmulatorTitles.json) fits without new code.
-Proposed Games.json entry (not added, waits for the user's yes):
+The user converted `Mcd001.ps2` to `Mcd001_converted.ps2` (slot 1, 14 save folders) and asked for it on 2026-12-09: the entry
+`zEmu_PS2 - PCSX2 folder card` (`PerGameSource`, label `PS2`) was added and gives 14 `PS2 - <folder>` games; name them with
+`python savemanager.py library`. First proposal, for the record:
 `{"Name": "zEmu_PS2 - PCSX2 folder card", "PerGameSource": "C:/Users/<user>/Documents/PCSX2/memcards/PS2MemCardFolder.ps2",
 "PerGameLabel": "PS2", "Platform": "Emulators"}`. Earlier notes:
 Two shared 8 MB cards (`Mcd001.ps2`, `Mcd002.ps2`). Suggested: switch to Folder memory cards (believed available in
