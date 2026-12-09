@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.3
+# To do — Game Save Manager 14.8.4
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -80,6 +80,9 @@ Planned and requested work. Tick with the version when built; never delete an un
   restored from the version's kept package at start. Tests: `tests/test_1482.py` (7 checks).
 - [x] 14.8.3 — `romm pair` sends RomM's real code form (7PR2-3TF6; 14.8.1 kept only digits); `tests/run_all.py` counts
   a test file that does not run (non-zero exit) as failed.
+- [x] 14.8.4 — `romm link --all` (suggest per platform: names, GameCube codes, Switch title IDs; no sequels; one question);
+  several cards of one game get their own RomM slot. Tests: `tests/test_1484.py` (9 checks). Dry run on the real RomM:
+  27 suggestions, all right, 5 left to link by hand.
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,

@@ -1,4 +1,4 @@
-# RomM link plan — Game Save Manager 14.8.3
+# RomM link plan — Game Save Manager 14.8.4
 
 Status: **Steps 1 to 4 built in 14.8.1 for single-file saves** (`romm.py`; the user chose two-way on 2026-12-09). Tested
 against a stand-in server that follows RomM 5.4.1's own API description (read from the user's server, `/openapi.json`,

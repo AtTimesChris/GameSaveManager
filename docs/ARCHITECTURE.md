@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.8.3
+# Architecture — Game Save Manager 14.8.4
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -146,6 +146,10 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   NAS logic does with digests. Upload: `POST /api/saves` (multipart `saveFile`, `overwrite=true`). Download: content is
   checked against RomM's `content_hash`, `post_game_backup` runs first (the old save stays in Versions), the file is
   replaced atomically, `post_game_backup` runs again. Single-file saves only. Details: `docs/ROMM_PLAN.md`.
+  14.8.4: `link_all` reads every ROM of the matching platforms once (`PLATFORM_OF_PREFIX`), `suggest` matches by GameCube
+  code (ROM title ID, `[CODE]` in the file name, then `GAMECUBE_CODES`), Switch title ID, then `title_score` (>= 0.72;
+  numbered / remastered titles must agree). A link's `slot` (default `GameSaveManager`) is `GameSaveManager - <file>` when
+  another linked game uses the same ROM.
 - Installer (14.8.2): `package_program_files(new_dir)` = this version's `PROGRAM_FILES` plus the list inside the
   package's savemanager.py; `restore_missing_program_files()` at start takes a missing `.py` from this version's
   package in `Backups/Packages` (same version only, must compile).

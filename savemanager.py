@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.3"
+__version__ = "14.8.4"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -9105,6 +9105,7 @@ def run():
     p_romm.add_argument("action", nargs="?", default="status", help="pair | status | link | unlink | list | sync")
     p_romm.add_argument("game", nargs="?", help="game name for link / unlink, or a filter for list / sync")
     p_romm.add_argument("--yes", action="store_true", help="sync without asking; a save changed on both sides is only listed")
+    p_romm.add_argument("--all", action="store_true", help="with link: suggest a ROM for every game that can be linked, confirm in one go")
     p_romm.set_defaults(func=lambda a, c, p: run_module("romm", c, p, a))
     p_pull = sub.add_parser("pullnow", help="get the other device's save for one game now (yours is kept in Versions)")
     p_pull.add_argument("game")

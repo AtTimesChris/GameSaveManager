@@ -5,6 +5,7 @@ RomM link for Game Save Manager (14.8.1): keeps single-file emulator saves in st
     python savemanager.py romm pair              connect: the server's address and the pairing code RomM shows (7PR2-3TF6)
     python savemanager.py romm status            is the server reachable, is the token accepted, what is linked
     python savemanager.py romm link "<game>"     choose the ROM in RomM that a game's save belongs to
+    python savemanager.py romm link --all        suggest a ROM for every game that can be linked; confirm in one go
     python savemanager.py romm unlink "<game>"
     python savemanager.py romm list              the links and what a sync would do (changes nothing)
     python savemanager.py romm sync [--yes]      send newer saves to RomM and fetch newer ones from it
@@ -179,9 +180,9 @@ def search_name(game_name):
     return re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", name).strip() or game_name
 
 
-def newest_remote(api, rom_id):
+def newest_remote(api, rom_id, slot=SLOT):
     """This program's save for a ROM in RomM (the newest in our slot), or None."""
-    saves = api.call("GET", "/api/saves", {"rom_id": rom_id, "slot": SLOT}) or []
+    saves = api.call("GET", "/api/saves", {"rom_id": rom_id, "slot": slot}) or []
     saves = [s for s in saves if isinstance(s, dict) and not s.get("missing_from_fs")]
     return max(saves, key=lambda s: str(s.get("updated_at", "")), default=None)
 
@@ -196,7 +197,7 @@ def plan_one(sm, api, data, game, settings, platform):
         return "skip", why, {}
 
     local = md5_of(path) if path.is_file() else None
-    remote = newest_remote(api, link["rom_id"])
+    remote = newest_remote(api, link["rom_id"], slot_of(link))
     remote_hash = (remote or {}).get("content_hash")
 
     if remote and not remote_hash:                       # an older upload without a fingerprint: read it to know
@@ -228,7 +229,7 @@ def plan_one(sm, api, data, game, settings, platform):
 
 def do_upload(sm, api, data, game, details):
     path = details["path"]
-    api.call("POST", "/api/saves", {"rom_id": data["links"][game["Name"]]["rom_id"], "slot": SLOT, "emulator": "GameSaveManager",
+    api.call("POST", "/api/saves", {"rom_id": data["links"][game["Name"]]["rom_id"], "slot": slot_of(data["links"][game["Name"]]), "emulator": "GameSaveManager",
                                     "content_hash": details["local"], "overwrite": "true"},
              files={"saveFile": (path.name, path.read_bytes())})
     data["base"][game["Name"]] = details["local"]
@@ -267,6 +268,227 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
         pass
 
     return "fetched from RomM (the save you had is in Versions)"
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 14.8.4  romm link --all: suggest a ROM for every game that can be linked, confirm them in one go
+# ---------------------------------------------------------------------------------------------------------------
+PLATFORM_OF_PREFIX = [("DuckStation - ", {"psx"}), ("Dolphin GC", {"ngc"}), ("PS2 - ", {"ps2"}), ("Switch - ", {"switch", "switch-2"})]
+GOOD_MATCH = 0.72                      # below this a suggestion is not offered (link those by hand)
+# GameCube game codes (the four letters after the maker code in a .gci name) of common games. Used only to SUGGEST a ROM,
+# which you confirm in the list. A code not listed here is matched by the ROM's own title ID, or not at all.
+GAMECUBE_CODES = {"GZLE": "The Legend of Zelda: The Wind Waker", "GZLP": "The Legend of Zelda: The Wind Waker",
+                  "GALE": "Super Smash Bros. Melee", "GALP": "Super Smash Bros. Melee", "GM4E": "Mario Kart: Double Dash!!",
+                  "GM4P": "Mario Kart: Double Dash!!", "G4QE": "Super Mario Strikers", "G8ME": "Paper Mario: The Thousand-Year Door",
+                  "GFEE": "Fire Emblem: Path of Radiance", "GMPE": "Mario Party 4", "GSOE": "Sonic Mega Collection",
+                  "GRSE": "Soulcalibur II", "GM2P": "Super Monkey Ball 2", "GM2E": "Super Monkey Ball 2",
+                  "G4SE": "The Legend of Zelda: Four Swords Adventures", "GMSE": "Super Mario Sunshine", "GMSP": "Super Mario Sunshine",
+                  "GM8E": "Metroid Prime", "G2ME": "Metroid Prime 2: Echoes", "GPIE": "Pikmin", "GLME": "Luigi's Mansion",
+                  "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle"}
+
+
+def slot_of(link):
+    """The RomM slot a linked game's save uses. Several games on one ROM (memory cards) each have their own."""
+    return link.get("slot") or SLOT
+
+
+def norm_title(text):
+    """'Castlevania: Symphony of the Night (USA) [!]' -> 'castlevania symphony of the night'."""
+    text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", str(text or "")).lower()
+    text = re.sub(r"\.(chd|pbp|iso|bin|cue|rvz|gcm|nsp|xci|zip|7z)$", "", text.strip())
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return re.sub(r"^the |, the$", "", text).strip()
+
+
+def title_score(a, b):
+    import difflib
+
+    a, b = norm_title(a), norm_title(b)
+
+    if not a or not b:
+        return 0.0
+
+    if a == b:
+        return 1.0
+
+    ratio = difflib.SequenceMatcher(None, a, b).ratio()
+    shorter, longer = sorted((a, b), key=len)
+
+    if len(shorter) >= 6 and (longer.startswith(shorter + " ") or longer.endswith(" " + shorter)):
+        ratio = max(ratio, 0.8)        # "parasite eve" in "parasite eve usa"
+
+    def numbers(text):
+        return set(re.findall(r"\b(?:\d+|ii|iii|iv|v|vi|vii|viii|ix|x|remastered|remake|hd|zero|beyond)\b", text))
+
+    if numbers(a) != numbers(b):
+        ratio = min(ratio, 0.6)        # a sequel, a remake or a numbered entry is a different game
+
+    return ratio
+
+
+def all_roms(api, slugs):
+    """Every ROM on the platforms with these slugs (several hundred at most), read once."""
+    wanted = [p for p in (api.call("GET", "/api/platforms") or []) if p.get("slug") in slugs]
+    roms = []
+
+    for platform in wanted:
+        offset = 0
+
+        while True:
+            page = api.call("GET", "/api/roms", {"platform_ids": platform["id"], "limit": 500, "offset": offset}) or {}
+            items = page.get("items", [])
+            roms += items
+
+            if len(items) < 500:
+                break
+
+            offset += 500
+
+    return roms
+
+
+def suggest(game, roms):
+    """(rom, score, how) - the best ROM for a game, or (None, 0, why)."""
+    name = game["Name"]
+    gc_code = re.match(r"^Dolphin GC \w+ - [0-9A-Za-z]{2}-([0-9A-Z]{4})-", name)
+
+    if gc_code:                        # a GameCube save names its game code (GZLE = Zelda Wind Waker, USA)
+        code = gc_code.group(1)
+
+        for rom in roms:                   # the ROM's own ID, or the code in brackets in its file name ([GZLE01])
+            if str(rom.get("title_id") or "").upper().startswith(code) or re.search(
+                    r"[\[\(]" + code + r"[0-9A-Z]{0,2}[\]\)]", str(rom.get("fs_name") or "").upper()):
+                return rom, 1.0, f"game code {code}"
+
+        title = GAMECUBE_CODES.get(code)
+
+        if title:
+            best = max(roms, key=lambda rom: title_score(title, rom.get("name")), default=None)
+
+            if best is not None and title_score(title, best.get("name")) >= GOOD_MATCH:
+                return best, title_score(title, best.get("name")), f"game code {code} = {title}"
+
+        return None, 0.0, f"game code {code}: no matching ROM found"
+
+    title_id = str(game.get("SwitchTitleID") or "").upper()
+
+    if title_id:
+        for rom in roms:
+            if str(rom.get("title_id") or "").upper() == title_id:
+                return rom, 1.0, "Switch title ID"
+
+    words = search_name(name)
+
+    if re.fullmatch(r"[A-Z]{4}-\d{5}", words) or "shared_card" in words.lower():
+        return None, 0.0, "the card is named by a disc code, not a title"
+
+    best, best_score = None, 0.0
+
+    for rom in roms:
+        for title in [rom.get("name"), rom.get("fs_name_no_tags"), rom.get("fs_name")] + list(rom.get("alternative_names") or []):
+            score = title_score(words, title)
+
+            if score > best_score:
+                best, best_score = rom, score
+
+    if best is None or best_score < GOOD_MATCH:
+        return None, best_score, "no ROM with a close enough name"
+
+    return best, best_score, "name"
+
+
+def link_all(sm, api, data, config, settings, platform):
+    """Suggests a ROM for every game that can be linked and is not yet, then links the ones you keep."""
+    games = []
+
+    for game in sm.available_games(config["Games"], settings, platform):
+        if game["Name"] in data["links"]:
+            continue
+
+        path, _ = single_save_file(sm, game, settings, platform)
+
+        if path is not None:
+            games.append((game, path))
+
+    if not games:
+        print("Every game that can be linked already is.")
+        return 0
+
+    slugs = set()
+
+    for game, _ in games:
+        slugs |= next((s for prefix, s in PLATFORM_OF_PREFIX if game["Name"].startswith(prefix)), set())
+
+    by_platform = {}
+    roms = all_roms(api, slugs) if slugs else []
+
+    for rom in roms:
+        by_platform.setdefault(rom.get("platform_slug"), []).append(rom)
+
+    offers, missed = [], []
+
+    for game, path in games:
+        own = next((s for prefix, s in PLATFORM_OF_PREFIX if game["Name"].startswith(prefix)), None)
+
+        if own is None:                # PC games and other saves: RomM holds ROMs, so they are left out quietly
+            continue
+
+        rom, score, how = suggest(game, [r for slug in own for r in by_platform.get(slug, [])])
+
+        if rom:
+            offers.append((game, path, rom, score, how))
+        else:
+            missed.append((game["Name"], how))
+
+    if not offers:
+        print("No good suggestion was found." + ("" if not missed else " Link these by hand (romm link):"))
+
+        for name, why in missed:
+            print(f"   {name}  ({why})")
+
+        return 0
+
+    print("\nSuggested links (game on this device  ->  ROM in RomM):")
+
+    for number, (game, path, rom, score, how) in enumerate(offers, start=1):
+        print(f" {number:>3}  {game['Name']}\n        ->  {rom.get('name')}   [{rom.get('platform_display_name') or rom.get('platform_slug')}]"
+              f"   ({how}{'' if how != 'name' else f', {int(score * 100)}% alike'})")
+
+    if missed:
+        print(f"\nNo good suggestion for {len(missed)} game(s) (link them by hand with  romm link \"<game>\"):")
+
+        for name, why in missed:
+            print(f"      {name}  ({why})")
+
+    answer = sm.ask(f"\nEnter = link all {len(offers)}   numbers = leave those out (e.g. 3 7)   Q = cancel: ").strip().lower()
+
+    if answer in ("q", "n"):
+        print("Nothing was linked.")
+        return 1
+
+    leave = {int(n) for n in re.findall(r"\d+", answer)}
+    chosen = [offer for number, offer in enumerate(offers, start=1) if number not in leave]
+    used = {}
+
+    for name, link in data["links"].items():
+        used.setdefault(link["rom_id"], []).append(name)
+
+    for game, path, rom, score, how in chosen:
+        used.setdefault(rom["id"], []).append(game["Name"])
+
+    for game, path, rom, score, how in chosen:
+        link = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
+                "platform": rom.get("platform_display_name") or rom.get("platform_slug")}
+
+        if len(used[rom["id"]]) > 1:   # several cards for one game: each keeps its own save in RomM
+            link["slot"] = f"{SLOT} - {path.stem}"
+
+        data["links"][game["Name"]] = link
+
+    save(sm, data)
+    sm.plog.info("ROMM     link --all: %d game(s) linked", len(chosen))
+    print(f"Linked {len(chosen)} game(s). Nothing was sent yet:  romm list  (changes nothing), then  romm sync")
+    return 0
 
 
 def run(sm, config, platform, args):
@@ -339,6 +561,9 @@ def run(sm, config, platform, args):
         api = Api(data["address"], data["token"])
         by_name = {g["Name"]: g for g in config["Games"]}
 
+        if action == "linkall" or (action == "link" and getattr(args, "all", False)):
+            return link_all(sm, api, data, config, settings, platform)
+
         if action in ("link", "unlink"):
             game = sm._one_game(config, getattr(args, "game", None))
 
@@ -378,6 +603,9 @@ def run(sm, config, platform, args):
                     rom = found[int(pick) - 1]
                     data["links"][name] = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
                                            "platform": rom.get("platform_display_name") or rom.get("platform_slug")}
+
+                    if any(l["rom_id"] == rom["id"] for n, l in data["links"].items() if n != name):
+                        data["links"][name]["slot"] = f"{SLOT} - {path.stem}"     # 14.8.4: another card of this game is linked
                     save(sm, data)
                     sm.plog.info("ROMM     %s linked to ROM %s (%s)", name, rom["id"], data["links"][name]["rom_name"])
                     print(f"{name}  <->  {data['links'][name]['rom_name']}. Nothing was sent yet:  romm sync")

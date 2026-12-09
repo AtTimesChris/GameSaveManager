@@ -1,13 +1,13 @@
-# Session Handoff — Game Save Manager 14.8.3
+# Session Handoff — Game Save Manager 14.8.4
 
 Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.8.3, installed on the PC by Upgrade on 2026-12-09 (14.8.2 at 03:25, 14.8.1 at 03:22, 14.8.0 at 03:02, 14.7.7 at 02:54, 14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
+- Live version 14.8.4, installed on the PC by Upgrade on 2026-12-09 (14.8.3 earlier that day, 14.8.2 at 03:25, 14.8.1 at 03:22, 14.8.0 at 03:02, 14.7.7 at 02:54, 14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
   built in `Testing/<version>/` (patch script, diff, package). Rollback: `python savemanager.py upgrade --rollback`.
-- The packages up to 14.8.3 are in the NAS updates folder for the Deck (menu U).
-- Git: everything up to 14.8.3 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
-  (`python -B -I tests/run_all.py`: 238 checks passed on 14.8.3), the package builder in `tools/`.
+- The packages up to 14.8.4 are in the NAS updates folder for the Deck (menu U).
+- Git: everything up to 14.8.4 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
+  (`python -B -I tests/run_all.py`: 248 checks passed on 14.8.4), the package builder in `tools/`.
 - Every removal or overwrite in the user's files is listed in `docs/DATA_CHANGES.md` (the user asked for this).
 - Games.json edits asked for by the user on 2026-12-08 (through `edit_games_json`, copy from before:
   `Backups\Games.json\Games.json.bak-20261208-031039`): removed `The Legend of Zelda - Ocarina of Time (2026)`
@@ -34,7 +34,7 @@ Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: 
   completes it) and `Sonic 4 ep2` (TODO item 122). Zelda Tears of the Kingdom's upload was too slow (item 124).
 - **Stray keys after the first share**: removed on the PC on 2026-12-08 (16 keys, `docs/DATA_CHANGES.md`); the
   removal is shared, so the Deck should drop them at its next start. Not checked on the Deck.
-- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.8.3 there, then a Sync all and one launch.
+- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.8.4 there, then a Sync all and one launch.
 - **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
   (read-only report) when agreed.
 - **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
@@ -43,8 +43,8 @@ Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: 
 - **Grouped backup folders** (14.8.0) are installed but NOT applied. Order: upgrade the Deck to 14.8.0, start its menu
   once with the NAS reachable, then `python savemanager.py layout --apply` on the PC, then on the Deck. Until then
   `--apply` refuses. Rolling the PC back below 14.8.0 after applying needs `layout --undo` first.
-- RomM (two-way, built in 14.8.1, never run for real; 14.8.3 fixed pairing, which always failed because the
-  code has letters): on the PC `python savemanager.py romm pair` (the user creates a
+- RomM: paired on the PC on 2026-12-09 (RomM 5.4.1, 940 ROMs); Castlevania SOTN linked and sent by the user. Next: the
+  user runs `romm link --all` (14.8.4), `romm list`, `romm sync`. Older notes: on the PC `python savemanager.py romm pair` (the user creates a
   Client API Token in RomM and types the 8-digit pairing code; Claude never handles the token), then `romm link`,
   `romm list`, `romm sync`. `RomM.json` is local and git-ignored.
 - Deck (the user tests later): Upgrade to 14.8.2 (menu U; `romm.py` appears at the first start after it), then gaming
