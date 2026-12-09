@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.0
+# To do — Game Save Manager 14.8.2
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -73,6 +73,11 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [x] 14.8.0 — grouped backup folders: support everywhere (`game_dir`, `game_folders`), `layout` preview / `--apply` /
   `--undo`, version gate. Installed; **not applied** to the real folders (the Deck is on 14.7.0). Tests:
   `tests/test_1480.py` (25 checks). Also: a local backup older than the NAS copy is no longer "waiting".
+- [x] 14.8.1 — get the other device's save now (game menu 14, `pullnow`); unfinished sessions offered at start; gaming
+  mode: RECENT GAMES, SAVES CHANGED ON BOTH DEVICES, a line for an unsaved session; RomM link two ways for single-file
+  saves (`romm.py`). Tests: `tests/test_1481.py` (35 checks, RomM against a stand-in server).
+- [x] 14.8.2 — installer installs files that are new in the version being installed; a missing program file is
+  restored from the version's kept package at start. Tests: `tests/test_1482.py` (7 checks).
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -318,7 +323,9 @@ Needs an answer from the user first:
        included, is one folder directly in the backup root (`Switch - <name>`, `DuckStation - <card>` ...). A
        per-entry `BackupSubfolder` would nest them; existing folders on the NAS and both devices' local folders
        must be moved in one go and both devices upgraded together. Needs a written plan and a yes.
-109. [ ] (researched 2026-12-09: `docs/ROMM_PLAN.md`; four decisions wait for the user) **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
+109. [ ] (14.8.1: built two ways for single-file saves, user chose two-way on 2026-12-09; never run against the real RomM
+       with a token: the user must `romm pair`, `romm link`, `romm list`. Folder saves, sync after each backup and the Deck
+       are open) **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
        token (the supported way to add a save to a ROM) against writing into its assets folder. Check RomM's API
        documentation for the installed version first. Outside service on the user's own network: ask before building.
 110. [x] (dropped: it was for another project of the user's) **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
@@ -334,7 +341,8 @@ Buildable, safest first:
 118. [ ] **Compress old versions** (M, item 43), then **store identical files once** (L, item 44): both change how
        versions are stored, so Restore, pin, compare and extract must read both forms; build behind a setting, off
        by default, with the old form always readable.
-119. [ ] (14.7.7: detection and the controller menu built and tested on the PC; needs a run on the Deck) **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
+119. [ ] (14.7.7 menu, 14.8.1 recent games / conflicts / unsaved session; all tested on the PC only, the user tests on the Deck
+       later) **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
        driven by arrow keys / Enter / Esc (Steam Input maps D-pad / A / B to those, so no evdev is needed), and
        non-Steam shortcuts for Sync all / Backup all. Cannot be tested from the PC: needs the user on the Deck.
 120. [ ] **EmuDeck / Steam ROM Manager** (M, items 80 / 81): the Deck's emulators come from EmuDeck and its shortcuts
@@ -354,12 +362,12 @@ Seen on the real data on 2026-12-09:
 
 ## Fifteen more, offered 2026-12-09 (none built; order = Claude's suggestion)
 125. [ ] **Status page on the NAS** (M, item 111): one HTML file after each sync, readable on a phone.
-126. [ ] **Get the other device's save now** (S, item 113), also as a line in the gaming-mode menu.
-127. [ ] **Recover an unfinished session** (S, item 112).
+126. [x] (14.8.1) **Get the other device's save now** (S, item 113), also as a line in the gaming-mode menu.
+127. [x] (14.8.1) **Recover an unfinished session** (S, item 112).
 128. [ ] **Status marks in the game list** (S-M, item 114).
-129. [ ] **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
-130. [ ] **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
-131. [ ] **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.
+129. [ ] (14.8.1: in gaming mode, one game at a time; the desktop menu still meets them during Sync all) **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
+130. [x] (14.8.1, RECENT GAMES) **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
+131. [x] (14.8.1, steps 1-4 of the plan for single-file saves) **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.
 132. [ ] **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
 133. [ ] **Group normal games too** (S): `layout` option to group by Platform (Steam, Recomp, ...), since 205 folders stay
        in the root after the emulator grouping.

@@ -265,7 +265,7 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.8.0  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.8.1  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
@@ -316,6 +316,18 @@ GAMING MODE ON THE STEAM DECK  (14.7.7)
   D-pad = move, A = choose, B = back / quit. Arrow keys, Enter and Esc do the same. Nothing needs typing:
   a save changed on both devices is listed, not asked - decide it later in desktop mode.
   In desktop mode the normal menu opens as before.  SAVEMANAGER_BIG=1 forces the big menu, =0 the normal one.
+  14.8.1 adds: RECENT GAMES (back one up, or get its save from the other device), SAVES CHANGED ON BOTH
+  DEVICES (choose which to keep), and a line for a game whose last session was never backed up.
+
+GET THE OTHER DEVICE'S SAVE NOW  (14.8.1)
+  Game menu 14, or:  python savemanager.py pullnow "<game>"   Your save is kept in Versions first.
+
+ROMM  (14.8.1, single-file emulator saves, both ways)
+  python savemanager.py romm pair            address of your RomM and an 8-digit pairing code from RomM
+  python savemanager.py romm link "<game>"   choose the ROM a save belongs to
+  python savemanager.py romm list            what would be sent or fetched; changes nothing
+  python savemanager.py romm sync            send newer saves, fetch newer ones (asks first)
+  Before a save is fetched from RomM the one here is backed up. RomM.json stays on this device only.
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step

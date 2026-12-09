@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.0
+# CLAUDE.md — Game Save Manager 14.8.2
 
-Program version: `__version__` in `savemanager.py` (14.8.0). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.2). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -53,14 +53,17 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~9,050 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
-  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
+- `savemanager.py` (~9,400 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
   (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
 - A game's backup folder is always found with `game_dir(root, name)` and a backup root is always walked with
   `game_folders(root)` (14.8.0, grouped folders): never build `root / safe_name(name)` or call `root.iterdir()`.
+- A new program file must be added to `PROGRAM_FILES` (and to `FILES` in `tests/run_all.py`); the installer that copies
+  files is the OLD version's, so 14.8.2 reads the new version's list and restores a missing file at start.
+- `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up to the NAS or commit it.
 - Games.json writes go only through `edit_games_json` (plus `repair_pasted_paths` at load and the shared-settings
   merge, both with a dated copy first).
 

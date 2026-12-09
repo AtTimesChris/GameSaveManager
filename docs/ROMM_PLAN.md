@@ -1,6 +1,10 @@
-# RomM link plan — Game Save Manager 14.8.0
+# RomM link plan — Game Save Manager 14.8.2
 
-Status: **Proposed** (2026-12-09). Nothing is built. RomM runs in Docker on the user's NAS (port 8080).
+Status: **Steps 1 to 4 built in 14.8.1 for single-file saves** (`romm.py`; the user chose two-way on 2026-12-09). Tested
+against a stand-in server that follows RomM 5.4.1's own API description (read from the user's server, `/openapi.json`,
+without signing in); **never run against the real server with a token**. Open: folder saves (step 5), syncing after
+each backup, the Deck. First real use: `romm pair`, `romm link "<game>"`, then `romm list` (changes nothing) before
+`romm sync`. What follows is the plan as written before building. RomM runs in Docker on the user's NAS (port 8080).
 Goal (user): emulator saves backed up by this program also reach RomM, so RomM's copy does not go stale.
 
 Source: RomM's documentation at docs.romm.app, read on 2026-12-09 (pages: Client API tokens, Device sync protocol,
@@ -56,7 +60,7 @@ about picking up files placed in that folder by hand. So:
 5. Folder saves (Switch, PS2 folder card): RomM stores a save as one file, so these need zipping and a decision on the
    format RomM's player expects. Last.
 
-## 5. Decisions needed from the user
+## 5. Decisions needed from the user (1 answered: two-way; 3: the server runs 5.4.1)
 
 1. One way (this program -> RomM) or two-way? One way is much smaller and cannot overwrite anything of yours.
 2. Which emulators matter in RomM first?

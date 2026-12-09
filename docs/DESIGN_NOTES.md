@@ -1,4 +1,4 @@
-# Design notes — Game Save Manager 14.8.0
+# Design notes — Game Save Manager 14.8.2
 
 Decisions with their evidence. Planned work itself: `docs/TODO.md`.
 

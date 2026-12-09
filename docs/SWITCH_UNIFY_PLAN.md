@@ -1,4 +1,4 @@
-# Switch save transfer and unify plan — Game Save Manager 14.8.0
+# Switch save transfer and unify plan — Game Save Manager 14.8.2
 
 Status: **Proposed** (2026-12-06). Not built. Updated 2026-12-07: `switchunify.py` is back since 14.6.10. This plan completes "Switch phase 2" in `docs/TODO.md` and answers the
 open question in `docs/DESIGN_NOTES.md` ("Switch phase 2").

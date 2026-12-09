@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.0"
+__version__ = "14.8.2"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4178,12 +4178,84 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt"]
+                 "CHANGES.txt", "romm.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
 REPLACE_FILES = ["Games.catalogue.json"]
 UPGRADE_BACKUPS = BACKUP_UPGRADES
+
+
+def package_program_files(new_dir):
+    """
+    14.8.2: the program files a package brings - this version's list plus the list inside the package's own
+    savemanager.py, so a file that is new in that version (romm.py in 14.8.1) is installed by an older installer's
+    successor too. Only plain file names that really are in the package are taken.
+    """
+    names = list(PROGRAM_FILES)
+
+    try:
+        text = (Path(new_dir) / "savemanager.py").read_text(encoding="utf-8", errors="replace")
+        found = re.search(r"^PROGRAM_FILES\s*=\s*\[(.*?)\]", text, re.S | re.M)
+
+        for name in re.findall(r'"([^"]+)"', found.group(1)) if found else []:
+            if name not in names and re.fullmatch(r"[\w .()-]+", name) and (Path(new_dir) / name).is_file():
+                names.append(name)
+    except OSError:
+        pass
+
+    return names
+
+
+def restore_missing_program_files():
+    """
+    14.8.2: a program file that this version needs but that is not next to the program (it was new in this version
+    and the installer of the version before did not know it) is taken from this version's own package, which Upgrade
+    keeps in Backups/Packages. Nothing else is ever written. Returns the names restored.
+    """
+    import zipfile
+
+    missing = [name for name in PROGRAM_FILES if name.endswith(".py") and not (SCRIPT_DIR / name).exists()]
+
+    if not missing:
+        return []
+
+    restored = []
+
+    try:
+        packages = sorted(BACKUP_PACKAGES.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+
+    for package in packages:
+        try:
+            with zipfile.ZipFile(package) as archive:
+                inside = {Path(n).name: n for n in archive.namelist() if not n.endswith("/")}
+
+                if "savemanager.py" not in inside:
+                    continue
+
+                found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(inside["savemanager.py"]).decode("utf-8", "ignore"))
+
+                if not found or found.group(1) != __version__:
+                    continue
+
+                for name in missing:
+                    if name in inside and name not in restored:
+                        data = archive.read(inside[name])
+                        compile(data.decode("utf-8-sig"), name, "exec")
+                        (SCRIPT_DIR / name).write_bytes(data)
+                        restored.append(name)
+        except (zipfile.BadZipFile, OSError, SyntaxError, ValueError):
+            continue
+
+        if len(restored) == len(missing):
+            break
+
+    if restored:
+        plog.info("UPGRADE  restored from this version's package: %s", ", ".join(restored))
+
+    return restored
 
 
 def read_version(path):
@@ -4433,7 +4505,7 @@ def cmd_upgrade(args, config, platform):
     try:                                                    # 14.7.2: say what will change before asking
         differs, same, added = [], [], []
 
-        for name in PROGRAM_FILES + REPLACE_FILES:
+        for name in package_program_files(new_dir) + REPLACE_FILES:
             if not (new_dir / name).exists():
                 continue
 
@@ -4461,7 +4533,7 @@ def cmd_upgrade(args, config, platform):
 
     copied = []
 
-    for name in PROGRAM_FILES + REPLACE_FILES:
+    for name in package_program_files(new_dir) + REPLACE_FILES:
         if (new_dir / name).exists():
             shutil.copy2(new_dir / name, SCRIPT_DIR / name)
             copied.append(name)
@@ -6252,6 +6324,11 @@ def tools_menu(config, platform):
     # 14.8.0
     items.append(("Group the backup folders (Emu/Switch/...): show what would move",
                   lambda: cmd_layout(argparse.Namespace(apply=False, undo=False, no_other_device=False), config, platform)))
+    # 14.8.1 (at the end, so the numbers above stay the same)
+    items.append(("RomM: what would be sent or fetched (changes nothing)",
+                  lambda: run_module("romm", config, platform, argparse.Namespace(action="list", game=None, yes=False))))
+    items.append(("RomM: sync the linked emulator saves (asks first)",
+                  lambda: run_module("romm", config, platform, argparse.Namespace(action="sync", game=None, yes=False))))
 
     while True:
         print()
@@ -6522,11 +6599,142 @@ def _key_reader(queue, stop):
         pass                           # no keyboard here (the controller reader carries on)
 
 
+def unfinished_sessions(device_name, games):
+    """
+    14.8.1: games whose launch never finished on this device (the program, the PC or the Deck stopped while the game
+    ran, so its save was not backed up afterwards): [(game, lock file)]. A launch that is still running is not listed.
+    """
+    found = []
+    prefix = f"{safe_name(device_name)}-launch-"
+    by_leaf = {safe_name(game["Name"]): game for game in games}
+
+    try:
+        locks = sorted((SCRIPT_DIR / "State").glob(prefix + "*.lock"))
+    except OSError:
+        return found
+
+    for lock in locks:
+        try:
+            if pid_alive(lock.read_text(encoding="utf-8").strip()):
+                continue
+        except OSError:
+            continue
+
+        game = by_leaf.get(lock.name[len(prefix):-len(".lock")])
+
+        if game:
+            found.append((game, lock))
+
+    return found
+
+
+def back_up_unfinished(game, lock, config, platform):
+    """Backs the game up now (local folder, then the NAS) and clears the leftover launch lock when that worked."""
+    settings = config.get("Settings", {})
+    result, nas_status = post_game_backup(game, settings, platform, get_device_name(settings, platform))
+
+    if result in ("backed_up", "unchanged"):
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+    plog.info("RECOVER  %s: %s, NAS %s", game["Name"], result, nas_status)
+    return result, nas_status
+
+
+def pull_now(game, config, platform, choose=None):
+    """
+    14.8.1 "Get the other device's save now" for one game. Uses the same check and the same fetch as Sync all (the
+    save here is kept in Versions first). choose(game, details) is asked only when both devices changed the save and
+    answers "nas", "mine" or None. Returns a sentence saying what happened.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    primary, _ = get_roots(settings, platform)
+    name = game["Name"]
+
+    if not primary or not reachable(primary):
+        return "The NAS is not reachable - nothing fetched."
+
+    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+
+    if state == "uptodate":
+        set_base(device_name, name, details["remote_digest"])
+        return "This device already has the same save as the NAS."
+
+    if state == "local_ahead":
+        return "This device's save is the newer one - nothing fetched (Sync all or a backup sends it)."
+
+    if state == "nocloud":
+        return "There is no backup of this game on the NAS yet."
+
+    if state == "nopath":
+        return "This game has no save path on this device."
+
+    if state == "busy":
+        return "The other device is uploading this game right now - try again in a moment."
+
+    if state == "conflict":
+        pick = choose(game, details) if choose else None
+
+        if pick == "mine":
+            set_base(device_name, name, details["remote_digest"])
+            plog.info("PULLNOW  %s: both changed - this device's save kept", name)
+            return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
+
+        if pick != "nas":
+            return f"Both devices changed this save - nothing was changed (this device and {details['device']})."
+
+    ok = do_pull(game, settings, platform, device_name, details)
+    plog.info("PULLNOW  %s: %s", name, "fetched" if ok else "could not fetch")
+    return (f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it)." if ok
+            else "Could not fetch it (see the log) - your save is unchanged.")
+
+
+def conflict_text(game, details, device_name):
+    return (f"{game['Name']}: this device ({device_name}) newest file {format_time(details.get('local_newest'))}, "
+            f"{len(details.get('local_files', {}))} file(s)   |   {details.get('device')} newest file "
+            f"{format_time(details.get('remote_newest'))}, {len(details.get('remote_files', {}))} file(s)")
+
+
+def big_choose(title, lines, next_key, note="", start=0):
+    """One screen of big lines; returns the chosen line number, or None for back. Used by every gaming-mode screen."""
+    position = start if 0 <= start < len(lines) else 0
+
+    while True:
+        print("\n" * 2)
+        print("  " + "=" * 56)
+        print(f"   {title}")
+        print("  " + "=" * 56)
+
+        if note:
+            print(f"   {note}")
+
+        print()
+
+        for number, label in enumerate(lines):
+            print(f"   {'>>>' if number == position else '   '}  {label}")
+            print()
+
+        print("   D-pad / arrows: move      A / Enter: choose      B / Esc: back")
+        key = next_key()
+
+        if key == "up":
+            position = (position - 1) % len(lines)
+        elif key == "down":
+            position = (position + 1) % len(lines)
+        elif key == "back":
+            return None
+        elif key == "select":
+            return position
+
+
 def big_menu(config, platform, keys=None):
     """
-    The gaming-mode menu: five big lines, moved with the D-pad (or arrows / W S), A or Enter to choose, B or Esc to
-    go back. Nothing here asks for typed text: Sync all runs as with --yes (a save changed on both devices is listed,
-    not asked), and everything else only reads. keys: an iterator of "up" / "down" / "select" / "back" (tests).
+    The gaming-mode menu: big lines, moved with the D-pad (or arrows / W S), A or Enter to choose, B or Esc to go
+    back. Nothing here asks for typed text: Sync all runs as with --yes (a save changed on both devices is listed,
+    and decided under "SAVES CHANGED ON BOTH DEVICES"). keys: an iterator of "up" / "down" / "select" / "back" (tests).
     """
     import queue as queue_module
 
@@ -6547,57 +6755,134 @@ def big_menu(config, platform, keys=None):
         def next_key():
             return next(keys, "back")
 
-    items = [
-        ("SYNC ALL  (send my saves, fetch newer ones)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True), config, platform)),
-        ("WHAT WOULD SYNC ALL DO?  (changes nothing)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True, preview=True), config, platform)),
-        ("BACK UP EVERYTHING NOW", lambda: cmd_backup(argparse.Namespace(game=None, skip=[], platform=None, dry_run=False, force_nas=False), config, platform)),
-        ("STATUS  (is everything OK?)", lambda: cmd_status(argparse.Namespace(), config, platform)),
-        ("PLAY TIME", lambda: cmd_playtime(argparse.Namespace(game=None), config, platform)),
-        ("QUIT", None),
-    ]
-    position = 0
+    def wait():
+        print("\n   A / Enter: back to the menu")
+
+        while next_key() not in ("select", "back"):
+            pass
+
+    def done(label, action):
+        plog.info("BIGMENU  %s", label)
+        print(f"\n   {label} ...\n")
+
+        try:
+            result = action()
+
+            if isinstance(result, str):
+                print(f"\n   {result}")
+        except Exception as error:
+            plog.exception("BIGMENU  '%s' stopped with an error", label)
+            print(f"\n   That stopped with an error: {error}")
+
+        print("\n   Done.")
+        wait()
+
+    def pick_side(game, details):
+        picked = big_choose("CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
+                                                         "KEEP THIS DEVICE'S SAVE  (it is sent at the next sync)", "DECIDE LATER"],
+                            next_key, conflict_text(game, details, device_name))
+        return {0: "nas", 1: "mine"}.get(picked)
+
+    def game_screen(game):
+        while True:
+            picked = big_choose(game["Name"].upper(), ["BACK UP NOW", "GET THE OTHER DEVICE'S SAVE", "BACK"], next_key)
+
+            if picked == 0:
+                done("BACK UP " + game["Name"], lambda: cmd_backup(argparse.Namespace(
+                    game=game["Name"], skip=[], platform=None, dry_run=False, force_nas=False), config, platform))
+            elif picked == 1:
+                done("GET THE OTHER DEVICE'S SAVE", lambda: pull_now(game, config, platform, pick_side))
+            else:
+                return
+
+    def recent_games():
+        state = load_menu_state(device_name)
+        here = available_games(config["Games"], settings, platform)
+        played = dict(state.get("played", {}))
+
+        for name, entry in load_playtime(device_name).items():
+            played[name] = max(str(played.get(name, "")), str(entry.get("last", "")))
+
+        recent = [g for g in sorted(here, key=lambda g: str(played.get(g["Name"], "")), reverse=True) if played.get(g["Name"])][:8]
+
+        if not recent:
+            print("\n   No game has been played or opened on this device yet.")
+            wait()
+            return
+
+        while True:
+            picked = big_choose("RECENT GAMES", [g["Name"] for g in recent] + ["BACK"], next_key)
+
+            if picked is None or picked == len(recent):
+                return
+
+            game_screen(recent[picked])
+
+    def both_changed():
+        primary, _ = get_roots(settings, platform)
+
+        if not primary or not reachable(primary):
+            print("\n   The NAS is not reachable.")
+            wait()
+            return
+
+        while True:
+            games = available_games(config["Games"], settings, platform)
+            quick = analyze_many(games, settings, platform, device_name, primary, "Looking for saves changed on both devices")
+            both = [g for g in games if quick.get(g["Name"], ("",))[0] == "conflict"]
+
+            if not both:
+                print("\n   No save is changed on both devices.")
+                wait()
+                return
+
+            picked = big_choose(f"CHANGED ON BOTH DEVICES ({len(both)})", [g["Name"] for g in both] + ["BACK"], next_key)
+
+            if picked is None or picked == len(both):
+                return
+
+            game = both[picked]
+            done(game["Name"], lambda: pull_now(game, config, platform, pick_side))
+
     code = 0
+    position = 0                       # the main menu keeps its place when a screen is left
 
     try:
         while True:
-            print("\n" * 2)
-            print("  " + "=" * 56)
-            print(f"   GAME SAVE MANAGER {__version__}     {device_name}")
-            print("  " + "=" * 56)
-            print()
+            unfinished = unfinished_sessions(device_name, config["Games"])
+            items = [
+                ("SYNC ALL  (send my saves, fetch newer ones)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True), config, platform)),
+                ("WHAT WOULD SYNC ALL DO?  (changes nothing)", lambda: cmd_syncall(argparse.Namespace(only="", skip="", yes=True, preview=True), config, platform)),
+                ("BACK UP EVERYTHING NOW", lambda: cmd_backup(argparse.Namespace(game=None, skip=[], platform=None, dry_run=False, force_nas=False), config, platform)),
+                ("STATUS  (is everything OK?)", lambda: cmd_status(argparse.Namespace(), config, platform)),
+                ("PLAY TIME", lambda: cmd_playtime(argparse.Namespace(game=None), config, platform)),
+                ("RECENT GAMES  (back up one, get its save from the other device)", recent_games),
+                ("SAVES CHANGED ON BOTH DEVICES  (choose which to keep)", both_changed),
+            ]
 
-            for number, (label, _) in enumerate(items):
-                print(f"   {'>>>' if number == position else '   '}  {label}")
-                print()
+            for game, lock in unfinished:                   # 14.8.1: a session that was never backed up
+                items.append((f"BACK UP {game['Name'].upper()}  (its last session was not saved)",
+                              (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform))))
 
-            print("   D-pad / arrows: move      A / Enter: choose      B / Esc: quit")
-            key = next_key()
+            items.append(("QUIT", None))
+            note = f"{len(unfinished)} game(s) were not backed up after their last session - see the list." if unfinished else ""
+            picked = big_choose(f"GAME SAVE MANAGER {__version__}     {device_name}", [label for label, _ in items], next_key, note, position)
 
-            if key == "up":
-                position = (position - 1) % len(items)
-            elif key == "down":
-                position = (position + 1) % len(items)
-            elif key == "back":
+            if picked is None:
                 break
-            elif key == "select":
-                label, action = items[position]
 
-                if action is None:
-                    break
+            position = picked
 
+            label, action = items[picked]
+
+            if action is None:
+                break
+
+            if action in (recent_games, both_changed):
                 plog.info("BIGMENU  %s", label)
-                print(f"\n   {label} ...\n")
-
-                try:
-                    action()
-                except Exception as error:
-                    plog.exception("BIGMENU  '%s' stopped with an error", label)
-                    print(f"\n   That stopped with an error: {error}")
-
-                print("\n   Done.  A / Enter: back to the menu")
-
-                while next_key() not in ("select", "back"):
-                    pass
+                action()
+            else:
+                done(label, action)
     finally:
         stop.set()
 
@@ -7704,6 +7989,7 @@ def game_menu(game, config, platform):
         print("13  Status: playing / finished / dropped (now: "
               + play_status(state, game["Name"], load_playtime(device_name).get(game["Name"], {}).get("last")
                             or state["played"].get(game["Name"])) + ")")
+        print("14  Get the other device's save now")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -7747,6 +8033,15 @@ def game_menu(game, config, platform):
             ask("\nPress Enter to continue...")
         elif choice == "12":
             cmd_export(argparse.Namespace(game=game["Name"], to=None), config, platform)
+            ask("\nPress Enter to continue...")
+        elif choice == "14":                                # 14.8.1
+            def ask_side(g, details):
+                print("\n" + conflict_text(g, details, device_name))
+                answer = ask(f"Both devices changed this save.  N = use the one from {details.get('device')} (yours goes to Versions)   "
+                             f"M = keep mine   Enter = decide later: ").strip().lower()
+                return {"n": "nas", "m": "mine"}.get(answer)
+
+            print("\n" + pull_now(game, config, platform, ask_side))
             ask("\nPress Enter to continue...")
         elif choice == "13":                                # 14.7.6
             pick = ask("P = playing   F = finished   D = dropped   A = automatic (from when it was last played): ").strip().lower()
@@ -8806,6 +9101,14 @@ def run():
     p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
     p_space.add_argument("--top", type=int, default=15)
     p_space.set_defaults(func=cmd_space)
+    p_romm = sub.add_parser("romm", help="RomM link: pair, status, link <game>, unlink <game>, list, sync (see romm.py)")
+    p_romm.add_argument("action", nargs="?", default="status", help="pair | status | link | unlink | list | sync")
+    p_romm.add_argument("game", nargs="?", help="game name for link / unlink, or a filter for list / sync")
+    p_romm.add_argument("--yes", action="store_true", help="sync without asking; a save changed on both sides is only listed")
+    p_romm.set_defaults(func=lambda a, c, p: run_module("romm", c, p, a))
+    p_pull = sub.add_parser("pullnow", help="get the other device's save for one game now (yours is kept in Versions)")
+    p_pull.add_argument("game")
+    p_pull.set_defaults(func=lambda a, c, p: (lambda g: 1 if g is None else print(pull_now(g, c, p)) or 0)(_one_game(c, a.game)))
     p_layout = sub.add_parser("layout", help="group the backup folders (Emu/Switch/...); shows what would move unless --apply")
     p_layout.add_argument("--apply", action="store_true", help="move the folders (every device must run 14.8.0 or newer)")
     p_layout.add_argument("--undo", action="store_true", help="move them back into the root")
@@ -8915,6 +9218,14 @@ def run():
 
     if args.command not in ("launch", "launchgroup", "upgrade"):     # never slow down a game start / never touch an upgrade
         try:
+            back = restore_missing_program_files()          # 14.8.2
+
+            if back:
+                print(f"Added the program file(s) this version needs: {', '.join(back)} (from its package in Backups/Packages).")
+        except Exception:
+            pass
+
+        try:
             tidy_old_backups()
         except OSError as error:
             print(f"(Could not tidy old backups: {error})")
@@ -8955,6 +9266,19 @@ def run():
         if gaming_mode():                                   # 14.7.7: the controller menu (the normal menu needs a keyboard)
             code = big_menu(config, platform)
         else:
+            try:                                            # 14.8.1: a game whose last session was never backed up
+                for game, lock in ([] if launched_by_steam() else unfinished_sessions(
+                        get_device_name(config.get("Settings", {}), platform), config["Games"])):
+                    answer = ask(f"\n{game['Name']}: its last session on this device was not backed up (the program or the "
+                                 f"computer stopped).\nBack it up now?  Y = yes   N = not now   D = do not ask again: ").strip().lower()
+
+                    if answer == "y":
+                        print("Result: %s, NAS: %s" % back_up_unfinished(game, lock, config, platform))
+                    elif answer == "d":
+                        lock.unlink(missing_ok=True)
+            except Exception:
+                plog.exception("RECOVER  check stopped with an error")
+
             code = service_menu(config, platform)
 
         share_on_exit(platform)

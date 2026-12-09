@@ -1,5 +1,33 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.2
+  FIXED   Upgrading to 14.8.1 did not install its new file romm.py: the installer that does the copying is the one
+          of the version you already have, and it only knew its own file list. Now (1) the installer also reads the
+          file list of the version being installed, and (2) when the program starts and one of its own program files
+          is missing, it takes that file from this version's package, which Upgrade keeps in Backups/Packages.
+          So after upgrading from any older version, romm.py appears the first time the menu (or any command) starts.
+
+14.8.1
+  NEW     Gaming mode (Steam Deck), more lines in the controller menu:
+            RECENT GAMES - pick a game, then BACK UP NOW or GET THE OTHER DEVICE'S SAVE
+            SAVES CHANGED ON BOTH DEVICES - the list, and for each one which save to keep (the other goes to Versions)
+            BACK UP <game> (its last session was not saved) - appears when a game's launch never finished
+          Still not tried on a Deck.
+  NEW     Get the other device's save now: game menu 14, or  pullnow "<game>" . The same check and fetch as Sync all,
+          for one game; your save is kept in Versions first (game menu 9 undoes it).
+  NEW     A session that was never backed up: if the program, the PC or the Deck stopped while a game was running
+          through its launch option, the next start of the menu offers to back that game up now.
+  NEW     RomM link (romm.py), two ways, for single-file emulator saves (DuckStation memory cards, RetroArch .srm ...):
+            romm pair            the server's address and an 8-digit pairing code from RomM (no token to paste)
+            romm link "<game>"   choose the ROM the save belongs to
+            romm list            what would be sent or fetched (changes nothing)
+            romm sync            sends newer saves to RomM and fetches newer ones; asks first; a save changed on both
+                                 sides is asked about one by one. Before a save is fetched, the one on this device is
+                                 backed up, so it stays in Versions. Nothing is deleted on either side.
+          RomM.json (address, token, links) stays on this device: never shared through the NAS, never uploaded.
+          Tested against a stand-in server that follows RomM 5.4.1's own description; not yet run against a real RomM
+          with a token. The Tools menu has two RomM items, added before "Group the backup folders".
+
 14.8.0
   NEW     Grouped backup folders. The backup folder can be tidied so that emulator saves sit in sub folders instead
           of one long list:  Emu/Switch/Switch - <game>,  Emu/DuckStation/...,  Emu/PS2/...,  Emu/Whole emulators/...
@@ -186,4 +214,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.0: savemanager.py, healthcheck.py, findsaves.py, V14-GUIDE.txt and this file.
+  Files changed in 14.8.2: savemanager.py and this file.

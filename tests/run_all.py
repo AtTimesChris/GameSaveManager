@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+         "switchunify.py", "romm.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
 
 def main():
     temp = Path(tempfile.mkdtemp(prefix="gsm-tests-"))

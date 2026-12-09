@@ -1,4 +1,4 @@
-# Game Save Manager 14.8.0
+# Game Save Manager 14.8.2
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch
@@ -17,7 +17,7 @@ never uploaded (see `.gitignore`).
 | `docs/ARCHITECTURE.md` | how the program works, checked against the code |
 | `docs/TODO.md`, `docs/DESIGN_NOTES.md` | planned work; decisions and their evidence |
 | `docs/SWITCH_UNIFY_PLAN.md` | plan for the Switch save transfer screen (proposed, not built) |
-| `docs/ROMM_PLAN.md` | plan for sending emulator saves to RomM (proposed, not built) |
+| `docs/ROMM_PLAN.md` | the RomM link: calls used, what is built (14.8.1), what is still open |
 | `CHANGES.txt` | what changed in each version (shown once after an Upgrade) |
 | `SessionHandoff.md` | current state and unfinished work |
 | `docs/DATA_CHANGES.md` | everything removed or overwritten in the user's own files, with the copy from before |

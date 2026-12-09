@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.8.0
+# Architecture — Game Save Manager 14.8.2
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -6,7 +6,7 @@ Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~9,050 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~9,400 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -133,6 +133,22 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   instead of `service_menu`. Input comes from `_key_reader` (termios / msvcrt) and `_pad_reader` (`/dev/input/js*`,
   `decode_pad_event`) through a queue; nothing calls `ask`. `relaunch_in_terminal` adds `--fullscreen` to Konsole there.
   Not yet run on a Deck.
+- One game from the NAS (14.8.1): `pull_now(game, config, platform, choose)` = `analyze_for_pull` + `do_pull` for one game
+  (game menu 14, `pullnow`, gaming mode); `choose` is only called for a conflict and answers nas / mine / None.
+- Unfinished sessions (14.8.1): `unfinished_sessions` lists launch locks whose process is gone; the menu start asks
+  (Y / N / D), gaming mode shows a line; `back_up_unfinished` runs `post_game_backup` and removes the lock.
+- Gaming mode screens (14.8.1): every screen is `big_choose(title, lines, next_key, note, start)`; `big_menu` adds RECENT
+  GAMES (per game: back up / get the other device's save) and SAVES CHANGED ON BOTH DEVICES (`analyze_many`, then
+  `pull_now` with a controller choice). The first five lines keep their 14.7.7 positions; QUIT is last.
+- RomM (14.8.1, `romm.py`, run through `run_module`): `RomM.json` holds address, token, `links` {game: rom_id ...} and
+  `base` {game: MD5 both sides last agreed on}. `plan_one` reads the local file's MD5 and the newest save in slot
+  `GameSaveManager` (`GET /api/saves?rom_id=&slot=`) and decides upload / download / conflict / same exactly like the
+  NAS logic does with digests. Upload: `POST /api/saves` (multipart `saveFile`, `overwrite=true`). Download: content is
+  checked against RomM's `content_hash`, `post_game_backup` runs first (the old save stays in Versions), the file is
+  replaced atomically, `post_game_backup` runs again. Single-file saves only. Details: `docs/ROMM_PLAN.md`.
+- Installer (14.8.2): `package_program_files(new_dir)` = this version's `PROGRAM_FILES` plus the list inside the
+  package's savemanager.py; `restore_missing_program_files()` at start takes a missing `.py` from this version's
+  package in `Backups/Packages` (same version only, must compile).
 - Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
   (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`

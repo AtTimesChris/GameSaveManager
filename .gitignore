@@ -54,5 +54,8 @@ V14-GUIDE.txt
 NasAutoMount.sh
 NasMount.sh
 
+# RomM link: address and token of this device (never upload)
+RomM.json
+
 # Test copies of planned versions (live inside the program folder since 2026-12-06)
 Testing/
