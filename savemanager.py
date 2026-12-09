@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.4"
+__version__ = "14.8.5"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4371,6 +4371,74 @@ def newer_on_nas(config, platform):
     return best
 
 
+def package_versions(config, platform, with_older=True):
+    """
+    14.8.5: every upgrade package that can be found, ONE per version: [(version or None, path)], newest first.
+    Looked for in the program folder, Downloads, Backups/Packages and the NAS updates folder (and its 'older' sub
+    folder). When a version is in several places the copy on this device is used. A package without savemanager.py
+    (only some files) is listed with version None at the end.
+    """
+    import zipfile
+
+    local = [SCRIPT_DIR, Path.home() / "Downloads", BACKUP_PACKAGES]
+    nas = list(nas_update_folders(config, platform))
+    folders = local + nas + ([folder / "older" for folder in nas] if with_older else [])
+    best, partial = {}, []
+
+    for rank, folder in enumerate(folders):
+        try:
+            zips = sorted(folder.glob("*.zip")) if folder.is_dir() else []
+        except OSError:
+            continue
+
+        for zip_path in zips:
+            try:
+                with zipfile.ZipFile(zip_path) as archive:
+                    names = archive.namelist()
+
+                    if not any(n.endswith(name) for n in names for name in PROGRAM_FILES):
+                        continue
+
+                    main = next((n for n in names if n.endswith("savemanager.py")), None)
+                    found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(main).decode("utf-8", "ignore")) if main else None
+            except (zipfile.BadZipFile, OSError):
+                continue
+
+            if not found:
+                partial.append((None, zip_path))
+                continue
+
+            version = found.group(1)
+
+            if version not in best or rank < best[version][0]:     # a copy on this device wins over the NAS
+                best[version] = (rank, zip_path)
+
+    ordered = sorted(best.items(), key=lambda item: version_key(item[0]), reverse=True)
+    return [(version, path) for version, (_, path) in ordered] + partial
+
+
+def tidy_nas_updates(folder, keep=3):
+    """14.8.5: the NAS updates folder keeps the newest few packages; older ones move to its 'older' sub folder."""
+    try:
+        named = []
+
+        for zip_path in folder.glob("GameSaveManager-v*.zip"):
+            match = re.match(r"GameSaveManager-v(\d+(?:\.\d+)+)\.zip$", zip_path.name)
+
+            if match:
+                named.append((version_key(match.group(1)), zip_path))
+
+        named.sort(reverse=True)
+
+        for _, zip_path in named[keep:]:
+            (folder / "older").mkdir(exist_ok=True)
+
+            if not (folder / "older" / zip_path.name).exists():
+                os.replace(zip_path, folder / "older" / zip_path.name)
+    except OSError:
+        pass
+
+
 def share_package_on_nas(source, config, platform):
     """After installing from a zip, put a copy on the NAS so the other device's 'upgrade' lists it."""
     for folder in nas_update_folders(config, platform):
@@ -4383,6 +4451,7 @@ def share_package_on_nas(source, config, platform):
 
             print(f"A copy is on the NAS for your other device: {target}")
             print("  (on that device: Upgrade, menu U, lists it)")
+            tidy_nas_updates(folder)                        # 14.8.5
         except OSError as error:
             print(f"(Could not put a copy on the NAS: {error})")
 
@@ -4416,28 +4485,44 @@ def cmd_upgrade(args, config, platform):
     source = args.source
 
     if not source:
-        # look for a downloaded package in this folder and in Downloads
-        found = []
-
-        for folder in (SCRIPT_DIR, Path.home() / "Downloads", BACKUP_PACKAGES) + nas_update_folders(config, platform):
-            for zip_path in folder.glob("*.zip") if folder.exists() else []:
-                try:
-                    with zipfile.ZipFile(zip_path) as archive:
-                        if any(n.endswith(name) for n in archive.namelist() for name in PROGRAM_FILES):
-                            found.append(zip_path)
-                except (zipfile.BadZipFile, OSError):
-                    continue
-
-        found.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+        # 14.8.5: one line for the newest version; every version (once each) only when asked for
+        found = package_versions(config, platform)
+        versions = [(v, p) for v, p in found if v]
+        newest = versions[0] if versions else None
+        newer = newest if newest and version_key(newest[0]) > version_key(__version__) else None
 
         if found:
-            print("\nFound these packages (newest first):")
+            print(f"\nInstalled: {__version__}")
 
-            for number, zip_path in enumerate(found, start=1):
-                print(f"  {number}  {zip_path}")
+            if newer:
+                print(f"  1  Install {newer[0]} (newer)      {newer[1]}")
+            else:
+                print(f"  You have the newest version that was found ({newest[0] if newest else __version__}).")
 
-            pick = ask("Which one? (number, or type/drag a path, Enter = cancel): ").strip().strip('"')
-            source = str(found[int(pick) - 1]) if pick.isdigit() and 1 <= int(pick) <= len(found) else pick
+            print(f"  A  Every version, one each ({len(found)}) - to go back to an older one")
+            pick = ask(f"Choose ({'1, ' if newer else ''}A, or type/drag a path, Enter = cancel): ").strip().strip('"')
+
+            if pick == "1" and newer:
+                source = str(newer[1])
+            elif pick.lower() == "a":
+                print()
+
+                for number, (version, path) in enumerate(found, start=1):
+                    if version is None:
+                        tag = "only some files"
+                    elif version == __version__:
+                        tag = "installed now"
+                    elif version_key(version) > version_key(__version__):
+                        tag = "newer"
+                    else:
+                        tag = "older - installs it in place of this one (yours is kept for upgrade --rollback)"
+
+                    print(f"  {number:>3}  {version or '?':<10} {tag:<20}  {path}")
+
+                pick = ask("Which one? (number, or type/drag a path, Enter = cancel): ").strip().strip('"')
+                source = str(found[int(pick) - 1][1]) if pick.isdigit() and 1 <= int(pick) <= len(found) else pick
+            else:
+                source = pick
         else:
             source = ask("Path of the new version (a .zip or a folder - you can drag it in): ").strip().strip('"')
 

@@ -1,13 +1,13 @@
-# Session Handoff — Game Save Manager 14.8.4
+# Session Handoff — Game Save Manager 14.8.5
 
 Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
 
 ## Project facts not in CLAUDE.md
-- Live version 14.8.4, installed on the PC by Upgrade on 2026-12-09 (14.8.3 earlier that day, 14.8.2 at 03:25, 14.8.1 at 03:22, 14.8.0 at 03:02, 14.7.7 at 02:54, 14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
+- Live version 14.8.5, installed on the PC by Upgrade on 2026-12-09 12:43 (14.8.4 earlier, 14.8.3 earlier that day, 14.8.2 at 03:25, 14.8.1 at 03:22, 14.8.0 at 03:02, 14.7.7 at 02:54, 14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
   built in `Testing/<version>/` (patch script, diff, package). Rollback: `python savemanager.py upgrade --rollback`.
-- The packages up to 14.8.4 are in the NAS updates folder for the Deck (menu U).
-- Git: everything up to 14.8.4 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
-  (`python -B -I tests/run_all.py`: 248 checks passed on 14.8.4), the package builder in `tools/`.
+- The packages up to 14.8.5 are in (newest three; older ones in its `older` folder) the NAS updates folder for the Deck (menu U).
+- Git: everything up to 14.8.5 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
+  (`python -B -I tests/run_all.py`: 257 checks passed on 14.8.5), the package builder in `tools/`.
 - Every removal or overwrite in the user's files is listed in `docs/DATA_CHANGES.md` (the user asked for this).
 - Games.json edits asked for by the user on 2026-12-08 (through `edit_games_json`, copy from before:
   `Backups\Games.json\Games.json.bak-20261208-031039`): removed `The Legend of Zelda - Ocarina of Time (2026)`
@@ -34,12 +34,14 @@ Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: 
   completes it) and `Sonic 4 ep2` (TODO item 122). Zelda Tears of the Kingdom's upload was too slow (item 124).
 - **Stray keys after the first share**: removed on the PC on 2026-12-08 (16 keys, `docs/DATA_CHANGES.md`); the
   removal is shared, so the Deck should drop them at its next start. Not checked on the Deck.
-- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.8.4 there, then a Sync all and one launch.
+- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.8.5 there, then a Sync all and one launch.
 - **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
   (read-only report) when agreed.
 - **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
 
 ## Waiting on the user
+- **Hands-on testing: `docs/TESTING.md`** (sections 2-8 first). Nothing was tried on the user's screen since 14.6.1.
+- The user linked about 27 games with `romm link --all` and synced them (2026-12-09). Open: TODO 140-144.
 - **Grouped backup folders** (14.8.0) are installed but NOT applied. Order: upgrade the Deck to 14.8.0, start its menu
   once with the NAS reachable, then `python savemanager.py layout --apply` on the PC, then on the Deck. Until then
   `--apply` refuses. Rolling the PC back below 14.8.0 after applying needs `layout --undo` first.

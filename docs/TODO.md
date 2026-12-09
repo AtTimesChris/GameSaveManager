@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.4
+# To do — Game Save Manager 14.8.5
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -83,6 +83,8 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [x] 14.8.4 — `romm link --all` (suggest per platform: names, GameCube codes, Switch title IDs; no sequels; one question);
   several cards of one game get their own RomM slot. Tests: `tests/test_1484.py` (9 checks). Dry run on the real RomM:
   27 suggestions, all right, 5 left to link by hand.
+- [x] 14.8.5 — Upgrade shows one line (newest) and `A` for every version once; NAS updates folder keeps three, older
+  ones in `older/`. Tests: `tests/test_1485.py` (9 checks). `docs/TESTING.md` written (all hands-on tests).
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -384,6 +386,28 @@ Seen on the real data on 2026-12-09:
 139. [ ] **RetroAchievements** (M, outside service: needs the user's RA user name and web API key): show a game's
        achievement progress in Details and on the status page. It reads from RetroAchievements only; it does not sync
        saves. To decide with the user what they want from it before building.
+
+## From the user, 2026-12-09 (afternoon)
+140. [ ] **RomM: saves made of several files** (M): Switch saves (e.g. Xenoblade Chronicles 2) and the PS2 folder card are
+       folders, so they are not linked today; that is why only about 27 of the 116 emulator entries went to RomM. Plan:
+       send them as one zip per game, unzip on fetch (backup first). RomM's player would not use such a zip.
+141. [ ] **RomM: keep it from going stale without typing** (S): run the RomM sync for linked games at the end of Sync all
+       and after a game's launch backup (setting, off by default until the first real syncs looked right).
+142. [ ] **One `_GameSaveManager` folder on the NAS** (M): `settings`, `shared`, `updates` as sub folders of one
+       `_GameSaveManager`. Needs the same care as the grouped folders: both devices on the new version first (an older one
+       would recreate the old folders and share settings through the wrong one). Fold it into `layout --apply`.
+143. [ ] **Split `shared_card_1`** (M-L): list the saves on a shared DuckStation card (PS1 card format: 15 blocks with game
+       codes) and copy each game's blocks to its own card. Read-only listing first; until then DuckStation's Memory Card
+       Editor does it by hand.
+144. [ ] Notes from the user for RomM links: `SLUS-01235_1` is Rayman 2's card (link it to Rayman 2 by hand: it gets its own
+       slot); `01008F701C074000` is Sonic Superstars (not needed, the user plays it on PC); `GKLE` (rotksave) is unclear: the
+       user found Pokémon XD for it, the save's name suggests Lord of the Rings: The Return of the King. Dolphin's memory
+       card manager shows the real title.
+145. [ ] **Audit 2026-12-09: no saves lost.** 29 empty NAS `Current` folders: 26 created July-September 2026 and never
+       filled (no record, no versions; the save folder on the PC is empty or missing), and Smash N64 / Sonic 4 ep1 / ep2
+       (emptied 2026-10-19; `repair --fix` refills the first two). Folders no game uses: the old `zEmu_*` whole-emulator
+       backups (kept), and BloonsTD6, Braid, Blue Prince, PEAK, Sifu (in no Games.json copy since 2026-10-29). The 14 PS2
+       games have no NAS folder until their first backup. To decide: tidy the 26 empty folders (user data: ask).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

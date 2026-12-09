@@ -1,4 +1,4 @@
-# Game Save Manager 14.8.4
+# Game Save Manager 14.8.5
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch
@@ -20,6 +20,7 @@ never uploaded (see `.gitignore`).
 | `docs/ROMM_PLAN.md` | the RomM link: calls used, what is built (14.8.1), what is still open |
 | `CHANGES.txt` | what changed in each version (shown once after an Upgrade) |
 | `SessionHandoff.md` | current state and unfinished work |
+| `docs/TESTING.md` | how to test: the automated suite and every hands-on test, step by step, with a results table |
 | `docs/DATA_CHANGES.md` | everything removed or overwritten in the user's own files, with the copy from before |
 | `tests/`, `tools/` | the test suite (`python -B -I tests/run_all.py`) and the package builder |
 | `.agents/skills/*` | step lists for staging, regression testing, review, packaging (local only) |

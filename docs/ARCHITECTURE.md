@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.8.4
+# Architecture — Game Save Manager 14.8.5
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -153,6 +153,9 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - Installer (14.8.2): `package_program_files(new_dir)` = this version's `PROGRAM_FILES` plus the list inside the
   package's savemanager.py; `restore_missing_program_files()` at start takes a missing `.py` from this version's
   package in `Backups/Packages` (same version only, must compile).
+- Upgrade list (14.8.5): `package_versions` returns each version once (this device's copy before the NAS; NAS `older`
+  included); menu U shows one line for a newer version and `A` for all. `tidy_nas_updates` keeps the newest three
+  `GameSaveManager-v*.zip` in the NAS updates folder and moves older ones to `older/` (never deletes).
 - Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
   (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`

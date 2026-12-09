@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.5
+  NEW     Upgrade (menu U) shows one line: the newest version found, if it is newer than yours. "A" lists every
+          version once each (newest first, marked newer / installed now / older), to go back to an older one. The
+          same version in Backups/Packages and on the NAS is shown once (the copy on this device is used).
+  NEW     The NAS updates folder keeps the newest three packages; older ones are moved into its "older" sub folder
+          (they are still listed under "A"). Nothing is deleted.
+
 14.8.4
   NEW     romm link --all : suggests a ROM in RomM for every emulator game that can be linked and is not yet, and links
           them all after one question (Enter = all, or type the numbers to leave out). It looks only on the matching
@@ -228,4 +235,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.4: romm.py, savemanager.py and this file.
+  Files changed in 14.8.5: savemanager.py and this file.
