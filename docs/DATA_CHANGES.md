@@ -4,6 +4,14 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-09 22:56 — NAS updates folder and Backups/Packages: first 14.8.7 package replaced by the final build
+`_GameSaveManager\updates\GameSaveManager-v14.8.7.zip` on the NAS and `Backups\Packages\GameSaveManager-v14.8.7.zip`
+(program packages, not user data) were overwritten with the rebuilt 14.8.7 (version.json fix added) about 20 minutes
+after the first build, before the Deck installed it. Nothing else was changed.
+Found at the same time, NOT changed: the NAS program folders were already moved into `_GameSaveManager\` at 14:36
+(not by Claude; the Deck reported 14.8.6 at 14:30), and the 14.8.6 bug left
+`_GameSaveManager\_GameSaveManager settings\` (PC and Deck `version.json` only). The user may delete it by hand.
+
 ## 2026-12-09 14:04 — NAS and local backup folders: grouped layout applied (asked for by the user)
 `python savemanager.py layout --apply` on the PC after the Deck reported 14.8.4: 71 game folders on the NAS
 (`V:\Games\Saves`) and 71 in the PC's local folder (`D:\Games\Crack Games\Crack Saves`) were moved (renamed, nothing

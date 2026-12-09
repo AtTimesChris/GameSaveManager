@@ -9,6 +9,7 @@ RomM link for Game Save Manager (14.8.1): keeps emulator saves in step with a Ro
     python savemanager.py romm link "<game>"     choose the ROM in RomM that a game's save belongs to
     python savemanager.py romm link --all        suggest a ROM for every game that can be linked; confirm in one go
     python savemanager.py romm unlink "<game>"
+    python savemanager.py romm unlink --gone          (14.8.7: unlink every save that is GONE HERE, asks first)
     python savemanager.py romm list              the links and what a sync would do (changes nothing)
     python savemanager.py romm sync [--yes]      send newer saves to RomM and fetch newer ones from it
 
@@ -685,6 +686,49 @@ def auto_sync(sm, settings, platform, games, when=""):
     return summary
 
 
+def unlink_gone(sm, api, data, by_name, settings, platform):
+    """
+    14.8.7: romm unlink --gone. Lists every linked save that is GONE HERE (synced before, deleted or merged here since)
+    and, after a yes, removes those links on this device. Nothing is deleted in RomM or here.
+    """
+    gone = []
+
+    for name in sorted(data["links"]):
+        if name not in by_name:
+            continue
+
+        try:
+            what, _, _ = plan_one(sm, api, data, by_name[name], settings, platform)
+        except RommError as error:
+            print(f"  {name}: could not be checked ({error})")
+            continue
+
+        if what == "gone":
+            gone.append(name)
+
+    if not gone:
+        print("No linked save is GONE HERE. Nothing was changed.")
+        return 0
+
+    print(f"\nGONE HERE on this device ({len(gone)}): the save was synced before and is not here any more.")
+
+    for name in gone:
+        print(f"  - {name}  ->  {data['links'][name].get('rom_name')}")
+
+    if sm.ask(f"\nUnlink these {len(gone)}? RomM keeps its copies; nothing is deleted. [y/N]: ").strip().lower() != "y":
+        print("Nothing was changed.")
+        return 1
+
+    for name in gone:
+        data["links"].pop(name, None)
+        data["base"].pop(name, None)
+        sm.plog.info("ROMM     %s unlinked (GONE HERE)", name)
+
+    save(sm, data)
+    print(f"Unlinked {len(gone)}. RomM still holds their saves.")
+    return 0
+
+
 def run(sm, config, platform, args):
     settings = config.get("Settings", {})
     device_name = sm.get_device_name(settings, platform)
@@ -757,6 +801,9 @@ def run(sm, config, platform, args):
 
         if action == "linkall" or (action == "link" and getattr(args, "all", False)):
             return link_all(sm, api, data, config, settings, platform)
+
+        if action == "unlink" and getattr(args, "gone", False):
+            return unlink_gone(sm, api, data, by_name, settings, platform)
 
         if action in ("link", "unlink"):
             game = sm._one_game(config, getattr(args, "game", None))
@@ -883,7 +930,7 @@ def run(sm, config, platform, args):
 
             return 0
 
-        print("Use: romm pair | status | link <game> | unlink <game> | list | sync [--yes]")
+        print("Use: romm pair | status | link <game> | unlink <game> | unlink --gone | list | sync [--yes]")
         return 1
     except RommError as error:
         print(str(error))

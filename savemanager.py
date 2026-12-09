@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.6"
+__version__ = "14.8.7"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4341,7 +4341,16 @@ def romm_auto_sync(settings, platform, games, when=""):
     try:
         sys.path.insert(0, str(SCRIPT_DIR))
         import romm
-        return romm.auto_sync(sys.modules[__name__], settings, platform, games, when)
+        result = romm.auto_sync(sys.modules[__name__], settings, platform, games, when)
+
+        if result is not None:                              # 14.8.7: shown by Status
+            try:
+                write_json_atomic(romm_auto_file(), {"when": datetime.now().isoformat(timespec="seconds"),
+                                                     "at": when, "result": result})
+            except Exception:
+                pass
+
+        return result
     except Exception as error:
         log.warning("RomM auto sync skipped (%s)", error)
         return None
@@ -5833,6 +5842,123 @@ def config_notes(data):
     return found
 
 
+def _path_key(path):
+    """14.8.7: a path in one spelling for comparing (case and slashes as this system sees them, no trailing slash)."""
+    return os.path.normcase(os.path.abspath(str(path))).rstrip("\\/")
+
+
+def overlapping_saves(games, settings, platform):
+    """
+    14.8.7: pairs of games whose save locations on this device are the same, or one inside the other (each would back
+    up the other's files). Games that pick their files with Include / Exclude, single-file saves, per-card / per-title
+    games and whole-emulator copies (zEmu_) are left out: sharing a folder is how those are meant to work. Read only.
+    """
+    paths = []
+
+    for game in games:
+        if not isinstance(game, dict) or game.get("Include") or game.get("Exclude") or game.get("Virtual"):
+            continue                                        # per-card / per-title games sit inside their emulator's folder
+
+        if str(game.get("Name", "")).startswith("zEmu_"):  # whole-emulator copies overlap on purpose
+            continue
+
+        try:
+            for _, path in save_locations(game, settings, platform):
+                if path and not Path(path).is_file():
+                    paths.append((_path_key(path), str(path), game.get("Name", "?")))
+        except Exception:
+            continue
+
+    found, seen = [], set()
+    paths.sort()
+
+    for i, (key_a, shown_a, name_a) in enumerate(paths):
+        for key_b, shown_b, name_b in paths[i + 1:]:
+            if not (key_b == key_a or key_b.startswith(key_a + os.sep)):
+                if not key_b.startswith(key_a):
+                    break                                   # sorted: nothing later can be inside key_a
+                continue
+
+            if name_a == name_b or (name_a, name_b) in seen:
+                continue
+
+            seen.add((name_a, name_b))
+            found.append(f'"{name_a}" and "{name_b}" use the same folder ({shown_a})' if key_a == key_b else
+                         f'"{name_b}" is inside the save folder of "{name_a}" ({shown_a})')
+
+    return found
+
+
+def has_any_file(path):
+    """14.8.7: True when the path is a file, or a folder with at least one file somewhere inside."""
+    try:
+        path = Path(path)
+
+        if path.is_file():
+            return True
+
+        for _, _, files in os.walk(path):
+            if files:
+                return True
+    except (OSError, ValueError):
+        pass
+
+    return False
+
+
+def never_backed_up(games, settings, platform, backed_up_names, roots):
+    """
+    14.8.7: games with save files on this device but no backup in any of `roots` (folder names in `backed_up_names`
+    are the ones with a backup record). Read only. Returns game names.
+    """
+    found = []
+
+    for game in games:
+        if not isinstance(game, dict) or not game.get("Name"):
+            continue
+
+        try:
+            if any(game_dir(Path(root), game["Name"]).name in backed_up_names for root in roots):
+                continue
+
+            locations = save_locations(game, settings, platform)
+
+            if not any(has_any_file(path) for _, path in locations):
+                continue
+
+            include = game.get("Include", [])                # the files a backup would really take
+            exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+
+            if SaveSet(locations).files(include, exclude):
+                found.append(game["Name"])
+        except Exception:
+            continue
+
+    return found
+
+
+SLOW_NAS_MS = 500
+
+
+def nas_answer_ms(primary):
+    """14.8.7: milliseconds to list the NAS folder and read one small record (None if it cannot be read)."""
+    try:
+        start = time.monotonic()
+        names = os.listdir(primary)
+
+        for name in names[:1]:
+            os.stat(os.path.join(primary, name))
+
+        return int((time.monotonic() - start) * 1000)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def romm_auto_file():
+    """14.8.7: where the last automatic RomM sync is recorded (this device only)."""
+    return SCRIPT_DIR / "State" / "romm-auto.json"
+
+
 def warn_low_space(settings, platform, check_reachable=True):
     """14.7.2: before Backup all / Sync all, says so when a backup folder has under 2 GB free. Never stops anything."""
     try:
@@ -6260,6 +6386,12 @@ def cmd_status(args, config, platform):
     if primary:
         print(f"  NAS folder: {primary}  ->  {'reachable' + free_space(primary) if nas_ok else 'NOT reachable'}")
 
+    if nas_ok:                                              # 14.8.7: explains slow syncs (Deck Wi-Fi)
+        speed = nas_answer_ms(primary)
+
+        if speed is not None:
+            print(f"  NAS answer time: {speed} ms" + ("  (slow: syncs will take longer)" if speed > SLOW_NAS_MS else ""))
+
     if fallback:
         fallback_ok = reachable(fallback)
         print(f"  Local fallback: {fallback}  ->  {'reachable' + free_space(fallback) if fallback_ok else 'NOT reachable'}")
@@ -6290,6 +6422,7 @@ def cmd_status(args, config, platform):
                 print(f"  {other} runs the same version ({version}).")
 
     waiting, playing, unfinished = [], [], []
+    backed_up = set()                                       # 14.8.7: folder names with a backup record
 
     if fallback and reachable(fallback):
         for game_folder in game_folders(fallback):
@@ -6298,6 +6431,8 @@ def cmd_status(args, config, platform):
 
             if not read_meta(game_folder).get("last_backup"):
                 continue
+
+            backed_up.add(game_folder.name)
 
             if not nas_ok or local_backup_waiting(game_folder, game_dir(primary, game_folder.name)):     # 14.7.7
                 waiting.append(game_folder.name)
@@ -6314,6 +6449,11 @@ def cmd_status(args, config, platform):
 
             if (game_folder / PUSH_MARKER).exists():
                 unfinished.append(game_folder.name)
+
+            record = read_meta(game_folder)
+
+            if record.get("last_backup") or record.get("digest"):     # records from v12 have only a digest
+                backed_up.add(game_folder.name)
 
     def show(title, items, empty):
         if not items:
@@ -6361,11 +6501,127 @@ def cmd_status(args, config, platform):
     if notes:
         show("Games.json: worth a look", notes, "")
 
+    games = config.get("Games", [])
+    shared = overlapping_saves(games, settings, platform)   # 14.8.7
+
+    if shared:
+        show("Games that share a save folder on this device (each backs up the other's files)", shared, "")
+
+    unsaved = []
+
+    if nas_ok:                                              # 14.8.7: only when the NAS can be checked (local backups count too)
+        unsaved = never_backed_up(games, settings, platform, backed_up, [primary])
+
+        if unsaved:
+            show("Saves on this device that were never backed up (Backup all, or back up the game)", unsaved, "")
+
+    try:                                                    # 14.8.7: the last automatic RomM sync
+        with open(romm_auto_file(), "r", encoding="utf-8") as f:
+            last_auto = json.load(f)
+        stamp = datetime.fromisoformat(last_auto["when"]).strftime("%d/%m/%y %H:%M")
+        state = "on" if settings.get("RommAutoSync", False) else "off now"
+        print(f"  RomM automatic sync ({state}): last ran {stamp}"
+              f"{' (' + last_auto['at'] + ')' if last_auto.get('at') else ''}: {last_auto.get('result')}.")
+    except (OSError, ValueError, KeyError, TypeError):
+        if settings.get("RommAutoSync", False):
+            print("  RomM automatic sync: on, has not run yet.")
+
     if getattr(args, "problems", False):                    # 14.7.2: for scripts - exit code 1 when something needs you
         nas_down = bool(primary) and not nas_ok
-        count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down)
+        count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved)
         print(f"  Problems: {count}")
         return 1 if count else 0
+
+    return 0
+
+
+def cmd_folders(args, config, platform):
+    """
+    14.8.7: read-only report of backup folders that no game in Games.json uses, and of games whose Current folder is
+    empty, on the NAS and in the local backup folder. Nothing is deleted: tidy by hand (TESTING 3b).
+    """
+    settings = config.get("Settings", {})
+    primary, fallback = get_roots(settings, platform)
+    names = {}
+
+    for game in config.get("Games", []):
+        if isinstance(game, dict) and game.get("Name"):
+            names[safe_name(game["Name"]).lower()] = game["Name"]
+
+    print()
+    found_any = False
+
+    for label, root in (("NAS", primary), ("Local", fallback)):
+        if not root:
+            continue
+
+        if not reachable(root):
+            print(f"  {label} folder {root}: not reachable, skipped.")
+            continue
+
+        unused, empty = [], []
+
+        for game_folder in game_folders(root):
+            if not game_folder.is_dir() or game_folder.name.startswith(("_", ".", "!")):     # "!" = your own folders
+                continue
+
+            try:
+                shown = str(game_folder.relative_to(root))
+            except ValueError:
+                shown = game_folder.name
+
+            if game_folder.name.lower() not in names:
+                unused.append(shown)
+            elif not has_any_file(game_folder / "Current"):
+                versions = game_folder / "Versions"
+                kept = sum(1 for v in versions.iterdir() if v.is_dir()) if versions.is_dir() else 0
+                empty.append(f"{shown}  (empty Current, {kept} version(s) kept)")
+
+        print(f"  {label} folder {root}:")
+
+        for title, items in (("Folders no game uses (left from a removed or renamed game?)", unused),
+                             ("Games with an empty Current folder (the program makes these again)", empty)):
+            print(f"    {title}: {len(items) or 'none'}")
+
+            for item in sorted(items, key=str.lower):
+                print(f"       - {item}")
+
+            found_any = found_any or bool(items)
+
+    if found_any:
+        print("\n  Nothing was changed or deleted. Check a folder before deleting it by hand.")
+
+    return 0
+
+
+def cmd_log(args, config, platform):
+    """14.8.7: the last lines of this device's program log: problem lines only, or every line with --all."""
+    settings = config.get("Settings", {})
+    folder = SCRIPT_DIR / "Logs" / safe_name(get_device_name(settings, platform))
+    logs = sorted(folder.glob("Program-*.log")) if folder.is_dir() else []
+
+    if not logs:
+        print(f"No program log yet in {folder}.")
+        return 0
+
+    try:
+        with open(logs[-1], "r", encoding="utf-8", errors="replace") as f:
+            lines = [line.rstrip("\n") for line in f]
+    except OSError as error:
+        print(f"Cannot read {logs[-1]}: {error}")
+        return 1
+
+    if not getattr(args, "all", False):
+        lines = [line for line in lines if "WARNING" in line[:40] or "ERROR" in line[:40] or "CRASH" in line[:60]]
+
+    shown = lines[-max(1, args.count):]
+    print(f"\n  {logs[-1]}  ({'every line' if getattr(args, 'all', False) else 'problem lines'}, last {len(shown)})\n")
+
+    for line in shown:
+        print("  " + line)
+
+    if not shown:
+        print("  No problem lines this month.")
 
     return 0
 
@@ -8853,7 +9109,9 @@ def share_settings(settings, platform, interactive=False, quiet=False):
 
         device_name = get_device_name(settings, platform)
         folder.mkdir(parents=True, exist_ok=True)
-        note_version_on_nas(settings, platform, folder.parent)       # 14.7.3
+        # 14.7.3; 14.8.7: the NAS root, not the shared folder's parent (that is _GameSaveManager once the program
+        # folders are together, and version.json then went to _GameSaveManager/_GameSaveManager settings)
+        note_version_on_nas(settings, platform, folder.parent.parent if folder.parent.name == NAS_PROGRAM_DIR else folder.parent)
 
         with Progress("Sharing settings with the NAS", total=len(SHARED_FILES)) as bar:      # 14.7.1: a slow NAS shows
             for name in SHARED_FILES:
@@ -9306,6 +9564,7 @@ def run():
     p_romm.add_argument("game", nargs="?", help="game name for link / unlink, or a filter for list / sync")
     p_romm.add_argument("--yes", action="store_true", help="sync without asking; a save changed on both sides is only listed")
     p_romm.add_argument("--all", action="store_true", help="with link: suggest a ROM for every game that can be linked, confirm in one go")
+    p_romm.add_argument("--gone", action="store_true", help="with unlink: unlink every GONE HERE save at once (asks first)")
     p_romm.set_defaults(func=lambda a, c, p: run_module("romm", c, p, a))
     p_pull = sub.add_parser("pullnow", help="get the other device's save for one game now (yours is kept in Versions)")
     p_pull.add_argument("game")
@@ -9324,6 +9583,11 @@ def run():
     p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
     p_play.add_argument("game", nargs="?")
     p_play.set_defaults(func=cmd_playtime)
+    sub.add_parser("folders", help="backup folders no game uses and empty Current folders (read only)").set_defaults(func=cmd_folders)
+    p_log = sub.add_parser("log", help="the last problem lines of this device's program log (--all for every line)")
+    p_log.add_argument("--all", action="store_true", help="every line, not only problems")
+    p_log.add_argument("--count", type=int, default=30)
+    p_log.set_defaults(func=cmd_log)
     sub.add_parser("schema", help="write Games.schema.json (key suggestions in VS Code / Visual Studio)").set_defaults(func=cmd_schema)
     sub.add_parser("bundle", help="write a support zip (version, logs, Games.json with names blanked) to Backups/Support").set_defaults(
         func=cmd_bundle)
@@ -9501,8 +9765,16 @@ def run():
     sys.exit(code)
 
 
+MIN_PYTHON = (3, 8)
+
+
 def main():
     """Wraps run() so a crash is always written to Logs/crash.log (a double-clicked window closes fast)."""
+    if sys.version_info < MIN_PYTHON:                       # 14.8.7: a clear line instead of a traceback later
+        print(f"Game Save Manager needs Python {'.'.join(map(str, MIN_PYTHON))} or newer; this is "
+              f"{sys.version.split()[0]}. Install a newer Python (Windows: python.org; Deck: it ships 3.11).")
+        sys.exit(1)
+
     logs_folder = SCRIPT_DIR / "Logs"
 
     try:

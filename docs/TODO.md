@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.5
+# To do — Game Save Manager 14.8.7
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -395,7 +395,7 @@ Seen on the real data on 2026-12-09:
 141. [x] **RomM: keep it from going stale without typing** (S) — built in 14.8.6: Settings item 21 `RommAutoSync`
        (default off) syncs linked games after Sync all, and before and after a Steam launch; both-changed and GONE HERE
        are only logged. Also new: GONE HERE (a save synced before and deleted here is never fetched back by itself).
-142. [~] **One `_GameSaveManager` folder on the NAS** (M) — built in 14.8.6 (`nas_dir`, `layout --apply` moves the three
+142. [x] (applied on the NAS 2026-12-09 14:36, after the Deck reported 14.8.6; found by Claude at 22:52) **One `_GameSaveManager` folder on the NAS** (M) — built in 14.8.6 (`nas_dir`, `layout --apply` moves the three
        folders once every device reports 14.8.6; `--undo` puts them back). NOT applied yet: waits for the Deck to run
        14.8.6 (TESTING 15.5-15.7). The grouped game folders were applied on 2026-12-09.
 143. [~] **Split `shared_card_1`** (M-L) — the user says (2026-12-09) they split it by hand into one card per game,
@@ -413,6 +413,98 @@ Seen on the real data on 2026-12-09:
        games have no NAS folder until their first backup. The user tidies empty folders by hand (decided 2026-12-09, so
        nothing is deleted by mistake): list and advice in TESTING section 3b (only Blue Prince, PEAK, Sifu are worth
        deleting; the others belong to games still in Games.json and would be made again).
+
+## Fifty more, offered 2026-12-09 evening (Claude's list; ✓ = built in 14.8.7, the rest not agreed yet)
+Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
+
+### Finding problems before they cost a save
+146. [ ] **`doctor` command** (S): one screen that checks the program files, Python version, NAS read/write, RomM
+       answer, clock and free space, and says what to do for each problem.
+147. [x] (14.8.7) **Two games share one save folder** (S): Status lists games whose save folders on this device are the
+       same or one inside the other (the Pokopia case, item 98), because each backs up the other's files.
+148. [x] (14.8.7) **Saves here that were never backed up** (S): Status lists games whose save folder has files on
+       this device but no backup on the NAS or locally.
+149. [x] (14.8.7) **`folders` report** (S, read only): backup folders that no game uses and empty `Current` folders,
+       NAS and local, so TESTING 3b can be redone at any time without Claude deleting anything.
+150. [ ] **NAS write test before Sync all** (S): write and remove a small test file first, so a share that has become
+       read-only is reported once instead of failing game by game.
+151. [x] (14.8.7) **NAS speed in Status** (S): time one small read; "slow" over 500 ms explains slow syncs on the Deck's Wi-Fi.
+152. [ ] **Steam account changed** (S): warn when the Steam user folder in use differs from the one the paths were made
+       for (a new account would make every Steam game look empty).
+153. [ ] **Save grew unusually** (S): like the shrink warning, but for a save that is suddenly ten times bigger
+       (screenshots or a crash dump inside the save folder).
+154. [x] (14.8.7) **Friendly message on an old Python** (S, item 33): one line naming the Python version needed,
+       instead of a traceback.
+155. [ ] **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history
+       and the backup after it is skipped when nothing changed.
+156. [ ] **Restore drill** (S): pick one random game, unpack its newest NAS version into a temporary folder and compare
+       it with its record: proves the backups can really be restored.
+
+### RomM
+157. [x] (14.8.7) **Last automatic RomM sync in Status** (S): when it ran and what it did ("2 sent", "RomM not
+       reachable"), so automatic sync is not invisible.
+158. [x] (14.8.7) **Unlink every GONE HERE card at once** (S): `romm unlink --gone`, after a yes, for saves deleted
+       on purpose (the five merged PS1 cards). The RomM copies stay on RomM.
+159. [ ] **RomM slot age in `romm list`** (S): show when RomM's copy was last changed next to the local date.
+160. [ ] **Dated copy of RomM.json before link changes** (S): kept locally only (never on the NAS).
+161. [ ] **RomM: link by platform** (S): `romm link --platform psx` links only that platform's games.
+162. [ ] **RomM: warn when RomM's copy is much older** (S): before a fetch, say how many days older RomM's copy is.
+
+### Everyday use
+163. [ ] **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
+164. [ ] **Repeat last action** (S): one key in the main menu that runs the last command again.
+165. [ ] **`search <text>`** (S): find a game by part of its name, title ID or game code across Games.json,
+       SwitchTitles, RomM links and the backup folders.
+166. [ ] **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
+167. [x] (14.8.7) **`log` command** (S): the last problem lines of the program log (`--all` for every line), so a
+       failure can be read without opening the Logs folder.
+168. [ ] **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page.
+169. [ ] **Weekly play report** (S): `playtime --week` / `--month`.
+170. [ ] **Pinned versions list** (S): every pinned version of every game in one list.
+171. [ ] **Dates in your own format** (S): one setting for day/month order and 12/24 hours.
+172. [ ] **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs.
+
+### Backups and space
+173. [ ] **Exclude suggestions** (S): `testrules` points out large files that look like logs, shader caches or crash
+       dumps and offers the Exclude line to add.
+174. [ ] **Space per version** (S): `space --versions` shows which kept versions are biggest.
+175. [ ] **Keep fewer versions of untouched games** (M, setting): games not played for a year keep only 3 versions.
+176. [ ] **Checksum list on the NAS** (S): one text file per backup root listing each Current file's hash, readable
+       by other tools.
+177. [ ] **Archive reminder** (S): list games not played for over a year, as candidates for item 16 (archive).
+178. [ ] **Backup history per device** (S): which device made each of the last ten backups of a game.
+
+### Emulators
+179. [ ] **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
+       to name them.
+180. [ ] **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
+181. [ ] **PCSX2 Folder card vs file card** (M): warn when the PC and the Deck use different PCSX2 card types for the
+       same game.
+182. [ ] **Emulator update notice** (S): record the emulator's version at each backup and say so when it changes.
+183. [ ] **Dolphin region check** (S): warn when a GameCube save is under USA on one device and EUR on the other.
+
+### Devices and NAS
+184. [ ] **`devices` command** (S): each device, its version, when it last synced and when it last backed up.
+185. [ ] **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
+       behind.
+186. [ ] **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
+187. [ ] **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).
+188. [ ] **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
+       unchanged, the missing-file notice goes away).
+
+### Safety of the program itself
+189. [x] (14.8.7) **Test that menu numbers never move** (S): a check that the Settings list keeps its first 21 keys
+       in order (the "append, never insert" rule).
+190. [ ] **Test every command's `-h`** (S): each command prints its help without crashing.
+191. [ ] **Command reference** (S): generate `docs/COMMANDS.md` from the command-line definitions.
+192. [ ] **Upgrade dry run** (S): `upgrade --check <zip>` lists what would change without installing.
+193. [ ] **Rollback command** (S): put back the previous program version from `Backups/Program versions`.
+194. [ ] **Crash report hint** (S): after a crash, the next start offers to write the support bundle.
+195. [ ] **Free-space check before a restore** (S, items 67 / 105): refuse a restore that would not fit.
+
+Also fixed in 14.8.7 (found while installing it): with the program folders together in `_GameSaveManager\`, sharing
+settings wrote `version.json` into `_GameSaveManager\_GameSaveManager settings\` (the 14.8.6 bug); the stray folder
+holds only two `version.json` files and the user may delete it by hand.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

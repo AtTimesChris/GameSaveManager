@@ -1,5 +1,23 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.7
+  NEW     Status lists games whose save folders on this device are the same, or one inside the other (each backs
+          up the other's files; e.g. the two Pokopia entries). Games with Include / Exclude, per-card / per-title
+          games and whole-emulator copies (zEmu_) are left out, because they share folders on purpose.
+  NEW     Status lists games that have save files on this device but no backup on the NAS or locally.
+  NEW     Status shows how long the NAS takes to answer ("slow" above 500 ms), and when the automatic RomM sync
+          last ran and what it did.
+  NEW     folders : a read-only report of backup folders that no game uses and of games with an empty Current
+          folder, on the NAS and locally. Nothing is deleted: tidy by hand.
+  NEW     log : the last problem lines of this device's program log (--all for every line, --count N).
+  NEW     romm unlink --gone : unlinks every linked save that is GONE HERE, after one question. RomM keeps its
+          copies; nothing is deleted.
+  NEW     A Python older than 3.8 gets one clear line instead of an error.
+  FIX     Once the NAS program folders are together in _GameSaveManager, sharing settings wrote this device's
+          version.json into _GameSaveManager/_GameSaveManager settings instead of _GameSaveManager/settings, so
+          Status showed an old "seen" time for the other device. The extra folder this left (two version.json files
+          only) can be deleted by hand.
+
 14.8.6
   NEW     RomM: a save that is a folder of files (Switch games, the PS2 folder card) can now be linked. It is sent as
           one zip and unpacked into the save folder when fetched; the save here is backed up first (Versions), a
@@ -253,4 +271,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.6: romm.py, savemanager.py and this file.
+  Files changed in 14.8.7: romm.py, savemanager.py and this file.

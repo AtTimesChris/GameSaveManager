@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.6
+# CLAUDE.md — Game Save Manager 14.8.7
 
-Program version: `__version__` in `savemanager.py` (14.8.6). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.7). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -62,7 +62,8 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 - A game's backup folder is always found with `game_dir(root, name)` and a backup root is always walked with
   `game_folders(root)` (14.8.0, grouped folders): never build `root / safe_name(name)` or call `root.iterdir()`.
 - The NAS program folders are always found with `nas_dir(primary, NAS_SETTINGS | SHARED_FOLDER | NAS_UPDATES)` (14.8.6:
-  they may live in one `_GameSaveManager/` folder): never build `primary / NAS_SETTINGS`.
+  they may live in one `_GameSaveManager/` folder, and do since 2026-12-09): never build `primary / NAS_SETTINGS`,
+  and never take a program folder's `.parent` as the NAS root (14.8.7 bug fix).
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - A new program file must be added to `PROGRAM_FILES` (and to `FILES` in `tests/run_all.py`); the installer that copies

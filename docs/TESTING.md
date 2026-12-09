@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.6
+# Testing — Game Save Manager 14.8.7
 
 Two kinds of testing:
 
@@ -22,8 +22,9 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.6** (installed 2026-12-09). The Deck runs **14.8.5**: install 14.8.6 there too
-(section 13, step 1); the grouped NAS folders are already in use (section 15).
+**Versions:** the PC runs **14.8.7** (installed 2026-12-09 22:55). The Deck reported **14.8.6** at 14:30: install
+14.8.7 there with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
+use (section 15).
 
 **How to record results:** copy the table at the end (section 17), mark each step Pass / Fail, and for a Fail write
 what you saw. If anything fails, make a support bundle (section 16, step 5) and tell Claude where it is.
@@ -39,7 +40,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `283 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `311 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -222,7 +223,8 @@ GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1
 
 ## 15. Grouped backup folders and one program folder on the NAS
 
-Done on 2026-12-09 by Claude (the Deck had reported 14.8.4): `layout --apply` moved 71 folders on the NAS and 71 in the
+The program folders were moved into `_GameSaveManager\` at 14:36 on 2026-12-09 (after the Deck reported 14.8.6), so
+15.5-15.7 are done; 15.7 is still worth a look. Done on 2026-12-09 by Claude (the Deck had reported 14.8.4): `layout --apply` moved 71 folders on the NAS and 71 in the
 PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin GC USA` (13), `Emu\Dolphin GC EUR` (1),
 `Emu\Whole emulators` (18). Renames only; nothing copied or deleted. New PS2 games will go into `Emu\PS2`.
 
@@ -246,6 +248,12 @@ PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin G
 | 16.3 | `python savemanager.py playtime "<game>"` | Total, per device, last 10 sessions. |
 | 16.4 | `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) | No error; numbers 1 to 14 are what they were. |
 | 16.5 | `python savemanager.py bundle` | A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked. |
+| 16.6 | 14.8.7: Status | New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be. |
+| 16.7 | 14.8.7: `python savemanager.py folders` | NAS and local: folders no game uses (BloonsTD6, Blue Prince, Braid, PEAK, Sifu, old zEmu_ copies) and games with an empty Current (the section 3b list). Your own `!` folders are not listed. Nothing is deleted. |
+| 16.8 | 14.8.7: `python savemanager.py log`, then `log --all --count 10` | The last problem lines of this month's log; then the last 10 lines of any kind. |
+| 16.9 | 14.8.7: `python savemanager.py romm unlink --gone`, answer `n` | Lists the GONE HERE cards (MGS / Parasite Eve, section 12) and changes nothing on `n`. Answer `y` only if you merged those cards on purpose: links go, RomM keeps the saves. |
+| 16.10 | 14.8.7: with Settings item 21 on, after Sync all: Status | "RomM automatic sync (on): last ran <time> (after Sync all): ...". |
+| 16.11 | 14.8.7: look in `V:\Games\Saves\_GameSaveManager` | `settings`, `shared`, `updates` and a stray `_GameSaveManager settings` (only two `version.json`, from the 14.8.6 bug): delete the stray folder by hand. After the next start of each device, `settings\<device>ersion.json` has a new time. |
 
 ## 17. Results
 
@@ -266,7 +274,7 @@ PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin G
 | 13 | 13.1 - 13.11 | | |
 | 14 | 14.1 | | |
 | 15 | 15.1 - 15.8 | | |
-| 16 | 16.1 - 16.5 | | |
+| 16 | 16.1 - 16.11 | | |
 
 ## 18. For Claude: how a release is tested (keep this up to date)
 
