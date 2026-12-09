@@ -261,7 +261,35 @@ def check_network(sm, config, platform):
             else "The NAS does not mount by itself after a restart (optional: run NasAutoMount.sh)")
 
 
-def pending_uploads(sm, config, platform):
+def read_records(sm, root, label):
+    """
+    14.7.6: {folder name: (meta.json, True if it has a Current folder)} for every game folder in a backup folder,
+    in the folder's own order. The records are read several at a time: on a NAS nearly all of the wait is the NAS
+    answering, and the dashboard used to read each one two or three times, one after the other.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    try:
+        names = [entry.name for entry in os.scandir(root) if entry.is_dir()]
+    except OSError:
+        return {}
+
+    def one(name):
+        folder = Path(root) / name
+        return name, sm.read_meta(folder), (folder / "Current").exists()
+
+    records = {}
+
+    with progress(sm, label, total=len(names)) as bar:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for name, meta, has_current in pool.map(one, names):
+                bar.step(name)
+                records[name] = (meta, has_current)
+
+    return records
+
+
+def pending_uploads(sm, config, platform, records=None):
     """Games saved locally whose copy on the NAS is missing or different."""
     settings = config.get("Settings", {})
     primary, fallback = sm.get_roots(settings, platform)
@@ -269,23 +297,21 @@ def pending_uploads(sm, config, platform):
     if not (primary and fallback and sm.reachable(primary) and sm.reachable(fallback)):
         return None
 
+    records = records or {}
+    local = records["Local"] if "Local" in records else read_records(sm, fallback, "Reading the local backup records")
+    remote = records["NAS"] if "NAS" in records else read_records(sm, primary, "Comparing local backups with the NAS")
     pending = []
 
-    with progress(sm, "Comparing local backups with the NAS") as bar:
-        folders = sorted(Path(fallback).iterdir())
-        bar.set(total=len(folders))
+    for name in sorted(local, key=lambda n: Path(n)):
+        meta, has_current = local[name]
 
-        for folder in folders:
-            bar.step(folder.name)
+        if not has_current:
+            continue
 
-            if not (folder / "Current").exists():
-                continue
+        remote_meta, remote_current = remote.get(name, ({}, False))
 
-            local = sm.read_meta(folder).get("digest")
-            remote = sm.read_meta(Path(primary) / folder.name).get("digest") if (Path(primary) / folder.name / "Current").exists() else None
-
-            if local != remote:
-                pending.append(folder.name)
+        if meta.get("digest") != (remote_meta.get("digest") if remote_current else None):
+            pending.append(name)
 
     return pending
 
@@ -438,18 +464,28 @@ def health(sm, config, platform):
 # DASHBOARD
 # ----------------------------------------------------------------------
 def folder_size(path, limit_seconds=15, bar=None):
+    """Total size of the files under path. 14.7.6: the folder listing already holds each size, so it is not asked twice."""
     total = 0
     started = time.time()
     count = 0
+    waiting = [str(path)]
 
-    for folder, _, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(folder, name))
-            except OSError:
-                pass
+    while waiting:
+        folder = waiting.pop()
 
-        count += len(files)
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            waiting.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                            count += 1
+                    except OSError:
+                        pass
+        except OSError:
+            continue
 
         if bar is not None:
             bar.set(count, f"{human(total)} so far")
@@ -469,25 +505,21 @@ def dashboard(sm, config, platform):
     print(f" DASHBOARD   {sm.get_device_name(settings, platform)} ({platform})")
     print("=" * 56)
     metas = {}
+    records = {}                       # 14.7.6: every record is read once and used for both lists below
 
     for where, root in (("NAS", primary), ("Local", fallback)):
-        with progress(sm, f"Reading the {where} backup records") as bar:
-            if not root or not sm.reachable(root):
-                continue
+        if not root or not sm.reachable(root):
+            continue
 
-            folders = list(Path(root).iterdir())
-            bar.set(total=len(folders))
+        records[where] = read_records(sm, root, f"Reading the {where} backup records")
 
-            for folder in folders:
-                bar.step(folder.name)
-                meta = sm.read_meta(folder) if folder.is_dir() else {}
+        for folder_name, (meta, _) in records[where].items():
+            if meta.get("last_backup"):
+                name = meta.get("game") or folder_name
+                stamp = datetime.fromisoformat(meta["last_backup"])
 
-                if meta.get("last_backup"):
-                    name = meta.get("game") or folder.name
-                    stamp = datetime.fromisoformat(meta["last_backup"])
-
-                    if name not in metas or stamp > metas[name][0]:
-                        metas[name] = (stamp, meta.get("last_device", "?"), where)
+                if name not in metas or stamp > metas[name][0]:
+                    metas[name] = (stamp, meta.get("last_device", "?"), where)
 
     here = []
 
@@ -526,7 +558,7 @@ def dashboard(sm, config, platform):
         say("ok", "Every game that has a save here was backed up recently")
 
     title("Uploads still waiting")
-    pending = pending_uploads(sm, config, platform)
+    pending = pending_uploads(sm, config, platform, records)
 
     if pending is None:
         say("info", "Not checked (NAS or local folder not reachable)")

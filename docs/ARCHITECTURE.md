@@ -1,12 +1,12 @@
-# Architecture — Game Save Manager 14.7.5
+# Architecture — Game Save Manager 14.7.6
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
-program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08. The code wins: if this file and the code disagree, fix this file.
+program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
 Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~8,050 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~8,350 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -97,6 +97,21 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - Sync all preview (14.7.5): `syncall --preview` returns from `cmd_syncall` before step 1 into `syncall_preview`,
   which runs `analyze_for_pull` (read only) per game and lists upload / fetch / both changed / busy. It never calls
   `set_base`, `do_pull` or `post_game_backup`. Tools menu item appended last.
+- Speed (14.7.6): reads from the NAS are done several at a time, never writes. `healthcheck.read_records` reads every
+  game folder's meta.json once with 8 threads and feeds both dashboard lists and `pending_uploads` (dashboard 36 s ->
+  6 s on the user's 550-folder NAS). `analyze_many` runs `analyze_for_pull` for all games with `Settings.CheckThreads`
+  threads (default 6); `cmd_syncall` then re-runs `analyze_for_pull` on its own for every game that is not
+  uptodate / busy / nopath right before acting, so no upload or fetch is decided on an older answer (preview 60 s ->
+  17 s). `newer_on_nas` skips zips whose file name already shows a version that is not newer.
+- Play time (14.7.6): `launch_owned` calls `record_session` after the game ends -> `State/<device>-playtime.json`
+  (`{game: {seconds, count, last, sessions[30]}}`, sessions under 60 s ignored). `playtime` reads this device's file
+  and the other devices' newest copy in `<NAS>/_GameSaveManager settings/<device>/<date>/State/`. `play_status`:
+  the flag `Status` in the menu state (game menu 13: Playing / Finished / Dropped) or, without one, from the last
+  play date (Playing <= 14 days, then "Not played for N days", "On hold" from 90).
+- First share (14.7.6): `one_sided(mine, shared)` lists settings that exist on one side only inside entries both
+  sides have; `_share_one` shows them and asks K (keep all) / R (one by one, a refused one is removed from both
+  sides); outside the menu the first share waits. Whole games that one side lacks are always taken.
+- `remove_empty_folders` never raises (14.7.6): a folder Windows will not remove yet is tried twice and left.
 - Tests and packaging (14.7.3): `tests/run_all.py` (15 test files on a temporary copy), `tools/build_package.py`
   (zip from the live program files, `--overlay` for the tested copy; checks required files, compiles, CHANGES.txt).
 - Commands added in 14.7.2 (read only apart from the zip): `versions <game>` (`cmd_versions`), `bundle`

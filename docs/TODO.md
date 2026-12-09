@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.7.5
+# To do — Game Save Manager 14.7.6
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -16,7 +16,7 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [ ] **Steam Deck gaming mode with controller**: detect gamescope, big-text controller menu (D-pad/A/B), Steam Input
       layout or stdlib evdev reading.
 - [ ] **Export / import setup + merge** of two Games.json files (add missing games, never overwrite).
-- [ ] **Dashboard speed**: reads every meta.json twice and walks local backups up to 15 s; read once, make the size
+- [x] (14.7.6: 36 s -> 6 s; records read once and 8 at a time, sizes from the folder listing) **Dashboard speed**: reads every meta.json twice and walks local backups up to 15 s; read once, make the size
       count optional.
 - [x] (14.6.10) `categories.py` and `switchunify.py` are listed in `PROGRAM_FILES` but missing; the Tools menu items print
       "missing". Write them or drop them from the list (behaviour change: ask).
@@ -65,6 +65,9 @@ Planned and requested work. Tick with the version when built; never delete an un
   three Tools items appended, test suite in `tests/` with `run_all.py`, `tools/build_package.py`.
 - [x] 14.7.4 — versions list in true date order (v12 day-month-year folder names).
 - [x] 14.7.5 — `syncall --preview` (and Tools): what Sync all would do, nothing changed.
+- [x] 14.7.6 — speed (dashboard, Sync all checks side by side, start), backup no longer stopped by an empty folder
+  Windows refuses to remove, play time + status (`playtime`, game menu 13), first share shows one-sided settings,
+  progress redraws kept out of the program log. Tests: `tests/test_1476.py` (24 checks).
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -109,7 +112,7 @@ outside service or system change (AGENTS.md §2.2).
 20. [x] (14.7.1 free space in Status, 14.7.2 warning before Backup all / Sync all, 14.7.3 `space` report) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
 21. [x] (14.6.8) **Remember file hashes during a run** (S): a changed save is hashed up to 3 times per backup today.
 22. [ ] **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
-23. [ ] **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
+23. [ ] (14.7.6: the checks run 6 at a time; uploads and fetches still one by one) **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
 24. [x] (14.6.8) **Retry all NAS writes, not just renames** (S): short retries for copies too (Deck Wi-Fi drops).
 25. [ ] **Try to remount the NAS on the Deck before giving up** (S): call NasAutoMount once if the share is missing.
 
@@ -142,8 +145,8 @@ outside service or system change (AGENTS.md §2.2).
 44. [ ] **Store identical files once across versions** (L): big saving for large saves with many versions.
 
 ### Nice to have
-45. [ ] **Play time and play history** per game and device, from the launch wrapper (S).
-46. [ ] **Per-game notes and status** (playing / finished / dropped) in the menu (S).
+45. [x] (14.7.6) **Play time and play history** per game and device, from the launch wrapper (S).
+46. [ ] (14.7.6: status, automatic from the last play date or set in game menu 13; notes open) **Per-game notes and status** (playing / finished / dropped) in the menu (S).
 47. [ ] **Status page on the NAS** (M): a small HTML page after each sync (last backup per game per device), readable
        on a phone.
 48. [ ] **Phone alerts** (S, approval: outside service such as ntfy or a Discord webhook) when a conflict needs you
@@ -263,7 +266,7 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
        `V14-GUIDE - Example.txt`; the Example also got sections 16 and 17. The 14.7.1 package still holds the old
        guide: build the next package from the live `V14-GUIDE.txt`, or an Upgrade puts the old one back.
 
-95. [ ] **First share brings back keys one device had removed** (M, design gap found 2026-12-07). With no base, the
+95. [x] (keys removed 2026-12-08, see DATA_CHANGES; 14.7.6 shows one-sided settings before a first share) **First share brings back keys one device had removed** (M, design gap found 2026-12-07). With no base, the
        first share is a union, so the Deck's old whole-folder `Source` / `SourceSteamDeck` keys returned to the PC's
        `zEmu_PS1 - Duckstation` and `zEmu_Switch - Ryujinx / Eden / Suyu / Citron` entries (converted to
        `PerFileSource` / `SwitchSource` on 2026-11-23), and the virtual Switch games on the PC now carry a stray
@@ -285,7 +288,7 @@ space report (20) · Games.schema.json (78) · the other device's version in Sta
 (97) · rollback names its version · menu entries for the new tools · tests in the repo (39) · package builder (79) ·
 stale tests fixed (96).
 Open, most helpful first:
-99. [ ] **First share shows what only one side has** (M): before a first share takes keys or games that exist on one
+99. [x] (14.7.6) **First share shows what only one side has** (M): before a first share takes keys or games that exist on one
        device only, list them and ask (prevents item 95 happening again on a new device).
 100. [x] (14.7.5) **Sync all preview** (S, item 61): what would be uploaded, fetched or asked, before anything is copied.
 101. [ ] **Get the other device's save now** (S, item 71): one game-menu item, with the usual snapshot.
@@ -299,6 +302,46 @@ Holiday mode is no longer needed by the user (2026-12-08): it stays in the progr
 106. [ ] **Seen in the first real preview** (PC, 2026-12-08): about 60 per-title Switch and per-card DuckStation games
        have never been backed up ("first backup"), and `Sonic 4 ep2` and `Super Mario Sunshine` would be fetched
        from a NAS copy this PC itself wrote. Look at those two before the first real Sync all.
+
+## The user's priorities, 2026-12-09 (their list; order = Claude's suggested order, nothing below is built)
+Needs an answer from the user first:
+107. [ ] **PCSX2 folder memory card** (S, no new code expected): add the `PerGameSource` entry in DESIGN_NOTES "PCSX2";
+       the card is empty until PCSX2 saves to it or the old card is converted. Waits for a yes (Games.json edit).
+108. [ ] **Backup folder layout `Emu/Switch/<game>`** (M-L, moves existing backups): today every game, Switch titles
+       included, is one folder directly in the backup root (`Switch - <name>`, `DuckStation - <card>` ...). A
+       per-entry `BackupSubfolder` would nest them; existing folders on the NAS and both devices' local folders
+       must be moved in one go and both devices upgraded together. Needs a written plan and a yes.
+109. [ ] **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
+       token (the supported way to add a save to a ROM) against writing into its assets folder. Check RomM's API
+       documentation for the installed version first. Outside service on the user's own network: ask before building.
+110. [ ] **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
+       screen, or Visual Studio). Ask.
+Buildable, safest first:
+111. [ ] **Status page on the NAS** (M, item 47): one HTML file after each sync, readable on a phone.
+112. [ ] **Recover an unfinished session** (S, items 72 / 102).
+113. [ ] **Get the other device's save now** (S, items 71 / 101).
+114. [ ] **Status marks in the game list** (S-M, items 69 / 103): cheap now that the records are read 8 at a time.
+115. [ ] **Conflict inbox** (M, item 70).
+116. [ ] **"Save folder moved?" helper** (M, item 58).
+117. [ ] **First-run setup wizard** (M, item 73).
+118. [ ] **Compress old versions** (M, item 43), then **store identical files once** (L, item 44): both change how
+       versions are stored, so Restore, pin, compare and extract must read both forms; build behind a setting, off
+       by default, with the old form always readable.
+119. [ ] **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
+       driven by arrow keys / Enter / Esc (Steam Input maps D-pad / A / B to those, so no evdev is needed), and
+       non-Steam shortcuts for Sync all / Backup all. Cannot be tested from the PC: needs the user on the Deck.
+120. [ ] **EmuDeck / Steam ROM Manager** (M, items 80 / 81): the Deck's emulators come from EmuDeck and its shortcuts
+       from Steam ROM Manager (user, 2026-12-09), so presets for EmuDeck's save folders are worth more than SRM parsing.
+121. [ ] **Desktop window version** (L, item 49, tkinter).
+Needs an outside service (ask each time): phone alerts (item 48, ntfy or Discord), Steam artwork (item 50, SteamGridDB).
+Seen on the real data on 2026-12-09:
+122. [ ] **`Sonic 4 ep2` is stuck**: its NAS copy does not match its record, so the PC will not fetch it, and the PC
+       has nothing new to upload, so nothing repairs it. Needs a "repair the NAS copy from this device" action (ask
+       which side is right first).
+123. [ ] **Five local backups stay listed as waiting** after a full Sync all (Blue Dragon Recomp, Prince of Persia -
+       The Lost Crown, Smash N64, Sonic 4 ep1, Super Mario Sunshine): find out why the NAS record stays older.
+124. [ ] **Large Switch saves time out** (Zelda Tears of the Kingdom: 666 files, the album; "upload too slow" at file
+       140): item 82 (carry on uploading in the background), or leave the album out with an Exclude.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

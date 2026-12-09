@@ -41,7 +41,7 @@ report("1b DeviceName (local-only) not shared", "DeviceName" not in shared["Sett
 out, _ = share(smd, "SteamDeck")
 report("2 first share on 2nd device waits for the menu when copies differ", names(deck) == ["Alpha", "Gamma", "Beta"] and "Games.json" not in out)
 # 2b interactive, pick S (shared wins disagreements), union kept
-out, text = share(smd, "SteamDeck", answers=["s"], interactive=True)
+out, text = share(smd, "SteamDeck", answers=["s", "k"], interactive=True)      # 14.7.6: K = keep the settings only one side has
 gd = {g["Name"]: g for g in games(deck)["Games"]}
 report("2b union kept, shared copy wins disagreements", set(gd) == {"Alpha", "Beta", "Gamma"} and gd["Beta"]["Source"] == "C:/b"
        and gd["Alpha"].get("SourceSteamDeck") == "/deck/a", text[-300:])

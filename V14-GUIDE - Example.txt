@@ -265,7 +265,7 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.7.5  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.7.6  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
@@ -294,6 +294,10 @@ MORE COMMANDS  (14.7.2)
   Game menu: 11 lists the versions and compares two, 12 exports the save. Tools: space, support bundle, schema.
   Status also says which version the other device runs.
   python savemanager.py syncall --preview    what Sync all would upload, fetch or ask about; changes nothing (14.7.5)
+  python savemanager.py playtime ["<game>"]  hours played per game and device, last sessions, status (14.7.6)
+  Play time is counted for games started through their Steam launch option. Game menu 13 marks a game
+  Finished / Dropped / Playing; without a choice the status follows when it was last played.
+  Speed: the Dashboard and Sync all check several games at a time (setting "CheckThreads": 6; 1 = one by one).
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step

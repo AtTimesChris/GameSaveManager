@@ -1,5 +1,23 @@
 GAME SAVE MANAGER - CHANGES
 
+14.7.6
+  FASTER  Dashboard: each backup record on the NAS is now read once instead of two or three times, and several at
+          a time (it took 36 seconds on a 550-folder NAS). Health check's "uploads waiting" uses the same reader.
+  FASTER  Sync all and its preview check every game several at a time before anything is copied. A game that needs
+          an upload or a fetch is then checked again on its own right before, as before. Setting CheckThreads
+          (default 6; 1 = one after the other).
+  FASTER  Start: packages on the NAS whose name already says they are not newer are no longer opened.
+  FIXED   A backup could stop half way with "Access is denied" when Windows refused for a moment to remove a folder
+          that had just become empty (seen with zEmu_GC - Dolphin). The files were already updated but the backup's
+          record was not, so the game was listed under Problems. Such a folder is now tried twice and then left.
+  FIXED   Program log: redrawn progress lines are no longer written to it as problem lines.
+  NEW     Play time: games started through the launch option are timed.  playtime [game]  lists hours per game and
+          device, the last sessions, and a status (Playing / Not played for N days / On hold). Game menu 13 sets
+          Finished / Dropped / Playing yourself; Details shows play time and status.
+  NEW     First share on a device: settings that exist on one side only (inside games both devices list) are shown
+          before anything is saved - K keeps them all, R goes through them one by one. Outside the menu the first
+          share now waits for the menu when there are any. (TODO items 95 and 99)
+
 14.7.5
   NEW     Sync all preview:  syncall --preview  (or Tools) lists what Sync all would upload, fetch or ask about,
           game by game, and changes nothing. (TODO item 61)
@@ -140,4 +158,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.5: savemanager.py, V14-GUIDE.txt and this file.
+  Files changed in 14.7.6: savemanager.py, healthcheck.py, V14-GUIDE.txt and this file.

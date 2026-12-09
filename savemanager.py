@@ -51,10 +51,10 @@ import subprocess  # starts the game and the pop-up dialogs
 import sys         # tells us which operating system we are on
 import threading   # lets us give up on a NAS that does not answer
 import time        # pauses (like Start-Sleep)
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.5"
+__version__ = "14.7.6"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -702,6 +702,9 @@ class _ProgramLogTee:
                 line, self._buffer = self._buffer.split("\n", 1)
                 line = line.strip()
 
+                if "\r" in line:                          # 14.7.6: only what came after the last redraw of a progress line
+                    line = line.rsplit("\r", 1)[-1].strip()
+
                 if line and not _ProgramLogTee.paused and PROBLEM_WORDS.search(line):
                     plog.warning("SCREEN   %s", line[:500])
         except Exception:
@@ -1097,9 +1100,27 @@ def compare(source_files, backup_files):
 
 
 def remove_empty_folders(root):
+    """
+    Removes folders left empty. 14.7.6: Windows sometimes refuses for a moment (Explorer or a virus scanner has the
+    folder open). That used to stop the whole backup half way, before its record was written; an empty folder left
+    behind is harmless, so it is tried twice and then left for the next backup.
+    """
     for folder in sorted(root.rglob("*"), key=lambda p: len(p.parts), reverse=True):
-        if folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
+        try:
+            if not (folder.is_dir() and not any(folder.iterdir())):
+                continue
+        except OSError:
+            continue
+
+        for attempt in (1, 2):
+            try:
+                folder.rmdir()
+                break
+            except OSError as error:
+                if attempt == 1:
+                    time.sleep(0.3)
+                else:
+                    log.info("  (empty folder left for next time: %s - %s)", folder, error)
 
 
 def replace_retry(src, dst, tries=6):
@@ -3383,6 +3404,8 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         except Exception:
             log.exception("Could not write the 'playing now' marker (carrying on)")
 
+    play_started = datetime.now()                           # 14.7.6: play time
+
     try:
         exit_code = subprocess.run(command, cwd=cwd).returncode
     finally:
@@ -3402,6 +3425,14 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
         while process_running_any(names):
             time.sleep(5)
+
+        waited = datetime.now()               # a launcher that handed over: the game ended now, not when it returned
+        closed_for_playtime = closed if waited - closed < timedelta(seconds=14) else waited
+    else:
+        closed_for_playtime = closed
+
+    if record_session(device_name, name, play_started, closed_for_playtime):
+        log.info("Play time: %s this session", human_duration((closed_for_playtime - play_started).total_seconds()))
 
     open_progress(settings, f"Saving {name} ...")
     time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
@@ -4246,6 +4277,11 @@ def newer_on_nas(config, platform):
 
     for folder in nas_update_folders(config, platform):
         for zip_path in folder.glob("*.zip") if folder.is_dir() else []:
+            named = re.match(r"GameSaveManager-v(\d+(?:\.\d+)+)\.zip$", zip_path.name)
+
+            if named and version_key(named.group(1)) <= version_key(__version__):
+                continue               # 14.7.6: its name says it is not newer, so it is not opened (faster start)
+
             try:
                 with zipfile.ZipFile(zip_path) as archive:
                     name = next((n for n in archive.namelist() if n.endswith("savemanager.py")), None)
@@ -4630,6 +4666,38 @@ def do_pull(game, settings, platform, device_name, details):
     return True
 
 
+def analyze_many(games, settings, platform, device_name, root, label):
+    """
+    14.7.6: analyze_for_pull (which only reads) for every game, several at a time, because most of the wait is the
+    NAS answering. Returns {name: (state, details)}; a game whose check failed is left out so the caller checks it
+    again on its own. Settings.CheckThreads: how many at once (default 6, 1 = one after the other as before).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    try:
+        workers = max(1, min(int(settings.get("CheckThreads", 6)), 16))
+    except (TypeError, ValueError):
+        workers = 6
+
+    def one(game):
+        try:
+            return game["Name"], analyze_for_pull(game, settings, platform, device_name, root)
+        except Exception:
+            return game["Name"], None
+
+    results = {}
+
+    with Progress(label, total=len(games)) as bar:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for name, result in pool.map(one, games):
+                bar.step(name)
+
+                if result is not None:
+                    results[name] = result
+
+    return results
+
+
 def syncall_preview(args, config, platform, primary, fallback):
     """
     14.7.5  'syncall --preview': what Sync all would do for every game, without copying, asking or recording
@@ -4653,14 +4721,14 @@ def syncall_preview(args, config, platform, primary, fallback):
 
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
     policy_default = settings.get("ConflictPolicy", "Ask")
+    quick = analyze_many(games, settings, platform, device_name, primary, "Looking at every game (nothing is changed)")
 
-    with Progress("Looking at every game (nothing is changed)", total=len(games)) as bar:
+    if True:
         for game in games:
             name = game["Name"]
-            bar.step(name)
 
             try:
-                state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+                state, details = quick[name] if name in quick else analyze_for_pull(game, settings, platform, device_name, primary)
             except Exception as error:
                 failed.append(f"{name} ({error})")
                 continue
@@ -4749,13 +4817,20 @@ def cmd_syncall(args, config, platform):
     failed = []
     policy_default = settings.get("ConflictPolicy", "Ask")
 
-    with Progress("Checking for newer saves", total=len(games)) as bar:
+    # 14.7.6: every game is checked first, several at a time. A game that needs anything done is then checked again
+    # on its own right before it is done, exactly as before, so nothing is ever decided on an old answer.
+    quick = analyze_many(games, settings, platform, device_name, primary, "Checking for newer saves")
+
+    with Progress("Uploading and fetching", total=len(games)) as bar:
         for number, game in enumerate(games, start=1):
             name = game["Name"]
             bar.step(name)
 
             try:
-                state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+                state, details = quick.get(name, (None, None))
+
+                if state not in ("uptodate", "busy", "nopath"):
+                    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
             except Exception:
                 log.exception("FAILED: %s", name)
                 failed.append(name)
@@ -4933,7 +5008,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "Variables", "DeviceName", "NasReachableSeconds"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -5865,6 +5940,141 @@ def save_menu_state(device_name, state):
     write_json_atomic(menu_state_file(device_name), state)
 
 
+def playtime_file(device_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-playtime.json"
+
+
+def load_playtime(device_name):
+    try:
+        with open(playtime_file(device_name), "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def record_session(device_name, game_name, started, ended):
+    """
+    14.7.6: adds one play session (from the launch wrapper) to State/<device>-playtime.json:
+    { game: { "seconds": total, "count": sessions, "last": when it ended, "sessions": [[start, seconds], newest 30] } }.
+    Sessions under a minute are not counted (a launcher that closed at once). Never stops the caller.
+    """
+    try:
+        seconds = int((ended - started).total_seconds())
+
+        if seconds < 60:
+            return False
+
+        data = load_playtime(device_name)
+        entry = data.setdefault(game_name, {"seconds": 0, "count": 0, "sessions": []})
+        entry["seconds"] = int(entry.get("seconds", 0)) + seconds
+        entry["count"] = int(entry.get("count", 0)) + 1
+        entry["last"] = ended.isoformat(timespec="seconds")
+        entry["sessions"] = (entry.get("sessions", []) + [[started.isoformat(timespec="seconds"), seconds]])[-30:]
+        write_json_atomic(playtime_file(device_name), data, ensure_ascii=False)
+        return True
+    except Exception:
+        return False
+
+
+def human_duration(seconds):
+    seconds = int(seconds or 0)
+    hours, minutes = seconds // 3600, (seconds % 3600) // 60
+    return f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
+
+
+PLAY_STATUS = {"p": "Playing", "f": "Finished", "d": "Dropped"}
+
+
+def play_status(state, game_name, last_played):
+    """Your own choice (game menu 13) or, without one, worked out from when the game was last played."""
+    chosen = state.get("flags", {}).get(game_name, {}).get("Status") if isinstance(state, dict) else None
+
+    if chosen in PLAY_STATUS.values():
+        return chosen
+
+    if not last_played:
+        return "Not played yet"
+
+    try:
+        days = (datetime.now() - datetime.fromisoformat(str(last_played))).days
+    except ValueError:
+        return "-"
+
+    if days <= 14:
+        return "Playing"
+
+    return f"Not played for {days} days" if days < 90 else f"On hold ({days} days)"
+
+
+def all_playtime(settings, platform):
+    """{device: playtime data}: this device's file, plus the other devices' newest copy in the NAS settings folder."""
+    device_name = get_device_name(settings, platform)
+    found = {device_name: load_playtime(device_name)}
+
+    try:
+        primary, _ = get_roots(settings, platform)
+
+        if primary and reachable(primary):
+            for folder in sorted((Path(primary) / NAS_SETTINGS).iterdir()):
+                if not folder.is_dir() or folder.name == safe_name(device_name):
+                    continue
+
+                days = sorted(p for p in folder.iterdir() if p.is_dir())
+
+                for day in reversed(days):
+                    copy = day / "State" / f"{folder.name}-playtime.json"
+
+                    if copy.is_file():
+                        with open(copy, "r", encoding="utf-8") as f:
+                            found[folder.name] = json.load(f)
+                        break
+    except (OSError, ValueError):
+        pass
+
+    return found
+
+
+def cmd_playtime(args, config, platform):
+    """
+    14.7.6  'playtime [game]': time played per game and device, counted by the launch wrapper since 14.7.6
+    (the other device's numbers come from its last settings copy on the NAS). Reads only.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    data = all_playtime(settings, platform)
+    state = load_menu_state(device_name)
+    wanted = (getattr(args, "game", None) or "").lower()
+    names = sorted({n for d in data.values() for n in d if wanted in n.lower()})
+
+    if not names:
+        print("No play time recorded yet. It is counted when a game is started through its Steam launch option." if not wanted
+              else f"No play time recorded for: {args.game}")
+        return 0
+
+    rows = []
+
+    for name in names:
+        per = {dev: d[name] for dev, d in data.items() if name in d}
+        total = sum(int(e.get("seconds", 0)) for e in per.values())
+        last = max((str(e.get("last", "")) for e in per.values()), default="")
+        rows.append((last, name, total, per))
+
+    print()
+
+    for last, name, total, per in sorted(rows, reverse=True):
+        parts = ", ".join(f"{dev} {human_duration(e.get('seconds', 0))}" for dev, e in sorted(per.items()))
+        print(f"  {name}:  {human_duration(total)}  ({parts})   last {last[:16].replace('T', ' ')}   {play_status(state, name, last)}")
+
+        if wanted:
+            for dev, entry in sorted(per.items()):
+                for start, seconds in entry.get("sessions", [])[-10:]:
+                    print(f"       {str(start)[:16].replace('T', ' ')}  {dev:<8} {human_duration(seconds)}")
+
+    return 0
+
+
 def record_played(device_name, game_name):
     try:
         state = load_menu_state(device_name)
@@ -6793,6 +7003,10 @@ def show_details(game, settings, platform, device_name, state):
     print(f" Pinned / Fav / Hidden : {game_flag(state, game, 'Pinned')} / "
           f"{game_flag(state, game, 'Favourite')} / {game_flag(state, game, 'Hidden')}")
     print(f" Last played here : {state['played'].get(game['Name'], '-')}")
+    played = load_playtime(device_name).get(game["Name"], {})          # 14.7.6
+    print(f" Play time here   : {human_duration(played.get('seconds', 0))} in {played.get('count', 0)} session(s) "
+          f"(counted since 14.7.6, launch option only)")
+    print(f" Status           : {play_status(state, game['Name'], played.get('last') or state['played'].get(game['Name']))}")
     primary, fallback = get_roots(settings, platform)
 
     for label, root in (("NAS", primary), ("Local", fallback)):
@@ -6823,6 +7037,9 @@ def game_menu(game, config, platform):
         print("10  Pin / unpin a version (never deleted)")
         print("11  List versions (NAS + local) / compare two")
         print("12  Export the save to a zip")
+        print("13  Status: playing / finished / dropped (now: "
+              + play_status(state, game["Name"], load_playtime(device_name).get(game["Name"], {}).get("last")
+                            or state["played"].get(game["Name"])) + ")")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -6867,6 +7084,13 @@ def game_menu(game, config, platform):
         elif choice == "12":
             cmd_export(argparse.Namespace(game=game["Name"], to=None), config, platform)
             ask("\nPress Enter to continue...")
+        elif choice == "13":                                # 14.7.6
+            pick = ask("P = playing   F = finished   D = dropped   A = automatic (from when it was last played): ").strip().lower()
+
+            if pick in PLAY_STATUS:
+                set_flag(device_name, game, "Status", PLAY_STATUS[pick])
+            elif pick == "a":
+                set_flag(device_name, game, "Status", "")
 
 
 def monitor_game(game, config, platform):
@@ -7297,6 +7521,48 @@ def merge3(base, mine, theirs, where, conflicts):
     return mine if mine is not _MISSING else theirs     # changed-vs-deleted keeps the changed one
 
 
+def one_sided(mine, theirs, where=()):
+    """
+    14.7.6: settings that exist on one side only, inside things BOTH sides have (a game both list, the Settings
+    block). [(path, "here" or "shared", value)]. Whole games that only one side has are not listed: they are
+    always kept. Used the first time a device shares, so nothing comes back unseen (TODO item 95).
+    """
+    found = []
+
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        for key in list(mine) + [k for k in theirs if k not in mine]:
+            if key not in theirs:
+                if where:
+                    found.append((list(where) + [str(key)], "here", mine[key]))
+            elif key not in mine:
+                if where:
+                    found.append((list(where) + [str(key)], "shared", theirs[key]))
+            else:
+                found += one_sided(mine[key], theirs[key], list(where) + [str(key)])
+    elif _named_list(mine) and _named_list(theirs):
+        other = {str(item["Name"]).lower(): item for item in theirs}
+
+        for item in mine:
+            if str(item["Name"]).lower() in other:
+                found += one_sided(item, other[str(item["Name"]).lower()], list(where) + [str(item["Name"])])
+
+    return found
+
+
+def _drop_path(data, path):
+    """Removes one setting named by a one_sided path from merged data (games are found by Name)."""
+    for step in path[:-1]:
+        if isinstance(data, dict):
+            data = data.get(step)
+        elif isinstance(data, list):
+            data = next((item for item in data if isinstance(item, dict) and str(item.get("Name")) == step), None)
+        else:
+            return
+
+    if isinstance(data, dict):
+        data.pop(path[-1], None)
+
+
 def _to_shared(name, data):
     """The part of a file that is shared: Games.json without this device's LOCAL_ONLY_SETTINGS."""
     if name != "Games.json" or not isinstance(data, dict):
@@ -7519,6 +7785,41 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
             if pick == "s":
                 merged = merge3(_MISSING, nas, mine, [], [])          # same merge, other side wins disagreements
             elif pick != "t":
+                return ""
+
+        extras = one_sided(mine, nas) if isinstance(mine, dict) else []          # 14.7.6
+
+        if extras:
+            if not interactive:
+                plog.info("SHARED   %s: first share waits for the menu (%d settings exist on one side only)", name, len(extras))
+                return ""
+
+            here_only = [e for e in extras if e[1] == "here"]
+            shared_only = [e for e in extras if e[1] == "shared"]
+            print(f"\nShared settings: {name} - {len(shared_only)} setting(s) exist only in the shared copy and would be ADDED here; "
+                  f"{len(here_only)} exist only here and would be added to the shared copy.")
+
+            for path, side, value in (shared_only + here_only)[:12]:
+                print(f"   only {'in the shared copy' if side == 'shared' else 'here'}:  {' > '.join(path)} = {_short(value)}")
+
+            if len(extras) > 12:
+                print(f"   ... and {len(extras) - 12} more")
+
+            pick = ask("K = keep them all (usual: each device has its own paths)   R = go through them one by one "
+                       "(to remove some on both devices)   "
+                       "Enter = decide later: ").strip().lower()
+
+            if pick == "r":
+                merged = json.loads(json.dumps(merged))
+
+                for path, side, value in extras:
+                    answer = ask(f"   {' > '.join(path)} = {_short(value)}  (only {'in the shared copy' if side == 'shared' else 'here'})"
+                                 f"  keep it? [Y/n] (n = it is removed on both devices): ").strip().lower()
+
+                    if answer == "n":
+                        _drop_path(merged, path)
+                        plog.info("SHARED   %s: first share - %s left out (%s only)", name, " > ".join(path), side)
+            elif pick != "k":
                 return ""
 
         if merged != mine and had_notes and not _notes_ok(interactive):
@@ -7840,6 +8141,9 @@ def run():
     p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
     p_space.add_argument("--top", type=int, default=15)
     p_space.set_defaults(func=cmd_space)
+    p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
+    p_play.add_argument("game", nargs="?")
+    p_play.set_defaults(func=cmd_playtime)
     sub.add_parser("schema", help="write Games.schema.json (key suggestions in VS Code / Visual Studio)").set_defaults(func=cmd_schema)
     sub.add_parser("bundle", help="write a support zip (version, logs, Games.json with names blanked) to Backups/Support").set_defaults(
         func=cmd_bundle)
