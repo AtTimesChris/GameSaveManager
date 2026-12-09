@@ -1,4 +1,4 @@
-# RomM link plan — Game Save Manager 14.8.2
+# RomM link plan — Game Save Manager 14.8.3
 
 Status: **Steps 1 to 4 built in 14.8.1 for single-file saves** (`romm.py`; the user chose two-way on 2026-12-09). Tested
 against a stand-in server that follows RomM 5.4.1's own API description (read from the user's server, `/openapi.json`,
@@ -17,7 +17,7 @@ documentation states no minimum version for any of this.
 | Need | RomM's way |
 |---|---|
 | Sign in without a password | A **Client API Token** per user (up to 25), sent as `Authorization: Bearer rmm_...`. It can be limited to scopes and given an expiry. |
-| Get the token onto a device without pasting it | Pairing: RomM shows an 8-digit code (valid 5 minutes, single use); the device sends it to `POST /api/client-tokens/exchange` and receives the token. |
+| Get the token onto a device without pasting it | Pairing: RomM 5.4.1 shows a code such as `7PR2-3TF6` (letters and digits; the docs said 8 digits) for well under a minute, single use; the device sends it to `POST /api/client-tokens/exchange` and receives the token. |
 | Scopes this program would need | `roms.read` (find the ROM), `assets.read` + `assets.write` (saves), `devices.read` + `devices.write` (device sync). |
 | Tell RomM about this device | `POST /api/devices` (name, platform, client, hostname ...); returns a `device_id`. Registering twice returns the same device. |
 | Ask what needs doing | `POST /api/sync/negotiate` with this device's saves (ROM id, file name, slot, emulator, MD5, changed time). RomM answers per save: upload, download, conflict, delete or nothing, and opens a session. |

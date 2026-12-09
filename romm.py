@@ -2,7 +2,7 @@
 """
 RomM link for Game Save Manager (14.8.1): keeps single-file emulator saves in step with a RomM server, both ways.
 
-    python savemanager.py romm pair              connect: the server's address and an 8-digit pairing code from RomM
+    python savemanager.py romm pair              connect: the server's address and the pairing code RomM shows (7PR2-3TF6)
     python savemanager.py romm status            is the server reachable, is the token accepted, what is linked
     python savemanager.py romm link "<game>"     choose the ROM in RomM that a game's save belongs to
     python savemanager.py romm unlink "<game>"
@@ -119,6 +119,22 @@ class Api:
             return json.loads(content.decode("utf-8")) if content else None
         except ValueError:
             raise RommError(f"RomM's answer to {method} {path} was not understood") from None
+
+
+def pairing_code_forms(typed):
+    """'7pr2 3tf6' / '7PR2-3TF6' / '7PR23TF6' -> ['7PR2-3TF6', '7PR23TF6'] (the forms worth trying, as RomM shows it first)."""
+    plain = re.sub(r"[^0-9A-Za-z]", "", str(typed or "")).upper()
+
+    if not plain:
+        return []
+
+    forms = []
+
+    if len(plain) == 8:
+        forms.append(plain[:4] + "-" + plain[4:])
+
+    forms.append(plain)
+    return forms
 
 
 def md5_of(path):
@@ -272,13 +288,26 @@ def run(sm, config, platform, args):
             beat = Api(address).call("GET", "/api/heartbeat")
             print(f"RomM {(beat.get('SYSTEM') or {}).get('VERSION', '?')} answers at {address}.")
             print("In RomM: your profile > Client API Tokens > create a token that may read ROMs and read and write assets,\n"
-                  "then choose 'Pair device' on it. RomM shows an 8-digit code (valid 5 minutes).")
-            code = re.sub(r"\D", "", sm.ask("Pairing code (Enter = cancel): "))
+                  "then choose 'Pair device' on it. RomM shows a code such as 7PR2-3TF6 for a short time - type it straight away.")
+            typed = sm.ask("Pairing code (Enter = cancel): ")
+            answer = None
 
-            if not code:
+            # 14.8.3: RomM 5.4.1 shows letters and digits with a dash (7PR2-3TF6); 14.8.1 kept only the digits. The code
+            # is sent as RomM shows it, and without the dash if RomM does not know that form.
+            for code in pairing_code_forms(typed):
+                try:
+                    answer = Api(address).call("POST", "/api/client-tokens/exchange", body={"code": code})
+                    break
+                except RommError as error:
+                    if "404" not in str(error):
+                        raise
+                    last = error
+
+            if not pairing_code_forms(typed):
                 return 1
 
-            answer = Api(address).call("POST", "/api/client-tokens/exchange", body={"code": code})
+            if answer is None:
+                raise RommError(f"{last} - the code may have run out: create a new one in RomM and type it at once")
             data["address"], data["token"] = address.rstrip("/"), answer["raw_token"]
             save(sm, data)
             sm.plog.info("ROMM     paired with %s as token '%s'", address, answer.get("name"))

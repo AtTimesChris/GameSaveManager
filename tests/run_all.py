@@ -36,11 +36,13 @@ def main():
             run = subprocess.run([sys.executable, "-B", "-I", str(test), str(copy), str(temp / f"w_{test.stem}")],
                                  capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
             out = run.stdout + run.stderr
+            run_code = run.returncode
         except subprocess.TimeoutExpired:
             out = "Traceback: timed out"
+            run_code = 1
         passed = len(re.findall(r"^PASS", out, re.M))
         failed = len(re.findall(r"^FAIL", out, re.M))
-        crashed = "Traceback" in out
+        crashed = "Traceback" in out or run_code != 0           # 14.8.3: a syntax error prints no Traceback
         total_pass += passed
         total_fail += failed + int(crashed)
         state = "CRASHED" if crashed else ("FAIL" if failed else "ok")

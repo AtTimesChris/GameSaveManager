@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.3
+  FIXED   romm pair always said "Invalid or expired pairing code": RomM 5.4.1's code has letters and digits
+          (7PR2-3TF6), but the program kept only the digits. The code is now sent as RomM shows it (with or without
+          the dash, any letter case). The code is valid only for a short time, so type it as soon as RomM shows it.
+
 14.8.2
   FIXED   Upgrading to 14.8.1 did not install its new file romm.py: the installer that does the copying is the one
           of the version you already have, and it only knew its own file list. Now (1) the installer also reads the
@@ -214,4 +219,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.2: savemanager.py and this file.
+  Files changed in 14.8.3: romm.py, savemanager.py and this file.

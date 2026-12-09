@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.2
+# To do — Game Save Manager 14.8.3
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -78,6 +78,8 @@ Planned and requested work. Tick with the version when built; never delete an un
   saves (`romm.py`). Tests: `tests/test_1481.py` (35 checks, RomM against a stand-in server).
 - [x] 14.8.2 — installer installs files that are new in the version being installed; a missing program file is
   restored from the version's kept package at start. Tests: `tests/test_1482.py` (7 checks).
+- [x] 14.8.3 — `romm pair` sends RomM's real code form (7PR2-3TF6; 14.8.1 kept only digits); `tests/run_all.py` counts
+  a test file that does not run (non-zero exit) as failed.
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
