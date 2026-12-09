@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-RomM link for Game Save Manager (14.8.1): keeps single-file emulator saves in step with a RomM server, both ways.
+RomM link for Game Save Manager (14.8.1): keeps emulator saves in step with a RomM server, both ways.
+14.8.6: a save that is a folder of files (Switch, PS2 folder card) is sent as one zip and unpacked again when fetched;
+'RommAutoSync' in Settings syncs the linked games by itself after Sync all and before and after a Steam launch.
 
     python savemanager.py romm pair              connect: the server's address and the pairing code RomM shows (7PR2-3TF6)
     python savemanager.py romm status            is the server reachable, is the token accepted, what is linked
@@ -20,6 +22,7 @@ it is never shared through the NAS, never copied to the settings backup and neve
 Checked against RomM 5.4.1 (the calls are in docs/ROMM_PLAN.md). Python standard library only.
 """
 import hashlib
+import io
 import json
 import os
 import re
@@ -27,11 +30,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from pathlib import Path
 
 FILE = "RomM.json"
 SLOT = "GameSaveManager"               # the slot name this program's saves use in RomM
 TIMEOUT = 20
+AUTO_TIMEOUT = 8                       # 14.8.6: the automatic sync gives up sooner, so a game launch is never held up long
+ZIP_STAMP = (1980, 1, 1, 0, 0, 0)      # every file in a save zip gets this date, so the same files make the same zip
+ZIP_MAX_BYTES = 512 * 1024 * 1024      # a folder save larger than this is not sent
 
 
 class RommError(Exception):
@@ -63,9 +70,10 @@ def save(sm, data):
 class Api:
     """The few RomM calls this link needs. Raises RommError with a plain sentence when something goes wrong."""
 
-    def __init__(self, address, token=""):
+    def __init__(self, address, token="", timeout=TIMEOUT):
         self.address = str(address).rstrip("/")
         self.token = token
+        self.timeout = timeout
 
     def call(self, method, path, query=None, body=None, files=None, raw=False):
         url = self.address + path
@@ -96,7 +104,7 @@ class Api:
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
 
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 content = response.read()
         except urllib.error.HTTPError as error:
             detail = ""
@@ -169,7 +177,51 @@ def single_save_file(sm, game, settings, platform):
 
         return None, "no save file here yet"
 
-    return None, f"the save is {len(files)} files (only single-file saves are linked for now)"
+    return None, f"the save is {len(files)} files"
+
+
+def zip_bytes(files):
+    """
+    14.8.6: one zip of a folder save, built the same way every time (names sorted, one fixed date, not compressed),
+    so the same files give the same fingerprint on the PC and the Deck. files = {"relative/key": Path}.
+    """
+    buffer = io.BytesIO()
+
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for key in sorted(files):
+            info = zipfile.ZipInfo(key.replace("\\", "/"), ZIP_STAMP)
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, Path(files[key]).read_bytes())
+
+    return buffer.getvalue()
+
+
+def save_payload(sm, game, settings, platform, link=None):
+    """
+    What is sent to RomM for a game: {"kind": "file", "path", "stem"} for a save that is one file (a memory card),
+    {"kind": "zip", "files", "save_set", "stem"} for a save kept in a folder (14.8.6: Switch, PS2 folder card), or
+    (None, why not) when there is nothing to link. A link made before 14.8.6 stays a single file.
+    """
+    path, why = single_save_file(sm, game, settings, platform)
+    kind = (link or {}).get("kind") or ("file" if link else None)       # link without a kind = made before 14.8.6
+    save_set = sm.get_save_set(game, settings, platform)
+
+    if not save_set:
+        return None, "no save path on this device"
+
+    first = save_set.locations[0][1]
+    folder_like = save_set.labelled or first.is_dir() or (not first.exists() and not first.suffix)
+
+    if kind == "file" or (kind is None and not folder_like):
+        return ({"kind": "file", "path": path, "stem": path.stem}, "") if path is not None else (None, why)
+
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    files = save_set.files(game.get("Include", []), exclude) if save_set.exists() else {}
+
+    if not files and kind != "zip":
+        return None, "no save file here yet"
+
+    return {"kind": "zip", "files": files, "save_set": save_set, "stem": sm.safe_name(game["Name"])}, ""
 
 
 def search_name(game_name):
@@ -191,12 +243,24 @@ def plan_one(sm, api, data, game, settings, platform):
     """What a sync would do for one linked game: (action, text, details). Reads only."""
     name = game["Name"]
     link = data["links"][name]
-    path, why = single_save_file(sm, game, settings, platform)
+    payload, why = save_payload(sm, game, settings, platform, link)
 
-    if path is None:
+    if payload is None:
         return "skip", why, {}
 
-    local = md5_of(path) if path.is_file() else None
+    blob, path = None, payload.get("path")
+
+    if payload["kind"] == "zip":
+        size = sum(f.stat().st_size for f in payload["files"].values())
+
+        if size > ZIP_MAX_BYTES:
+            return "skip", f"the save folder is {size // (1024 * 1024)} MB (more than {ZIP_MAX_BYTES // (1024 * 1024)} MB is not sent)", {}
+
+        blob = zip_bytes(payload["files"]) if payload["files"] else None
+        local = hashlib.md5(blob).hexdigest() if blob else None
+    else:
+        local = md5_of(path) if path.is_file() else None
+
     remote = newest_remote(api, link["rom_id"], slot_of(link))
     remote_hash = (remote or {}).get("content_hash")
 
@@ -204,13 +268,16 @@ def plan_one(sm, api, data, game, settings, platform):
         remote_hash = hashlib.md5(api.call("GET", f"/api/saves/{remote['id']}/content", raw=True)).hexdigest()
 
     base = data["base"].get(name)
-    details = {"path": path, "local": local, "remote": remote, "remote_hash": remote_hash}
+    details = {"path": path, "local": local, "remote": remote, "remote_hash": remote_hash, "payload": payload, "blob": blob}
 
     if not remote and not local:
         return "nothing", "no save here and none in RomM", details
 
     if not remote:
         return "upload", "not in RomM yet", details
+
+    if not local and base:                               # 14.8.6: synced before, gone here now - deleted or moved on purpose?
+        return "gone", "the save here is gone since the last sync (deleted or moved?); RomM still has it", details
 
     if not local:
         return "download", "no save here; RomM has one", details
@@ -228,13 +295,60 @@ def plan_one(sm, api, data, game, settings, platform):
 
 
 def do_upload(sm, api, data, game, details):
-    path = details["path"]
-    api.call("POST", "/api/saves", {"rom_id": data["links"][game["Name"]]["rom_id"], "slot": slot_of(data["links"][game["Name"]]), "emulator": "GameSaveManager",
+    link = data["links"][game["Name"]]
+    payload = details.get("payload") or {"kind": "file", "path": details["path"]}
+
+    if payload["kind"] == "zip":
+        file_name, content = payload["stem"] + ".zip", details.get("blob") or zip_bytes(payload["files"])
+    else:
+        file_name, content = payload["path"].name, payload["path"].read_bytes()
+
+    api.call("POST", "/api/saves", {"rom_id": link["rom_id"], "slot": slot_of(link), "emulator": "GameSaveManager",
                                     "content_hash": details["local"], "overwrite": "true"},
-             files={"saveFile": (path.name, path.read_bytes())})
+             files={"saveFile": (file_name, content)})
+    link["kind"] = payload["kind"]
     data["base"][game["Name"]] = details["local"]
     save(sm, data)
-    return "sent to RomM"
+    return "sent to RomM" + (f" (as one zip of {len(payload['files'])} files)" if payload["kind"] == "zip" else "")
+
+
+def zip_targets(content, save_set):
+    """
+    14.8.6: [(Path on this device, bytes)] for every file in a save zip from RomM, or (None, why) when the zip is
+    not one this program would make: a name that climbs out of the save folder, a location this device does not have.
+    """
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile:
+        return None, "the file from RomM is not a zip"
+
+    bases = [Path(os.path.abspath(path)) for _, path in save_set.locations]
+    found = []
+
+    with archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+
+            name = info.filename.replace("\\", "/")
+            parts = name.split("/")
+
+            if name.startswith("/") or ":" in parts[0] or ".." in parts or not name.strip("/"):
+                return None, f"the zip holds a name that is not allowed ({info.filename})"
+
+            target = save_set.target(name)
+
+            if target is None:
+                return None, f"{name} belongs to a save location this device does not have"
+
+            target = Path(os.path.abspath(target))
+
+            if not any(target == base or base in target.parents for base in bases):
+                return None, f"{name} would land outside the save folder"
+
+            found.append((target, archive.read(info)))
+
+    return found, ""
 
 
 def do_download(sm, api, data, game, details, settings, platform, device_name):
@@ -249,16 +363,28 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
     if remote.get("content_hash") and got != remote["content_hash"]:
         return "NOT fetched: the file from RomM does not match its fingerprint"
 
-    if path.is_file():                                   # the save here goes into the normal backups first
+    payload = details.get("payload") or {"kind": "file", "path": path}
+    targets = None
+
+    if payload["kind"] == "zip":
+        targets, why = zip_targets(content, payload["save_set"])
+
+        if targets is None:
+            return f"NOT fetched: {why}"
+
+    if details.get("local"):                             # the save here goes into the normal backups first
         result, _ = sm.post_game_backup(game, settings, platform, device_name)
 
         if result not in ("backed_up", "unchanged"):
             return f"NOT fetched: this device's save could not be backed up first ({result})"
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".romm-part")
-    temp.write_bytes(content)
-    os.replace(temp, path)
+    for target, body in targets if targets is not None else [(path, content)]:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + ".romm-part")
+        temp.write_bytes(body)
+        os.replace(temp, target)
+
+    data["links"][game["Name"]]["kind"] = payload["kind"]
     data["base"][game["Name"]] = got
     save(sm, data)
 
@@ -267,7 +393,13 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
     except Exception:
         pass
 
-    return "fetched from RomM (the save you had is in Versions)"
+    extra = ""
+
+    if targets is not None:
+        kept = len(set(payload["files"].values()) - {t for t, _ in targets}) if payload.get("files") else 0
+        extra = f", {len(targets)} files" + (f"; {kept} file(s) here that RomM's zip does not have were left as they are" if kept else "")
+
+    return f"fetched from RomM (the save you had is in Versions{extra})"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -284,7 +416,8 @@ GAMECUBE_CODES = {"GZLE": "The Legend of Zelda: The Wind Waker", "GZLP": "The Le
                   "GRSE": "Soulcalibur II", "GM2P": "Super Monkey Ball 2", "GM2E": "Super Monkey Ball 2",
                   "G4SE": "The Legend of Zelda: Four Swords Adventures", "GMSE": "Super Mario Sunshine", "GMSP": "Super Mario Sunshine",
                   "GM8E": "Metroid Prime", "G2ME": "Metroid Prime 2: Echoes", "GPIE": "Pikmin", "GLME": "Luigi's Mansion",
-                  "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle"}
+                  "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle",
+                  "GKLE": "The Lord of the Rings: The Return of the King"}      # 14.8.6: GKLE is not Pokemon XD (GXXE)
 
 
 def slot_of(link):
@@ -405,10 +538,10 @@ def link_all(sm, api, data, config, settings, platform):
         if game["Name"] in data["links"]:
             continue
 
-        path, _ = single_save_file(sm, game, settings, platform)
+        payload, _ = save_payload(sm, game, settings, platform)
 
-        if path is not None:
-            games.append((game, path))
+        if payload is not None:
+            games.append((game, payload))
 
     if not games:
         print("Every game that can be linked already is.")
@@ -478,10 +611,10 @@ def link_all(sm, api, data, config, settings, platform):
 
     for game, path, rom, score, how in chosen:
         link = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
-                "platform": rom.get("platform_display_name") or rom.get("platform_slug")}
+                "platform": rom.get("platform_display_name") or rom.get("platform_slug"), "kind": path["kind"]}
 
         if len(used[rom["id"]]) > 1:   # several cards for one game: each keeps its own save in RomM
-            link["slot"] = f"{SLOT} - {path.stem}"
+            link["slot"] = f"{SLOT} - {path['stem']}"
 
         data["links"][game["Name"]] = link
 
@@ -489,6 +622,67 @@ def link_all(sm, api, data, config, settings, platform):
     sm.plog.info("ROMM     link --all: %d game(s) linked", len(chosen))
     print(f"Linked {len(chosen)} game(s). Nothing was sent yet:  romm list  (changes nothing), then  romm sync")
     return 0
+
+
+def auto_sync(sm, settings, platform, games, when=""):
+    """
+    14.8.6: the sync that runs by itself when 'RommAutoSync' is on (after Sync all; before and after a Steam launch).
+    Only the linked games among `games`. Sends and fetches what has changed on one side only; a save changed on both
+    sides is only written to the log (choose with  romm sync). Never asks anything. Returns a short summary or None.
+    """
+    data = load(sm)
+
+    if not (data["address"] and data["token"] and data["links"]):
+        return None
+
+    linked = [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"]]
+
+    if not linked:
+        return None
+
+    log = getattr(sm, "log", None) or sm.plog
+    device_name = sm.get_device_name(settings, platform)
+    api = Api(data["address"], data["token"], timeout=AUTO_TIMEOUT)
+
+    try:
+        api.call("GET", "/api/heartbeat")
+    except RommError as error:
+        log.warning("RomM auto sync%s skipped: %s", f" ({when})" if when else "", error)
+        return "RomM not reachable"
+
+    counts = {"sent": 0, "fetched": 0, "both changed": 0, "gone here": 0, "failed": 0}
+
+    for game in linked:
+        name = game["Name"]
+
+        try:
+            what, text, details = plan_one(sm, api, data, game, settings, platform)
+
+            if what == "same" and data["base"].get(name) != details["local"]:
+                data["base"][name] = details["local"]
+                save(sm, data)
+
+            if what in ("conflict", "gone"):
+                counts["both changed" if what == "conflict" else "gone here"] += 1
+                log.warning("RomM: %s %s - left as it is; choose with  romm sync", name,
+                            "changed here and in RomM" if what == "conflict" else "is gone here since the last sync")
+                continue
+
+            if what not in ("upload", "download"):
+                continue
+
+            result = do_upload(sm, api, data, game, details) if what == "upload" else do_download(
+                sm, api, data, game, details, settings, platform, device_name)
+            ok = not result.startswith("NOT")
+            counts["failed" if not ok else ("sent" if what == "upload" else "fetched")] += 1
+            (log.info if ok else log.warning)("RomM: %s: %s", name, result)
+        except Exception as error:                     # one game's problem never stops the others or the launch
+            counts["failed"] += 1
+            log.warning("RomM: %s: failed (%s)", name, error)
+
+    summary = ", ".join(f"{n} {k}" for k, n in counts.items() if n) or "everything in step"
+    log.info("RomM auto sync%s: %s", f" ({when})" if when else "", summary)
+    return summary
 
 
 def run(sm, config, platform, args):
@@ -579,9 +773,9 @@ def run(sm, config, platform, args):
                 print(f"{name}: link removed (nothing was deleted in RomM)." if gone else f"{name} was not linked.")
                 return 0
 
-            path, why = single_save_file(sm, game, settings, platform)
+            payload, why = save_payload(sm, game, settings, platform)
 
-            if path is None:
+            if payload is None:
                 print(f"{name} cannot be linked: {why}.")
                 return 1
 
@@ -602,10 +796,11 @@ def run(sm, config, platform, args):
                 if pick.isdigit() and 1 <= int(pick) <= len(found):
                     rom = found[int(pick) - 1]
                     data["links"][name] = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
-                                           "platform": rom.get("platform_display_name") or rom.get("platform_slug")}
+                                           "platform": rom.get("platform_display_name") or rom.get("platform_slug"),
+                                           "kind": payload["kind"]}        # 14.8.6: file, or zip for a folder save
 
                     if any(l["rom_id"] == rom["id"] for n, l in data["links"].items() if n != name):
-                        data["links"][name]["slot"] = f"{SLOT} - {path.stem}"     # 14.8.4: another card of this game is linked
+                        data["links"][name]["slot"] = f"{SLOT} - {payload['stem']}"     # 14.8.4: another card of this game is linked
                     save(sm, data)
                     sm.plog.info("ROMM     %s linked to ROM %s (%s)", name, rom["id"], data["links"][name]["rom_name"])
                     print(f"{name}  <->  {data['links'][name]['rom_name']}. Nothing was sent yet:  romm sync")
@@ -632,7 +827,7 @@ def run(sm, config, platform, args):
                 plans.append((name,) + plan_one(sm, api, data, by_name[name], settings, platform))
 
             words = {"upload": "send to RomM", "download": "fetch from RomM", "conflict": "BOTH CHANGED", "same": "in step",
-                     "nothing": "nothing to do", "skip": "skipped"}
+                     "nothing": "nothing to do", "skip": "skipped", "gone": "GONE HERE"}
             print()
 
             for name, what, text, _ in plans:
@@ -643,7 +838,7 @@ def run(sm, config, platform, args):
                     data["base"][name] = details["local"]
                     save(sm, data)
 
-            todo = [p for p in plans if p[1] in ("upload", "download", "conflict")]
+            todo = [p for p in plans if p[1] in ("upload", "download", "conflict", "gone")]
 
             if action == "list" or not todo:
                 print("\n  Nothing was changed." if action == "list" else "\n  Everything linked is in step.")
@@ -651,12 +846,22 @@ def run(sm, config, platform, args):
 
             yes = getattr(args, "yes", False)
 
-            if not yes and sm.ask(f"\nGo ahead with {len([p for p in todo if p[1] != 'conflict'])} transfer(s)? [y/N]: ").strip().lower() != "y":
+            if not yes and sm.ask(f"\nGo ahead with {len([p for p in todo if p[1] not in ('conflict', 'gone')])} transfer(s)? [y/N]: ").strip().lower() != "y":
                 print("Nothing was changed.")
                 return 1
 
             for name, what, text, details in todo:
                 game = by_name[name]
+
+                if what == "gone":                       # 14.8.6: never fetched without your choice
+                    pick = "" if yes else sm.ask(f"{name}: the save here is gone since the last sync.  F = fetch RomM's copy   "
+                                                 f"Enter = leave it gone (RomM keeps its copy): ").strip().lower()
+
+                    if pick != "f":
+                        print(f"  {name}: left as it is (not fetched; RomM keeps its copy)")
+                        continue
+
+                    what = "download"
 
                 if what == "conflict":
                     pick = "" if yes else sm.ask(f"{name}: changed on both sides.  R = take RomM's (mine goes to Versions)   "

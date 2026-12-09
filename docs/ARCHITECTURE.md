@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.8.5
+# Architecture — Game Save Manager 14.8.6
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -150,9 +150,17 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   code (ROM title ID, `[CODE]` in the file name, then `GAMECUBE_CODES`), Switch title ID, then `title_score` (>= 0.72;
   numbered / remastered titles must agree). A link's `slot` (default `GameSaveManager`) is `GameSaveManager - <file>` when
   another linked game uses the same ROM.
+  14.8.6: `save_payload` decides file or zip (a save location that is a folder = zip; a link's `kind` wins, no `kind` =
+  made before 14.8.6 = file). Zips: `zip_bytes` (stored, sorted, 1980 date: same files = same MD5) and `zip_targets`
+  (every name through `SaveSet.target`, must stay inside a save location). `plan_one` adds `gone` (base known, nothing
+  here). `auto_sync` = the no-questions sync behind `sm.romm_auto_sync` (setting `RommAutoSync`), called at the end of
+  `cmd_syncall`, after `pre_launch_check` and after the post-game backup; it only logs.
 - Installer (14.8.2): `package_program_files(new_dir)` = this version's `PROGRAM_FILES` plus the list inside the
   package's savemanager.py; `restore_missing_program_files()` at start takes a missing `.py` from this version's
   package in `Backups/Packages` (same version only, must compile).
+- NAS program folders (14.8.6): always reach them with `nas_dir(primary, NAS_SETTINGS | SHARED_FOLDER | NAS_UPDATES)`,
+  never `primary / NAS_...`: it returns `<NAS>/_GameSaveManager/<settings|shared|updates>` once moved, the old name
+  otherwise (per folder). `layout --apply` moves them when `devices_behind(..., PROGRAM_DIR_MIN_VERSION)` is empty.
 - Upgrade list (14.8.5): `package_versions` returns each version once (this device's copy before the NAS; NAS `older`
   included); menu U shows one line for a newer version and `A` for all. `tidy_nas_updates` keeps the newest three
   `GameSaveManager-v*.zip` in the NAS updates folder and moves older ones to `older/` (never deletes).

@@ -4,6 +4,18 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-09 14:04 — NAS and local backup folders: grouped layout applied (asked for by the user)
+`python savemanager.py layout --apply` on the PC after the Deck reported 14.8.4: 71 game folders on the NAS
+(`V:\Games\Saves`) and 71 in the PC's local folder (`D:\Games\Crack Games\Crack Saves`) were moved (renamed, nothing
+copied or deleted) into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin GC USA` (13), `Emu\Dolphin GC EUR` (1)
+and `Emu\Whole emulators` (18). The file `_GameSaveManager layout.json` was written in both roots. To reverse:
+`python savemanager.py layout --undo`. Nothing was removed. The Deck's own local folder is grouped when the user runs
+`layout --apply` there.
+
+## 2026-12-09 14:20 — NAS updates folder: first 14.8.6 package replaced by the final 14.8.6 build
+`_GameSaveManager updates\GameSaveManager-v14.8.6.zip` (a program package, not user data) was overwritten with the
+rebuilt package (GONE HERE added) before any device installed the first one.
+
 ## 2026-12-08 03:22 — Games.json: 16 duplicate keys removed from 13 entries (asked for by the user)
 Copy from before: `Backups\Games.json\Games.json.bak-20261208-032234`. Each key was removed only after checking that
 its value equalled the key that stays.

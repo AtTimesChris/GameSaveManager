@@ -388,26 +388,31 @@ Seen on the real data on 2026-12-09:
        saves. To decide with the user what they want from it before building.
 
 ## From the user, 2026-12-09 (afternoon)
-140. [ ] **RomM: saves made of several files** (M): Switch saves (e.g. Xenoblade Chronicles 2) and the PS2 folder card are
-       folders, so they are not linked today; that is why only about 27 of the 116 emulator entries went to RomM. Plan:
-       send them as one zip per game, unzip on fetch (backup first). RomM's player would not use such a zip.
-141. [ ] **RomM: keep it from going stale without typing** (S): run the RomM sync for linked games at the end of Sync all
-       and after a game's launch backup (setting, off by default until the first real syncs looked right).
-142. [ ] **One `_GameSaveManager` folder on the NAS** (M): `settings`, `shared`, `updates` as sub folders of one
-       `_GameSaveManager`. Needs the same care as the grouped folders: both devices on the new version first (an older one
-       would recreate the old folders and share settings through the wrong one). Fold it into `layout --apply`.
-143. [ ] **Split `shared_card_1`** (M-L): list the saves on a shared DuckStation card (PS1 card format: 15 blocks with game
+140. [x] **RomM: saves made of several files** (M) — built in 14.8.6: a folder save goes to RomM as one zip (built the
+       same way every time, so the fingerprint is stable), unpacked on fetch after a backup; a zip that would write
+       outside the save folder is refused. RomM's own player cannot use these zips (a safe copy only). The user links
+       them with `romm link --all` (TESTING 12.5).
+141. [x] **RomM: keep it from going stale without typing** (S) — built in 14.8.6: Settings item 21 `RommAutoSync`
+       (default off) syncs linked games after Sync all, and before and after a Steam launch; both-changed and GONE HERE
+       are only logged. Also new: GONE HERE (a save synced before and deleted here is never fetched back by itself).
+142. [~] **One `_GameSaveManager` folder on the NAS** (M) — built in 14.8.6 (`nas_dir`, `layout --apply` moves the three
+       folders once every device reports 14.8.6; `--undo` puts them back). NOT applied yet: waits for the Deck to run
+       14.8.6 (TESTING 15.5-15.7). The grouped game folders were applied on 2026-12-09.
+143. [~] **Split `shared_card_1`** (M-L) — the user says (2026-12-09) they split it by hand into one card per game,
+       keeping the newest; build only if wanted later: list the saves on a shared DuckStation card (PS1 card format: 15 blocks with game
        codes) and copy each game's blocks to its own card. Read-only listing first; until then DuckStation's Memory Card
        Editor does it by hand.
-144. [ ] Notes from the user for RomM links: `SLUS-01235_1` is Rayman 2's card (link it to Rayman 2 by hand: it gets its own
-       slot); `01008F701C074000` is Sonic Superstars (not needed, the user plays it on PC); `GKLE` (rotksave) is unclear: the
-       user found Pokémon XD for it, the save's name suggests Lord of the Rings: The Return of the King. Dolphin's memory
-       card manager shows the real title.
+144. [~] Notes from the user for RomM links: `SLUS-01235_1` is Rayman 2's card (link it by hand: own slot);
+       `01008F701C074000` is Sonic Superstars (not needed, played on PC); `GKLE` (rotksave) is The Lord of the Rings: The
+       Return of the King (user confirmed 2026-12-09; in `GAMECUBE_CODES` since 14.8.6). The user links these by hand
+       (TESTING 12.6).
 145. [ ] **Audit 2026-12-09: no saves lost.** 29 empty NAS `Current` folders: 26 created July-September 2026 and never
        filled (no record, no versions; the save folder on the PC is empty or missing), and Smash N64 / Sonic 4 ep1 / ep2
        (emptied 2026-10-19; `repair --fix` refills the first two). Folders no game uses: the old `zEmu_*` whole-emulator
        backups (kept), and BloonsTD6, Braid, Blue Prince, PEAK, Sifu (in no Games.json copy since 2026-10-29). The 14 PS2
-       games have no NAS folder until their first backup. To decide: tidy the 26 empty folders (user data: ask).
+       games have no NAS folder until their first backup. The user tidies empty folders by hand (decided 2026-12-09, so
+       nothing is deleted by mistake): list and advice in TESTING section 3b (only Blue Prince, PEAK, Sifu are worth
+       deleting; the others belong to games still in Games.json and would be made again).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

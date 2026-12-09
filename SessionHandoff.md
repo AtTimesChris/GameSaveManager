@@ -1,78 +1,167 @@
-# Session Handoff — Game Save Manager 14.8.5
+# Session Handoff — Game Save Manager 14.8.6
 
-Last updated: 2026-12-09. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`.
+Last updated: 2026-12-09 14:30. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user
+tests by hand: `docs/TESTING.md`; edits to user data: `docs/DATA_CHANGES.md`.
 
-## Project facts not in CLAUDE.md
-- Live version 14.8.5, installed on the PC by Upgrade on 2026-12-09 12:43 (14.8.4 earlier, 14.8.3 earlier that day, 14.8.2 at 03:25, 14.8.1 at 03:22, 14.8.0 at 03:02, 14.7.7 at 02:54, 14.7.6 at 02:18, 14.7.5 on 2026-12-08 03:35, 14.7.4 at 03:31, 14.7.3 at 03:29, 14.7.2 at 03:16). Each was
-  built in `Testing/<version>/` (patch script, diff, package). Rollback: `python savemanager.py upgrade --rollback`.
-- The packages up to 14.8.5 are in (newest three; older ones in its `older` folder) the NAS updates folder for the Deck (menu U).
-- Git: everything up to 14.8.5 is committed and pushed (standing permission, see CLAUDE.md). Tests are in `tests/`
-  (`python -B -I tests/run_all.py`: 257 checks passed on 14.8.5), the package builder in `tools/`.
-- Every removal or overwrite in the user's files is listed in `docs/DATA_CHANGES.md` (the user asked for this).
-- Games.json edits asked for by the user on 2026-12-08 (through `edit_games_json`, copy from before:
-  `Backups\Games.json\Games.json.bak-20261208-031039`): removed `The Legend of Zelda - Ocarina of Time (2026)`
-  (Process eglantine; the entry without the dash, Process lichii, stays); `Pokopia` Source set to
-  `D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\saveccount`, Process set to `Recompia` (Claude's pick from
-  `Recompia.exe` in that folder; the user only said "a different process"). Sent to the NAS at 03:16.
-- Git: left out on purpose (user data or user files):
-  `SwitchTitles.json`, `Categories.json`, `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-  Still tracked from earlier commits although the rules say never: the three title/category JSON files and
-  `__pycache__/*.pyc` (TODO item 92).
-- Rules: the relaxed rules hold (user, 2026-12-06 and 2026-12-07): see `CLAUDE.md` and the top of `AGENTS.md`.
-- Shared settings: the PC put the first copies on the NAS on 2026-12-06 20:26; the Deck shared Games.json at 20:28.
-  On 2026-12-07 03:22 the PC's Games.json took the Deck's changes: 2 games added (Onimusha Way of the Sword, The
-  Legend of Zelda - Ocarina of Time (2026)), `Catagory: Telltale` on 8 games, and old `Source` / `SourceSteamDeck`
-  keys back on 5 emulator entries (TODO item 95). Copy from before: `Backups\Games.json\Games.json.bak-20261207-032231`.
+**How this file is kept (user, 2026-12-09):** do not wait for the end of a session. Add a journal entry after every
+finished piece of work, after every decision, and whenever the task changes. Every entry has four headings:
+What was done (commands, files, features) / Decisions made (and why) / Open threads (unfinished, pick up next time) /
+Errors (what went wrong, how it was handled). Newest entry first. "Current state" below is rewritten each time.
+
+## Current state
+
+- **Versions:** PC 14.8.6 (installed 2026-12-09 14:18 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.5 (reported on the NAS 14:13); the 14.8.6 package is waiting for it in the NAS updates folder.
+- **Git:** everything up to 14.8.6 committed and pushed (standing permission: commit + push after each tested,
+  installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
+  `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
+- **Tests:** `python -B -I tests/run_all.py` = 283 checks, all pass on the installed 14.8.6.
+- **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
+  `Emu/Whole emulators`, later `Emu/PS2`). Program folders still under their old names
+  (`_GameSaveManager settings|shared|updates`): they move into one `_GameSaveManager/` with `layout --apply` once the
+  Deck reports 14.8.6.
+- **RomM:** PC paired with the user's RomM 5.4.1 (NAS, port 8080). ~27 single-file saves linked and synced by the user.
+  `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
+
+### Waiting on the user
+1. Hands-on testing, `docs/TESTING.md` (nothing tried on the user's screen since 14.6.1): sections 2-8 first, then 12
+   (RomM, incl. the Parasite Eve and GONE HERE cards), 13 (Deck upgrade to 14.8.6 + gaming mode), 15 (Deck grouping,
+   then the program folder move), 3b (delete Blue Prince / PEAK / Sifu NAS folders by hand if wanted).
+2. `repair --fix` (refills Smash N64 and Sonic 4 ep1 NAS copies) — TESTING 3.2, user runs it.
+3. Sonic 4 ep2: its save is not on the PC; restore one of its three NAS versions if wanted (TESTING 3.4).
+4. Pokopia vs Pokemon Pokopia Recomp: which entry stays (TODO 98).
+5. RetroAchievements (TODO 139): what the user wants from it; needs their RA user name and web API key.
+6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
+
+### Open threads for Claude
+- After the Deck runs 14.8.6: the user (or Claude with a yes) runs `layout --apply` on the PC to move the program
+  folders; check Status and Upgrade still find everything afterwards.
+- RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
+- Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
+  `NasConnect.bat` (TODO 91).
+
+## Journal
+
+### 2026-12-09 14:30 — 14.8.6: RomM folder saves, automatic RomM sync, one NAS program folder; grouped layout applied
+**What was done**
+- `layout --apply` on the PC (the Deck had reported 14.8.4): 71 folders moved on the NAS and 71 in the PC's local folder
+  into `Emu/...`; logged in `docs/DATA_CHANGES.md`.
+- 14.8.6 built in `Testing/14.8.6/` (copies edited, package `GameSaveManager-v14.8.6.zip`), installed with Upgrade,
+  files compared with `cmp`, `run_all.py` 283/283 on the installed files. Package copied to the NAS updates folder.
+- `romm.py`: `save_payload` (file or zip), `zip_bytes` (stored, sorted, fixed 1980 date: same files = same MD5 on PC and
+  Deck), `zip_targets` (refuses `..`, absolute names, drive letters, names outside a save location), fetch of a zip
+  backs up first then writes each file atomically, links record `kind`; `plan_one` state `gone` (GONE HERE);
+  `auto_sync` (no questions, only logs conflicts / gone, `AUTO_TIMEOUT` 8 s); `GAMECUBE_CODES["GKLE"]` = LOTR: The
+  Return of the King.
+- `savemanager.py`: Settings item 21 `RommAutoSync` (appended at the end), `romm_auto_sync` called at the end of
+  `cmd_syncall`, after `pre_launch_check` and after the post-game backup; `nas_dir` / `program_folder_moves` /
+  `devices_behind` and `layout --apply|--undo` for one `_GameSaveManager/` folder (gate `PROGRAM_DIR_MIN_VERSION`
+  14.8.6); every `primary / NAS_...` use now goes through `nas_dir`.
+- `tests/test_1486.py` (26 checks, fake RomM server that keeps uploads); `tests/test_1481.py` check 4e updated
+  (multi-file saves can now be linked).
+- Docs: `docs/TESTING.md` (14.8.6; new 3b empty NAS folders; RomM section 12 rewritten to 15 steps; Deck 13.1-13.2;
+  section 15 rewritten for the applied layout and the program folder move), `CHANGES.txt`, `docs/TODO.md` (140-145),
+  `docs/ROMM_PLAN.md`, `docs/ARCHITECTURE.md`, `docs/DATA_CHANGES.md`, `CLAUDE.md` (nas_dir rule, journal rule),
+  `README.md`, both guides (RomM section). Copies from before: `Testing/14.8.6/docs-before/`.
+
+**Decisions made (and why)**
+- Grouped layout applied now: the user said the Deck was updated, and its version.json showed 14.8.4 (the gate is
+  14.8.0). Renames only, reversible with `layout --undo`.
+- Program folders NOT moved yet: a Deck on 14.8.5 does not know `_GameSaveManager/` and would make the old folders
+  again and share settings through them; so the move is gated on 14.8.6 on every device.
+- Folder saves go to RomM as an uncompressed zip: compression output can differ between zlib versions on the PC and the
+  Deck, which would make the same save look changed. RomM's player cannot use the zip; it is a safe copy.
+- Links made before 14.8.6 (no `kind`) stay single files, so the 27 existing links behave as before.
+- GONE HERE added after seeing the real `romm list`: five cards the user merged when sorting the PS1 cards would have
+  been fetched back from RomM. A save synced before and missing here is now never fetched without the user's F.
+- `RommAutoSync` defaults to off: the user turns it on after a few manual syncs look right.
+- Empty NAS folders: the user tidies them by hand (their choice, to avoid deleting the wrong thing); TESTING 3b lists
+  them and says only Blue Prince, PEAK, Sifu are worth deleting (the rest belong to games still in Games.json).
+- GKLE is LOTR: The Return of the King (the user remembers playing it, not Pokémon XD).
+
+**Open threads**
+- The Deck installs 14.8.6, then `layout --apply` on the Deck (its local folder) and on the PC (program folders).
+- `romm list` on the PC now shows: Castlevania SOTN and Suikoden to send; Parasite Eve (USA) (Disc 1)_1 to fetch
+  (RomM's copy differs — the user checks first, TESTING 12.3); GONE HERE for MGS (Europe)_1, MGS_1, Parasite Eve (USA)_1,
+  Parasite Eve_1, Parasite Eve_2 (the user unlinks them if the merge was on purpose, TESTING 12.4).
+- Not tried on the user's screen: everything in 14.8.6 (only automated tests and read-only `romm list` / `status`).
+
+**Errors**
+- The first 14.8.6 build had no GONE HERE; rebuilt and reinstalled as the same version before the Deck took it; the NAS
+  copy was replaced (logged in DATA_CHANGES).
+- A Bash heredoc halved a backslash in a patch (`\n` in an f-string); redone from a script file written with the Write
+  tool (known quirk: write patch scripts with Write, not heredocs).
+- Status shows 4 unfinished uploads: three are old markers from October (Blue Dragon Recomp, ONE PIECE Grand Gourmet,
+  The Blood of Dawnwalker; `repair --fix` removes them), one was the Deck uploading at that moment.
+
+### 2026-12-09 12:45 — 14.8.5: upgrade list once per version, NAS keeps three packages, TESTING.md
+**What was done** — `package_versions` (one line per version, this device's copy first; menu U shows the newer one and
+`A` for all), `tidy_nas_updates` (newest three in the NAS updates folder, the rest moved to `older/`, run once by hand
+because the old installer does not call it); `tests/test_1485.py`; `docs/TESTING.md` written (sections 0-18).
+Commit 13252c4.
+**Decisions made** — Nothing is deleted on the NAS, only moved to `older/` (user data rule). One `_GameSaveManager` NAS
+folder recommended and planned (became 14.8.6).
+**Open threads** — The user's questions answered in chat: why only ~27 RomM saves (folder saves), whether `romm sync`
+must be typed each time (became 14.8.6), no saves lost (audit below).
+**Errors** — The tidy did not run on install (the installer is the old version's); ran `tidy_nas_updates` by hand.
+
+### 2026-12-09 morning — 14.8.1 to 14.8.4: Deck gaming mode, RomM link, installer fix, link --all
+**What was done**
+- 14.8.1: Deck gaming mode (`gaming_mode`, `big_menu` / `big_choose`, key and joystick readers, Konsole fullscreen;
+  RECENT GAMES, SAVES CHANGED ON BOTH DEVICES, unsaved-session line), game menu 14 / `pullnow`, `romm.py` (pair, status,
+  link, unlink, list, sync; two-way by MD5 like the NAS digests; backup before every fetch).
+- 14.8.2: installer fix — `package_program_files` + `restore_missing_program_files` (the OLD version's installer copies
+  files, so 14.8.0 never installed `romm.py`).
+- 14.8.3: `pairing_code_forms` — RomM 5.4.1 shows letters and digits (`7PR2-3TF6`); 14.8.1 kept only digits.
+- 14.8.4: `romm link --all` (`suggest`: GameCube code via title ID / `[CODE]` / `GAMECUBE_CODES`, Switch title ID,
+  `title_score` with numbers and "remaster" required to agree, `GOOD_MATCH` 0.72); own slot per memory card.
+- The user paired RomM, linked Castlevania, then ran `link --all` and synced about 27 games.
+**Decisions made** — RomM two-way (user: "everything on the most up to date"). `RomM.json` local only (never NAS, never
+git). Only single-file saves at first (RomM keeps one file per save). Deck testing later by the user.
+**Open threads** — Folder saves and auto-sync (done in 14.8.6). Deck gaming mode untested.
+**Errors** — Pairing refused correct codes (digits-only stripping; fixed 14.8.3). Dry run matched Metroid Prime
+Remastered to Metroid Prime 4 and GALE to the word "Gale" (fixed by number/remaster sets and code-only matching).
+`run_all.py` once counted a test that crashed as ok (now a non-zero exit counts as failed). Tools menu RomM items were
+first inserted before the 14.8.0 item (moved to the end: menu numbers never move).
+
+### 2026-12-09 early — 14.7.6 to 14.8.0: speed, play time, PCSX2 folder card, grouped folders
+**What was done** — Dashboard 36 s -> 6 s and preview 60 s -> 17 s (`analyze_many` thread pool, records read 8 at a
+time, scandir sizes); `newer_on_nas` 1.4 s -> 0.1 s; play time (`record_session`, game menu 13 status); waiting-upload
+rule fixed (`local_backup_waiting`: digest differs AND local newer); `remove_empty_folders` never raises
+(`zEmu_GC - Dolphin` "Access is denied"); unfinished sessions and `back_up_unfinished`; Games.json entry
+`zEmu_PS2 - PCSX2 folder card` (14 `PS2 - ...` games from `Mcd001_converted.ps2`); 14.8.0 grouped folders
+(`game_dir`, `game_folders`, `LAYOUT_FILE`, `layout` preview / `--apply` gated on 14.8.0 / `--undo`).
+**Decisions made** — Grouping by name prefix with fallback to the root, so a half-done move never hides a backup;
+gate on the other device's reported version.
+**Open threads** — Applied on 2026-12-09 14:04 (entry above).
+**Errors** — Status "waiting" first compared dates (false positives), then digest only (flagged older local backups);
+final rule needs both. `repair` missed "Lost" copies without `--deep` (added).
+
+### 2026-12-08 — 14.7.1 to 14.7.5: repairs, tools, data fixes asked for by the user
+**What was done** — Pasted-path repair at load (`repair_pasted_paths`, lone `\` -> `\\`, dated copy first);
+`config_typos`, `config_notes`, `warn_low_space`; commands `versions` (`--compare`, `--extract`), `export`, `bundle`,
+`testrules`, `space`, `schema`, `repair`, `status --problems`; versions reported on the NAS (`note_version_on_nas`);
+shared-settings fixes. User data (all with copies, in `docs/DATA_CHANGES.md`): removed `The Legend of Zelda - Ocarina
+of Time (2026)` (Process eglantine; the lichii one stays); Pokopia Source
+`D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\save\account`, Process `Recompia` (Claude's pick from `Recompia.exe`;
+the user only said "a different process"); 16 duplicate keys removed from 13 entries.
+**Decisions made** — Relaxed rules (user, 2026-12-06/07): program files in the live folder may change with a dated
+backup; user data only through `edit_games_json` with a copy, every removal logged. Holiday mode low priority.
+**Open threads** — Pokopia duplicate entry (TODO 98); Sonic 4 ep2 (TODO 122).
+**Errors** — Heredocs halve backslashes (broke patch strings); patch scripts are written with the Write tool since.
+
+### 2026-12-09 — Audit: have any saves been lost? (answer: no)
+**What was done** — Every NAS game folder compared with Games.json and its own record (read only).
+**Decisions made** — Nothing deleted. Results: Smash N64 / Sonic 4 ep1 / ep2 NAS copies empty since 2026-10-19
+(`repair --fix` refills the first two); 26 folders made July-September and never filled (TESTING 3b); old `zEmu_*`
+folders kept; BloonsTD6, Braid, Blue Prince, PEAK, Sifu in no Games.json copy since 2026-10-29; the 14 PS2 games have no
+NAS folder until their first backup.
+**Open threads** — User tidies by hand (TESTING 3b); `repair --fix` (TESTING 3.2).
+**Errors** — None.
+
+## Older facts kept for reference
+- Shared settings: first NAS copies 2026-12-06 20:26 (PC) and 20:28 (Deck). On 2026-12-07 03:22 the PC took the Deck's
+  changes (2 games added, `Catagory: Telltale` on 8 games, old Source keys back on 5 emulator entries, TODO 95).
 - Document copies from before the 2026-12-07 edits: `Backups\Docs\pre-docfix-20261207-0317`.
-- `V14-GUIDE.txt` got section 18 after the 14.7.1 package was built: build the next package from the live guide
-  (copy from before: `Backups\Docs\pre-guide-20261207-0328`).
-- The user set `ProgressAfterSeconds: 3`; `SwitchUnify` is false.
-
-## In progress
-- **The user ran the first real Sync all on 2026-12-09 01:53** (56 uploaded, 1 fetched, 179 the same). Two problems:
-  `zEmu_GC - Dolphin` (stopped by an empty folder Windows would not remove: fixed in 14.7.6, the next Sync all
-  completes it) and `Sonic 4 ep2` (TODO item 122). Zelda Tears of the Kingdom's upload was too slow (item 124).
-- **Stray keys after the first share**: removed on the PC on 2026-12-08 (16 keys, `docs/DATA_CHANGES.md`); the
-  removal is shared, so the Deck should drop them at its next start. Not checked on the Deck.
-- **Steam Deck**: on 14.7.0. Next: Upgrade to 14.8.5 there, then a Sync all and one launch.
-- **Switch phase 2**: answer recorded as Eden; nothing applied. Next: step 1 of `docs/SWITCH_UNIFY_PLAN.md`
-  (read-only report) when agreed.
-- **Manic Emu iCloud sync**: design only (docs/DESIGN_NOTES.md). Next: NAS Docker answer.
-
-## Waiting on the user
-- **Hands-on testing: `docs/TESTING.md`** (sections 2-8 first). Nothing was tried on the user's screen since 14.6.1.
-- The user linked about 27 games with `romm link --all` and synced them (2026-12-09). Open: TODO 140-144.
-- **Grouped backup folders** (14.8.0) are installed but NOT applied. Order: upgrade the Deck to 14.8.0, start its menu
-  once with the NAS reachable, then `python savemanager.py layout --apply` on the PC, then on the Deck. Until then
-  `--apply` refuses. Rolling the PC back below 14.8.0 after applying needs `layout --undo` first.
-- RomM: paired on the PC on 2026-12-09 (RomM 5.4.1, 940 ROMs); Castlevania SOTN linked and sent by the user. Next: the
-  user runs `romm link --all` (14.8.4), `romm list`, `romm sync`. Older notes: on the PC `python savemanager.py romm pair` (the user creates a
-  Client API Token in RomM and types the 8-digit pairing code; Claude never handles the token), then `romm link`,
-  `romm list`, `romm sync`. `RomM.json` is local and git-ignored.
-- Deck (the user tests later): Upgrade to 14.8.2 (menu U; `romm.py` appears at the first start after it), then gaming
-  mode: does the menu show, does the D-pad move it, is the text big enough, do RECENT GAMES and the conflict screen work.
-- Games.json gained the entry `zEmu_PS2 - PCSX2 folder card` on 2026-12-09 (14 `PS2 - ...` games; copy from before:
-  `Backups\Games.json\Games.json.bak-20261209-025542`). The old whole-folder PCSX2 entries are still there too.
-- Which of the fifteen offered items (TODO 125-139) to build first; RetroAchievements needs the user's aim and key.
-- `repair --fix` (or Tools) on the PC: refills the empty NAS copies of Smash N64 and Sonic 4 ep1 and removes two old
-  upload markers. Listed on 2026-12-09, not run: it writes to the NAS backups, so it waits for a yes.
-- Gaming mode: upgrade the Deck, add `GameSaveManager.sh` as a non-Steam game, start it in gaming mode and say what
-  happens (does the menu show, does the D-pad move it, is the text big enough).
-- The four questions at the top of "The user's priorities, 2026-12-09" in docs/TODO.md (items 107-110), then which of
-  the buildable ones (111-121) comes first.
-- `Sonic 4 ep2` is stuck (TODO item 122): which side holds the right save?
-- Which of `Pokopia` / `Pokemon Pokopia Recomp` stays (TODO item 98)? `Recompia` was confirmed as Pokopia's process.
-- Which of the six open items of the fourth batch to build next (TODO items 99, 101-105).
-- The first real preview (TODO item 106): two games would be fetched from the PC's own NAS copy; about 60 new
-  per-title games wait for their first backup. Look, then run Sync all.
-- Status on the PC (2026-12-07 03:22) listed 5 local backups waiting to upload and 3 unfinished uploads (Blue Dragon
-  Recomp, ONE PIECE Grand Gourmet, The Blood of Dawnwalker): run Sync all.
-- `NasConnect.bat`: write it or drop it from `PROGRAM_FILES` (TODO item 91).
-- Untrack the title JSON files and `__pycache__` in git? (TODO item 92.)
-- PCSX2: whether Folder memory cards are available (Settings > Memory Cards).
-
-## Notes
-- Not tried on the user's screen: the menus (game menu 11 and 12, the new Tools items), What's new, pasting a path
-  into the real Games.json, a backup, a launch, anything on the Deck. Run for real on the PC by Claude: `upgrade`,
-  `status`, `status --problems`, `versions`, `testrules`, `syncall --preview` (all read only). The user installed
-  14.7.3 from the menu themselves at 03:30.
+- The user set `ProgressAfterSeconds: 3`; `SwitchUnify` is false. Switch phase 2 answer recorded as Eden; nothing applied.
+- Manic Emu iCloud sync: design only (`docs/DESIGN_NOTES.md`); the iCloud folder is read-only for this program.

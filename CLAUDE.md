@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.5
+# CLAUDE.md — Game Save Manager 14.8.6
 
-Program version: `__version__` in `savemanager.py` (14.8.5). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.6). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -61,6 +61,10 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
 - A game's backup folder is always found with `game_dir(root, name)` and a backup root is always walked with
   `game_folders(root)` (14.8.0, grouped folders): never build `root / safe_name(name)` or call `root.iterdir()`.
+- The NAS program folders are always found with `nas_dir(primary, NAS_SETTINGS | SHARED_FOLDER | NAS_UPDATES)` (14.8.6:
+  they may live in one `_GameSaveManager/` folder): never build `primary / NAS_SETTINGS`.
+- `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
+  decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - A new program file must be added to `PROGRAM_FILES` (and to `FILES` in `tests/run_all.py`); the installer that copies
   files is the OLD version's, so 14.8.2 reads the new version's list and restores a missing file at start.
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up to the NAS or commit it.

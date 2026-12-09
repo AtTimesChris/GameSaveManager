@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.5"
+__version__ = "14.8.6"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3334,7 +3334,12 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
                         return False
 
         log.info("Step 3/3: looking for a newer save from another device ...")
-        return pre_launch_check(game, settings, platform, device_name) is not False
+
+        if pre_launch_check(game, settings, platform, device_name) is False:
+            return False
+
+        romm_auto_sync(settings, platform, [game], "before the game")       # 14.8.6: off unless RommAutoSync is on
+        return True
 
     skip_checks = bool(game.get("SkipLaunchChecks") or settings.get("SkipLaunchChecks"))
 
@@ -3456,6 +3461,9 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         notify(name, notes.get(result, str(result)) + " NAS: " + str(nas_status))
     except Exception:
         log.exception("Post-game backup FAILED")
+
+    if result in ("backed_up", "unchanged"):
+        romm_auto_sync(settings, platform, [game], "after the game")        # 14.8.6: off unless RommAutoSync is on
 
     show_status("Done.")
     close_progress()
@@ -4099,6 +4107,7 @@ SETTING_ITEMS = [
     ("Warn if the other device is playing the same game", None, "PlayingWarning", "bool", "default on"),
     ("Holiday mode: local backups only, no NAS (all devices)", None, "HolidayMode", "bool", "default off; Sync when home"),
     ("Share Games.json, MyIDs and title lists through the NAS", None, "SharedConfig", "bool", "default on; this device only"),
+    ("Sync linked saves with RomM by itself", None, "RommAutoSync", "bool", "default off; after Sync all, before and after a Steam launch"),
 ]
 
 
@@ -4267,6 +4276,75 @@ def read_version(path):
 
 
 NAS_UPDATES = "_GameSaveManager updates"        # on the NAS: packages one device installed, for the other device
+# 14.8.6: the three program folders on the NAS can live together in one <NAS>/_GameSaveManager/ (settings, shared,
+# updates). 'layout --apply' moves them once every device runs 14.8.6 or newer; until then the old names are used.
+NAS_PROGRAM_DIR = "_GameSaveManager"
+NAS_PROGRAM_SUBS = {"_GameSaveManager settings": "settings", "_GameSaveManager shared": "shared", "_GameSaveManager updates": "updates"}
+PROGRAM_DIR_MIN_VERSION = "14.8.6"
+
+
+def nas_dir(primary, old_name):
+    """
+    Where one of the program's NAS folders is: <NAS>/_GameSaveManager/<settings|shared|updates> once moved there,
+    otherwise <NAS>/<old name>. Decided per folder, so a half-finished move never hides a folder.
+    """
+    primary = Path(primary)
+    new = primary / NAS_PROGRAM_DIR / NAS_PROGRAM_SUBS[old_name]
+
+    try:
+        if new.is_dir():
+            return new
+
+        if (primary / old_name).is_dir():
+            return primary / old_name
+
+        if (primary / NAS_PROGRAM_DIR).is_dir():
+            return new
+    except OSError:
+        pass
+
+    return primary / old_name
+
+
+def program_folder_moves(primary):
+    """[(from, to)] for the program folders on the NAS that are still under their old names (read only)."""
+    moves = []
+
+    for old, sub in NAS_PROGRAM_SUBS.items():
+        source, target = Path(primary) / old, Path(primary) / NAS_PROGRAM_DIR / sub
+
+        try:
+            if source.is_dir() and not target.exists():
+                moves.append((source, target))
+        except OSError:
+            pass
+
+    return moves
+
+
+def devices_behind(settings, platform, primary, device_name, minimum):
+    """The other devices this Games.json names that have not reported `minimum` or newer on the NAS, as text."""
+    seen = {name: version for name, version, _ in other_device_versions(settings, platform, primary)} if primary and reachable(primary) else {}
+    expected = [str(n) for n in settings.get("DeviceNames", {}).values() if str(n) != device_name]
+    return [f"{n} ({seen.get(safe_name(n), 'has not reported a version yet')})" for n in expected
+            if version_key(seen.get(safe_name(n), "0")) < version_key(minimum)]
+
+
+def romm_auto_sync(settings, platform, games, when=""):
+    """
+    14.8.6: with 'RommAutoSync' on and this device paired with RomM (RomM.json), syncs the linked games among
+    `games` without asking (romm.auto_sync). Anything that goes wrong is only logged: it never stops a launch or a sync.
+    """
+    if not settings.get("RommAutoSync", False) or not (SCRIPT_DIR / "RomM.json").is_file():
+        return None
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import romm
+        return romm.auto_sync(sys.modules[__name__], settings, platform, games, when)
+    except Exception as error:
+        log.warning("RomM auto sync skipped (%s)", error)
+        return None
 
 
 def nas_update_folders(config, platform):
@@ -4277,7 +4355,7 @@ def nas_update_folders(config, platform):
         return ()
 
     if primary and reachable(primary):
-        return (primary / NAS_UPDATES,)
+        return (nas_dir(primary, NAS_UPDATES),)
 
     return ()
 
@@ -5023,6 +5101,19 @@ def cmd_layout(args, config, platform):
 
     if getattr(args, "undo", False):
         for label, root in roots:
+            for old, sub in NAS_PROGRAM_SUBS.items():          # 14.8.6: the program folders go back to their old names
+                try:
+                    if (root / NAS_PROGRAM_DIR / sub).is_dir() and not (root / old).exists():
+                        os.rename(root / NAS_PROGRAM_DIR / sub, root / old)
+                        print(f"  {label}: {NAS_PROGRAM_DIR}/{sub} -> {old}")
+                except OSError as error:
+                    print(f"  {label}: {NAS_PROGRAM_DIR}/{sub} could not be moved back ({error})")
+
+            try:
+                (root / NAS_PROGRAM_DIR).rmdir()
+            except OSError:
+                pass
+
             back = failed = 0
 
             for sub in sorted({sub for _, sub in backup_groups(root)}):
@@ -5080,17 +5171,24 @@ def cmd_layout(args, config, platform):
         for sub in sorted(counts):
             print(f"     {counts[sub]:>4}  ->  {sub}/")
 
+    nas_root = next((root for label, root in roots if label == "NAS"), None)
+    program_moves = program_folder_moves(nas_root) if nas_root else []
+
+    if program_moves:
+        print(f"  NAS program folders: {len(program_moves)} would move into {NAS_PROGRAM_DIR}/ ("
+              + ", ".join(f"{s.name} -> {t.parent.name}/{t.name}" for s, t in program_moves)
+              + f"); needs every device on {PROGRAM_DIR_MIN_VERSION} or newer")
+
     if not apply:
         print("\n  Nothing was changed. To do it:  layout --apply   (after every device runs "
               f"{LAYOUT_MIN_VERSION} or newer).  To go back later:  layout --undo")
         return 0
 
     # every other device this Games.json names must have reported a new enough version on the NAS
-    if not getattr(args, "no_other_device", False):
-        seen = {name: version for name, version, _ in other_device_versions(settings, platform, primary)} if primary and reachable(primary) else {}
-        expected = [str(n) for n in settings.get("DeviceNames", {}).values() if str(n) != device_name]
-        behind = [f"{n} ({seen.get(safe_name(n), 'has not reported a version yet')})" for n in expected
-                  if version_key(seen.get(safe_name(n), "0")) < version_key(LAYOUT_MIN_VERSION)]
+    alone = getattr(args, "no_other_device", False)
+
+    if not alone:
+        behind = devices_behind(settings, platform, primary, device_name, LAYOUT_MIN_VERSION)
 
         if behind:
             print(f"\n  Not done: {', '.join(behind)} must run {LAYOUT_MIN_VERSION} or newer first (upgrade it and start its menu once "
@@ -5124,6 +5222,22 @@ def cmd_layout(args, config, platform):
 
         plog.info("LAYOUT   %s grouped by %s: %d folder(s) moved, %d not", root, device_name, moved, failed + len([m for m in moves if m[2]]))
         print(f"  {label}: {moved} folder(s) moved." + (f" {failed} could not be moved (still used where they are)." if failed else ""))
+
+    if program_moves:
+        behind = [] if alone else devices_behind(settings, platform, primary, device_name, PROGRAM_DIR_MIN_VERSION)
+
+        if behind:
+            print(f"  NAS program folders not moved yet: {', '.join(behind)} must run {PROGRAM_DIR_MIN_VERSION} or newer "
+                  f"first (an older version would make the old folders again). Run  layout --apply  again after that.")
+        else:
+            for source, target in program_moves:
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(source, target)
+                    plog.info("LAYOUT   %s -> %s", source, target)
+                    print(f"  NAS: {source.name} -> {NAS_PROGRAM_DIR}/{target.name}")
+                except OSError as error:
+                    print(f"  NAS: {source.name} could not be moved ({error}) - it stays where it is and is still used")
 
     print("  Done. The other device moves its own local folder the same way:  layout --apply")
     return 0
@@ -5557,6 +5671,7 @@ def cmd_syncall(args, config, platform):
     except Exception as error:
         log.warning("Could not compare the file rules with the other device (%s).", error)
 
+    romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
     return 1 if failed else 0
 
 
@@ -6159,7 +6274,7 @@ def cmd_status(args, config, platform):
         print("  Shared settings: off on this device (SharedConfig).")
     elif nas_ok:
         try:
-            with open(Path(primary) / SHARED_FOLDER / "last-change.json", "r", encoding="utf-8") as f:
+            with open(nas_dir(primary, SHARED_FOLDER) / "last-change.json", "r", encoding="utf-8") as f:
                 last = json.load(f)
             print(f"  Shared settings: on. Last change: {last.get('file')} by {last.get('device')} at {last.get('when')}.")
         except (OSError, ValueError):
@@ -7051,7 +7166,7 @@ def all_playtime(settings, platform):
         primary, _ = get_roots(settings, platform)
 
         if primary and reachable(primary):
-            for folder in sorted((Path(primary) / NAS_SETTINGS).iterdir()):
+            for folder in sorted(nas_dir(primary, NAS_SETTINGS).iterdir()):
                 if not folder.is_dir() or folder.name == safe_name(device_name):
                     continue
 
@@ -8486,7 +8601,7 @@ def shared_folder(settings, platform):
     if not primary or not reachable(primary):
         return None
 
-    return primary / SHARED_FOLDER
+    return nas_dir(primary, SHARED_FOLDER)
 
 
 def _read_json(path, notes_allowed=False):
@@ -8687,7 +8802,7 @@ def note_version_on_nas(settings, platform, primary=None):
         if not primary:
             return
 
-        target = Path(primary) / NAS_SETTINGS / safe_name(get_device_name(settings, platform)) / "version.json"
+        target = nas_dir(primary, NAS_SETTINGS) / safe_name(get_device_name(settings, platform)) / "version.json"
 
         try:
             with open(target, "r", encoding="utf-8") as f:
@@ -8708,7 +8823,7 @@ def other_device_versions(settings, platform, primary):
     me = safe_name(get_device_name(settings, platform))
 
     try:
-        for folder in sorted((Path(primary) / NAS_SETTINGS).iterdir()):
+        for folder in sorted(nas_dir(primary, NAS_SETTINGS).iterdir()):
             if folder.is_dir() and folder.name != me and (folder / "version.json").is_file():
                 with open(folder / "version.json", "r", encoding="utf-8") as f:
                     data = json.load(f)
@@ -9004,7 +9119,7 @@ def write_rules_to_nas(config, platform):
     if not primary or not reachable(primary):
         return None
 
-    target = primary / NAS_SETTINGS / safe_name(get_device_name(settings, platform)) / RULES_FILE
+    target = nas_dir(primary, NAS_SETTINGS) / safe_name(get_device_name(settings, platform)) / RULES_FILE
     write_json_atomic(target, game_rules(config), ensure_ascii=False)
     return target
 
@@ -9019,12 +9134,12 @@ def rules_differences(config, platform):
     me = safe_name(get_device_name(settings, platform))
     found = []
 
-    if not primary or not reachable(primary) or not (primary / NAS_SETTINGS).is_dir():
+    if not primary or not reachable(primary) or not nas_dir(primary, NAS_SETTINGS).is_dir():
         return found
 
     mine = game_rules(config)
 
-    for folder in sorted((primary / NAS_SETTINGS).iterdir()):
+    for folder in sorted(nas_dir(primary, NAS_SETTINGS).iterdir()):
         if not folder.is_dir() or folder.name == me or not (folder / RULES_FILE).is_file():
             continue
 
@@ -9058,7 +9173,7 @@ def backup_settings_to_nas(settings, platform):
         if not primary or not reachable(primary):
             return None
 
-        device_folder = primary / NAS_SETTINGS / safe_name(get_device_name(settings, platform))
+        device_folder = nas_dir(primary, NAS_SETTINGS) / safe_name(get_device_name(settings, platform))
         target = device_folder / datetime.now().strftime("%Y-%m-%d")
         files = [SCRIPT_DIR / name for name in SETTINGS_FILES]
         files += sorted((SCRIPT_DIR / "State").glob("*.json")) if (SCRIPT_DIR / "State").is_dir() else []

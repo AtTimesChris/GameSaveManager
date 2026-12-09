@@ -1,6 +1,13 @@
-# RomM link plan — Game Save Manager 14.8.5
+# RomM link plan — Game Save Manager 14.8.6
 
-Status: **Steps 1 to 4 built in 14.8.1 for single-file saves** (`romm.py`; the user chose two-way on 2026-12-09). Tested
+Status (14.8.6): **steps 1 to 5 built.** Paired with the user's RomM 5.4.1 on 2026-12-09; about 27 single-file saves
+linked and sent. 14.8.6 adds folder saves as one zip (step 5: `zip_bytes` is stored, sorted, fixed date, so the same
+files give the same MD5 on every device; `zip_targets` refuses names that leave the save folder), `RommAutoSync`
+(after Sync all, before and after a Steam launch; `AUTO_TIMEOUT` 8 s) and GONE HERE (synced before, missing here: never
+fetched without the user's F). A link records `kind` (file / zip); a link without one is from before 14.8.6 = file.
+Open: whether RomM's own player reads `.mcd` / `.gci` as stored (TESTING 12.15). History below.
+
+Earlier status: **Steps 1 to 4 built in 14.8.1 for single-file saves** (`romm.py`; the user chose two-way on 2026-12-09). Tested
 against a stand-in server that follows RomM 5.4.1's own API description (read from the user's server, `/openapi.json`,
 without signing in); **never run against the real server with a token**. Open: folder saves (step 5), syncing after
 each backup, the Deck. First real use: `romm pair`, `romm link "<game>"`, then `romm list` (changes nothing) before

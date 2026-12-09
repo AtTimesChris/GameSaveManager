@@ -1,5 +1,23 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.6
+  NEW     RomM: a save that is a folder of files (Switch games, the PS2 folder card) can now be linked. It is sent as
+          one zip and unpacked into the save folder when fetched; the save here is backed up first (Versions), a
+          file here that the zip does not have is left alone, and a zip that would write outside the save folder is
+          refused. Memory cards linked before keep going as the file itself. Use  romm link --all  again to link them.
+  NEW     Settings item 21 "Sync linked saves with RomM by itself" (RommAutoSync, default off): after Sync all, and
+          before and after a game started through Steam, the linked games are synced without a question. A save
+          changed on both sides is only logged (choose with  romm sync); RomM not reachable = one log line.
+  NEW     The three program folders on the NAS (_GameSaveManager settings / shared / updates) can live together in
+          one _GameSaveManager folder (settings, shared, updates).  layout --apply  moves them once every device runs
+          14.8.6 or newer;  layout --undo  puts them back. Until then the old folders are used, as before.
+  NEW     RomM: a linked save that was synced before and is gone from this device since (a card you deleted or
+          merged) shows as GONE HERE. It is never fetched back by itself (sync --yes and the automatic sync leave
+          it); romm sync asks: F = fetch RomM's copy, Enter = leave it gone.
+  FIX     RomM link --all: the GameCube code GKLE is The Lord of the Rings: The Return of the King.
+  DATA    2026-12-09: the grouped backup layout was applied on the NAS and the PC's local folder (layout --apply,
+          71 folders each moved into Emu/...; renames only, nothing copied or deleted; layout --undo reverses it).
+
 14.8.5
   NEW     Upgrade (menu U) shows one line: the newest version found, if it is newer than yours. "A" lists every
           version once each (newest first, marked newer / installed now / older), to go back to an older one. The
@@ -235,4 +253,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.5: savemanager.py and this file.
+  Files changed in 14.8.6: romm.py, savemanager.py and this file.

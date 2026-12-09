@@ -322,12 +322,16 @@ GAMING MODE ON THE STEAM DECK  (14.7.7)
 GET THE OTHER DEVICE'S SAVE NOW  (14.8.1)
   Game menu 14, or:  python savemanager.py pullnow "<game>"   Your save is kept in Versions first.
 
-ROMM  (14.8.1, single-file emulator saves, both ways)
-  python savemanager.py romm pair            address of your RomM and an 8-digit pairing code from RomM
+ROMM  (14.8.1, emulator saves, both ways; folder saves as a zip since 14.8.6)
+  python savemanager.py romm pair            address of your RomM and the pairing code RomM shows (7PR2-3TF6)
   python savemanager.py romm link "<game>"   choose the ROM a save belongs to
+  python savemanager.py romm link --all      suggestions for every game that can be linked; confirm in one go
   python savemanager.py romm list            what would be sent or fetched; changes nothing
   python savemanager.py romm sync            send newer saves, fetch newer ones (asks first)
   Before a save is fetched from RomM the one here is backed up. RomM.json stays on this device only.
+  A save kept in a folder (Switch, PS2 folder card) goes to RomM as one zip and is unpacked when fetched.
+  GONE HERE = synced before but deleted on this device since: never fetched back unless you press F in romm sync.
+  Settings item 21 (RommAutoSync, off by default): sync by itself after Sync all and around a Steam launch.
 
 SHARED SETTINGS  (14.7.0)   T More tools > "Share settings now", or: python savemanager.py share
   Games.json, MyIDs.json, Categories.json, SwitchTitles.json and EmulatorTitles.json are kept in step
