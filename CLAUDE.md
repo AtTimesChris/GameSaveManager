@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.7.7
+# CLAUDE.md — Game Save Manager 14.8.0
 
-Program version: `__version__` in `savemanager.py` (14.7.7). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.0). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -53,12 +53,14 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~8,750 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
+- `savemanager.py` (~9,050 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
   launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
   (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
+- A game's backup folder is always found with `game_dir(root, name)` and a backup root is always walked with
+  `game_folders(root)` (14.8.0, grouped folders): never build `root / safe_name(name)` or call `root.iterdir()`.
 - Games.json writes go only through `edit_games_json` (plus `repair_pasted_paths` at load and the shared-settings
   merge, both with a dated copy first).
 
@@ -70,6 +72,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 | Planned features and ideas | `docs/TODO.md` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
+| RomM link (calls, steps, open decisions) | `docs/ROMM_PLAN.md` |
 | Data flow, backup layout, expansion, Progress, upgrade | `docs/ARCHITECTURE.md` |
 | Permissions and approval scope | `AGENTS.md` §2 |
 | Copying to / isolating the test workspace | `AGENTS.md` §3 + `.agents/skills/safe-staging` |

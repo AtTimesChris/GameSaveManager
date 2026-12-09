@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.7.7"
+__version__ = "14.8.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1381,9 +1381,9 @@ def helper_target(settings, platform, backup_root, game_name, device_name):
     primary, fallback = get_roots(settings, platform)
 
     if fallback and reachable(fallback):
-        return fallback / safe_name(game_name), ""
+        return game_dir(fallback, game_name), ""
 
-    return backup_root / safe_name(game_name), safe_name(device_name)
+    return game_dir(backup_root, game_name), safe_name(device_name)
 
 
 def ensure_helpers(game, game_folder, tag, source, platform):
@@ -1487,7 +1487,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
 
-    game_folder = backup_root / safe_name(name)
+    game_folder = game_dir(backup_root, name)
     current = game_folder / "Current"
     versions = game_folder / "Versions"
     meta = read_meta(game_folder)
@@ -1832,7 +1832,7 @@ def collect_restore_points(game, roots):
     points = {}
 
     for where, root in roots:
-        game_folder = root / safe_name(game["Name"])
+        game_folder = game_dir(root, game["Name"])
 
         if not game_folder.exists():
             continue
@@ -1906,7 +1906,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
     active_root, _ = choose_backup_root(settings, platform)
 
     if dest_files and active_root:
-        snap = (active_root / safe_name(game["Name"]) / "Versions"
+        snap = (game_dir(active_root, game["Name"]) / "Versions"
                 / make_stamp(safe_name(device_name) + "__PreRestore"))
 
         while snap.exists():                 # two restores in the same second must not share (and overwrite) a snapshot
@@ -1965,7 +1965,7 @@ def pin_version_menu(game, config, platform):
     folders = []
 
     for root in get_roots(settings, platform):
-        versions = root / safe_name(game["Name"]) / "Versions" if root else None
+        versions = game_dir(root, game["Name"]) / "Versions" if root else None
 
         if versions and reachable(versions):
             folders = sorted((f for f in versions.iterdir() if f.is_dir() and not f.name.endswith(".partial")),
@@ -2006,7 +2006,7 @@ def find_last_prerestore(game, settings, platform, device_name):
     best = None
 
     for root in get_roots(settings, platform):
-        versions = root / safe_name(game["Name"]) / "Versions" if root else None
+        versions = game_dir(root, game["Name"]) / "Versions" if root else None
 
         if not versions or not reachable(versions):
             continue
@@ -2183,7 +2183,7 @@ def cmd_restore(args, config, platform):
     active_root, _ = choose_backup_root(settings, platform)
 
     if active_root:
-        digest = read_meta(active_root / safe_name(game["Name"])).get("digest")
+        digest = read_meta(game_dir(active_root, game["Name"])).get("digest")
 
         if digest:
             set_base(device_name, game["Name"], digest)
@@ -2509,7 +2509,7 @@ def sync_game_folder(local_game, primary, device_name):
     One game: push the local (fallback) backup to the NAS when that is safe.
     Returns (status, game name); status is pushed, same, nas_newer or conflict.
     """
-    main_game = primary / local_game.name
+    main_game = game_dir(primary, local_game.name)
     game_name = read_meta(local_game).get("game") or local_game.name
     base = get_base(device_name, game_name)
     local_digest = current_digest(local_game, game_name)
@@ -2610,7 +2610,7 @@ def cmd_sync(args, config, platform):
     conflicts = []
     failed = []
     stale = 0
-    folders = [f for f in sorted(fallback.iterdir()) if (f / "Current").exists()]
+    folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
 
     with Progress("Sending local backups to the NAS", total=len(folders)) as bar:
         for number, local_game in enumerate(folders, start=1):
@@ -2751,7 +2751,7 @@ def pre_launch_check(game, settings, platform, device_name):
         log.warning("Main backup folder (NAS) not reachable - skipping the cloud check.")
         return True
 
-    game_folder = root / safe_name(name)
+    game_folder = game_dir(root, name)
     current = game_folder / "Current"
 
     if not current.exists():
@@ -3149,10 +3149,9 @@ def seed_before_backup(game, settings, platform, primary, fallback):
     if not (primary and fallback and reachable(primary)):
         return
 
-    name = safe_name(game["Name"])
-
     try:
-        run_with_timeout(lambda: seed_local_from_nas(game, settings, platform, fallback / name, primary / name),
+        run_with_timeout(lambda: seed_local_from_nas(game, settings, platform, game_dir(fallback, game["Name"]),
+                                                     game_dir(primary, game["Name"])),
                          float(settings.get("NasPushSeconds", 25)) * 2)
     except Exception:
         log.exception("Could not fetch the NAS copy first (continuing without it)")
@@ -3183,7 +3182,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
     show_status(f"Saved. Uploading to the NAS (up to {budget:.0f} seconds) ...")
     name = game["Name"]
     finished, status = run_with_timeout(
-        lambda: push_to_nas(name, fallback / safe_name(name), primary / safe_name(name), device_name), budget)
+        lambda: push_to_nas(name, game_dir(fallback, name), game_dir(primary, name), device_name), budget)
 
     if not finished:
         stage = UPLOAD["stage"]
@@ -3197,7 +3196,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
         keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))
         v_budget = float(settings.get("NasVersionSeconds", 10))
         done, _ = run_with_timeout(
-            lambda: push_versions(fallback / safe_name(name), primary / safe_name(name), keep), v_budget)
+            lambda: push_versions(game_dir(fallback, name), game_dir(primary, name), keep), v_budget)
 
         if not done:
             log.info("Older versions are still copying to the NAS - they will finish later. The latest save is already there.")
@@ -3308,7 +3307,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
             return True
 
         primary, fallback = get_roots(settings, platform)
-        local_game = fallback / safe_name(name) if fallback else None
+        local_game = game_dir(fallback, name) if fallback else None
         warn_if_clock_off(primary)
 
         # A save that was only backed up locally last time goes to the NAS first.
@@ -3316,11 +3315,11 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
             log.info("Step 2/3: sending the save that was waiting for the NAS ...")
             budget = float(settings.get("NasPushSeconds", 25))
             finished, status = run_with_timeout(
-                lambda: push_to_nas(name, local_game, primary / safe_name(name), device_name), budget)
+                lambda: push_to_nas(name, local_game, game_dir(primary, name), device_name), budget)
             log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
 
         if game.get("PlayingWarning", settings.get("PlayingWarning", True)):
-            other = playing_elsewhere(primary / safe_name(name), device_name)
+            other = playing_elsewhere(game_dir(primary, name), device_name)
 
             if other:
                 log.warning("%s says it is playing %s right now (since %s).", other[0], name, other[1])
@@ -3400,7 +3399,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
     if primary_root and game.get("PlayingWarning", settings.get("PlayingWarning", True)):
         try:
-            stop_playing = start_playing_marker(primary_root / safe_name(name), device_name)
+            stop_playing = start_playing_marker(game_dir(primary_root, name), device_name)
         except Exception:
             log.exception("Could not write the 'playing now' marker (carrying on)")
 
@@ -3530,11 +3529,11 @@ def backup_group(games, settings, platform, device_name):
                 log.warning("Out of upload time - the rest is copied to the NAS next time.")
                 break
 
-            if not (fallback / safe_name(name) / "Current").exists():
+            if not (game_dir(fallback, name) / "Current").exists():
                 continue
 
             finished, status = run_with_timeout(
-                lambda: push_to_nas(name, fallback / safe_name(name), primary / safe_name(name), device_name), remaining)
+                lambda: push_to_nas(name, game_dir(fallback, name), game_dir(primary, name), device_name), remaining)
 
             if not finished:
                 log.warning("Upload still running for %s - stopped waiting.", name)
@@ -4581,7 +4580,7 @@ def analyze_for_pull(game, settings, platform, device_name, root):
         return "nopath", {}
 
     name = game["Name"]
-    game_folder = root / safe_name(name)
+    game_folder = game_dir(root, name)
     current = game_folder / "Current"
 
     if not current.exists():
@@ -4698,6 +4697,281 @@ def analyze_many(games, settings, platform, device_name, root, label):
     return results
 
 
+# ----------------------------------------------------------------------
+# 14.8.0  Grouped backup folders: <root>/Emu/Switch/Switch - Metroid Dread instead of everything in one folder
+# ----------------------------------------------------------------------
+# A backup root (the NAS folder, the local folder) is grouped when it holds LAYOUT_FILE. That file lists
+# [name prefix, sub folder] pairs. A game whose name starts with a prefix lives in <root>/<sub folder>/<game>;
+# every other game stays directly in the root, as before. A game that has not been moved yet is still found in
+# the root, so a half-finished move, or a device that has only moved the NAS, never loses sight of a backup.
+# Versions before 14.8.0 do not know any of this: every device must run 14.8.0 or newer before a root is grouped.
+LAYOUT_FILE = "_GameSaveManager layout.json"
+LAYOUT_MIN_VERSION = "14.8.0"
+_LAYOUT_CACHE = {}                     # str(root) -> (when read, groups)
+LAYOUT_CACHE_SECONDS = 60              # a root grouped by the other device is noticed within a minute
+
+
+def backup_groups(root):
+    """[(prefix, sub folder)] for a grouped root (longest prefix first), [] for a root that is not grouped."""
+    key = str(root)
+    cached = _LAYOUT_CACHE.get(key)
+
+    if cached and time.time() - cached[0] < LAYOUT_CACHE_SECONDS:
+        return cached[1]
+
+    groups = []
+
+    try:
+        with open(Path(root) / LAYOUT_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        for pair in data.get("groups", []):
+            if isinstance(pair, list) and len(pair) == 2 and all(isinstance(x, str) and x.strip() for x in pair):
+                sub = "/".join(safe_name(part) for part in pair[1].replace("\\", "/").split("/") if part.strip())
+
+                if sub and not sub.startswith(("_", ".")):
+                    groups.append((pair[0], sub))
+
+        groups.sort(key=lambda pair: len(pair[0]), reverse=True)
+    except (OSError, ValueError, AttributeError):
+        groups = []
+
+    _LAYOUT_CACHE[key] = (time.time(), groups)
+    return groups
+
+
+def group_for(root, leaf):
+    """The sub folder a game folder belongs in on this root, or None."""
+    for prefix, sub in backup_groups(root):
+        if leaf.startswith(prefix):
+            return sub
+
+    return None
+
+
+def game_dir(root, game_name):
+    """
+    Where a game's backups are under a backup root. Not grouped: <root>/<game>, exactly as before 14.8.0.
+    Grouped: <root>/<sub folder>/<game>, unless the game is still in the root because it has not been moved yet.
+    """
+    root = Path(root)
+    leaf = safe_name(game_name)
+    sub = group_for(root, leaf)
+
+    if not sub:
+        return root / leaf
+
+    nested = root / sub / leaf
+
+    try:
+        if not nested.exists() and (root / leaf).exists():
+            return root / leaf
+    except OSError:
+        pass
+
+    return nested
+
+
+def game_folders(root):
+    """
+    Everything a walk through a backup root used to see: the entries directly in the root, and for a grouped root
+    the entries inside its group folders instead of the group folders themselves. Sorted by name.
+    """
+    root = Path(root)
+    subs = sorted({sub for _, sub in backup_groups(root)})
+    tops = {sub.split("/")[0] for sub in subs}
+    found = [entry for entry in root.iterdir() if entry.name not in tops]
+
+    for sub in subs:
+        try:
+            found += list((root / sub).iterdir())
+        except OSError:
+            continue
+
+    return sorted(found, key=lambda entry: entry.name.lower())
+
+
+def default_groups(config):
+    """
+    The grouping offered for this Games.json: Switch titles, each per-card / per-folder emulator and the old
+    whole-emulator entries go under Emu/. Normal games stay in the root.
+    """
+    groups = {}
+
+    for game in config.get("Games", []):
+        name = str(game.get("Name", ""))
+
+        if name.startswith("zEmu_"):
+            groups["zEmu_"] = "Emu/Whole emulators"
+        elif name.startswith("Switch - "):
+            groups["Switch - "] = "Emu/Switch"
+        elif game.get("Virtual") and " - " in name:
+            label = name.split(" - ", 1)[0]
+            groups[label + " - "] = "Emu/" + safe_name(label)
+
+    return sorted(([prefix, sub] for prefix, sub in groups.items()), key=lambda pair: (-len(pair[0]), pair[0]))
+
+
+def layout_moves(root, groups):
+    """[(from, to, why not or '')] for the game folders in the root that belong in a group folder."""
+    root = Path(root)
+    ordered = sorted(((p, s) for p, s in groups), key=lambda pair: len(pair[0]), reverse=True)
+    tops = {sub.split("/")[0] for _, sub in ordered}
+    moves = []
+
+    for entry in sorted(root.iterdir(), key=lambda e: e.name.lower()):
+        if not entry.is_dir() or entry.name.startswith(("_", ".")) or entry.name in tops:
+            continue
+
+        sub = next((s for p, s in ordered if entry.name.startswith(p)), None)
+
+        if not sub:
+            continue
+
+        target = root / sub / entry.name
+        why = ""
+
+        try:
+            marker, playing = entry / PUSH_MARKER, entry / ".playing.json"
+
+            if target.exists():
+                why = "a folder with this name is already in the group folder (look at both)"
+            elif marker.exists() and time.time() - marker.stat().st_mtime < 7200:
+                why = "an upload is in progress"
+            elif playing.exists() and time.time() - playing.stat().st_mtime < 600:
+                why = "being played right now"
+        except OSError as error:
+            why = str(error)
+
+        moves.append((entry, target, why))
+
+    return moves
+
+
+def cmd_layout(args, config, platform):
+    """
+    14.8.0  'layout': group the backup folders (Emu/Switch/..., Emu/DuckStation/...) so the backup root is not one
+    long list. Without --apply it only shows what would move. --apply moves the folders (a rename each, nothing is
+    copied or deleted) on the NAS and in this device's local folder; --undo moves them back.
+    Every device must run 14.8.0 or newer first: an older version would not find the moved backups.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    primary, fallback = get_roots(settings, platform)
+    roots = [(label, Path(root)) for label, root in (("NAS", primary), ("Local", fallback)) if root and reachable(root)]
+
+    if not roots:
+        print("No backup folder is reachable.")
+        return 1
+
+    if getattr(args, "undo", False):
+        for label, root in roots:
+            back = failed = 0
+
+            for sub in sorted({sub for _, sub in backup_groups(root)}):
+                for entry in sorted((root / sub).iterdir()) if (root / sub).is_dir() else []:
+                    try:
+                        if (root / entry.name).exists():
+                            failed += 1
+                            print(f"  {label}: {entry.name} is also in the root - left in {sub}")
+                        else:
+                            os.rename(entry, root / entry.name)
+                            back += 1
+                    except OSError as error:
+                        failed += 1
+                        print(f"  {label}: {entry.name} could not be moved back ({error})")
+
+            for sub in sorted({s for _, s in backup_groups(root)}, key=len, reverse=True):
+                for folder in (root / sub, (root / sub).parent):
+                    try:
+                        if folder != root:
+                            folder.rmdir()
+                    except OSError:
+                        pass
+
+            if not failed:
+                (root / LAYOUT_FILE).unlink(missing_ok=True)
+
+            _LAYOUT_CACHE.pop(str(root), None)
+            plog.info("LAYOUT   %s: %d folder(s) moved back to the root, %d left", root, back, failed)
+            print(f"  {label} ({root}): {back} folder(s) moved back" + (f", {failed} left where they are (the grouping stays on)" if failed else "; not grouped any more"))
+
+        return 0
+
+    plan = []
+
+    for label, root in roots:
+        groups = backup_groups(root) or [tuple(pair) for pair in default_groups(config)]
+        plan.append((label, root, groups, layout_moves(root, groups)))
+
+    apply = getattr(args, "apply", False)
+    print()
+
+    for label, root, groups, moves in plan:
+        ready = [m for m in moves if not m[2]]
+        entries = len([e for e in root.iterdir() if e.is_dir() and not e.name.startswith(("_", "."))])
+        print(f"  {label} ({root}): {entries} folders in the root now; {len(ready)} would move, {entries - len(ready)} stay"
+              + ("   [already grouped]" if backup_groups(root) else ""))
+        counts = {}
+
+        for source, target, why in moves:
+            counts[target.parent.relative_to(root).as_posix()] = counts.get(target.parent.relative_to(root).as_posix(), 0) + (0 if why else 1)
+
+            if why:
+                print(f"     not moved: {source.name} ({why})")
+
+        for sub in sorted(counts):
+            print(f"     {counts[sub]:>4}  ->  {sub}/")
+
+    if not apply:
+        print("\n  Nothing was changed. To do it:  layout --apply   (after every device runs "
+              f"{LAYOUT_MIN_VERSION} or newer).  To go back later:  layout --undo")
+        return 0
+
+    # every other device this Games.json names must have reported a new enough version on the NAS
+    if not getattr(args, "no_other_device", False):
+        seen = {name: version for name, version, _ in other_device_versions(settings, platform, primary)} if primary and reachable(primary) else {}
+        expected = [str(n) for n in settings.get("DeviceNames", {}).values() if str(n) != device_name]
+        behind = [f"{n} ({seen.get(safe_name(n), 'has not reported a version yet')})" for n in expected
+                  if version_key(seen.get(safe_name(n), "0")) < version_key(LAYOUT_MIN_VERSION)]
+
+        if behind:
+            print(f"\n  Not done: {', '.join(behind)} must run {LAYOUT_MIN_VERSION} or newer first (upgrade it and start its menu once "
+                  f"while the NAS is reachable). An older version would not find the moved backups and would upload them "
+                  f"again as new. If no other device uses this backup folder:  layout --apply --no-other-device")
+            return 1
+
+    for label, root, groups, moves in plan:
+        if not backup_groups(root):
+            write_json_atomic(root / LAYOUT_FILE, {"version": 1, "groups": [list(pair) for pair in groups],
+                                                    "applied": datetime.now().isoformat(timespec="seconds"), "by": device_name,
+                                                    "needs": LAYOUT_MIN_VERSION}, ensure_ascii=False)
+            _LAYOUT_CACHE.pop(str(root), None)
+
+        moved = failed = 0
+
+        with Progress(f"Moving folders ({label})", total=len(moves)) as bar:
+            for source, target, why in moves:
+                bar.step(source.name)
+
+                if why:
+                    continue
+
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(source, target)
+                    moved += 1
+                except OSError as error:
+                    failed += 1
+                    print(f"  {label}: {source.name} could not be moved ({error}) - it stays where it is and is still used")
+
+        plog.info("LAYOUT   %s grouped by %s: %d folder(s) moved, %d not", root, device_name, moved, failed + len([m for m in moves if m[2]]))
+        print(f"  {label}: {moved} folder(s) moved." + (f" {failed} could not be moved (still used where they are)." if failed else ""))
+
+    print("  Done. The other device moves its own local folder the same way:  layout --apply")
+    return 0
+
+
 def local_backup_waiting(local_folder, nas_folder):
     """
     14.7.7: True when a local backup still has to go to the NAS. Decided by the save's fingerprint, as Sync does:
@@ -4711,9 +4985,11 @@ def local_backup_waiting(local_folder, nas_folder):
 
     remote = read_meta(nas_folder)
 
-    if local.get("digest") and remote.get("digest"):
-        return local["digest"] != remote["digest"]
+    if local.get("digest") and remote.get("digest") and local["digest"] == remote["digest"]:
+        return False                   # the same save on both sides
 
+    # 14.8.0: a different save only waits when the local one is the newer of the two (an older local backup is
+    # simply out of date, e.g. after a newer save was fetched from the other device)
     return (local.get("last_backup") or "") > (remote.get("last_backup") or "")
 
 
@@ -4755,7 +5031,7 @@ def find_repairs(config, platform, deep=False):
     def one(game):
         try:
             name = game["Name"]
-            folder = Path(primary) / safe_name(name)
+            folder = game_dir(Path(primary), name)
             meta = read_meta(folder)
             digest = meta.get("digest")
             marker = folder / PUSH_MARKER
@@ -4771,8 +5047,9 @@ def find_repairs(config, platform, deep=False):
             nas_files = list_files(folder / "Current", include, exclude)
 
             if local_files and folder_digest(local_files) == digest:
-                if _listing(local_files) != _listing(nas_files):
-                    wrong = sorted(k for k in local_files if _listing(local_files)[k] != _listing(nas_files).get(k))
+                wrong = sorted(k for k in local_files if _listing(local_files)[k] != _listing(nas_files).get(k))
+
+                if wrong:                                   # 14.8.0: extra files on the NAS alone are not a missing save
                     return {"game": name, "kind": "refill", "folder": folder, "files": local_files, "wrong": wrong,
                             "text": f"{name}: {len(wrong)} of {len(local_files)} file(s) missing or different in the NAS copy "
                                     f"(its record matches the save on this device)"}
@@ -4886,9 +5163,9 @@ def syncall_preview(args, config, platform, primary, fallback):
     waiting = []
 
     if fallback and reachable(fallback):
-        for folder in sorted(Path(fallback).iterdir()):
+        for folder in game_folders(fallback):
             if folder.is_dir() and (folder / "Current").exists():
-                if read_meta(folder).get("last_backup") and local_backup_waiting(folder, Path(primary) / folder.name):
+                if read_meta(folder).get("last_backup") and local_backup_waiting(folder, game_dir(primary, folder.name)):
                     waiting.append(folder.name)
 
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
@@ -4969,7 +5246,7 @@ def cmd_syncall(args, config, platform):
     if getattr(args, "preview", False):                     # 14.7.5: say what would happen, do nothing
         return syncall_preview(args, config, platform, primary, fallback)
 
-    if fallback and reachable(fallback) and any((f / "Current").exists() for f in Path(fallback).iterdir()):
+    if fallback and reachable(fallback) and any((f / "Current").exists() for f in game_folders(fallback)):
         log.info("Step 1: sending saves that were waiting for the NAS ...")
         cmd_sync(argparse.Namespace(), config, platform)
         setup_logging("SyncAll", device_name)
@@ -5307,7 +5584,7 @@ def collect_versions(game, settings, platform):
         if not root or not reachable(root):
             continue
 
-        folder = Path(root) / safe_name(game["Name"]) / "Versions"
+        folder = game_dir(Path(root), game["Name"]) / "Versions"
 
         if not folder.is_dir():
             continue
@@ -5560,7 +5837,7 @@ def cmd_space(args, config, platform):
         print("That backup folder is not reachable.")
         return 1
 
-    folders = sorted(f for f in Path(root).iterdir() if f.is_dir() and not f.name.startswith(("_", ".")))
+    folders = [f for f in game_folders(root) if f.is_dir() and not f.name.startswith(("_", "."))]
     sizes = []
 
     with Progress("Measuring backups", total=len(folders)) as bar:
@@ -5743,18 +6020,18 @@ def cmd_status(args, config, platform):
     waiting, playing, unfinished = [], [], []
 
     if fallback and reachable(fallback):
-        for game_folder in sorted(Path(fallback).iterdir()):
+        for game_folder in game_folders(fallback):
             if not game_folder.is_dir():
                 continue
 
             if not read_meta(game_folder).get("last_backup"):
                 continue
 
-            if not nas_ok or local_backup_waiting(game_folder, Path(primary) / game_folder.name):     # 14.7.7
+            if not nas_ok or local_backup_waiting(game_folder, game_dir(primary, game_folder.name)):     # 14.7.7
                 waiting.append(game_folder.name)
 
     if nas_ok:
-        for game_folder in sorted(Path(primary).iterdir()):
+        for game_folder in game_folders(primary):
             if not game_folder.is_dir() or game_folder.name.startswith(("_", ".")):
                 continue
 
@@ -5831,7 +6108,7 @@ def cmd_recent(args, config, platform):
         if not root or not reachable(root):
             continue
 
-        for game_folder in root.iterdir():
+        for game_folder in game_folders(root):
             meta = read_meta(game_folder) if game_folder.is_dir() else {}
             when = meta.get("last_backup")
 
@@ -5972,6 +6249,9 @@ def tools_menu(config, platform):
                   lambda: cmd_repair(argparse.Namespace(fix=False), config, platform)))
     items.append(("Mend the NAS copies that can be mended safely",
                   lambda: cmd_repair(argparse.Namespace(fix=True), config, platform)))
+    # 14.8.0
+    items.append(("Group the backup folders (Emu/Switch/...): show what would move",
+                  lambda: cmd_layout(argparse.Namespace(apply=False, undo=False, no_other_device=False), config, platform)))
 
     while True:
         print()
@@ -6720,7 +7000,7 @@ def expand_switch(config, platform):
     for root in (primary, fallback):
         if root and reachable(root):
             try:
-                backed_up.update(f.name for f in root.iterdir() if f.is_dir() and f.name.startswith("Switch - "))
+                backed_up.update(f.name for f in game_folders(root) if f.is_dir() and f.name.startswith("Switch - "))
             except OSError:
                 pass
 
@@ -6942,7 +7222,7 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None)
                     log.warning("%s: no backup folder for a safety copy - %s's copy was left alone.", game["Name"], label)
                     continue
 
-                snapshot = backup_root / safe_name(game["Name"]) / "Versions" / make_stamp(
+                snapshot = game_dir(backup_root, game["Name"]) / "Versions" / make_stamp(
                     f"{safe_name(device_name)}__Unify-{label}")
 
                 for relative, path in target_files.items():
@@ -7058,7 +7338,7 @@ def expand_perfile(config, platform):
     for root in (primary, fallback):
         if root and reachable(root):
             try:
-                backed_up.update(f.name for f in root.iterdir() if f.is_dir())
+                backed_up.update(f.name for f in game_folders(root) if f.is_dir())
             except OSError:
                 pass
 
@@ -7395,7 +7675,7 @@ def show_details(game, settings, platform, device_name, state):
 
     for label, root in (("NAS", primary), ("Local", fallback)):
         if root and reachable(root):
-            meta = read_meta(root / safe_name(game["Name"]))
+            meta = read_meta(game_dir(root, game["Name"]))
             print(f" Last backup ({label}) : {meta.get('last_backup', '-')}  by {meta.get('last_device', '-')}")
 
 
@@ -8526,6 +8806,11 @@ def run():
     p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
     p_space.add_argument("--top", type=int, default=15)
     p_space.set_defaults(func=cmd_space)
+    p_layout = sub.add_parser("layout", help="group the backup folders (Emu/Switch/...); shows what would move unless --apply")
+    p_layout.add_argument("--apply", action="store_true", help="move the folders (every device must run 14.8.0 or newer)")
+    p_layout.add_argument("--undo", action="store_true", help="move them back into the root")
+    p_layout.add_argument("--no-other-device", action="store_true", help="with --apply: no other device uses this backup folder")
+    p_layout.set_defaults(func=cmd_layout)
     p_repair = sub.add_parser("repair", help="list NAS copies that do not hold what their record says (--fix mends the safe ones)")
     p_repair.add_argument("--fix", action="store_true", help="copy the missing files in again where the record matches this device's save")
     p_repair.add_argument("--deep", action="store_true", help="read and check every NAS copy, not only empty ones and old markers (slow)")

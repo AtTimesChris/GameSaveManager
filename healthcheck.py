@@ -270,12 +270,17 @@ def read_records(sm, root, label):
     from concurrent.futures import ThreadPoolExecutor
 
     try:
-        names = [entry.name for entry in os.scandir(root) if entry.is_dir()]
+        if hasattr(sm, "game_folders"):                 # 14.8.0: grouped backup folders are looked into
+            where = {entry.name: entry for entry in sm.game_folders(root) if entry.is_dir()}
+        else:
+            where = {entry.name: Path(entry.path) for entry in os.scandir(root) if entry.is_dir()}
     except OSError:
         return {}
 
+    names = list(where)
+
     def one(name):
-        folder = Path(root) / name
+        folder = where[name]
         return name, sm.read_meta(folder), (folder / "Current").exists()
 
     records = {}
@@ -332,7 +337,7 @@ def check_pending(sm, config, platform):
     if primary and sm.reachable(primary):
         stuck = []
 
-        for folder in Path(primary).iterdir():
+        for folder in (sm.game_folders(primary) if hasattr(sm, "game_folders") else Path(primary).iterdir()):
             marker = folder / sm.PUSH_MARKER
 
             if marker.exists() and time.time() - marker.stat().st_mtime > 7200:
@@ -609,7 +614,8 @@ def verify(sm, config, platform):
         return 1
 
     only = sm.ask("Check only games containing this text (Enter = all): ").strip().lower()
-    folders = [f for f in sorted(Path(root).iterdir()) if (f / "Current").exists() and only in f.name.lower()]
+    listed = sm.game_folders(root) if hasattr(sm, "game_folders") else sorted(Path(root).iterdir())
+    folders = [f for f in listed if (f / "Current").exists() and only in f.name.lower()]
     print(f"\nChecking {len(folders)} backup(s) in {root} (reads every file, so it can take a while) ...")
     bad = []
     unknown = 0

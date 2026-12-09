@@ -1,5 +1,20 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.0
+  NEW     Grouped backup folders. The backup folder can be tidied so that emulator saves sit in sub folders instead
+          of one long list:  Emu/Switch/Switch - <game>,  Emu/DuckStation/...,  Emu/PS2/...,  Emu/Whole emulators/...
+          Normal games stay where they are.
+            layout            shows what would move, changes nothing (also in Tools)
+            layout --apply    moves the folders on the NAS and in this device's local folder (a rename each; nothing
+                              is copied or deleted). A folder being uploaded or played is left and still used.
+            layout --undo     moves everything back
+          IMPORTANT: every device must run 14.8.0 or newer first. An older version does not look inside the sub
+          folders and would upload those games again as new, so --apply refuses until the other device has reported
+          14.8.0 on the NAS (it does that the first time its menu starts with the NAS reachable).
+          A game that has not been moved yet is still found in the old place, so a half-done move loses nothing.
+  FIXED   Status (14.7.7): a local backup that is OLDER than the NAS copy is not "waiting to upload".
+  FIXED   repair no longer lists a copy as "0 of N files missing" when the NAS merely holds extra files.
+
 14.7.7
   FIXED   Status and the Sync all preview listed local backups as "waiting to upload" when the NAS already held the
           very same save, only written on an earlier date. They now compare the save's fingerprint, as Sync does.
@@ -171,4 +186,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.7.7: savemanager.py, V14-GUIDE.txt and this file.
+  Files changed in 14.8.0: savemanager.py, healthcheck.py, findsaves.py, V14-GUIDE.txt and this file.

@@ -265,7 +265,7 @@ You see the whole list first. It also renames the misspelt "Catagory" key to "Ca
 The Health check (K) tells you when games still only show under their Platform.
 
 ---------------------------------------------------------------------
-18. WHAT IS NEW FROM 14.6.2 TO 14.7.7  (full list: CHANGES.txt)
+18. WHAT IS NEW FROM 14.6.2 TO 14.8.0  (full list: CHANGES.txt)
 ---------------------------------------------------------------------
 STATUS   T More tools > "Status (is everything OK?)", or: python savemanager.py status
   One screen, changes nothing: version, NAS and local folder (reachable, free space), clock difference,
@@ -300,6 +300,15 @@ MORE COMMANDS  (14.7.2)
   Speed: the Dashboard and Sync all check several games at a time (setting "CheckThreads": 6; 1 = one by one).
   python savemanager.py repair [--fix] [--deep]   NAS copies that do not hold what their record says (14.7.7);
                                              without --fix it only lists
+
+TIDY BACKUP FOLDER  (14.8.0)
+  python savemanager.py layout            shows how the backup folder would be grouped; changes nothing
+  python savemanager.py layout --apply    moves emulator saves into Emu/Switch, Emu/DuckStation, Emu/PS2 ...
+  python savemanager.py layout --undo     moves everything back
+  Normal games stay where they are. Each move is a rename: nothing is copied or deleted.
+  FIRST upgrade every device to 14.8.0 or newer and start its menu once with the NAS reachable:
+  an older version cannot find the moved backups. --apply checks this and refuses otherwise.
+  Run layout --apply on each device: the first one groups the NAS, each groups its own local folder.
 
 GAMING MODE ON THE STEAM DECK  (14.7.7)
   Add GameSaveManager.sh to Steam as a non-Steam game and start it in gaming mode: a menu of six big lines

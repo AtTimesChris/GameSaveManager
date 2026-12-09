@@ -431,7 +431,7 @@ def reference_files(sm, config, game, platform):
 
     for root in (primary, fallback):
         if root and sm.reachable(root):
-            current = root / sm.safe_name(game["Name"]) / "Current"
+            current = (sm.game_dir(root, game["Name"]) if hasattr(sm, "game_dir") else root / sm.safe_name(game["Name"])) / "Current"
 
             if current.exists():
                 return list(sm.list_files(current, [], []).keys())

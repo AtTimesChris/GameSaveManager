@@ -1,4 +1,4 @@
-# Architecture — Game Save Manager 14.7.7
+# Architecture — Game Save Manager 14.8.0
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
@@ -6,7 +6,7 @@ Safety and approval rules are in `AGENTS.md`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~8,750 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` (~9,050 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -41,6 +41,18 @@ Shared code must not assume path syntax, process launch, permissions or mounts a
   cards changed on different devices never conflict.
 
 ## 4. Backup layout
+
+Grouped roots (14.8.0): a backup root that holds `_GameSaveManager layout.json` (`{"groups": [[name prefix, sub folder],
+...]}`) keeps a game whose name starts with a prefix in `<root>/<sub folder>/<game>/` (for example
+`Emu/Switch/Switch - Metroid Dread`); other games stay directly in the root. `game_dir(root, name)` returns the
+grouped folder, or the old place in the root while the game has not been moved yet, so a half-done move and a
+device whose local root is not grouped both keep working. `game_folders(root)` lists the root's entries plus the
+entries of the group folders instead of the group folders themselves. The layout file is re-read after 60 s.
+`layout` previews, `layout --apply` writes the file and renames the folders (skipping one that is being uploaded or
+played), `layout --undo` moves them back. `--apply` refuses unless every other device named in `DeviceNames` has a
+`version.json` of 14.8.0 or newer on the NAS: older versions look only in the root. Each root (NAS, each device's
+local folder) is grouped on its own.
+
 
 Per game, on the NAS (primary root) and on the local fallback root: `<game>/Current/`,
 `<game>/Versions/<date>__<device>[__reason]/`, `meta.json` (written last: `digest`, `last_backup`, `last_device`),

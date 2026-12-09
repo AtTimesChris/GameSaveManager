@@ -1,9 +1,9 @@
-# AGENTS.md — Game Save Manager 14.7.7
+# AGENTS.md — Game Save Manager 14.8.0
 
 **Purpose:** Authoritative, tool-independent safety and process rules for every AI coding agent on this project
 (Claude Code, LM Studio Bionic, any other). Read the section you need; Claude Code's `CLAUDE.md` maps tasks to sections.
 
-**Program version:** 14.7.7 (`__version__` in `savemanager.py`; always check the source before relying on a version).
+**Program version:** 14.8.0 (`__version__` in `savemanager.py`; always check the source before relying on a version).
 **Platforms:** Windows 11 and Steam Deck (SteamOS/Linux). **Program:** Python (`savemanager.py` + modules).
 **Configuration:** JSON (`Games.json`). **Dependencies:** Python standard library; approval before adding any.
 **Architecture:** `docs/ARCHITECTURE.md` (code-verified).

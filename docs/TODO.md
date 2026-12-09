@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.7.7
+# To do — Game Save Manager 14.8.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -70,6 +70,9 @@ Planned and requested work. Tick with the version when built; never delete an un
   progress redraws kept out of the program log. Tests: `tests/test_1476.py` (24 checks).
 - [x] 14.7.7 — Status / preview "waiting" by fingerprint; `repair [--fix] [--deep]`; gaming-mode controller menu
   (`big_menu`, not yet run on a Deck). Tests: `tests/test_1477.py` (18 checks).
+- [x] 14.8.0 — grouped backup folders: support everywhere (`game_dir`, `game_folders`), `layout` preview / `--apply` /
+  `--undo`, version gate. Installed; **not applied** to the real folders (the Deck is on 14.7.0). Tests:
+  `tests/test_1480.py` (25 checks). Also: a local backup older than the NAS copy is no longer "waiting".
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
@@ -309,11 +312,13 @@ Holiday mode is no longer needed by the user (2026-12-08): it stays in the progr
 Needs an answer from the user first:
 107. [x] (2026-12-09: entry added for `Mcd001_converted.ps2`, 14 games) **PCSX2 folder memory card** (S, no new code expected): add the `PerGameSource` entry in DESIGN_NOTES "PCSX2";
        the card is empty until PCSX2 saves to it or the old card is converted. Waits for a yes (Games.json edit).
-108. [ ] **Backup folder layout `Emu/Switch/<game>`** (M-L, moves existing backups): today every game, Switch titles
+108. [ ] (14.8.0: built and installed. Preview on 2026-12-09: 71 of 276 folders would move on the NAS and in the PC's local
+       folder. To do: upgrade the Deck to 14.8.0 or newer, start its menu once, then `layout --apply` on the PC and on the
+       Deck) **Backup folder layout `Emu/Switch/<game>`** (M-L, moves existing backups): today every game, Switch titles
        included, is one folder directly in the backup root (`Switch - <name>`, `DuckStation - <card>` ...). A
        per-entry `BackupSubfolder` would nest them; existing folders on the NAS and both devices' local folders
        must be moved in one go and both devices upgraded together. Needs a written plan and a yes.
-109. [ ] **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
+109. [ ] (researched 2026-12-09: `docs/ROMM_PLAN.md`; four decisions wait for the user) **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
        token (the supported way to add a save to a ROM) against writing into its assets folder. Check RomM's API
        documentation for the installed version first. Outside service on the user's own network: ask before building.
 110. [x] (dropped: it was for another project of the user's) **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
@@ -346,6 +351,26 @@ Seen on the real data on 2026-12-09:
        The Lost Crown, Smash N64, Sonic 4 ep1, Super Mario Sunshine): find out why the NAS record stays older.
 124. [ ] **Large Switch saves time out** (Zelda Tears of the Kingdom: 666 files, the album; "upload too slow" at file
        140): item 82 (carry on uploading in the background), or leave the album out with an Exclude.
+
+## Fifteen more, offered 2026-12-09 (none built; order = Claude's suggestion)
+125. [ ] **Status page on the NAS** (M, item 111): one HTML file after each sync, readable on a phone.
+126. [ ] **Get the other device's save now** (S, item 113), also as a line in the gaming-mode menu.
+127. [ ] **Recover an unfinished session** (S, item 112).
+128. [ ] **Status marks in the game list** (S-M, item 114).
+129. [ ] **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
+130. [ ] **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
+131. [ ] **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.
+132. [ ] **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
+133. [ ] **Group normal games too** (S): `layout` option to group by Platform (Steam, Recomp, ...), since 205 folders stay
+       in the root after the emulator grouping.
+134. [ ] **"Save folder moved?" helper** (M, item 116).
+135. [ ] **First-run setup wizard** (M, item 117), including pairing the first share.
+136. [ ] **Compress old versions** (M, item 118), off by default.
+137. [ ] **EmuDeck presets** (M, item 120).
+138. [ ] **Per-game notes** (S, rest of item 46).
+139. [ ] **RetroAchievements** (M, outside service: needs the user's RA user name and web API key): show a game's
+       achievement progress in Details and on the status page. It reads from RetroAchievements only; it does not sync
+       saves. To decide with the user what they want from it before building.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
