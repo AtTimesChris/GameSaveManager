@@ -1,5 +1,28 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.8
+  NEW     Sync all first checks that the NAS can be written to; a read-only or full share stops it once with one
+          message (on the Deck: mount the share again). Status says so too.
+  NEW     A restore that would not fit on the disk is refused before anything is changed.
+  NEW     Backup: a warning when a save is suddenly ten times bigger and over 50 MB (screenshots, logs or a crash
+          dump in the save folder?), like the warning for a save that suddenly shrinks.
+  NEW     After a crash, the next start of the menu says so once and how to make the support bundle.
+  NEW     upgrade --check <zip> : shows what would change and installs nothing.
+  NEW     testrules <game> : points out counted files that look like logs, caches, screenshots or crash dumps and
+          gives the Exclude line to try.
+  NEW     space --versions : also lists the biggest single versions.  playtime --days 7 : the last week (any N days).
+  NEW     search <text> : finds a game by part of its name, a title ID or game code in its paths, in the title lists,
+          RomM links and backup folders.
+  NEW     devices : each device, the version it runs, and its last backup on the NAS.
+  NEW     pinned : every pinned version of every game.   idle [--days N] : games with no backup for a year (or N days).
+  NEW     drill [game] [--count N] : a restore drill. Copies a NAS backup into a temporary folder and checks it holds
+          exactly what its record says. Changes nothing.
+  NEW     RomM: romm list shows when RomM's copy was made, and warns when a fetch would replace a file here that is a
+          day or more newer.  romm link --all "<words>"  only suggests games whose name holds those words.
+          When the links change, the RomM.json from before is kept in Backups/RomM (newest 10, this device only).
+  NEW     docs/COMMANDS.md lists every command with its help (made by tools/commands_doc.py); a test checks that every
+          command answers -h.
+
 14.8.7
   NEW     Status lists games whose save folders on this device are the same, or one inside the other (each backs
           up the other's files; e.g. the two Pokopia entries). Games with Include / Exclude, per-card / per-title
@@ -271,4 +294,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.7: romm.py, savemanager.py and this file.
+  Files changed in 14.8.8: romm.py, savemanager.py and this file.

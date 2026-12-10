@@ -41,7 +41,7 @@ def capture(func, *a, answers=()):
         code = func(*a)
     return code, buf.getvalue()
 
-report("1 version 14.8.7", sm.__version__ == "14.8.7", sm.__version__)
+report("1 version 14.8.7 or newer", sm.version_key(sm.__version__) >= sm.version_key("14.8.7"), sm.__version__)
 
 # 2 games sharing a folder
 found = sm.overlapping_saves(conf()["Games"], st, "Windows")

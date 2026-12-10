@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.7
+# CLAUDE.md — Game Save Manager 14.8.8
 
-Program version: `__version__` in `savemanager.py` (14.8.7). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.8). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -78,6 +78,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 |---|---|
 | Current state, unfinished work, what waits on the user | `SessionHandoff.md` (short, read whole) |
 | Planned features and ideas | `docs/TODO.md` |
+| Every command and its options (made by `tools/commands_doc.py`; run it after adding a command) | `docs/COMMANDS.md` |
 | What the user tests by hand, and how a release is tested (update it with every feature) | `docs/TESTING.md` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |

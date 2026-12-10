@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.7"
+__version__ = "14.8.8"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1597,6 +1597,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             log.warning("WARNING: this save is much smaller than the last backup (%s now, %s before). If the game lost "
                         "progress, the previous save is in Versions (Restore, menu E).", human_size(new_size),
                         human_size(old_size))
+        elif new_size >= 50 * 1024 * 1024 and new_size > old_size * 10:     # 14.8.8
+            log.warning("WARNING: this save is suddenly much bigger than the last backup (%s now, %s before). Screenshots, "
+                        "logs or a crash dump in the save folder? See  testrules \"%s\"  for files to leave out.",
+                        human_size(new_size), human_size(old_size), name)
 
     # 1. Snapshot the old Current into Versions, named by who wrote it.
     if backup_files:
@@ -1895,6 +1899,9 @@ def describe_restore(restore_files, dest_files):
     return changes
 
 
+RESTORE_SPARE_BYTES = 50 * 1024 * 1024     # 14.8.8: room left over after a restore
+
+
 def apply_restore(game, settings, platform, device_name, save_set,
                   restore_files, dest_files, changes, remove_extra):
     """
@@ -1904,6 +1911,26 @@ def apply_restore(game, settings, platform, device_name, save_set,
     """
     removes = [c for c in changes if c["action"] == "REMOVE"]
     active_root, _ = choose_backup_root(settings, platform)
+
+    try:                                                    # 14.8.8: refuse a restore that would not fit
+        copies = [c["file"] for c in changes if c["action"] in ("ADD", "REPLACE")]
+        needed = sum(restore_files[f].stat().st_size for f in copies)
+        first = next((save_set.target(f) for f in copies if save_set.target(f) is not None), None)
+
+        if first is not None and needed:
+            probe = Path(first)
+
+            while not probe.exists() and probe.parent != probe:
+                probe = probe.parent
+
+            free = shutil.disk_usage(probe).free
+
+            if needed + RESTORE_SPARE_BYTES > free:
+                print(f"Not enough room to restore: {human_size(needed)} needed, {human_size(free)} free on {probe}. "
+                      f"Nothing was changed. Free some space and try again.")
+                return None
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
 
     if dest_files and active_root:
         snap = (game_dir(active_root, game["Name"]) / "Versions"
@@ -4693,6 +4720,10 @@ def cmd_upgrade(args, config, platform):
     except OSError:
         pass
 
+    if getattr(args, "check", False):                       # 14.8.8: look only
+        print("Check only (--check): nothing was installed.")
+        return 0
+
     if ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
 
@@ -5526,6 +5557,11 @@ def cmd_syncall(args, config, platform):
     if getattr(args, "preview", False):                     # 14.7.5: say what would happen, do nothing
         return syncall_preview(args, config, platform, primary, fallback)
 
+    if not nas_writable(primary):                           # 14.8.8: once, instead of failing game by game
+        log.error("The NAS answers but cannot be written to (read-only or full?) - nothing was synced.")
+        log.error("On the Deck: mount the share again (NasAutoMount / NasMount.sh), then run Sync all again.")
+        return 1
+
     if fallback and reachable(fallback) and any((f / "Current").exists() for f in game_folders(fallback)):
         log.info("Step 1: sending saves that were waiting for the NAS ...")
         cmd_sync(argparse.Namespace(), config, platform)
@@ -5940,6 +5976,47 @@ def never_backed_up(games, settings, platform, backed_up_names, roots):
 SLOW_NAS_MS = 500
 
 
+def nas_writable(primary):
+    """14.8.8: True when a small test file can be written to the NAS folder and removed again (False: read-only / full)."""
+    test = Path(primary) / f".gsm-write-test-{os.getpid()}"
+
+    try:
+        with open(test, "wb") as f:
+            f.write(b"ok")
+        test.unlink()
+        return True
+    except OSError:
+        try:
+            test.unlink()
+        except OSError:
+            pass
+        return False
+
+
+def crash_hint():
+    """14.8.8: once after a crash, at the next start of the menu: where the details are and how to send them."""
+    try:
+        crash = SCRIPT_DIR / "Logs" / "crash.log"
+        seen = SCRIPT_DIR / "State" / "crash-seen.txt"
+
+        if not crash.is_file():
+            return False
+
+        when = crash.stat().st_mtime
+        before = float(seen.read_text(encoding="utf-8").strip() or 0) if seen.is_file() else 0.0
+
+        if when <= before:
+            return False
+
+        print("The program stopped with an error last time (details in Logs/crash.log).")
+        print("To send it to Claude: Tools > Support bundle, or  python savemanager.py bundle")
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        seen.write_text(str(when), encoding="utf-8")
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def nas_answer_ms(primary):
     """14.8.7: milliseconds to list the NAS folder and read one small record (None if it cannot be read)."""
     try:
@@ -6175,6 +6252,31 @@ def cmd_export(args, config, platform):
     return 0
 
 
+SUSPECT_PATTERNS = ("*.log", "*.tmp", "*.dmp", "*.mdmp", "*crash*", "*shadercache*", "*shader_cache*", "*cache*",
+                    "*screenshot*", "*.png", "*.jpg", "*.bmp")
+
+
+def exclude_suggestions(files):
+    """14.8.8: (paths, patterns, total size) of counted files that look like logs / caches / screenshots, or None."""
+    hits, patterns, size = [], [], 0
+
+    for relative, path in files.items():
+        lower = relative.lower().replace("\\", "/")
+        pattern = next((pat for pat in SUSPECT_PATTERNS if fnmatch.fnmatch(lower, pat)
+                        or fnmatch.fnmatch(lower.rsplit("/", 1)[-1], pat)), None)
+
+        if pattern:
+            hits.append(relative)
+            patterns.append(pattern) if pattern not in patterns else None
+
+            try:
+                size += path.stat().st_size
+            except OSError:
+                pass
+
+    return (sorted(hits), patterns, size) if hits else None
+
+
 def cmd_testrules(args, config, platform):
     """
     14.7.3  'testrules <game> [--include P ...] [--exclude P ...]': which files of the game count now, and which
@@ -6203,6 +6305,18 @@ def cmd_testrules(args, config, platform):
     if args.include is None and args.exclude is None:
         for relative in sorted(set(every) - set(now))[:40]:
             print(f"     left out: {relative}")
+
+        suspects = exclude_suggestions(now)                 # 14.8.8
+
+        if suspects:
+            print(f"  These look like logs, caches, screenshots or crash dumps ({len(suspects[0])} file(s), "
+                  f"{human_size(suspects[2])}):")
+
+            for relative in suspects[0][:15]:
+                print(f"     {relative}")
+
+            print(f'  If the game does not need them, add to its Exclude: {json.dumps(suspects[1])}'
+                  f'  (try first: testrules "{game["Name"]}" --exclude {" ".join(suspects[1])})')
 
         return 0
 
@@ -6237,6 +6351,7 @@ def cmd_space(args, config, platform):
 
     folders = [f for f in game_folders(root) if f.is_dir() and not f.name.startswith(("_", "."))]
     sizes = []
+    version_sizes = {}
 
     with Progress("Measuring backups", total=len(folders)) as bar:
         for folder in folders:
@@ -6251,6 +6366,9 @@ def cmd_space(args, config, platform):
 
                         if rel[0] == "Versions":
                             versions += size
+
+                            if len(rel) > 2:                # 14.8.8: per version, for --versions
+                                version_sizes[(folder.name, rel[1])] = version_sizes.get((folder.name, rel[1]), 0) + size
                         else:
                             current += size
                 except OSError:
@@ -6268,6 +6386,12 @@ def cmd_space(args, config, platform):
 
     for all_size, current, versions, kept, name in sizes[:top]:
         print(f"  {human_size(all_size):>10} {human_size(current):>10} {human_size(versions):>10}  {kept:>4}  {name}")
+
+    if getattr(args, "versions", False):                    # 14.8.8: the biggest single versions
+        print(f"\n  The {top} biggest versions:")
+
+        for (game, version), size in sorted(version_sizes.items(), key=lambda item: item[1], reverse=True)[:top]:
+            print(f"  {human_size(size):>10}  {game}  /  {version}")
 
     print("  Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings).")
     return 0
@@ -6391,6 +6515,11 @@ def cmd_status(args, config, platform):
 
         if speed is not None:
             print(f"  NAS answer time: {speed} ms" + ("  (slow: syncs will take longer)" if speed > SLOW_NAS_MS else ""))
+
+    nas_readonly = nas_ok and not nas_writable(primary)     # 14.8.8
+
+    if nas_readonly:
+        print("  NAS: answers but CANNOT BE WRITTEN TO (read-only or full?): backups go to the local folder only.")
 
     if fallback:
         fallback_ok = reachable(fallback)
@@ -6528,7 +6657,7 @@ def cmd_status(args, config, platform):
 
     if getattr(args, "problems", False):                    # 14.7.2: for scripts - exit code 1 when something needs you
         nas_down = bool(primary) and not nas_ok
-        count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved)
+        count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved) + int(nas_readonly)
         print(f"  Problems: {count}")
         return 1 if count else 0
 
@@ -6592,6 +6721,242 @@ def cmd_folders(args, config, platform):
         print("\n  Nothing was changed or deleted. Check a folder before deleting it by hand.")
 
     return 0
+
+
+def _walk_text(value, path=""):
+    """14.8.8: (where, text) for every text and key inside a JSON value."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield (f"{path}.{key}" if path else str(key)), str(key)
+            yield from _walk_text(item, f"{path}.{key}" if path else str(key))
+    elif isinstance(value, list):
+        for number, item in enumerate(value):
+            yield from _walk_text(item, f"{path}[{number}]")
+    elif value is not None:
+        yield path, str(value)
+
+
+def cmd_search(args, config, platform):
+    """
+    14.8.8  'search <text>': finds a game by part of its name, a title ID or game code in its paths, in the title
+    lists, RomM links (never the token) and the backup folders. Reads only.
+    """
+    settings = config.get("Settings", {})
+    text = args.text.lower()
+    hits = []
+
+    for game in config.get("Games", []):
+        if not isinstance(game, dict):
+            continue
+
+        name = str(game.get("Name", ""))
+
+        if text in name.lower():
+            hits.append(f"Game: {name}")
+            continue
+
+        keys = [key for key, value in game.items() if isinstance(value, str) and text in value.lower() and key != "Name"]
+
+        if keys:
+            hits.append(f"Game: {name}   (in {', '.join(keys[:3])})")
+
+    for file_name in ("SwitchTitles.json", "EmulatorTitles.json", "Categories.json"):
+        try:
+            with open(SCRIPT_DIR / file_name, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+
+        found = {where.split(".")[0].split("[")[0] for where, value in _walk_text(data) if text in value.lower()}
+
+        for where in sorted(found)[:15]:
+            entry = data.get(where) if isinstance(data, dict) else None
+            hits.append(f"{file_name}: {where}" + (f" = {entry}" if isinstance(entry, str) else ""))
+
+    try:
+        with open(SCRIPT_DIR / "RomM.json", "r", encoding="utf-8") as f:
+            links = json.load(f).get("links", {})
+
+        for name, link in links.items():
+            if text in name.lower() or text in str(link.get("rom_name", "")).lower():
+                hits.append(f"RomM link: {name}  ->  {link.get('rom_name')}")
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    for label, root in zip(("NAS", "Local"), get_roots(settings, platform)):
+        if root and reachable(root):
+            for folder in game_folders(root):
+                if text in folder.name.lower():
+                    hits.append(f"{label} backup folder: {folder.relative_to(root)}")
+
+    print()
+
+    for hit in hits:
+        print("  " + hit)
+
+    print(f"\n  {len(hits)} found for '{args.text}'." if hits else f"  Nothing found for '{args.text}'.")
+    return 0
+
+
+def cmd_devices(args, config, platform):
+    """14.8.8  'devices': every device, the version it runs and when it last backed up a game (from the NAS). Reads only."""
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    primary, _ = get_roots(settings, platform)
+    print(f"\n  {device_name} (this device): {__version__}, {platform}")
+
+    if not primary or not reachable(primary):
+        print("  The NAS is not reachable: the other devices cannot be seen.")
+        return 1
+
+    for other, version, when in other_device_versions(settings, platform, primary):
+        note = " (older: install the newer one there with U)" if version_key(version) < version_key(__version__) else ""
+        print(f"  {other}: {version}, last start seen {when[:16].replace('T', ' ')}{note}")
+
+    last = {}
+
+    for folder in game_folders(primary):
+        meta = read_meta(folder) if folder.is_dir() else {}
+        who, when = meta.get("last_device"), meta.get("last_backup")
+
+        if who and when and (who not in last or when > last[who][0]):
+            last[who] = (when, meta.get("game") or folder.name)
+
+    print("\n  Last backup on the NAS by each device:")
+
+    for who, (when, game) in sorted(last.items()):
+        print(f"  {who}: {when[:16].replace('T', ' ')}  ({game})")
+
+    if not last:
+        print("  none recorded yet")
+
+    return 0
+
+
+def cmd_pinned(args, config, platform):
+    """14.8.8  'pinned': every pinned version of every game, NAS and local, with its label. Reads only."""
+    settings = config.get("Settings", {})
+    count = 0
+    print()
+
+    for label, root in zip(("NAS", "Local"), get_roots(settings, platform)):
+        if not root or not reachable(root):
+            continue
+
+        for folder in game_folders(root):
+            versions = folder / "Versions"
+
+            if not versions.is_dir():
+                continue
+
+            for version in sorted(versions.iterdir()):
+                if version.is_dir() and is_pinned(version):
+                    try:
+                        note = (version / PIN_FILE).read_text(encoding="utf-8").strip()
+                    except OSError:
+                        note = ""
+
+                    print(f"  {label:<5} {folder.name}  /  {version.name}" + (f"   [{note}]" if note else ""))
+                    count += 1
+
+    print(f"\n  {count} pinned version(s). Pin or unpin one: game menu, Versions." if count else
+          "  No pinned versions. Pin one from the game menu (Versions) to keep it for good.")
+    return 0
+
+
+def cmd_idle(args, config, platform):
+    """
+    14.8.8  'idle [--days N]': games whose newest backup on the NAS is older than N days (default 365): candidates to
+    archive or to keep fewer versions of. Reads only.
+    """
+    settings = config.get("Settings", {})
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or not reachable(primary):
+        print("The NAS is not reachable.")
+        return 1
+
+    cutoff = (datetime.now() - timedelta(days=args.days)).isoformat(timespec="seconds")
+    rows = []
+
+    for folder in game_folders(primary):
+        when = read_meta(folder).get("last_backup") if folder.is_dir() else None
+
+        if when and when < cutoff:
+            rows.append((when, folder.name))
+
+    print(f"\n  Games with no backup for more than {args.days} day(s): {len(rows)}")
+
+    for when, name in sorted(rows):
+        print(f"  {when[:10]}  {name}")
+
+    if rows:
+        print("  Nothing was changed. Their backups stay until you remove them yourself.")
+
+    return 0
+
+
+def cmd_drill(args, config, platform):
+    """
+    14.8.8  'drill [game] [--count N]': a restore drill. Copies the newest NAS copy of a game (random ones if no game
+    is named) into a temporary folder and checks that it holds exactly what its record says. Changes nothing.
+    """
+    import random
+    import tempfile
+
+    settings = config.get("Settings", {})
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or not reachable(primary):
+        print("The NAS is not reachable.")
+        return 1
+
+    if getattr(args, "game", None):
+        game = _one_game(config, args.game)
+
+        if game is None:
+            return 1
+
+        picks = [game_dir(primary, game["Name"])]
+    else:
+        picks = [f for f in game_folders(primary) if f.is_dir() and read_meta(f).get("digest") and (f / "Current").is_dir()]
+        random.shuffle(picks)
+        picks = picks[:max(1, args.count)]
+
+    failed = 0
+    print()
+
+    for folder in picks:
+        meta = read_meta(folder)
+        files = list_files(folder / "Current", [], []) if (folder / "Current").is_dir() else {}
+
+        if not meta.get("digest") or not files:
+            print(f"  SKIP  {folder.name}: no record or no files to check")
+            continue
+
+        size = sum(p.stat().st_size for p in files.values())
+
+        if size > DRILL_MAX_BYTES:
+            print(f"  SKIP  {folder.name}: {human_size(size)} is too big for a drill")
+            continue
+
+        with tempfile.TemporaryDirectory(prefix="gsm-drill-") as temp:
+            for relative, path in files.items():
+                target = Path(temp) / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+
+            ok = folder_digest(list_files(Path(temp), [], [])) == meta["digest"]
+
+        failed += 0 if ok else 1
+        print(f"  {'PASS' if ok else 'FAIL'}  {folder.name}: {len(files)} file(s), {human_size(size)}"
+              + ("" if ok else "  - the copy does not match its record: run  repair  to see why"))
+
+    print("\n  Nothing was changed (the copies were made in a temporary folder and removed).")
+    return 1 if failed else 0
+
+
+DRILL_MAX_BYTES = 512 * 1024 * 1024
 
 
 def cmd_log(args, config, platform):
@@ -7456,6 +7821,35 @@ def cmd_playtime(args, config, platform):
     if not names:
         print("No play time recorded yet. It is counted when a game is started through its Steam launch option." if not wanted
               else f"No play time recorded for: {args.game}")
+        return 0
+
+    days = getattr(args, "days", None)
+
+    if days:                                                # 14.8.8: the last N days only (7 = week, 30 = month)
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
+        period = []
+
+        for name in names:
+            per = {}
+
+            for dev, d in data.items():
+                seconds = sum(int(sec) for start, sec in d.get(name, {}).get("sessions", []) if str(start) >= cutoff)
+
+                if seconds:
+                    per[dev] = seconds
+
+            if per:
+                period.append((sum(per.values()), name, per))
+
+        print(f"\n  Played in the last {days} day(s): {human_duration(sum(p[0] for p in period))} in all")
+
+        for total, name, per in sorted(period, reverse=True):
+            parts = ", ".join(f"{dev} {human_duration(sec)}" for dev, sec in sorted(per.items()))
+            print(f"  {human_duration(total):>10}  {name}  ({parts})")
+
+        if not period:
+            print("  Nothing played in that time.")
+
         return 0
 
     rows = []
@@ -9558,6 +9952,7 @@ def run():
     p_space = sub.add_parser("space", help="which games take the most room in the backups")
     p_space.add_argument("--local", action="store_true", help="the local backup folder instead of the NAS")
     p_space.add_argument("--top", type=int, default=15)
+    p_space.add_argument("--versions", action="store_true", help="also list the biggest single versions")
     p_space.set_defaults(func=cmd_space)
     p_romm = sub.add_parser("romm", help="RomM link: pair, status, link <game>, unlink <game>, list, sync (see romm.py)")
     p_romm.add_argument("action", nargs="?", default="status", help="pair | status | link | unlink | list | sync")
@@ -9582,7 +9977,20 @@ def run():
         func=lambda a, c, p: big_menu(c, p))
     p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
     p_play.add_argument("game", nargs="?")
+    p_play.add_argument("--days", type=int, help="only the last N days (7 = a week, 30 = a month)")
     p_play.set_defaults(func=cmd_playtime)
+    p_search = sub.add_parser("search", help="find a game by part of its name, a title ID or code (read only)")
+    p_search.add_argument("text")
+    p_search.set_defaults(func=cmd_search)
+    sub.add_parser("devices", help="every device, its version and its last backup (read only)").set_defaults(func=cmd_devices)
+    sub.add_parser("pinned", help="every pinned version of every game (read only)").set_defaults(func=cmd_pinned)
+    p_idle = sub.add_parser("idle", help="games with no backup for a long time (read only)")
+    p_idle.add_argument("--days", type=int, default=365)
+    p_idle.set_defaults(func=cmd_idle)
+    p_drill = sub.add_parser("drill", help="restore drill: copy a NAS backup to a temporary folder and check it (changes nothing)")
+    p_drill.add_argument("game", nargs="?")
+    p_drill.add_argument("--count", type=int, default=1, help="how many random games")
+    p_drill.set_defaults(func=cmd_drill)
     sub.add_parser("folders", help="backup folders no game uses and empty Current folders (read only)").set_defaults(func=cmd_folders)
     p_log = sub.add_parser("log", help="the last problem lines of this device's program log (--all for every line)")
     p_log.add_argument("--all", action="store_true", help="every line, not only problems")
@@ -9605,6 +10013,7 @@ def run():
     p_up = sub.add_parser("upgrade", help="install a new version without touching your settings or Games.json")
     p_up.add_argument("source", nargs="?", help="new .zip or folder")
     p_up.add_argument("--rollback", action="store_true", help="restore the files from before the last upgrade")
+    p_up.add_argument("--check", action="store_true", help="show what would change, install nothing")
     p_up.set_defaults(func=cmd_upgrade)
 
     p_all = sub.add_parser("syncall", help="send waiting saves to the NAS, then fetch the newest save for every game")
@@ -9718,6 +10127,7 @@ def run():
             config = expand_games(load_config(), platform)
 
     if args.command is None:
+        crash_hint()                                        # 14.8.8
         show_whats_new()
 
         try:

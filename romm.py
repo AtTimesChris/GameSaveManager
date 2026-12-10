@@ -7,7 +7,8 @@ RomM link for Game Save Manager (14.8.1): keeps emulator saves in step with a Ro
     python savemanager.py romm pair              connect: the server's address and the pairing code RomM shows (7PR2-3TF6)
     python savemanager.py romm status            is the server reachable, is the token accepted, what is linked
     python savemanager.py romm link "<game>"     choose the ROM in RomM that a game's save belongs to
-    python savemanager.py romm link --all        suggest a ROM for every game that can be linked; confirm in one go
+    python savemanager.py romm link --all ["words"]   suggest a ROM for every game that can be linked (14.8.8: only names
+                                                 with those words, e.g. "DuckStation"); confirm in one go
     python savemanager.py romm unlink "<game>"
     python savemanager.py romm unlink --gone          (14.8.7: unlink every save that is GONE HERE, asks first)
     python savemanager.py romm list              the links and what a sync would do (changes nothing)
@@ -64,8 +65,63 @@ def load(sm):
     return data
 
 
+ROMM_COPIES = 10
+
+
 def save(sm, data):
-    sm.write_json_atomic(config_path(sm), data, ensure_ascii=False)
+    """Writes RomM.json. 14.8.8: when the links change, the file from before is kept in Backups/RomM (this device only)."""
+    path = config_path(sm)
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            before = json.load(f)
+
+        if before.get("links") != data.get("links"):
+            folder = sm.SCRIPT_DIR / "Backups" / "RomM"
+            folder.mkdir(parents=True, exist_ok=True)
+            stamp = sm.datetime.now().strftime("%Y%m%d-%H%M%S")
+            (folder / f"RomM.json.bak-{stamp}").write_bytes(Path(path).read_bytes())
+
+            for old in sorted(folder.glob("RomM.json.bak-*"))[:-ROMM_COPIES]:
+                old.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    sm.write_json_atomic(path, data, ensure_ascii=False)
+
+
+def age_note(what, details):
+    """14.8.8: when RomM's copy was made, and a warning when a fetch would replace a file here that is newer."""
+    remote = details.get("remote") or {}
+    stamp = str(remote.get("updated_at") or "")
+
+    if not stamp:
+        return ""
+
+    note = f"  [RomM copy {stamp[:16].replace('T', ' ')}]"
+
+    try:
+        remote_time = sm_datetime().fromisoformat(stamp.replace("Z", "+00:00"))
+
+        if remote_time.tzinfo is not None:
+            remote_time = remote_time.astimezone().replace(tzinfo=None)
+
+        path = details.get("path")
+
+        if what in ("download", "gone") and path and Path(path).is_file():
+            newer = sm_datetime().fromtimestamp(Path(path).stat().st_mtime) - remote_time
+
+            if newer.days >= 1:
+                note += f"  NOTE: your file here is {newer.days} day(s) newer than RomM's copy"
+    except (OSError, ValueError, TypeError):
+        pass
+
+    return note
+
+
+def sm_datetime():
+    from datetime import datetime
+    return datetime
 
 
 class Api:
@@ -531,12 +587,15 @@ def suggest(game, roms):
     return best, best_score, "name"
 
 
-def link_all(sm, api, data, config, settings, platform):
-    """Suggests a ROM for every game that can be linked and is not yet, then links the ones you keep."""
+def link_all(sm, api, data, config, settings, platform, wanted=""):
+    """
+    Suggests a ROM for every game that can be linked and is not yet, then links the ones you keep.
+    14.8.8: `wanted` (romm link --all "<words>") keeps only games whose name holds those words, e.g. "DuckStation".
+    """
     games = []
 
     for game in sm.available_games(config["Games"], settings, platform):
-        if game["Name"] in data["links"]:
+        if game["Name"] in data["links"] or (wanted and wanted not in game["Name"].lower()):
             continue
 
         payload, _ = save_payload(sm, game, settings, platform)
@@ -800,7 +859,7 @@ def run(sm, config, platform, args):
         by_name = {g["Name"]: g for g in config["Games"]}
 
         if action == "linkall" or (action == "link" and getattr(args, "all", False)):
-            return link_all(sm, api, data, config, settings, platform)
+            return link_all(sm, api, data, config, settings, platform, (getattr(args, "game", None) or "").lower())
 
         if action == "unlink" and getattr(args, "gone", False):
             return unlink_gone(sm, api, data, by_name, settings, platform)
@@ -877,8 +936,8 @@ def run(sm, config, platform, args):
                      "nothing": "nothing to do", "skip": "skipped", "gone": "GONE HERE"}
             print()
 
-            for name, what, text, _ in plans:
-                print(f"  {words[what]:<16} {name}  ->  {data['links'][name].get('rom_name')}   ({text})")
+            for name, what, text, details in plans:
+                print(f"  {words[what]:<16} {name}  ->  {data['links'][name].get('rom_name')}   ({text}){age_note(what, details)}")
 
             for name, what, _, details in plans:
                 if what == "same" and data["base"].get(name) != details["local"]:

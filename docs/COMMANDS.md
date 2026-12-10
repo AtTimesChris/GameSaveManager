@@ -1,0 +1,579 @@
+# Commands — Game Save Manager 14.8.8
+
+Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
+Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
+
+| Command | What it does |
+|---|---|
+| `list` | list games and their paths on this device |
+| `backup` | back up all games, or one game |
+| `restore` | restore a game from any device's backup |
+| `sync` | copy local fallback backups to the NAS |
+| `service` | game menu, or monitor one game (timed backups + backup on close) |
+| `switch` | list Switch titles found on this device and name unknown ones |
+| `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
+| `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
+| `tools` | restore, sync, launch options and other tools |
+| `launch` | check for a newer save, run the game, back up afterwards |
+| `recent` | recently backed-up games |
+| `share` | bring Games.json, MyIDs and title lists in step with the NAS now |
+| `status` | one screen: NAS, waiting uploads, games played elsewhere (changes nothing) |
+| `versions` | list every kept version of one game (NAS and local), newest first |
+| `export` | the game's save files on this device in one zip (Backups/Exports) |
+| `testrules` | which files of a game count, and which would with other Include / Exclude |
+| `space` | which games take the most room in the backups |
+| `romm` | RomM link: pair, status, link <game>, unlink <game>, list, sync (see romm.py) |
+| `pullnow` | get the other device's save for one game now (yours is kept in Versions) |
+| `layout` | group the backup folders (Emu/Switch/...); shows what would move unless --apply |
+| `repair` | list NAS copies that do not hold what their record says (--fix mends the safe ones) |
+| `bigmenu` | the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode |
+| `playtime` | time played per game and device (counted by the launch option) |
+| `search` | find a game by part of its name, a title ID or code (read only) |
+| `devices` | every device, its version and its last backup (read only) |
+| `pinned` | every pinned version of every game (read only) |
+| `idle` | games with no backup for a long time (read only) |
+| `drill` | restore drill: copy a NAS backup to a temporary folder and check it (changes nothing) |
+| `folders` | backup folders no game uses and empty Current folders (read only) |
+| `log` | the last problem lines of this device's program log (--all for every line) |
+| `schema` | write Games.schema.json (key suggestions in VS Code / Visual Studio) |
+| `bundle` | write a support zip (version, logs, Games.json with names blanked) to Backups/Support |
+| `desktopicon` | Steam Deck: make a double-click icon |
+| `launchgroup` | launch a command with save sync for a whole group of games (e.g. Switch) |
+| `addgame` | add a game to Games.json (catalogue, by playing, or by typing the folder) |
+| `upgrade` | install a new version without touching your settings or Games.json |
+| `syncall` | send waiting saves to the NAS, then fetch the newest save for every game |
+| `settings` | change settings from a menu |
+| `library` | name the games found in per-game emulator folders |
+| `version` | show the version |
+| `steamsetup` | put the launch options into your non-Steam shortcuts (closes and reopens Steam) |
+| `health` | check Games.json, Tailscale, the NAS, space and permissions |
+| `dashboard` | stale backups, pending uploads, storage |
+| `verify` | check that backed-up files still match their fingerprint |
+| `ids` | find your own IDs (Steam, Rockstar, Ubisoft...) and save them in MyIDs.json |
+| `launchoption` | print the Steam launch option line for a game |
+
+## list
+
+```text
+usage: savemanager.py list [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## backup
+
+```text
+usage: savemanager.py backup [-h] [--skip SKIP] [--platform PLATFORM]
+                             [--dry-run] [--force-nas]
+                             [game]
+
+positional arguments:
+  game                 game name (partial / fuzzy is fine)
+
+options:
+  -h, --help           show this help message and exit
+  --skip SKIP          exact game name to skip (repeatable)
+  --platform PLATFORM  only games whose Platform matches, e.g. Recomp
+  --dry-run            show what would change, write nothing
+  --force-nas          back up to the NAS even if it looks slow
+```
+
+## restore
+
+```text
+usage: savemanager.py restore [-h] [game]
+
+positional arguments:
+  game        game name (partial / fuzzy is fine)
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## sync
+
+```text
+usage: savemanager.py sync [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## service
+
+```text
+usage: savemanager.py service [-h] [game]
+
+positional arguments:
+  game
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## switch
+
+```text
+usage: savemanager.py switch [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## categories
+
+```text
+usage: savemanager.py categories [-h] [--online] [--offline] [--overwrite]
+                                 [--yes]
+
+options:
+  -h, --help   show this help message and exit
+  --online     also ask Steam for genres of games no rule knows
+  --offline    never use the internet
+  --overwrite  also replace genres that are already there
+  --yes        no questions
+```
+
+## switchunify
+
+```text
+usage: savemanager.py switchunify [-h] [--yes]
+
+options:
+  -h, --help  show this help message and exit
+  --yes       no questions
+```
+
+## tools
+
+```text
+usage: savemanager.py tools [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## launch
+
+```text
+usage: savemanager.py launch [-h] [--force-nas] game ...
+
+positional arguments:
+  game         game name as in Games.json
+  command      -- then the game's command
+
+options:
+  -h, --help   show this help message and exit
+  --force-nas  wait for the NAS backup however long it takes
+```
+
+## recent
+
+```text
+usage: savemanager.py recent [-h] [--count COUNT]
+
+options:
+  -h, --help     show this help message and exit
+  --count COUNT
+```
+
+## share
+
+```text
+usage: savemanager.py share [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## status
+
+```text
+usage: savemanager.py status [-h] [--problems]
+
+options:
+  -h, --help  show this help message and exit
+  --problems  also print a count and exit with code 1 when anything needs you
+```
+
+## versions
+
+```text
+usage: savemanager.py versions [-h] [--compare OLD NEW]
+                               [--extract VERSION FOLDER]
+                               game
+
+positional arguments:
+  game
+
+options:
+  -h, --help            show this help message and exit
+  --compare OLD NEW     what changed between two versions (numbers from the
+                        list)
+  --extract VERSION FOLDER
+                        copy one version into a new or empty folder
+```
+
+## export
+
+```text
+usage: savemanager.py export [-h] [--to TO] game
+
+positional arguments:
+  game
+
+options:
+  -h, --help  show this help message and exit
+  --to TO     zip file to write (default Backups/Exports/<game>-<date>.zip)
+```
+
+## testrules
+
+```text
+usage: savemanager.py testrules [-h] [--include [INCLUDE ...]]
+                                [--exclude [EXCLUDE ...]]
+                                game
+
+positional arguments:
+  game
+
+options:
+  -h, --help            show this help message and exit
+  --include [INCLUDE ...]
+                        patterns to try instead of the game's Include
+  --exclude [EXCLUDE ...]
+                        patterns to try instead of the game's Exclude
+```
+
+## space
+
+```text
+usage: savemanager.py space [-h] [--local] [--top TOP] [--versions]
+
+options:
+  -h, --help  show this help message and exit
+  --local     the local backup folder instead of the NAS
+  --top TOP
+  --versions  also list the biggest single versions
+```
+
+## romm
+
+```text
+usage: savemanager.py romm [-h] [--yes] [--all] [--gone] [action] [game]
+
+positional arguments:
+  action      pair | status | link | unlink | list | sync
+  game        game name for link / unlink, or a filter for list / sync
+
+options:
+  -h, --help  show this help message and exit
+  --yes       sync without asking; a save changed on both sides is only listed
+  --all       with link: suggest a ROM for every game that can be linked,
+              confirm in one go
+  --gone      with unlink: unlink every GONE HERE save at once (asks first)
+```
+
+## pullnow
+
+```text
+usage: savemanager.py pullnow [-h] game
+
+positional arguments:
+  game
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## layout
+
+```text
+usage: savemanager.py layout [-h] [--apply] [--undo] [--no-other-device]
+
+options:
+  -h, --help         show this help message and exit
+  --apply            move the folders (every device must run 14.8.0 or newer)
+  --undo             move them back into the root
+  --no-other-device  with --apply: no other device uses this backup folder
+```
+
+## repair
+
+```text
+usage: savemanager.py repair [-h] [--fix] [--deep]
+
+options:
+  -h, --help  show this help message and exit
+  --fix       copy the missing files in again where the record matches this
+              device's save
+  --deep      read and check every NAS copy, not only empty ones and old
+              markers (slow)
+```
+
+## bigmenu
+
+```text
+usage: savemanager.py bigmenu [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## playtime
+
+```text
+usage: savemanager.py playtime [-h] [--days DAYS] [game]
+
+positional arguments:
+  game
+
+options:
+  -h, --help   show this help message and exit
+  --days DAYS  only the last N days (7 = a week, 30 = a month)
+```
+
+## search
+
+```text
+usage: savemanager.py search [-h] text
+
+positional arguments:
+  text
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## devices
+
+```text
+usage: savemanager.py devices [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## pinned
+
+```text
+usage: savemanager.py pinned [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## idle
+
+```text
+usage: savemanager.py idle [-h] [--days DAYS]
+
+options:
+  -h, --help   show this help message and exit
+  --days DAYS
+```
+
+## drill
+
+```text
+usage: savemanager.py drill [-h] [--count COUNT] [game]
+
+positional arguments:
+  game
+
+options:
+  -h, --help     show this help message and exit
+  --count COUNT  how many random games
+```
+
+## folders
+
+```text
+usage: savemanager.py folders [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## log
+
+```text
+usage: savemanager.py log [-h] [--all] [--count COUNT]
+
+options:
+  -h, --help     show this help message and exit
+  --all          every line, not only problems
+  --count COUNT
+```
+
+## schema
+
+```text
+usage: savemanager.py schema [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## bundle
+
+```text
+usage: savemanager.py bundle [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## desktopicon
+
+```text
+usage: savemanager.py desktopicon [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## launchgroup
+
+```text
+usage: savemanager.py launchgroup [-h] group ...
+
+positional arguments:
+  group       category or platform name, e.g. Switch
+  command     -- then the command
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## addgame
+
+```text
+usage: savemanager.py addgame [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## upgrade
+
+```text
+usage: savemanager.py upgrade [-h] [--rollback] [--check] [source]
+
+positional arguments:
+  source      new .zip or folder
+
+options:
+  -h, --help  show this help message and exit
+  --rollback  restore the files from before the last upgrade
+  --check     show what would change, install nothing
+```
+
+## syncall
+
+```text
+usage: savemanager.py syncall [-h] [--only ONLY] [--skip SKIP] [--yes]
+                              [--preview]
+
+options:
+  -h, --help   show this help message and exit
+  --only ONLY  only games containing these names, e.g. "elden, dark souls"
+  --skip SKIP  leave these games out
+  --yes        do not ask about conflicts (they are listed instead)
+  --preview    only list what would be uploaded, fetched or asked; change
+               nothing
+```
+
+## settings
+
+```text
+usage: savemanager.py settings [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## library
+
+```text
+usage: savemanager.py library [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## version
+
+```text
+usage: savemanager.py version [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## steamsetup
+
+```text
+usage: savemanager.py steamsetup [-h] [--yes] [--only ONLY] [--skip SKIP]
+                                 [--undo] [--reset] [--relink]
+
+options:
+  -h, --help   show this help message and exit
+  --yes        do not ask for confirmation
+  --only ONLY  only these shortcuts/games, e.g. "duskfade, blue dragon"
+  --skip SKIP  leave these out
+  --undo       put back the shortcuts file from before the last setup
+  --reset      remove the manager's launch lines from every shortcut (keeps
+               everything else)
+  --relink     point every manager launch line at THIS copy of the program
+               (after moving it)
+```
+
+## health
+
+```text
+usage: savemanager.py health [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## dashboard
+
+```text
+usage: savemanager.py dashboard [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## verify
+
+```text
+usage: savemanager.py verify [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## ids
+
+```text
+usage: savemanager.py ids [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## launchoption
+
+```text
+usage: savemanager.py launchoption [-h] [game]
+
+positional arguments:
+  game
+
+options:
+  -h, --help  show this help message and exit
+```

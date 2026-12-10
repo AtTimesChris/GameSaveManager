@@ -10,15 +10,16 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.7 (installed 2026-12-09 22:55 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.6 (reported 14:30); the 14.8.7 package waits in `_GameSaveManager\updates` on the NAS.
-- **Git:** everything up to 14.8.7 committed and pushed (standing permission: commit + push after each tested,
+- **Versions:** PC 14.8.8 (installed 2026-12-10 00:00 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.6 (reported 14:30); the 14.8.8 package waits in `_GameSaveManager\updates` on the NAS.
+- **Git:** everything up to 14.8.8 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 311 checks, all pass on the installed 14.8.7.
+- **Tests:** `python -B -I tests/run_all.py` = 334 checks, all pass on the installed 14.8.8. `docs/COMMANDS.md` is made by
+  `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
-  14:36 (not moved by Claude). A stray `_GameSaveManager\_GameSaveManager settings\` (two `version.json`, 14.8.6 bug,
+  14:36 (the user ran `layout --apply` on the Deck). A stray `_GameSaveManager\_GameSaveManager settings\` (two `version.json`, 14.8.6 bug,
   fixed in 14.8.7) is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS, port 8080). ~27 single-file saves linked and synced by the user.
   `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
@@ -29,7 +30,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
    then the program folder move), 3b (delete Blue Prince / PEAK / Sifu NAS folders by hand if wanted).
 1b. 14.8.7 checks, TESTING 16.6-16.11: Status's two shared-folder pairs (Call of Duty MW4 and MW4 (2026); Pokopia),
    `folders`, `log`, `romm unlink --gone`, and deleting the stray `_GameSaveManager settings` folder by hand.
-   Which of the 50 new ideas (TODO 146-195) to build next.
+   14.8.8 checks, TESTING 16.12-16.22. Which of the open ideas in TODO 146-195 to build next.
 2. `repair --fix` (refills Smash N64 and Sonic 4 ep1 NAS copies) — TESTING 3.2, user runs it.
 3. Sonic 4 ep2: its save is not on the PC; restore one of its three NAS versions if wanted (TESTING 3.4).
 4. Pokopia vs Pokemon Pokopia Recomp: which entry stays (TODO 98).
@@ -37,13 +38,52 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.7, check that `settings\Deck\version.json` gets a
-  new time and PC Status shows "Deck runs 14.8.7".
+- Program folders are moved (14:36): after the Deck installs 14.8.8, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.8".
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-10 00:10 — 14.8.8: twenty improvements from TODO 146-195, installed, pushed
+**What was done**
+- The user said they ran `layout --apply` on the Deck after it ran 14.8.6: that was the 14:36 program-folder move.
+  DATA_CHANGES, TODO 142, TESTING 15 and this file now say so.
+- 14.8.8 in `Testing/14.8.8/` (one patch script, `scratchpad/patch_1488.py`, grouped by code area so each area was
+  read once): 150/186 `nas_writable` (Sync all stops once, Status line), 153 grew warning in `backup_game`, 194
+  `crash_hint` at menu start, 195 free-space check in `apply_restore` (`RESTORE_SPARE_BYTES` 50 MB), 192
+  `upgrade --check`, 173 `exclude_suggestions` in `testrules`, 174 `space --versions`, 169 `playtime --days`, 165
+  `search`, 184 `devices`, 170 `pinned`, 177 `idle`, 156 `drill`, 160 RomM.json copies in `Backups/RomM` (romm.save,
+  only when links change, newest 10), 159/162 `romm.age_note` in `romm list`, 161 `link_all(..., wanted)`, 190 test:
+  every command answers -h, 191 `tools/commands_doc.py` -> `docs/COMMANDS.md` (46 commands).
+- `tests/test_1488.py` (24 checks); test_1487 and test_1488 version checks now say "or newer". `run_all` 334/334 on the
+  build and on the installed files; `cmp` on the three files; NAS package identical to the build.
+- Read-only dry run on the live NAS (module from the scratch build): `devices` (Deck 14.8.6, last backup 14:27),
+  `drill --count 5` 5 PASS, `idle` 0.
+- Docs: TODO (20 marked), TESTING (14.8.8, 334, steps 16.12-16.22), DATA_CHANGES (correction), CLAUDE.md (version,
+  COMMANDS.md in the map), README, COMMANDS.md, this file.
+
+**Decisions made (and why)**
+- Items picked for value and low risk: all read-only or ask-first, nothing changes user data by itself. 185 (warning
+  at start when the Deck lags) left out: `devices` and Status already show it.
+- The NAS write test writes and removes one `.gsm-write-test-<pid>` file in the NAS root; it was not run against the
+  live NAS by Claude (only in tests).
+- RomM.json copies stay in local `Backups/RomM` (git-ignored, never on the NAS), only when links change, so syncs that
+  only move `base` do not fill the folder.
+- `drill` compares a temp copy's digest with `meta.json`; games over 512 MB are skipped.
+
+**Open threads**
+- User: TESTING 16.12-16.22 (and the earlier lists); install 14.8.8 on the Deck with `U`; delete the stray
+  `_GameSaveManager\_GameSaveManager settings` by hand.
+- Still open from 146-195: 146 doctor, 152 Steam account, 155 short sessions, 163/164/166 menu helpers, 168
+  `status --json`, 171/172, 175/176/178, 179-183 emulator checks, 185, 187, 188 NasConnect.bat, 193.
+
+**Errors**
+- test_1487 failed after the version bump (exact version check): changed to "14.8.7 or newer".
+- The first COMMANDS.md cut wrapped help lines short: the parser now joins the wrapped lines.
+- Control characters found in documents, left by earlier shell heredocs that halved backslashes: TESTING 16.11 (a vertical tab in place of a backslash and v), and TODO and CHANGES.txt (bell and backspace characters in the C:/D: Locations examples and in a Pokopia path). Fixed in the documents only. The installed CHANGES.txt now differs from the 14.8.8 package in those characters only. From now on: patch scripts are written with the Write tool, and any backslash put in by a shell command is made with chr(92).
+
 
 ### 2026-12-09 23:00 — 50 new ideas (TODO 146-195); 14.8.7 built, installed, pushed
 **What was done**
@@ -82,7 +122,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 - Deck: install 14.8.7 with `U`.
 
 **Errors**
-- Found while installing: the program folders had already been moved at 14:36 (not by Claude), and the 14.8.6
+- Found while installing: the program folders had already been moved at 14:36 (the user, on the Deck), and the 14.8.6
   `share_settings` passed `folder.parent` as the NAS root, which writes `version.json` into
   `_GameSaveManager\_GameSaveManager settings`. Fixed in 14.8.7 (test 12); the stray folder is left for the user.
 - First dry run: too many false positives (see Decisions); fixed before the install.

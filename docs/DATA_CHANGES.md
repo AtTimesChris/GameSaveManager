@@ -9,7 +9,7 @@ by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YY
 (program packages, not user data) were overwritten with the rebuilt 14.8.7 (version.json fix added) about 20 minutes
 after the first build, before the Deck installed it. Nothing else was changed.
 Found at the same time, NOT changed: the NAS program folders were already moved into `_GameSaveManager\` at 14:36
-(not by Claude; the Deck reported 14.8.6 at 14:30), and the 14.8.6 bug left
+(by the user: `layout --apply` on the Deck after it ran 14.8.6, confirmed 2026-12-10), and the 14.8.6 bug left
 `_GameSaveManager\_GameSaveManager settings\` (PC and Deck `version.json` only). The user may delete it by hand.
 
 ## 2026-12-09 14:04 — NAS and local backup folders: grouped layout applied (asked for by the user)
