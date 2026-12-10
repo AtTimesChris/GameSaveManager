@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.9
+# To do — Game Save Manager 14.8.10
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -524,6 +524,19 @@ holds only two `version.json` files and the user may delete it by hand.
 205. [ ] **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
 206. [ ] **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
 207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
+
+
+## Review 2026-12-10 (performance, security, bugs) — fixed in 14.8.10 unless marked open
+208. [x] Start: `newest_time` looked at every file twice (9,500 files); now one `os.scandir` pass, skipped with one candidate.
+209. [x] Status: NAS records read 8 at a time; the ~3 s write test moved to Sync all only.
+210. [x] Typed codes / tokens / passwords hidden in the program log (it is copied to the NAS since 14.8.9).
+211. [x] Upgrade's temporary folder removed at exit.
+212. [ ] **RomM over plain http** (S, user's choice): the token crosses the home network unencrypted; RomM behind
+       https (reverse proxy on the NAS) would fix it. Nothing to change in the program.
+213. [ ] **Sync all preview / pre-launch speed** (M): dominated by NAS waits (8-10 s for ~320 games, already 8 at a
+       time); a per-device "nothing changed since" index on the NAS would cut most reads.
+214. [ ] **NAS was very slow during the review** (03:00-03:15: the same Status took 3 s, then 25-166 s): something else
+       was using the NAS (Deck sync, scrub, snapshot?). Worth a look in DSM Resource Monitor if it happens again.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

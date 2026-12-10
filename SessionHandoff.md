@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.9 (installed 2026-12-10 01:00 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.6 (reported 14:30); the 14.8.9 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.10 (installed 2026-12-10 03:18 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.6 (reported 14:30); the 14.8.10 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.9 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.10 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 352 checks, all pass on the installed 14.8.9. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 352 checks, all pass on the installed 14.8.10. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -40,13 +40,43 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.9, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.9"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.10, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.10"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-10 03:25 — Review for performance, security and bugs; 14.8.10 installed, pushed
+**What was done**
+- Static checks (no linter installed; installing one needs the user's OK): an AST script
+  (`scratchpad/namecheck.py`) found no undefined names in any program file. Grep for risky calls: no `shell=True`,
+  `eval`, `exec`, `pickle`; `extractall` (upgrade) is safe in Python 3.11; PowerShell shortcut quoting is safe; the
+  support bundle leaves out RomM.json and MyIDs.json; no log line prints the RomM token.
+- Profiled read-only on the live data from a scratch build (`prof1489.py`, `prof2.py`, `t_status.py`): start
+  (`expand_games`) 1.7 s, almost all in `newest_time` (rglob + is_file + stat); Status 8.4 s (3.2 s write test, ~800
+  NAS record reads one by one); Sync all preview 8 s (NAS waits, already 8 at a time).
+- 14.8.10 (`Testing/14.8.10/`, `scratchpad/patch_14810.py`): `newest_time` with `os.scandir`, single candidate
+  skipped; Status records via a pool of 8; Status write test removed (Sync all keeps it); `ask()` hides answers to
+  code/token/password/key prompts; upgrade temp folder removed via `atexit`. test_1488 2d updated. 352/352 on the
+  build and installed files; NAS package identical; `version_key('14.8.10') > '14.8.9'` checked.
+- Docs: CHANGES, TESTING (16.20b), TODO 208-214, CLAUDE.md, README, this file.
+
+**Decisions made (and why)**
+- Status no longer writes to the NAS (it says "changes nothing"; the write test cost 3 s); Sync all still stops once
+  on a read-only share.
+- RomM over http left as it is (TODO 212): only fixable on the NAS side.
+
+**Open threads**
+- Deck: install 14.8.10 (`U`) before emulator backups there; TESTING 13b and 16.x.
+- TODO 213 (index to cut NAS reads), 214 (NAS slowness at 03:00), UI ideas 201-207.
+
+**Errors**
+- Timing was unreliable: the NAS slowed sharply during the review (same Status 3 s -> 25-166 s). Builds were compared
+  back to back eleven times; 14.8.10 was faster every time (about 3-4 times).
+- The user asked to "try again" after a long timing run; re-ran the alternating comparison.
+
 
 ### 2026-12-10 01:10 — 14.8.9: gaming mode redraw and options, RomM after backups, logs and layout file on the NAS
 **What was done**

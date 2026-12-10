@@ -56,7 +56,7 @@ sm.setup_logging = lambda *a, **k: (original_setup(*a, **k), sm.log.addHandler(c
 code, out = capture(sm.cmd_syncall, NS(preview=False, only="", skip="", yes=True), conf(), "Windows")
 report("2c Sync all stops once on a read-only NAS", code == 1 and any("cannot be written" in l for l in catch.lines), catch.lines[-3:])
 code, out = capture(sm.cmd_status, NS(problems=True), conf(), "Windows")
-report("2d Status says so", "CANNOT BE WRITTEN" in out and code == 1, out[:500])
+report("2d Status no longer makes the slow write test (14.8.10; Sync all does)", "CANNOT BE WRITTEN" not in out, out[:500])
 sm.nas_writable = real_writable
 sm.setup_logging = original_setup
 quiet(sm)

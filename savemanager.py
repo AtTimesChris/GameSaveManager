@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.9"
+__version__ = "14.8.10"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -620,7 +620,8 @@ def ask(prompt):
     except EOFError:
         return ""
 
-    plog.info("ANSWER   %s -> %r", " ".join(str(prompt).split())[-90:], answer)
+    secret = any(word in str(prompt).lower() for word in ("code", "token", "password", "key"))     # 14.8.10
+    plog.info("ANSWER   %s -> %r", " ".join(str(prompt).split())[-90:], "(hidden)" if secret and answer else answer)
     return answer
 
 
@@ -4664,6 +4665,8 @@ def cmd_upgrade(args, config, platform):
 
     source = Path(source)
     work = Path(tempfile.mkdtemp(prefix="gsm-upgrade-"))
+    import atexit
+    atexit.register(shutil.rmtree, work, True)              # 14.8.10: was left in the temp folder after every upgrade
 
     if source.is_file() and source.suffix.lower() == ".zip":
         try:
@@ -6591,10 +6594,7 @@ def cmd_status(args, config, platform):
         if speed is not None:
             print(f"  NAS answer time: {speed} ms" + ("  (slow: syncs will take longer)" if speed > SLOW_NAS_MS else ""))
 
-    nas_readonly = nas_ok and not nas_writable(primary)     # 14.8.8
-
-    if nas_readonly:
-        print("  NAS: answers but CANNOT BE WRITTEN TO (read-only or full?): backups go to the local folder only.")
+    nas_readonly = False      # 14.8.10: the write test took ~3 s on the NAS; Sync all still makes it before syncing
 
     if fallback:
         fallback_ok = reachable(fallback)
@@ -6642,22 +6642,28 @@ def cmd_status(args, config, platform):
                 waiting.append(game_folder.name)
 
     if nas_ok:
-        for game_folder in game_folders(primary):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def look(game_folder):                              # 14.8.10: 8 at a time (each NAS read waits on the network)
             if not game_folder.is_dir() or game_folder.name.startswith(("_", ".")):
-                continue
-
-            other = playing_elsewhere(game_folder, device_name)
-
-            if other:
-                playing.append(f"{game_folder.name} (on {other[0]} since {other[1]})")
-
-            if (game_folder / PUSH_MARKER).exists():
-                unfinished.append(game_folder.name)
+                return None
 
             record = read_meta(game_folder)
+            return (game_folder.name, playing_elsewhere(game_folder, device_name), (game_folder / PUSH_MARKER).exists(),
+                    bool(record.get("last_backup") or record.get("digest")))     # records from v12 have only a digest
 
-            if record.get("last_backup") or record.get("digest"):     # records from v12 have only a digest
-                backed_up.add(game_folder.name)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            looked = [r for r in pool.map(look, list(game_folders(primary))) if r]
+
+        for name, other, busy, has_record in looked:
+            if other:
+                playing.append(f"{name} (on {other[0]} since {other[1]})")
+
+            if busy:
+                unfinished.append(name)
+
+            if has_record:
+                backed_up.add(name)
 
     def show(title, items, empty):
         if not items:
@@ -8272,11 +8278,30 @@ def load_switch_titles():
 
 
 def newest_time(path):
+    """Newest file date under path. 14.8.10: os.scandir gives each file's date with the listing (was two looks per file)."""
+    newest, folders = 0, [str(path)]
+
     try:
-        times = [p.stat().st_mtime for p in Path(path).rglob("*") if p.is_file()]
-        return max(times) if times else 0
+        if Path(path).is_file():
+            return Path(path).stat().st_mtime
     except OSError:
         return 0
+
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            folders.append(entry.path)
+                        elif entry.is_file():
+                            newest = max(newest, entry.stat().st_mtime)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    return newest
 
 
 def ryujinx_sub(info, suffix):
@@ -8517,7 +8542,9 @@ def expand_switch(config, platform):
         candidates = list(unique.values())
         existing = [c for c in candidates if c[0].exists()]
 
-        if existing:
+        if len(existing) == 1:                                             # 14.8.10: nothing to compare
+            source, source_label, _ = existing[0]
+        elif existing:
             source, source_label, _ = max(existing, key=lambda c: newest_time(c[0]))
         elif candidates:
             usable = [c for c in candidates if c[0].parent.is_dir()]          # the emulator is installed here

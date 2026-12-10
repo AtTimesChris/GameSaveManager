@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.9
+# CLAUDE.md — Game Save Manager 14.8.10
 
-Program version: `__version__` in `savemanager.py` (14.8.9). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.10). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 

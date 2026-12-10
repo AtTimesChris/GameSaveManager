@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.10
+  FASTER  Every start: finding the newest Switch save folder reads each folder once (it looked at every file twice),
+          and is skipped when there is only one folder to choose from (1.7 s -> about 1 s on the PC).
+  FASTER  Status reads the NAS records 8 at a time (3-4 times faster on the PC's NAS). The NAS write test (about
+          3 s) is now made only by Sync all, before it syncs.
+  FIX     A typed RomM pairing code (or any code, token or password) is no longer written to the program log, which
+          14.8.9 copies to the NAS.
+  FIX     Upgrade removes its temporary folder afterwards (one was left behind after every upgrade).
+
 14.8.9
   NEW     Gaming mode: every screen is redrawn in place instead of piling up below the last one; a long list shows
           the part around your choice ("more above / more below"). After an action (Sync all, Backup, Status ...)
@@ -310,4 +319,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.9: savemanager.py and this file.
+  Files changed in 14.8.10: savemanager.py and this file.
