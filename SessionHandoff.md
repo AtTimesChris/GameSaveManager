@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.10 (installed 2026-12-10 03:18 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.6 (reported 14:30); the 14.8.10 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.11 (installed 2026-12-10 03:39 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.6 (reported 14:30); the 14.8.11 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.10 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.11 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 352 checks, all pass on the installed 14.8.10. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 356 checks, all pass on the installed 14.8.11. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -27,6 +27,8 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
 
 ### Waiting on the user
+0. **Donkey Kong Tropical Freeze bug (TODO 215), triage later as the user asked:** run `whereis "Switch - Donkey Kong
+   Country Tropical Freeze"` on the Deck after installing 14.8.11 and send the output (TESTING 16.20c).
 1. Hands-on testing, `docs/TESTING.md` (nothing tried on the user's screen since 14.6.1): sections 2-8 first, then 12
    (RomM, incl. the Parasite Eve and GONE HERE cards), 13 (Deck upgrade to 14.8.6 + gaming mode), 15 (Deck grouping,
    then the program folder move), 3b (delete Blue Prince / PEAK / Sifu NAS folders by hand if wanted).
@@ -40,13 +42,42 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.10, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.10"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.11, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.11"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-10 03:45 — Donkey Kong save bug (read-only findings, triage later); 14.8.11 `whereis`; pushed
+**What was done**
+- The user reported: DKC Tropical Freeze backed up on the Deck, but on the PC "Get the other device's save now" said
+  "This device already has the same save as the NAS"; Restore also gave the old PC save. The user wants to triage it
+  later. The NAS slowness during the review was the user copying files to the NAS (TODO 214 closed).
+- Read-only findings (details in TODO 215): the NAS Current copy was written by the PC on 2026-12-09 01:56 and equals
+  the PC's Ryujinx save; no Versions; no other NAS folder for the game or its title ID (depth 4); the Deck has not
+  copied logs yet (it runs 14.8.6). So the Deck did not back DKC up under this name.
+- Next step chosen: 14.8.11 `whereis <game>` (`cmd_whereis`): this device's save, NAS/local Current (writer, date,
+  same/different), versions per device, other NAS folders with the same `0100...` title ID. `tests/test_14811.py`
+  (4 checks). 356/356 on the build and installed files; NAS package identical; run read-only on DKC on the PC (output
+  as above).
+- Docs: CHANGES, TESTING 16.20c, TODO 214/215, CLAUDE.md, README, this file.
+
+**Decisions made (and why)**
+- No fix attempted for DKC: the cause is on the Deck side and not proven yet, and the user asked to triage later;
+  rule "agree the cause before writing code".
+- `whereis` first, because it answers the same question on both devices in one command and needs nothing destructive.
+
+**Open threads**
+- DKC triage (TODO 215): `whereis` on the Deck, its logs, its Switch source keys.
+- Deck: install 14.8.11 (`U`) before emulator backups there.
+- UI ideas 201-207, TODO 213, the rest of 146-195.
+
+**Errors**
+- A NAS-wide `find` timed out in the foreground while the user was copying files to the NAS; it finished in the
+  background (only the one DKC folder found).
+
 
 ### 2026-12-10 03:25 — Review for performance, security and bugs; 14.8.10 installed, pushed
 **What was done**

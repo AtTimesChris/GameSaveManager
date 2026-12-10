@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.10
+# To do — Game Save Manager 14.8.11
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -535,8 +535,22 @@ holds only two `version.json` files and the user may delete it by hand.
        https (reverse proxy on the NAS) would fix it. Nothing to change in the program.
 213. [ ] **Sync all preview / pre-launch speed** (M): dominated by NAS waits (8-10 s for ~320 games, already 8 at a
        time); a per-device "nothing changed since" index on the NAS would cut most reads.
-214. [ ] **NAS was very slow during the review** (03:00-03:15: the same Status took 3 s, then 25-166 s): something else
+214. [x] (cause given by the user: they were copying files to the NAS at the time) **NAS was very slow during the review** (03:00-03:15: the same Status took 3 s, then 25-166 s): something else
        was using the NAS (Deck sync, scrub, snapshot?). Worth a look in DSM Resource Monitor if it happens again.
+
+
+## Bug reported by the user, 2026-12-10 — triage later (the user's wish)
+215. [ ] **Donkey Kong Country Tropical Freeze: the Deck's save did not reach the PC** (bug, high). On the PC, game menu
+       14 said "This device already has the same save as the NAS". Read-only findings (03:30): NAS
+       `Emu\Switch\Switch - Donkey Kong Country Tropical Freeze\Current` was written by the PC on 2026-12-09 01:56
+       (Ryujinx `...\bis\user\save\0000000000000017\0`, `save.bin` 262,144 bytes, dated 10/08/26) and equals the PC's
+       save; no Versions; the local copy is the same; no other NAS folder named after the game or title
+       `0100C1F0051B6000` (search to depth 4; whole-emulator copies deeper were not searched). `Switch - 0100C1F0141AA000`
+       is another title (PC yuzu, 2023). So the Deck did not back DKC up under this name: likely inside a whole-emulator
+       copy (`zEmu_Switch - ...`), or its DKC entry / Switch source on the Deck points elsewhere, or the Deck has no
+       per-title entry for it. Next: `whereis` on the Deck (14.8.11), the Deck's logs in `_GameSaveManager\logs\Deck`
+       (after it runs 14.8.9+), and the Deck's Switch source keys in Games.json. The user also tried Restore but still
+       had the old PC save. Built for this: `whereis` (14.8.11).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

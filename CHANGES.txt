@@ -1,5 +1,11 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.11
+  NEW     whereis <game> : one game's save in one place - this device's save (folder, files, newest file), the NAS
+          and local Current copies (written by which device and when, the same as here or not), which devices made
+          the kept versions, and other NAS folders with the same Switch title ID. Reads only. Made to find out why a
+          save from the other device did not arrive (e.g. "This device already has the same save as the NAS").
+
 14.8.10
   FASTER  Every start: finding the newest Switch save folder reads each folder once (it looked at every file twice),
           and is skipped when there is only one folder to choose from (1.7 s -> about 1 s on the PC).
@@ -319,4 +325,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.10: savemanager.py and this file.
+  Files changed in 14.8.11: savemanager.py and this file.

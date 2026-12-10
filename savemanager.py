@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.10"
+__version__ = "14.8.11"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -7040,6 +7040,82 @@ def cmd_drill(args, config, platform):
 DRILL_MAX_BYTES = 512 * 1024 * 1024
 
 
+def cmd_whereis(args, config, platform):
+    """
+    14.8.11  'whereis <game>': everything about one game's save in one place, to find out why a save did not arrive:
+    this device's save (folder, files, newest file, fingerprint), the NAS and local backups (who wrote Current and
+    when, the same as here or not), which devices made the kept versions, and other NAS folders with the same Switch
+    title ID or game code. Reads only.
+    """
+    settings = config.get("Settings", {})
+    game = _one_game(config, args.game)
+
+    if game is None:
+        return 1
+
+    name = game["Name"]
+    include = game.get("Include", [])
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    save_set = get_save_set(game, settings, platform)
+    here = save_set.files(include, exclude) if save_set and save_set.exists() else {}
+    here_digest = folder_digest(here) if here else None
+    print(f"\n  {name}")
+    print(f"  This device ({get_device_name(settings, platform)}): {save_set.describe() if save_set else 'no save path here'}")
+
+    if here:
+        newest = max(p.stat().st_mtime for p in here.values())
+        print(f"     {len(here)} file(s), newest file {format_time(newest)}, fingerprint {here_digest[:12]}")
+    elif save_set:
+        print("     no save files there")
+
+    codes = set(re.findall(r"\b0100[0-9A-Fa-f]{12}\b", " ".join(str(v) for v in game.values() if isinstance(v, str))))
+
+    for label, root in zip(("NAS", "Local"), get_roots(settings, platform)):
+        if not root or not reachable(root):
+            print(f"  {label}: not reachable")
+            continue
+
+        folder = game_dir(Path(root), name)
+        meta = read_meta(folder)
+        current = list_files(folder / "Current", [], []) if (folder / "Current").is_dir() else {}
+        print(f"  {label}: {folder}")
+
+        if not current:
+            print("     no Current copy" + (" (the folder exists)" if folder.is_dir() else " (no folder)"))
+        else:
+            same = "the SAME as this device" if here_digest and meta.get("digest") == here_digest else (
+                "DIFFERENT from this device" if here_digest else "nothing here to compare")
+            print(f"     Current: {len(current)} file(s), written by {meta.get('last_device', '?')} on "
+                  f"{str(meta.get('last_backup', '?'))[:16].replace('T', ' ')} - {same}")
+
+            if meta.get("source"):
+                print(f"     from: {meta['source']}")
+
+        versions = folder / "Versions"
+        by_device = {}
+
+        for version in (versions.iterdir() if versions.is_dir() else []):
+            parts = version.name.split("__")
+
+            if version.is_dir() and len(parts) >= 3:
+                by_device.setdefault(parts[2], []).append(parts[0] + " " + parts[1].replace("-", ":"))
+
+        for device, stamps in sorted(by_device.items()):
+            print(f"     versions by {device}: {len(stamps)}, newest {max(stamps)}")
+
+        if label == "NAS" and codes:
+            others = [f for f in game_folders(Path(root)) if f != folder and any(c.lower() in f.name.lower() for c in codes)]
+
+            for other in others:
+                other_meta = read_meta(other)
+                print(f"     ALSO on the NAS with the same title ID: {other.relative_to(root)} (written by "
+                      f"{other_meta.get('last_device', '?')} on {str(other_meta.get('last_backup', '?'))[:16].replace('T', ' ')})")
+
+    print("\n  Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it"
+          "\n  up under this name: run  whereis  there too, or look at its logs in _GameSaveManager/logs/<device>.")
+    return 0
+
+
 def cmd_log(args, config, platform):
     """14.8.7: the last lines of this device's program log: problem lines only, or every line with --all."""
     settings = config.get("Settings", {})
@@ -10322,6 +10398,9 @@ def run():
     p_drill.add_argument("game", nargs="?")
     p_drill.add_argument("--count", type=int, default=1, help="how many random games")
     p_drill.set_defaults(func=cmd_drill)
+    p_where = sub.add_parser("whereis", help="one game's save here, on the NAS and locally, who wrote each and when (read only)")
+    p_where.add_argument("game")
+    p_where.set_defaults(func=cmd_whereis)
     sub.add_parser("folders", help="backup folders no game uses and empty Current folders (read only)").set_defaults(func=cmd_folders)
     p_log = sub.add_parser("log", help="the last problem lines of this device's program log (--all for every line)")
     p_log.add_argument("--all", action="store_true", help="every line, not only problems")

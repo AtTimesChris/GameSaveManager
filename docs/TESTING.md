@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.10
+# Testing — Game Save Manager 14.8.11
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.10** (installed 2026-12-10 03:18). The Deck reported **14.8.6** at 14:30: install
-14.8.10 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.11** (installed 2026-12-10 03:39). The Deck reported **14.8.6** at 14:30: install
+14.8.11 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -278,6 +278,7 @@ PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin G
 | 16.19 | 14.8.8: `python savemanager.py romm list` | Each line ends with `[RomM copy <date>]`; Parasite Eve (USA) (Disc 1)_1 may say "NOTE: your file here is N day(s) newer" - then do not fetch it. |
 | 16.20 | 14.8.8: `romm link --all "Switch"` and answer Enter = cancel | Only Switch games are suggested. After any link change: `Backups\RomM` holds the RomM.json from before. |
 | 16.20b | 14.8.10: start the menu, then Status | The menu opens a little faster; Status no longer shows a "cannot be written" line (only Sync all checks that). |
+| 16.20c | 14.8.11: on the PC and on the Deck: `python savemanager.py whereis "Switch - Donkey Kong Country Tropical Freeze"` | Each device's save, who wrote the NAS copy and when, versions per device, other folders with the same title ID. Send both outputs to Claude for the Donkey Kong triage (TODO 215). |
 | 16.21 | 14.8.8: Sync all on the Deck with the NAS share not mounted (only if easy to try) | One message "cannot be written to" or "not reachable", not one error per game. |
 | 16.22 | 14.8.8: `docs\COMMANDS.md` | Every command with its help text. |
 
