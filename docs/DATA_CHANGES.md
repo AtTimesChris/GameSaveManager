@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-10 01:01 — NAS: layout file moved into the program folder (chosen by the user)
+The user had moved `V:\Games\Saves\_GameSaveManager layout.json` into `_GameSaveManager\logs\` at 00:46, so 14.8.8 saw
+the NAS as ungrouped (nothing went wrong: no new folders appeared in the root). The user chose "program folder":
+14.8.9 reads `_GameSaveManager\layout.json`, and Claude moved the file there (`mv`, contents unchanged, 617 bytes).
+Checked afterwards: the PC finds the 6 groups and the `Emu\Switch` folders. To reverse: move it back to the root.
+The Deck reads it there only from 14.8.9 on.
+
 ## 2026-12-09 22:56 — NAS updates folder and Backups/Packages: first 14.8.7 package replaced by the final build
 `_GameSaveManager\updates\GameSaveManager-v14.8.7.zip` on the NAS and `Backups\Packages\GameSaveManager-v14.8.7.zip`
 (program packages, not user data) were overwritten with the rebuilt 14.8.7 (version.json fix added) about 20 minutes

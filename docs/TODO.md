@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.8
+# To do — Game Save Manager 14.8.9
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -505,6 +505,25 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 Also fixed in 14.8.7 (found while installing it): with the program folders together in `_GameSaveManager\`, sharing
 settings wrote `version.json` into `_GameSaveManager\_GameSaveManager settings\` (the 14.8.6 bug); the stray folder
 holds only two `version.json` files and the user may delete it by hand.
+
+
+## From the user, 2026-12-10 (built in 14.8.9)
+196. [x] (14.8.9) **Gaming mode redraws in place**; long lists show a window; after an action a SUMMARY + pager page.
+197. [x] (14.8.9) **More gaming-mode options**: ALL GAMES, restore a version, undo, RomM sync (all / one game),
+       switches for RomM auto sync and Holiday mode, DEVICES, RESTORE DRILL.
+198. [x] (14.8.9) **RomM auto sync after any backup** (Backup all, one game, gaming-mode Back up now).
+199. [x] (14.8.9) **Logs on the NAS**: `_GameSaveManager/logs/<device>/`, last month, at program end.
+200. [x] (14.8.9) **Layout file in `_GameSaveManager/layout.json`** (the user's tidy-up; file moved 2026-12-10).
+
+## UI / UX ideas offered 2026-12-10 (not agreed)
+201. [ ] **Desktop menu redraws in place too** (S-M): the same clear-and-redraw for the numbered menu, with the last
+       result kept on screen until the next choice.
+202. [ ] **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
+203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
+204. [ ] **Typed search in the desktop game list** (S, item 163).
+205. [ ] **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
+206. [ ] **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
+207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

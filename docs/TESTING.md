@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.8
+# Testing — Game Save Manager 14.8.9
 
 Two kinds of testing:
 
@@ -22,8 +22,9 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.8** (installed 2026-12-10 00:00). The Deck reported **14.8.6** at 14:30: install
-14.8.8 there with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
+**Versions:** the PC runs **14.8.9** (installed 2026-12-10 01:00). The Deck reported **14.8.6** at 14:30: install
+14.8.9 there (before backing up any emulator game on the Deck: older versions do not find
+`_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
 **How to record results:** copy the table at the end (section 17), mark each step Pass / Fail, and for a Fail write
@@ -40,7 +41,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `334 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `352 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -215,6 +216,19 @@ GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1
 | 13.10 | SAVES CHANGED ON BOTH DEVICES (if any) | Pick a game, then USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER. |
 | 13.11 | QUIT | Back to the Steam library. |
 
+### 13b. Gaming mode in 14.8.9 (Deck in gaming mode, or `python savemanager.py bigmenu` on the PC)
+
+| # | Do | Expect |
+|---|---|---|
+| 13b.1 | Open the big menu, move up and down | The screen is redrawn in place (no pile of old screens to scroll through). The first 7 items are where they were; new items sit at the end above QUIT. |
+| 13b.2 | STATUS | While it runs you see the output; then one page: SUMMARY on top, everything below. D-pad down scrolls, A or B goes back. |
+| 13b.3 | ALL GAMES | Every game A-Z; a long list shows "more below (n of N)". Pick one: BACK UP NOW, GET THE OTHER DEVICE'S SAVE, RESTORE A VERSION, UNDO THE LAST RESTORE, SYNC WITH ROMM (linked games only), BACK. |
+| 13b.4 | A game > RESTORE A VERSION > a version > NO | Nothing changes. (YES restores it; your save goes to a Pre-restore snapshot; UNDO THE LAST RESTORE > YES puts it back.) |
+| 13b.5 | ROMM SYNC BY ITSELF: OFF (switch) | Says "is now ON"; the menu line shows ON; Settings item 21 shows it too. Switch it back if you do not want it. |
+| 13b.6 | HOLIDAY MODE (switch) twice | ON, then OFF again. |
+| 13b.7 | DEVICES, RESTORE DRILL | Versions and last backups; three random games PASS. |
+| 13b.8 | Quit, then on the PC look in `V:\Games\Saves\_GameSaveManager\logs\Deck` | The Deck's logs of the last month (the PC's are in `logs\PC`). |
+
 ## 14. Holiday mode (low priority)
 
 | # | Do | Expect |
@@ -282,7 +296,7 @@ PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin G
 | 10 | 10.1 - 10.4 | | |
 | 11 | 11.1 - 11.3 | | |
 | 12 | 12.1 - 12.15 | | |
-| 13 | 13.1 - 13.11 | | |
+| 13 | 13.1 - 13.11, 13b.1 - 13b.8 | | |
 | 14 | 14.1 | | |
 | 15 | 15.1 - 15.8 | | |
 | 16 | 16.1 - 16.22 | | |

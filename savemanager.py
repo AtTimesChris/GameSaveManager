@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.8"
+__version__ = "14.8.9"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2045,7 +2045,7 @@ def find_last_prerestore(game, settings, platform, device_name):
     return best
 
 
-def undo_last_restore(game, config, platform):
+def undo_last_restore(game, config, platform, confirm=None):
     """
     Puts back the save this device had before its last restore or pull (the Pre-restore snapshot).
     The save it replaces gets its own Pre-restore snapshot first, so an undo can itself be undone.
@@ -2073,7 +2073,8 @@ def undo_last_restore(game, config, platform):
     print(f"\nUndo: put back the save {game['Name']} had on {device_name} before {when}.")
     print(f"  {len(restore_files)} file(s) from {snapshot.name}; your current save is kept as a new Pre-restore snapshot.")
 
-    if ask("Go ahead? [y/N]: ").strip().lower() != "y":
+    if not (confirm("PUT BACK THE SAVE FROM BEFORE " + str(when) + "?") if confirm else
+            ask("Go ahead? [y/N]: ").strip().lower() == "y"):
         print("Nothing changed.")
         return 1
 
@@ -2313,6 +2314,7 @@ def cmd_backup(args, config, platform):
 
     counts = {}
     failed = []
+    done_games = []                                         # 14.8.9: for the automatic RomM sync
 
     with Progress("Backing up", total=len(final)) as bar:
         for game in final:
@@ -2326,6 +2328,9 @@ def cmd_backup(args, config, platform):
                 result = "failed"
 
             counts[result] = counts.get(result, 0) + 1
+
+            if result in ("backed_up", "unchanged"):
+                done_games.append(game)
 
     log.info("")
     log.info("=" * 45)
@@ -2341,6 +2346,10 @@ def cmd_backup(args, config, platform):
 
     if not getattr(args, "dry_run", False):
         backup_settings_to_nas(settings, platform)
+        romm_summary = romm_auto_sync(settings, platform, done_games, "after a backup")     # 14.8.9
+
+        if romm_summary:
+            log.info("RomM: %s", romm_summary)
 
     return 1 if failed else 0
 
@@ -4981,6 +4990,23 @@ def analyze_many(games, settings, platform, device_name, root, label):
 # the root, so a half-finished move, or a device that has only moved the NAS, never loses sight of a backup.
 # Versions before 14.8.0 do not know any of this: every device must run 14.8.0 or newer before a root is grouped.
 LAYOUT_FILE = "_GameSaveManager layout.json"
+LAYOUT_FILE_NEW = "layout.json"           # 14.8.9: inside the _GameSaveManager program folder (NAS root stays tidy)
+
+
+def layout_file(root):
+    """
+    14.8.9: where a backup root keeps its layout file: _GameSaveManager/layout.json if it is there, else the old
+    root file if it is there, else the new place when the root has a _GameSaveManager folder (the NAS), else the old.
+    """
+    new, old = Path(root) / NAS_PROGRAM_DIR / LAYOUT_FILE_NEW, Path(root) / LAYOUT_FILE
+
+    if new.is_file():
+        return new
+
+    if old.is_file():
+        return old
+
+    return new if (Path(root) / NAS_PROGRAM_DIR).is_dir() else old
 LAYOUT_MIN_VERSION = "14.8.0"
 _LAYOUT_CACHE = {}                     # str(root) -> (when read, groups)
 LAYOUT_CACHE_SECONDS = 60              # a root grouped by the other device is noticed within a minute
@@ -4997,7 +5023,7 @@ def backup_groups(root):
     groups = []
 
     try:
-        with open(Path(root) / LAYOUT_FILE, "r", encoding="utf-8") as f:
+        with open(layout_file(root), "r", encoding="utf-8") as f:
             data = json.load(f)
 
         for pair in data.get("groups", []):
@@ -5178,7 +5204,7 @@ def cmd_layout(args, config, platform):
                         pass
 
             if not failed:
-                (root / LAYOUT_FILE).unlink(missing_ok=True)
+                layout_file(root).unlink(missing_ok=True)
 
             _LAYOUT_CACHE.pop(str(root), None)
             plog.info("LAYOUT   %s: %d folder(s) moved back to the root, %d left", root, back, failed)
@@ -5238,7 +5264,7 @@ def cmd_layout(args, config, platform):
 
     for label, root, groups, moves in plan:
         if not backup_groups(root):
-            write_json_atomic(root / LAYOUT_FILE, {"version": 1, "groups": [list(pair) for pair in groups],
+            write_json_atomic(layout_file(root), {"version": 1, "groups": [list(pair) for pair in groups],
                                                     "applied": datetime.now().isoformat(timespec="seconds"), "by": device_name,
                                                     "needs": LAYOUT_MIN_VERSION}, ensure_ascii=False)
             _LAYOUT_CACHE.pop(str(root), None)
@@ -5991,6 +6017,55 @@ def nas_writable(primary):
         except OSError:
             pass
         return False
+
+
+LOG_PUSH_DAYS = 31
+
+
+def push_logs(settings, platform):
+    """
+    14.8.9: copies this device's logs of the last month to <NAS>/_GameSaveManager/logs/<device>/ so they can be read
+    from another device (only when the NAS has the _GameSaveManager folder; never in Holiday mode). Only files that
+    changed since the last copy are sent. Never stops anything. Returns the number of files copied.
+    """
+    try:
+        if holiday_mode(settings, platform):
+            return 0
+
+        primary, _ = get_roots(settings, platform)
+
+        if not primary or not reachable(primary) or not (Path(primary) / NAS_PROGRAM_DIR).is_dir():
+            return 0
+
+        device = safe_name(get_device_name(settings, platform))
+        source = SCRIPT_DIR / "Logs" / device
+        target = Path(primary) / NAS_PROGRAM_DIR / "logs" / device
+        cutoff = time.time() - LOG_PUSH_DAYS * 86400
+        files = [f for f in source.glob("*") if f.is_file()] if source.is_dir() else []
+        files += [f for f in (SCRIPT_DIR / "Logs" / "crash.log", SCRIPT_DIR / "Logs" / "launch-calls.log") if f.is_file()]
+        copied = 0
+
+        for path in files:
+            try:
+                stat = path.stat()
+
+                if stat.st_mtime < cutoff:
+                    continue
+
+                destination = target / path.name
+
+                if destination.is_file() and destination.stat().st_mtime >= stat.st_mtime:
+                    continue
+
+                target.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, destination)
+                copied += 1
+            except OSError:
+                continue
+
+        return copied
+    except Exception:
+        return 0
 
 
 def crash_hint():
@@ -7519,24 +7594,68 @@ def conflict_text(game, details, device_name):
             f"{format_time(details.get('remote_newest'))}, {len(details.get('remote_files', {}))} file(s)")
 
 
+def big_screen_size():
+    """14.8.9: (columns, rows) of a real screen, or None when the output is not a screen (tests, a log)."""
+    try:
+        if not sys.stdout.isatty():
+            return None
+        size = shutil.get_terminal_size((80, 24))
+        return size.columns, size.lines
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def big_clear():
+    """14.8.9: clears the screen so each gaming-mode screen replaces the last instead of piling up below it."""
+    if big_screen_size() is None:
+        print("\n" * 2)
+        return
+
+    if os.name == "nt" and not BIG_STATE.get("vt"):
+        os.system("")                                       # switches on screen codes in the Windows console
+        BIG_STATE["vt"] = True
+
+    sys.stdout.write("\x1b[2J\x1b[3J\x1b[H")
+    sys.stdout.flush()
+
+
+BIG_STATE = {}
+
+
+def big_header(title, note=""):
+    big_clear()
+    print("  " + "=" * 56)
+    print(f"   {title}")
+    print("  " + "=" * 56)
+
+    if note:
+        print(f"   {note}")
+
+    print()
+
+
 def big_choose(title, lines, next_key, note="", start=0):
-    """One screen of big lines; returns the chosen line number, or None for back. Used by every gaming-mode screen."""
+    """
+    One screen of big lines; returns the chosen line number, or None for back. Used by every gaming-mode screen.
+    14.8.9: the screen is redrawn in place, and a list longer than the screen shows the part around the choice.
+    """
     position = start if 0 <= start < len(lines) else 0
 
     while True:
-        print("\n" * 2)
-        print("  " + "=" * 56)
-        print(f"   {title}")
-        print("  " + "=" * 56)
+        big_header(title, note)
+        size = big_screen_size()
+        per_page = max(3, (size[1] - 10 - (2 if note else 0)) // 2) if size else len(lines)
+        first = min(max(0, position - per_page // 2), max(0, len(lines) - per_page))
 
-        if note:
-            print(f"   {note}")
+        if first > 0:
+            print("   ... more above ...\n")
 
-        print()
-
-        for number, label in enumerate(lines):
-            print(f"   {'>>>' if number == position else '   '}  {label}")
+        for number in range(first, min(len(lines), first + per_page)):
+            print(f"   {'>>>' if number == position else '   '}  {lines[number]}")
             print()
+
+        if first + per_page < len(lines):
+            print(f"   ... more below ({position + 1} of {len(lines)}) ...\n")
 
         print("   D-pad / arrows: move      A / Enter: choose      B / Esc: back")
         key = next_key()
@@ -7549,6 +7668,86 @@ def big_choose(title, lines, next_key, note="", start=0):
             return None
         elif key == "select":
             return position
+
+
+class _BigCapture:
+    """14.8.9: stands in for the screen while a gaming-mode action runs: shows everything and keeps a copy."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.parts = []
+
+    def write(self, text):
+        self.parts.append(text)
+        return self.stream.write(text)
+
+    def text(self):
+        return "".join(self.parts).replace("\r", "\n")
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+BIG_SUMMARY_WORDS = ("SUMMARY", "Problems", "WARNING", "ERROR", "FAILED", "CONFLICT", "BOTH CHANGED", "GONE HERE",
+                     "not reachable", "Fetched", "fetched", "sent", "Done:", "Result", "PASS", "FAIL", "is now", "Nothing",
+                     "runs ", "Kept", "restored", "put back", "Not enough room")
+
+
+def big_summary(text, result=None):
+    """14.8.9: up to 10 short lines that say what happened (problem lines first), from an action's output."""
+    lines, seen = [], set()
+
+    for line in text.splitlines():
+        line = line.strip()
+
+        if line and line not in seen and any(word in line for word in BIG_SUMMARY_WORDS):
+            seen.add(line)
+            lines.append(line[:110])
+
+    problems = [l for l in lines if any(w in l for w in ("WARNING", "ERROR", "FAILED", "CONFLICT", "FAIL ", "not reachable"))]
+    rest = [l for l in lines if l not in problems]
+    picked = (problems[:5] + rest[-(10 - min(5, len(problems))):])[:10]
+
+    if isinstance(result, int) and not isinstance(result, bool):
+        picked.append("Finished with problems (see below)." if result else "Finished without problems.")
+
+    return picked or ["Finished."]
+
+
+def romm_links():
+    """14.8.9: the names of the games linked to RomM on this device (empty if RomM is not set up)."""
+    try:
+        with open(SCRIPT_DIR / "RomM.json", "r", encoding="utf-8") as f:
+            return set(json.load(f).get("links", {}))
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def restore_version(game, version_path, config, platform):
+    """
+    14.8.9: puts one kept version back (gaming mode). Your save is kept first as a Pre-restore snapshot, exactly as a
+    restore from the desktop menu does; a restore that would not fit is refused.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    save_set = get_save_set(game, settings, platform)
+
+    if not save_set:
+        return "This game has no save path on this device."
+
+    include = game.get("Include", [])
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    restore_files = {k: v for k, v in list_files(Path(version_path), [], []).items() if Path(k).name != PIN_FILE}
+    current_files = save_set.files(include, exclude)
+
+    if not restore_files:
+        return "That version holds no files - nothing was changed."
+
+    changes = describe_restore(restore_files, current_files)
+    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True)
+    plog.info("BIGMENU  restored %s from %s: %s", game["Name"], Path(version_path).name, copied)
+    return ("Nothing was changed." if copied is None else
+            f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back).")
 
 
 def big_menu(config, platform, keys=None):
@@ -7582,9 +7781,46 @@ def big_menu(config, platform, keys=None):
         while next_key() not in ("select", "back"):
             pass
 
+    def confirm(question):
+        return big_choose(question, ["YES", "NO"], next_key, start=1) == 0
+
+    def pager(title, summary, text):
+        """14.8.9: the summary on top, the whole output below it; D-pad scrolls, A / B goes back."""
+        size = big_screen_size()
+        lines = (["SUMMARY:"] + ["  " + line for line in summary] + ["", "EVERYTHING (D-pad down to read it):", ""]
+                 + text.splitlines())
+
+        if size is None:                                    # not a screen: print it once (tests, logs)
+            print("\n   " + "\n   ".join(["SUMMARY:"] + ["  " + line for line in summary]))
+            print("\n   Done.")
+            wait()
+            return
+
+        top = 0
+        height = max(5, size[1] - 8)
+        width = max(20, size[0] - 4)
+
+        while True:
+            big_header(title)
+
+            for line in lines[top:top + height]:
+                print("   " + line[:width])
+
+            print(f"\n   D-pad: scroll ({min(len(lines), top + height)} of {len(lines)})      A / B: back to the menu")
+            key = next_key()
+
+            if key == "down":
+                top = min(max(0, len(lines) - height), top + max(1, height // 2))
+            elif key == "up":
+                top = max(0, top - max(1, height // 2))
+            elif key in ("select", "back"):
+                return
+
     def done(label, action):
         plog.info("BIGMENU  %s", label)
-        print(f"\n   {label} ...\n")
+        big_header(label + " ...")
+        result, catch = None, _BigCapture(sys.stdout)
+        sys.stdout = catch
 
         try:
             result = action()
@@ -7594,9 +7830,10 @@ def big_menu(config, platform, keys=None):
         except Exception as error:
             plog.exception("BIGMENU  '%s' stopped with an error", label)
             print(f"\n   That stopped with an error: {error}")
+        finally:
+            sys.stdout = catch.stream
 
-        print("\n   Done.")
-        wait()
+        pager(label.upper(), big_summary(catch.text(), result), catch.text())
 
     def pick_side(game, details):
         picked = big_choose("CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
@@ -7604,17 +7841,73 @@ def big_menu(config, platform, keys=None):
                             next_key, conflict_text(game, details, device_name))
         return {0: "nas", 1: "mine"}.get(picked)
 
+    def restore_screen(game):
+        """14.8.9: pick one kept version and restore it (the save you have is kept first as a Pre-restore snapshot)."""
+        versions = collect_versions(game, settings, platform)[:40]
+
+        if not versions:
+            done("RESTORE A VERSION", lambda: "No kept versions of this game were found.")
+            return
+
+        labels = [f"{format_time(version_time(row['path']))}   {'/'.join(row['where'])}   {row['files']} file(s), "
+                  f"{human_size(row['size'])}{'   PINNED' if row['pin'] else ''}" for _, row in versions]
+        picked = big_choose("RESTORE " + game["Name"].upper(), labels + ["BACK"], next_key, "Newest first")
+
+        if picked is None or picked == len(versions):
+            return
+
+        name, row = versions[picked]
+
+        if confirm(f"RESTORE THE VERSION FROM {format_time(version_time(row['path']))}? (your save is kept first)"):
+            done("RESTORE A VERSION", lambda: restore_version(game, row["path"], config, platform))
+
     def game_screen(game):
         while True:
-            picked = big_choose(game["Name"].upper(), ["BACK UP NOW", "GET THE OTHER DEVICE'S SAVE", "BACK"], next_key)
+            linked = game["Name"] in romm_links()
+            options = ["BACK UP NOW", "GET THE OTHER DEVICE'S SAVE", "RESTORE A VERSION", "UNDO THE LAST RESTORE"]
+            options += ["SYNC WITH ROMM"] if linked else []
+            picked = big_choose(game["Name"].upper(), options + ["BACK"], next_key)
 
             if picked == 0:
                 done("BACK UP " + game["Name"], lambda: cmd_backup(argparse.Namespace(
                     game=game["Name"], skip=[], platform=None, dry_run=False, force_nas=False), config, platform))
             elif picked == 1:
                 done("GET THE OTHER DEVICE'S SAVE", lambda: pull_now(game, config, platform, pick_side))
+            elif picked == 2:
+                restore_screen(game)
+            elif picked == 3:
+                done("UNDO THE LAST RESTORE", lambda: undo_last_restore(game, config, platform, confirm))
+            elif picked == 4 and linked:
+                done("SYNC WITH ROMM", lambda: run_module("romm", config, platform, argparse.Namespace(
+                    action="sync", game=game["Name"], yes=True, all=False, gone=False)))
             else:
                 return
+
+    def all_games():
+        """14.8.9: every game on this device, A-Z."""
+        here = sorted(available_games(config["Games"], settings, platform), key=lambda g: g["Name"].lower())
+        position = 0
+
+        while True:
+            picked = big_choose(f"ALL GAMES ({len(here)})", [g["Name"] for g in here] + ["BACK"], next_key, start=position)
+
+            if picked is None or picked == len(here):
+                return
+
+            position = picked
+            game_screen(here[picked])
+
+    def toggle(key, label):
+        """14.8.9: switch a yes/no setting in Games.json (a dated copy is kept first)."""
+        new = not bool(settings.get(key, False))
+        backup = edit_games_json(lambda data: data.setdefault("Settings", {}).__setitem__(key, new))
+
+        if backup is None:
+            return f"{label}: not changed."
+
+        settings[key] = new
+        plog.info("BIGMENU  %s set to %s", key, new)
+        return f"{label} is now {'ON' if new else 'OFF'}."
 
     def recent_games():
         state = load_menu_state(device_name)
@@ -7685,6 +7978,17 @@ def big_menu(config, platform, keys=None):
                 items.append((f"BACK UP {game['Name'].upper()}  (its last session was not saved)",
                               (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform))))
 
+            on_off = lambda key: "ON" if settings.get(key, False) else "OFF"
+            items += [                                      # 14.8.9: appended, so the items above keep their places
+                ("ALL GAMES  (A-Z: back up, get the save, restore a version, RomM)", all_games),
+                ("ROMM SYNC NOW  (linked games; saves changed on both sides are only listed)",
+                 lambda: run_module("romm", config, platform, argparse.Namespace(action="sync", game=None, yes=True, all=False, gone=False))),
+                (f"ROMM SYNC BY ITSELF: {on_off('RommAutoSync')}  (switch)", lambda: toggle("RommAutoSync", "RomM sync by itself")),
+                (f"HOLIDAY MODE: {on_off('HolidayMode')}  (switch)", lambda: toggle("HolidayMode", "Holiday mode")),
+                ("DEVICES  (versions and last backups)", lambda: cmd_devices(argparse.Namespace(), config, platform)),
+                ("RESTORE DRILL  (check 3 random backups; changes nothing)",
+                 lambda: cmd_drill(argparse.Namespace(game=None, count=3), config, platform)),
+            ]
             items.append(("QUIT", None))
             note = f"{len(unfinished)} game(s) were not backed up after their last session - see the list." if unfinished else ""
             picked = big_choose(f"GAME SAVE MANAGER {__version__}     {device_name}", [label for label, _ in items], next_key, note, position)
@@ -10125,6 +10429,10 @@ def run():
 
         if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
             config = expand_games(load_config(), platform)
+
+    if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
+        import atexit
+        atexit.register(push_logs, config.get("Settings", {}), platform)
 
     if args.command is None:
         crash_hint()                                        # 14.8.8

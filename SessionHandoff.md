@@ -10,16 +10,18 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.8 (installed 2026-12-10 00:00 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.6 (reported 14:30); the 14.8.8 package waits in `_GameSaveManager\updates` on the NAS.
-- **Git:** everything up to 14.8.8 committed and pushed (standing permission: commit + push after each tested,
+- **Versions:** PC 14.8.9 (installed 2026-12-10 01:00 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.6 (reported 14:30); the 14.8.9 package waits in `_GameSaveManager\updates` on the NAS. Until
+  the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
+- **Git:** everything up to 14.8.9 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 334 checks, all pass on the installed 14.8.8. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 352 checks, all pass on the installed 14.8.9. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
-  14:36 (the user ran `layout --apply` on the Deck). A stray `_GameSaveManager\_GameSaveManager settings\` (two `version.json`, 14.8.6 bug,
+  14:36 (the user ran `layout --apply` on the Deck). Layout file: `_GameSaveManager\layout.json`
+  (moved there 2026-12-10 01:01, user's choice). Device logs: `_GameSaveManager\logs\<device>\` (14.8.9). A stray `_GameSaveManager\_GameSaveManager settings\` (two `version.json`, 14.8.6 bug,
   fixed in 14.8.7) is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS, port 8080). ~27 single-file saves linked and synced by the user.
   `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
@@ -30,7 +32,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
    then the program folder move), 3b (delete Blue Prince / PEAK / Sifu NAS folders by hand if wanted).
 1b. 14.8.7 checks, TESTING 16.6-16.11: Status's two shared-folder pairs (Call of Duty MW4 and MW4 (2026); Pokopia),
    `folders`, `log`, `romm unlink --gone`, and deleting the stray `_GameSaveManager settings` folder by hand.
-   14.8.8 checks, TESTING 16.12-16.22. Which of the open ideas in TODO 146-195 to build next.
+   14.8.8 checks, TESTING 16.12-16.22; 14.8.9 gaming mode, TESTING 13b. Which of the open ideas in TODO 146-195 to build next.
 2. `repair --fix` (refills Smash N64 and Sonic 4 ep1 NAS copies) — TESTING 3.2, user runs it.
 3. Sonic 4 ep2: its save is not on the PC; restore one of its three NAS versions if wanted (TESTING 3.4).
 4. Pokopia vs Pokemon Pokopia Recomp: which entry stays (TODO 98).
@@ -38,13 +40,49 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.8, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.8".
+- Program folders are moved (14:36): after the Deck installs 14.8.9, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.9"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-10 01:10 — 14.8.9: gaming mode redraw and options, RomM after backups, logs and layout file on the NAS
+**What was done**
+- Answered: RomM handles folder saves since 14.8.6 (zip); auto sync ran after Sync all / Steam launches only.
+- Found: the user had moved `_GameSaveManager layout.json` from the NAS root into the new `_GameSaveManager\logs\`
+  (00:46), so every device saw the NAS as ungrouped. No damage (no new root folders). Asked the user (4 questions):
+  layout file -> program folder; gaming mode -> all four extras; RomM after any backup -> yes; logs -> last month.
+- 14.8.9 (`Testing/14.8.9/`, `scratchpad/patch_1489.py`): `layout_file(root)`; `done_games` + `romm_auto_sync` at the
+  end of `cmd_backup`; `undo_last_restore(..., confirm)`; `push_logs` (atexit, after `reachable`, only with a
+  `_GameSaveManager` folder, not in Holiday mode); gaming mode: `big_screen_size`, `big_clear` (ANSI, `os.system("")`
+  on Windows), `big_header`, windowed `big_choose`, `_BigCapture`, `big_summary`, pager in `done`, `restore_version`,
+  `romm_links`, new items appended above QUIT, game screen with restore / undo / RomM.
+- `tests/test_1489.py` (19 checks). `run_all` 352/352 on the build and the installed files; NAS package identical.
+- NAS: moved `_GameSaveManager\logs\_GameSaveManager layout.json` to `_GameSaveManager\layout.json` (approved by the
+  user's choice); checked read-only: 6 groups, `Emu\Switch` found. Logged in DATA_CHANGES.
+- Docs: CHANGES (14.8.9; old control characters cleaned in the shipped copy), TESTING (13b), TODO 196-207, CLAUDE.md
+  (`layout_file`, gaming-mode append rule), README, DATA_CHANGES, this file.
+
+**Decisions made (and why)**
+- Gaming-mode items appended above QUIT and game-screen items before BACK: the old tests and the user's habits use
+  positions; QUIT stays last.
+- Without a real screen (tests, logs) the menu prints as before (no clearing, no windows), so captured output stays
+  readable.
+- Logs are copied as they are (the NAS is the user's own), never to outside services; the copy waits for
+  `reachable()` so a dropped share cannot hang the program at exit.
+- The layout file keeps its old root name in the local folders (no `_GameSaveManager` folder there).
+
+**Open threads**
+- Deck: install 14.8.9 with `U` before backing up emulator games there; then TESTING 13b in gaming mode.
+- UI/UX ideas 201-207 offered, not agreed.
+- Not tried on a real screen by Claude: the redraw and the pager were only checked in tests with a pretend screen
+  size; konsole under gamescope and the Windows console should both understand the clear-screen code.
+
+**Errors**
+- None in this round; the test suite passed first time after the patch.
+
 
 ### 2026-12-10 00:10 — 14.8.8: twenty improvements from TODO 146-195, installed, pushed
 **What was done**

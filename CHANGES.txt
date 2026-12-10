@@ -1,5 +1,21 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.9
+  NEW     Gaming mode: every screen is redrawn in place instead of piling up below the last one; a long list shows
+          the part around your choice ("more above / more below"). After an action (Sync all, Backup, Status ...)
+          one page shows a short SUMMARY on top and everything below it: D-pad scrolls, A or B goes back.
+  NEW     Gaming mode, new items at the end of the menu (the others keep their places): ALL GAMES (A-Z), ROMM SYNC
+          NOW, switches for "RomM sync by itself" and Holiday mode, DEVICES, RESTORE DRILL. A game's screen also has
+          RESTORE A VERSION (newest first; your save is kept first), UNDO THE LAST RESTORE (asks YES / NO), and
+          SYNC WITH ROMM for a linked game.
+  NEW     RomM sync by itself (Settings item 21) now also runs after Backup all and after backing up one game, for
+          the linked games that were just backed up.
+  NEW     Each device copies its logs of the last month to <NAS>/_GameSaveManager/logs/<device>/ when the program
+          ends (only changed files; not in Holiday mode), so the Deck's logs can be read on the PC.
+  NEW     The NAS layout file can live in _GameSaveManager/layout.json (the NAS root stays tidy). The old root file
+          is still read where it is (e.g. in the local backup folders).
+  FIX     CHANGES.txt: two examples had control characters instead of backslashes.
+
 14.8.8
   NEW     Sync all first checks that the NAS can be written to; a read-only or full share stops it once with one
           message (on the Deck: mount the share again). Status says so too.
@@ -176,7 +192,7 @@ GAME SAVE MANAGER - CHANGES
   NEW     Key suggestions in your editor:  schema  (or Tools) writes Games.schema.json; add
           "$schema": "./Games.schema.json",  as the first line inside Games.json.
   NEW     Status says which version the other device runs (each device notes its version on the NAS at start).
-  NEW     Pasted Windows paths are also fixed when several are on one line, e.g. "Locations": ["C:", "D:"].
+  NEW     Pasted Windows paths are also fixed when several are on one line, e.g. "Locations": ["C:\a", "D:\b"].
   NEW     Upgrade --rollback says which version it puts back.
   NEW     Tools menu: three items added at the end (space, support bundle, key suggestions); game menu: 11 and 12
           added at the end. No existing number moved.
@@ -294,4 +310,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.8: romm.py, savemanager.py and this file.
+  Files changed in 14.8.9: savemanager.py and this file.
