@@ -120,10 +120,13 @@ buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
     sm.tools_menu(sm.expand_games(sm.load_config(), "Windows"), "Windows")
 menu = [l.strip() for l in buf.getvalue().splitlines() if l.strip()[:2].strip().isdigit()]
-new3 = [i for i, l in enumerate(menu) if "Space used" in l or "Support bundle" in l or "Games.json key" in l]
-old = [i for i, l in enumerate(menu) if "Status (is everything OK?)" in l or "Show the Steam launch option" in l]
-report("10 Tools menu: the 14.7.3 items come after every older item, in order", len(new3) == 3 and new3 == sorted(new3) and new3[1] == new3[0] + 1
-       and new3[2] == new3[0] + 2 and old and max(old) < new3[0], menu)
+number_of = {l.split(None, 1)[1]: int(l.split(None, 1)[0]) for l in menu if l.split(None, 1)[0].isdigit()}   # 14.8.12: headings
+key = lambda start: next((v for k, v in number_of.items() if k.startswith(start)), None)
+new3 = [key("Space used"), key("Support bundle"), key("Games.json key")]
+old = [key("Status (is everything OK?)"), key("Show the Steam launch option")]
+report("10 Tools menu: the 14.7.3 items numbered after every older item, in order (shown under headings)",
+       None not in new3 + old and new3 == [new3[0], new3[0] + 1, new3[0] + 2] and max(old) < new3[0]
+       and sorted(number_of.values()) == list(range(1, len(number_of) + 1)), number_of)
 answers = iter(["0"]); builtins.input = lambda p="": next(answers, "0")
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):

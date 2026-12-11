@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.11"
+__version__ = "14.8.12"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1448,6 +1448,165 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
     return result
 
 
+def conflicts_file(device_name):
+    """14.8.12: State/<device>-conflicts.json - the saves waiting for your choice on this device."""
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-conflicts.json"
+
+
+def load_conflicts(device_name):
+    try:
+        with open(conflicts_file(device_name), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_conflict(device_name, name, why=None):
+    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails."""
+    try:
+        data = load_conflicts(device_name)
+
+        if why is None and name not in data:
+            return
+
+        if why is None:
+            data.pop(name, None)
+        else:
+            data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds")}
+
+        write_json_atomic(conflicts_file(device_name), data)
+    except Exception:
+        pass
+
+
+def make_room(target, root):
+    """
+    14.8.12: before a file is written at `target` (inside `root`): a folder of the same name, or a file where one of
+    its parent folders must go, is removed - the save is laid out differently now. Only ever called after the old
+    content was kept (Versions before a backup, the Pre-restore snapshot before a restore).
+    """
+    target, root = Path(target), Path(root)
+
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+
+    for parent in reversed(target.parents):
+        if parent != root and root in parent.parents and parent.is_file():
+            parent.unlink()
+
+
+def waiting_conflicts(device_name):
+    """14.8.12: the remembered conflicts that still need a choice (not the ones where you already chose 'keep mine')."""
+    return {n: e for n, e in load_conflicts(device_name).items() if not (isinstance(e, dict) and e.get("keep") == "mine")}
+
+
+def keep_mine(device_name, name):
+    """14.8.12: you chose this device's save: the next backup replaces the shared copy, whatever its layout."""
+    try:
+        data = load_conflicts(device_name)
+        data[name] = {"why": "you chose this device's save", "keep": "mine",
+                      "when": datetime.now().isoformat(timespec="seconds")}
+        write_json_atomic(conflicts_file(device_name), data)
+    except Exception:
+        pass
+
+
+def settle_one(game, config, platform, choose):
+    """
+    14.8.12: one remembered conflict. A save laid out differently is settled here (use the shared copy = restore it,
+    your save kept first; keep mine = sent at the next backup); any other goes through pull_now.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    name = game["Name"]
+    entry = load_conflicts(device_name).get(name) or {}
+
+    if "laid out" not in str(entry.get("why", "")):
+        return pull_now(game, config, platform, choose)
+
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or not reachable(primary):
+        return "The NAS is not reachable."
+
+    folder = game_dir(Path(primary), name)
+    meta = read_meta(folder)
+    save_set = get_save_set(game, settings, platform)
+    include = game.get("Include", [])
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    local = save_set.files(include, exclude) if save_set else {}
+    remote = list_files(folder / "Current", [], [])
+    newest = lambda files: max((p.stat().st_mtime for p in files.values()), default=None)
+    details = {"device": meta.get("last_device", "the other device"), "local_newest": newest(local), "local_files": local,
+               "remote_newest": newest(remote), "remote_files": remote}
+    pick = choose(game, details) if choose else None
+
+    if pick == "mine":
+        keep_mine(device_name, name)
+        return "Kept this device's save. It replaces the shared copy at the next backup (the shared one stays in Versions)."
+
+    if pick == "nas":
+        result = restore_version(game, folder / "Current", config, platform)
+
+        if str(result).startswith("Done"):
+            set_base(device_name, name, meta.get("digest"))
+            note_conflict(device_name, name, None)
+
+        return result
+
+    return "Left for later."
+
+
+def layout_clash(source_files, backup_files):
+    """
+    14.8.12: names that are a file on one side and a folder on the other (e.g. 'slot00' a file here, a folder in the
+    backup): the two saves are laid out differently (another game version, or another title?). [] when none.
+    """
+    def folders(names):
+        found = set()
+        for name in names:
+            parts = name.split("/")
+            found.update("/".join(parts[:i]) for i in range(1, len(parts)))
+        return found
+
+    return sorted((set(source_files) & folders(backup_files)) | (set(backup_files) & folders(source_files)))
+
+
+def keep_conflict_copy(game_folder, source_files, device_name, why):
+    """
+    14.8.12: keeps this device's save on the NAS for safe keeping when it cannot become the shared copy (both
+    changed, or laid out differently): Versions/<date>__<device>__ConflictCopy, pinned with a label, so it is never
+    trimmed. The same save is kept once. Returns the folder, or None.
+    """
+    try:
+        digest = folder_digest(source_files)
+        versions = game_folder / "Versions"
+        tag = f"fingerprint {digest[:16]}"
+
+        for old in versions.glob(f"*__{safe_name(device_name)}__ConflictCopy") if versions.is_dir() else []:
+            try:
+                if tag in (old / PIN_FILE).read_text(encoding="utf-8"):
+                    return old                              # this exact save is already kept
+            except OSError:
+                continue
+
+        target = versions / make_stamp(f"{safe_name(device_name)}__ConflictCopy")
+        temp = target.with_name(target.name + ".partial")
+
+        for relative, path in source_files.items():
+            copy_atomic(path, temp / relative)
+
+        (temp / PIN_FILE).write_text(f"Conflict copy from {device_name} ({why}), {tag}", encoding="utf-8")
+        replace_retry(temp, target)
+        log.warning("This device's save was kept on the NAS for safe keeping: %s", target)
+        log.warning("Compare it with the shared copy (game menu 11 / Restore) and choose which one both devices use.")
+        return target
+    except Exception as error:
+        log.warning("Could not keep a copy of this device's save on the NAS (%s)", error)
+        return None
+
+
 def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False):
     """
     Layout:  <backup root>/<Game>/Current          the newest save (shared by all devices)
@@ -1577,7 +1736,27 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             log.warning("CONFLICT: %s saved a NEWER version (%s) than this device (%s).",
                         last_device or "another device", format_time(remote_newest), format_time(local_newest))
             log.warning("Not overwriting it. Start the game with the launch option, or use Restore, to choose.")
+
+            if not dry_run:                                 # 14.8.12: still kept on the NAS, under its own name
+                keep_conflict_copy(game_folder, source_files, device_name, "both changed")
+                note_conflict(device_name, name, f"both changed ({last_device or 'another device'} and this device)")
+
             return "conflict"
+
+    chosen_mine = (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
+    clash = (layout_clash(source_files, backup_files) if backup_files and not is_fallback and not chosen_mine
+             and last_device != device_name else [])
+
+    if clash:                                               # 14.8.12: e.g. slot00 a file here, a folder in the backup
+        log.warning("CONFLICT: this save is laid out differently from the backup (%s is a file on one side and a folder "
+                    "on the other). Another game version, or another title?", ", ".join(clash[:3]))
+        log.warning("The shared copy was not changed. Compare both (game menu 11 / Restore) and choose.")
+
+        if not dry_run:
+            keep_conflict_copy(game_folder, source_files, device_name, "laid out differently")
+            note_conflict(device_name, name, "laid out differently from the shared copy")
+
+        return "conflict"
 
     if dry_run:
         log.info("DRY RUN - nothing written")
@@ -1629,8 +1808,12 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             log.info("  copying %d of %d: %s", number, len(differences), relative)
 
         if diff["result"] == R_REMOVE:
-            target.unlink()
+            try:
+                target.unlink()
+            except (FileNotFoundError, NotADirectoryError):
+                pass                                        # 14.8.12: already gone with a folder that became a file
         else:
+            make_room(target, current)                      # 14.8.12: the old layout is in Versions already
             copy_atomic(source_files[relative], target)    # temp name then rename (copy2 keeps modified time)
 
     remove_empty_folders(current)
@@ -1657,6 +1840,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     if not is_fallback:
         set_base(device_name, name, digest)
+        note_conflict(device_name, name, None)              # 14.8.12: settled
 
     write_info(game, source, current, differences, game_folder, device_name)
     ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
@@ -1965,6 +2149,11 @@ def apply_restore(game, settings, platform, device_name, save_set,
             flog.info("SKIPPED (no folder for this on this device): %s", change["file"])
             continue
 
+        home = next((base for base in (loc for _, loc in save_set.locations) if base == target or base in target.parents), None)
+
+        if home is not None:                                # 14.8.12: a folder that must become a file, or the reverse
+            make_room(target, home)
+
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
         copied += 1
@@ -1972,7 +2161,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
 
     if remove_extra:
         for change in removes:
-            dest_files[change["file"]].unlink()
+            try:
+                dest_files[change["file"]].unlink()
+            except (FileNotFoundError, NotADirectoryError):
+                pass                                        # 14.8.12: went with a folder that became a file
             flog.info("REMOVED %s", change["file"])
 
         for folder in save_set.folders():
@@ -4736,7 +4928,7 @@ def cmd_upgrade(args, config, platform):
         print("Check only (--check): nothing was installed.")
         return 0
 
-    if ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
+    if not getattr(args, "yes", False) and ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
 
     backup = UPGRADE_BACKUPS / f"v{old_version}_{datetime.now():%Y%m%d-%H%M%S}"
@@ -5565,6 +5757,42 @@ def syncall_preview(args, config, platform, primary, fallback):
     return 0
 
 
+LAST_SYNC = {"conflicts": []}
+
+
+def choose_conflicts(config, platform, names=None, choose=None):
+    """
+    14.8.12: goes through the saves changed on both devices (the remembered list, or `names`) one by one: use the
+    other device's save (yours goes to Versions), keep yours (sent at the next backup / Sync all), or decide later.
+    `choose(game, details)` returns "nas" / "mine" / None; the default asks with typed letters.
+    """
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+    names = list(names if names is not None else sorted(waiting_conflicts(device_name)))
+    by_name = {g["Name"]: g for g in config.get("Games", [])}
+
+    def ask_letters(game, details):
+        print("\n  " + conflict_text(game, details, device_name))
+        pick = ask(f"  N = use the save from {details.get('device')} (yours goes to Versions)   M = keep mine   "
+                   f"Enter = later: ").strip().lower()
+        return {"n": "nas", "m": "mine"}.get(pick)
+
+    if not names:
+        print("No save is waiting for your choice.")
+        return 0
+
+    for name in names:
+        game = by_name.get(name)
+
+        if game is None:
+            note_conflict(device_name, name, None)          # the game is not on this device any more
+            continue
+
+        print(f"\n{name}: {settle_one(game, config, platform, choose or ask_letters)}")
+
+    return 0      # 14.8.12: the games the last Sync all left for you to choose
+
+
 def cmd_syncall(args, config, platform):
     """
     Sync everything: (1) send saves that were waiting for the NAS, (2) go through every game on this device
@@ -5654,6 +5882,7 @@ def cmd_syncall(args, config, platform):
 
                 if state == "uptodate" and details:
                     set_base(device_name, name, details["remote_digest"])
+                    note_conflict(device_name, name, None)      # 14.8.12
 
                 continue
 
@@ -5745,6 +5974,13 @@ def cmd_syncall(args, config, platform):
     except Exception as error:
         log.warning("Could not compare the file rules with the other device (%s).", error)
 
+    for name in conflicts:                                  # 14.8.12: shown at the top of the menus until settled
+        note_conflict(device_name, name, "changed on both devices")
+
+    for name in uploaded + pulled + kept:
+        note_conflict(device_name, name, None)
+
+    LAST_SYNC["conflicts"] = list(conflicts)
     romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
     return 1 if failed else 0
 
@@ -7247,6 +7483,13 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings")),
+                  ("Restore and history", ("Restore", "Recently", "List games")),
+                  ("RomM", ("RomM",)),
+                  ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
+                  ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
+
+
 def tools_menu(config, platform):
     settings = config.get("Settings", {})
     device = get_device_name(settings, platform)
@@ -7314,10 +7557,20 @@ def tools_menu(config, platform):
         print(f" Tools   {device} ({platform})")
         print("=" * 45)
 
-        for number, (label, _) in enumerate(items, start=1):
-            print(f" {number}  {label}")
+        shown = set()                                       # 14.8.12: grouped under headings; the numbers stay the same
 
-        print(" Q  Quit")
+        for heading, starts in TOOLS_SECTIONS:
+            numbers = [n for n, (label, _) in enumerate(items, start=1)
+                       if n not in shown and any(label.startswith(start) for start in starts)]
+
+            if numbers:
+                print(f"\n {heading}")
+
+                for number in numbers:
+                    shown.add(number)
+                    print(f" {number:>2}  {items[number - 1][0]}")
+
+        print("\n  Q  Quit")
         choice = ask("\nSelect: ").strip().lower()
 
         if choice in ("q", ""):
@@ -7659,6 +7912,7 @@ def pull_now(game, config, platform, choose=None):
         if pick == "mine":
             set_base(device_name, name, details["remote_digest"])
             plog.info("PULLNOW  %s: both changed - this device's save kept", name)
+            note_conflict(device_name, name, None)                                          # 14.8.12
             return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
 
         if pick != "nas":
@@ -7666,6 +7920,9 @@ def pull_now(game, config, platform, choose=None):
 
     ok = do_pull(game, settings, platform, device_name, details)
     plog.info("PULLNOW  %s: %s", name, "fetched" if ok else "could not fetch")
+
+    if ok:
+        note_conflict(device_name, name, None)                                              # 14.8.12
     return (f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it)." if ok
             else "Could not fetch it (see the log) - your save is unchanged.")
 
@@ -8025,7 +8282,8 @@ def big_menu(config, platform, keys=None):
         while True:
             games = available_games(config["Games"], settings, platform)
             quick = analyze_many(games, settings, platform, device_name, primary, "Looking for saves changed on both devices")
-            both = [g for g in games if quick.get(g["Name"], ("",))[0] == "conflict"]
+            remembered = waiting_conflicts(device_name)     # 14.8.12: also the ones a backup could not settle
+            both = [g for g in games if quick.get(g["Name"], ("",))[0] == "conflict" or g["Name"] in remembered]
 
             if not both:
                 print("\n   No save is changed on both devices.")
@@ -8038,7 +8296,26 @@ def big_menu(config, platform, keys=None):
                 return
 
             game = both[picked]
-            done(game["Name"], lambda: pull_now(game, config, platform, pick_side))
+            done(game["Name"], lambda: settle_one(game, config, platform, pick_side))
+
+    try:                                                    # 14.8.12: a newer version waiting on the NAS?
+        update = newer_on_nas(config, platform)
+    except Exception:
+        update = None
+
+    def update_now():
+        if not update:
+            return "No newer version on the NAS."
+
+        if not confirm(f"INSTALL {update[0]}? (your settings and games are not touched)"):
+            return "Not installed."
+
+        result = cmd_upgrade(argparse.Namespace(source=str(update[1]), rollback=False, check=False, yes=True), config, platform)
+
+        if result == 0 and keys is None:
+            BIG_STATE["restart"] = True
+
+        return "Installed." if result == 0 else "Not installed (see above)."
 
     code = 0
     position = 0                       # the main menu keeps its place when a screen is left
@@ -8071,8 +8348,15 @@ def big_menu(config, platform, keys=None):
                 ("RESTORE DRILL  (check 3 random backups; changes nothing)",
                  lambda: cmd_drill(argparse.Namespace(game=None, count=3), config, platform)),
             ]
+            items.append((f"UPDATE TO {update[0]}  (waiting on the NAS)" if update else f"PROGRAM IS UP TO DATE  ({__version__})",
+                          update_now))                     # 14.8.12
             items.append(("QUIT", None))
             note = f"{len(unfinished)} game(s) were not backed up after their last session - see the list." if unfinished else ""
+            waiting_choice = waiting_conflicts(device_name)  # 14.8.12: what needs you, first
+
+            if waiting_choice:
+                note = (f"NEEDS YOU: {len(waiting_choice)} save(s) changed on both devices - SAVES CHANGED ON BOTH "
+                        f"DEVICES. " + note).strip()
             picked = big_choose(f"GAME SAVE MANAGER {__version__}     {device_name}", [label for label, _ in items], next_key, note, position)
 
             if picked is None:
@@ -8089,7 +8373,19 @@ def big_menu(config, platform, keys=None):
                 plog.info("BIGMENU  %s", label)
                 action()
             else:
+                LAST_SYNC["conflicts"] = []
                 done(label, action)
+
+                if label.startswith("SYNC ALL") and LAST_SYNC["conflicts"]:     # 14.8.12: choose straight away
+                    for name in list(LAST_SYNC["conflicts"]):
+                        game = next((g for g in config["Games"] if g["Name"] == name), None)
+
+                        if game is not None:
+                            done(name, lambda g=game: settle_one(g, config, platform, pick_side))
+
+                if BIG_STATE.pop("restart", False):          # 14.8.12: a new version was installed
+                    print("\n   Starting the new version ...")
+                    os.execv(sys.executable, [sys.executable, str(SCRIPT_DIR / "savemanager.py"), "bigmenu"])
     finally:
         stop.set()
 
@@ -9406,6 +9702,11 @@ def service_menu(config, platform):
             print(" HOLIDAY MODE: saves stay local. Switch off in G Settings when home, then Y.")
 
         print("=" * 52)
+        waiting_choice = waiting_conflicts(device_name)          # 14.8.12: what needs you comes first
+
+        if waiting_choice:
+            names = ", ".join(sorted(waiting_choice)[:4]) + (" ..." if len(waiting_choice) > 4 else "")
+            print(f"\n NEEDS YOU: {len(waiting_choice)} save(s) changed on both devices - X to choose: {names}")
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
@@ -9421,20 +9722,13 @@ def service_menu(config, platform):
         print()
         print("-" * 52)
         primary, fallback = get_roots(settings, platform)
-        print(" S Search    A All games   C Categories  R Recent backups")
-        print(" P Pinned    F Favourites  H Hidden      B Backup all now")
-        print(" E Restore a game          L Steam launch line for a game")
-        print(" N Add a game               M My IDs ({placeholders})")
-        print(" D Dashboard   K Health check   G Settings   O Steam setup   U Upgrade")
-        extras = ""
-
-        if primary:
-            extras += " Y Sync all (send + get newest)  "
-
-        if platform != "Windows":
-            extras += " I Desktop icon  "
-
-        print(f"{extras} T More tools   Q Quit")
+        # 14.8.12: the same letters, grouped by what they are for
+        print(" Every day : " + ("Y Sync all (send + get newest)   " if primary else "") + "B Backup all now   E Restore a game"
+              + ("   X Choose (both changed)" if waiting_choice else ""))
+        print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
+        print(f" Set up    : N Add a game   M My IDs   G Settings   O Steam setup   L Steam launch line"
+              + ("   I Desktop icon" if platform != "Windows" else ""))
+        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit")
         print(f" ({len(visible)} games on this device, {len(games) - len(here)} have no save path here)")
         choice = ask("\nSelect (number or letter): ").strip().lower()
         picked = None
@@ -9516,6 +9810,9 @@ def service_menu(config, platform):
             ask("\nPress Enter to continue...")
         elif choice == "y" and primary:
             cmd_syncall(argparse.Namespace(only="", skip="", yes=False), config, platform)
+            ask("\nPress Enter to continue...")
+        elif choice == "x":                                 # 14.8.12
+            choose_conflicts(config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "i" and platform != "Windows":
             cmd_desktopicon(argparse.Namespace(), config, platform)

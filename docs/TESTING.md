@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.11
+# Testing — Game Save Manager 14.8.12
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.11** (installed 2026-12-10 03:39). The Deck reported **14.8.6** at 14:30: install
-14.8.11 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.12** (installed 2026-12-11 12:17). The Deck reported **14.8.6** at 14:30: install
+14.8.12 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -41,7 +41,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `352 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `371 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -229,6 +229,19 @@ GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1
 | 13b.7 | DEVICES, RESTORE DRILL | Versions and last backups; three random games PASS. |
 | 13b.8 | Quit, then on the PC look in `V:\Games\Saves\_GameSaveManager\logs\Deck` | The Deck's logs of the last month (the PC's are in `logs\PC`). |
 
+### 13c. Saves changed on both devices, and the Zelda / Donkey Kong cases (14.8.12)
+
+| # | Do | Expect |
+|---|---|---|
+| 13c.1 | Deck: install 14.8.12 (gaming mode: UPDATE TO 14.8.12, or desktop `U`) | The menu restarts on the new version. Afterwards the item reads "PROGRAM IS UP TO DATE". |
+| 13c.2 | Deck gaming mode: SYNC ALL | When Donkey Kong (or another game) is changed on both devices, a screen asks right after: USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER. For Donkey Kong choose KEEP THIS DEVICE'S SAVE (the Deck has your newest play), then SYNC ALL again: it is sent. |
+| 13c.3 | PC: Y Sync all (or game menu 14) for Donkey Kong | It fetches the Deck's save (yours goes to Versions first). |
+| 13c.4 | Deck: Backup all | Zelda Echoes of Wisdom no longer fails: one line "laid out differently", and the Deck's save is kept on the NAS as `Versions\<date>__Deck__ConflictCopy` (pinned). The shared copy is not changed. |
+| 13c.5 | Compare the two Zelda saves (game menu 11 on the PC lists both; the Deck's is the ConflictCopy) and decide which is the real, newest save | Then, on the device whose save should win: X (desktop) or SAVES CHANGED ON BOTH DEVICES (gaming mode) > Zelda > keep mine; Backup. On the other device: X > use the other device's save. |
+| 13c.6 | Desktop main menu | A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`. |
+| 13c.7 | T (More tools) | The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup). |
+| 13c.8 | Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) | Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`). |
+
 ## 14. Holiday mode (low priority)
 
 | # | Do | Expect |
@@ -298,7 +311,7 @@ PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin G
 | 10 | 10.1 - 10.4 | | |
 | 11 | 11.1 - 11.3 | | |
 | 12 | 12.1 - 12.15 | | |
-| 13 | 13.1 - 13.11, 13b.1 - 13b.8 | | |
+| 13 | 13.1 - 13.11, 13b.1 - 13b.8, 13c.1 - 13c.8 | | |
 | 14 | 14.1 | | |
 | 15 | 15.1 - 15.8 | | |
 | 16 | 16.1 - 16.22 | | |

@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.11
+# CLAUDE.md — Game Save Manager 14.8.12
 
-Program version: `__version__` in `savemanager.py` (14.8.11). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.12). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -66,6 +66,10 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   and never take a program folder's `.parent` as the NAS root (14.8.7 bug fix). The layout file is found with
   `layout_file(root)` (14.8.9: `_GameSaveManager/layout.json` on the NAS, the old root file elsewhere).
 - Gaming mode (`big_menu`): append new main-menu items just above QUIT (tests and muscle memory use positions).
+- More tools are numbered by the order they are appended (numbers differ per device: the Deck has a desktop-icon
+  item); headings group them by label (`TOOLS_SECTIONS`), so never group or test by fixed numbers.
+- A save that cannot become the shared copy is kept as `Versions/<date>__<device>__ConflictCopy` (pinned) and
+  remembered in `State/<device>-conflicts.json` (`note_conflict`, `waiting_conflicts`, `keep_mine`, `settle_one`).
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - A new program file must be added to `PROGRAM_FILES` (and to `FILES` in `tests/run_all.py`); the installer that copies

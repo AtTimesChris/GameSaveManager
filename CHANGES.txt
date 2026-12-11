@@ -1,5 +1,23 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.12
+  NEW     A save that cannot become the shared copy (changed on both devices, or laid out differently - e.g. slot00
+          a file here and a folder in the shared copy) is still kept on the NAS for safe keeping: Versions/<date>__
+          <device>__ConflictCopy, pinned, the same save only once. The shared copy is not touched until you choose.
+  NEW     Saves waiting for your choice are remembered (State/<device>-conflicts.json) and shown at the top of the
+          menu ("NEEDS YOU ... X to choose") and in gaming mode. X goes through them: use the other device's save
+          (yours kept in Versions first), keep mine (it replaces the shared copy at the next backup), or later.
+  NEW     Gaming mode: when SYNC ALL leaves saves changed on both devices, it asks about each one straight away.
+          SAVES CHANGED ON BOTH DEVICES also lists the saves a backup could not settle.
+  NEW     Gaming mode: UPDATE TO <version> when a newer version waits on the NAS (asks YES / NO, installs, restarts the
+          menu); otherwise "PROGRAM IS UP TO DATE".
+  NEW     Menus: the same letters and numbers, grouped - the main menu by Every day / Find / Set up / Checks, More
+          tools under headings (Every day, Restore and history, RomM, Checks and space, Setup).
+  FIX     Backup and restore no longer stop with "Is a directory" when a file must replace a folder of the same name
+          (or the reverse): the old layout is removed after it was kept (Versions / Pre-restore snapshot). A failed
+          try no longer adds a Versions copy and an unfinished-upload marker each time (Zelda Echoes of Wisdom on the Deck).
+  FIX     The main menu showed "M My IDs ({placeholders})" literally.
+
 14.8.11
   NEW     whereis <game> : one game's save in one place - this device's save (folder, files, newest file), the NAS
           and local Current copies (written by which device and when, the same as here or not), which devices made
@@ -325,4 +343,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.11: savemanager.py and this file.
+  Files changed in 14.8.12: savemanager.py and this file.

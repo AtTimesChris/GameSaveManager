@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.11
+# To do — Game Save Manager 14.8.12
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -540,7 +540,7 @@ holds only two `version.json` files and the user may delete it by hand.
 
 
 ## Bug reported by the user, 2026-12-10 — triage later (the user's wish)
-215. [ ] **Donkey Kong Country Tropical Freeze: the Deck's save did not reach the PC** (bug, high). On the PC, game menu
+215. [x] (cause found 2026-12-11 from the Deck's logs; 14.8.12 makes it visible and settles it) **Donkey Kong Country Tropical Freeze: the Deck's save did not reach the PC** (bug, high). Cause: a conflict (both devices had a save the other never saw) left alone by every Sync all on both devices since 2026-12-09, and the Deck's Steam shortcut does not use the launch option (no Launch log), so closing the game backs nothing up. On the PC, game menu
        14 said "This device already has the same save as the NAS". Read-only findings (03:30): NAS
        `Emu\Switch\Switch - Donkey Kong Country Tropical Freeze\Current` was written by the PC on 2026-12-09 01:56
        (Ryujinx `...\bis\user\save\0000000000000017\0`, `save.bin` 262,144 bytes, dated 10/08/26) and equals the PC's
@@ -551,6 +551,23 @@ holds only two `version.json` files and the user may delete it by hand.
        per-title entry for it. Next: `whereis` on the Deck (14.8.11), the Deck's logs in `_GameSaveManager\logs\Deck`
        (after it runs 14.8.9+), and the Deck's Switch source keys in Games.json. The user also tried Restore but still
        had the old PC save. Built for this: `whereis` (14.8.11).
+
+
+## From the user, 2026-12-11 (built in 14.8.12 unless marked open)
+216. [x] **Zelda Echoes of Wisdom backup crash on the Deck** (`IsADirectoryError` slot00.part -> slot00): the Deck's save
+       has `slot00..05` as files, the shared copy (PC, Ryujinx `...\0000000000000003\0`) has `slot00/file00..` folders.
+       14.8.12: clash detected, Deck's save kept as a pinned ConflictCopy, shared copy untouched; make_room for the swap
+       once you choose. OPEN for the user: which Zelda save is the real one (Deck files 30/04/26, PC 04/06/26; the Deck's
+       Ryujinx folder `0000000000000006` might be another version or title). Left on the NAS by the crashes (not
+       removed by Claude): `.push-in-progress.json` in the Zelda folder, `Current\slot00.part`, five extra `__PC`
+       versions from 2026-12-10/11.
+217. [x] **Conflicts in plain sight**: NEEDS YOU in both menus, X to choose, asked right after gaming-mode Sync all.
+218. [x] **Gaming mode UPDATE item.**
+219. [x] **Menus grouped** (same letters and numbers).
+220. [ ] **Deck shortcuts without the launch option** (user action, TESTING 13c.8): `steamsetup` on the Deck; also
+       item 81 (Steam ROM Manager / EmuDeck shortcuts).
+221. [ ] **Why did the Deck believe Zelda was in step?** Its base equalled the NAS digest while its files differ (a
+       backup went ahead instead of reporting a conflict). Find which path set that base (first sync / adopt?).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

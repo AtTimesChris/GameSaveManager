@@ -79,6 +79,8 @@ buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
     sm.tools_menu(conf(), "Windows")
 menu = [l.strip() for l in buf.getvalue().splitlines() if l.strip()[:2].strip().isdigit()]
-where = [i for i, l in enumerate(menu) if "Sync all: preview" in l or "Games.json key" in l]
-report("4 Tools menu: preview comes right after the 14.7.3 items", len(where) == 2 and where[1] == where[0] + 1 and "Sync all: preview" in menu[where[1]], menu[-4:])
+number_of = {l.split(None, 1)[1]: int(l.split(None, 1)[0]) for l in menu if l.split(None, 1)[0].isdigit()}   # 14.8.12: headings
+key = lambda start: next((v for k, v in number_of.items() if k.startswith(start)), None)
+report("4 Tools menu: preview numbered right after the 14.7.3 items", key("Games.json key") is not None
+       and key("Sync all: preview") == key("Games.json key") + 1, number_of)
 print("\n".join(res))
