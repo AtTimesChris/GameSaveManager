@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.12 (installed 2026-12-11 12:17 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.11 (reported 2026-12-10 10:25); the 14.8.12 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.13 (installed 2026-12-11 12:32 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.11 (reported 2026-12-10 10:25); the 14.8.13 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.12 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.13 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 371 checks, all pass on the installed 14.8.12. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 377 checks, all pass on the installed 14.8.13. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -28,7 +28,8 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ### Waiting on the user
 0. **TESTING 13c (14.8.12):** settle Donkey Kong on the Deck (keep the Deck's save), decide which Zelda save is real,
-   run `steamsetup` on the Deck so emulator games go through the launch option.
+   run `steamsetup` on the Deck so emulator games go through the launch option (14.8.13: `--group Emulators`, or G
+   in the first question, to do only those).
 1. Hands-on testing, `docs/TESTING.md` (nothing tried on the user's screen since 14.6.1): sections 2-8 first, then 12
    (RomM, incl. the Parasite Eve and GONE HERE cards), 13 (Deck upgrade to 14.8.6 + gaming mode), 15 (Deck grouping,
    then the program folder move), 3b (delete Blue Prince / PEAK / Sifu NAS folders by hand if wanted).
@@ -42,13 +43,43 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.12, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.12"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.13, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.13"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-11 12:40 — 14.8.13: Steam setup by game or by group; installed, pushed
+**What was done**
+- User asked: update individual non-Steam shortcuts to their launch line per device, and by category (emulator
+  specific / emulators / recomp / crack ...).
+- Found: `steamsetup` already writes the launch line for the device it runs on and has `--only` (names); Games.json
+  has `Platform` (Steam 81, Cracked 48, Steam / Ubisoft 25, Recomp 22, Emulators 22 ...); `classify` knows the
+  emulator a shortcut starts; Category holds a few genres.
+- 14.8.13 (`Testing/14.8.13/`, `scratchpad/patch_14813.py`): `steamsetup.row_groups`, `in_group`, `choose_rows`
+  (Enter = all, S = one game, G = a group with counts), `run(..., group=)`, `steamsetup --group`. Emulator names shown
+  capitalised. `tests/test_14813.py` (6 checks, synthetic shortcuts.vdf; `steam_running` / `close_steam` /
+  `start_steam` replaced so the real Steam is never touched). 377/377 on the build and installed files; NAS package
+  identical.
+- Docs: CHANGES, TESTING 13c.9-13c.11, TODO 222, CLAUDE.md, README, this file.
+
+**Decisions made (and why)**
+- Groups come from data that already exists (Platform, the detected emulator, Category) rather than a new key, so
+  nothing in Games.json has to change.
+- The group question comes before the name-matching questions, so choosing a group also means fewer questions.
+- Emulator shortcuts that are not matched to a game stay "left alone", as before.
+
+**Open threads**
+- User: TESTING 13c (Deck update, Donkey Kong keep-mine, Zelda choice, Deck `steamsetup --group Emulators`).
+- TODO 221 (Deck base for Zelda), UI ideas 201-207, TODO 213.
+
+**Errors**
+- First run of the new tests: four expectation mistakes in the test itself (an emulator shortcut keeps its ROM path
+  as options; an unmatched emulator shortcut counts as "left alone"; a capital letter); the feature was right. Fixed
+  the test, and emulator group names are now capitalised.
+
 
 ### 2026-12-11 12:30 — Donkey Kong and Zelda causes found; 14.8.12 conflicts in plain sight, update in gaming mode, menus grouped
 **What was done**

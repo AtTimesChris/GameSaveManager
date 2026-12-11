@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.13
+  NEW     Steam setup (menu O, or  steamsetup ) can set up only some non-Steam shortcuts. It first asks: Enter = all,
+          S = one game (search by name), G = a group. Groups come from Games.json and the shortcut itself, with how
+          many shortcuts each has: Platform (Cracked, Recomp, Emulators, Steam, Ubisoft ...), Emulator (Ryujinx,
+          DuckStation ... - the emulator the shortcut starts) and Category (genres). The same from the command line:
+            python savemanager.py steamsetup --group Cracked      (or "Recomp", "Emulators", "Ryujinx", "RPG")
+          Each device writes its own launch line (run it on the PC and on the Deck); the other shortcuts are left
+          alone, and a backup of shortcuts.vdf is still made first (steamsetup --undo).
+
 14.8.12
   NEW     A save that cannot become the shared copy (changed on both devices, or laid out differently - e.g. slot00
           a file here and a folder in the shared copy) is still kept on the NAS for safe keeping: Versions/<date>__
@@ -343,4 +352,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.12: savemanager.py and this file.
+  Files changed in 14.8.13: savemanager.py, steamsetup.py and this file.

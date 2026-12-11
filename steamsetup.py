@@ -964,6 +964,105 @@ def resolve_rows(sm, rows, games, session, learned_names, learned_groups):
                     learned_names[row["key"]] = game["Name"]
 
 
+def row_groups(row):
+    """
+    14.8.13: the groups a shortcut belongs to, for choosing which ones to set up: "Platform: Cracked" (from Games.json
+    Platform, "Steam / Ubisoft" counts for both), "Emulator: Ryujinx" (the emulator the shortcut starts, or the game's
+    emulator label), "Category: RPG" (Category / genres).
+    """
+    game, info, found = row.get("game"), row.get("info") or {}, []
+
+    if game:
+        for part in re.split(r"\s*/\s*", str(game.get("Platform") or "")):
+            if part.strip() and part.strip() != "None":
+                found.append("Platform: " + part.strip())
+
+        if recomp_like(game):
+            found.append("Platform: Recomp")
+
+        for part in str(game.get("Category") or game.get("Catagory") or "").split(","):
+            if part.strip():
+                found.append("Category: " + part.strip())
+
+        label = game.get("PerFileLabel") or game.get("PerGameLabel") or game.get("SwitchSourceEmulator")
+
+        if label:
+            found.append("Emulator: " + str(label))
+
+    if info.get("kind") == "emulator":
+        found.append("Platform: Emulators")
+
+        if info.get("emulator") or info.get("system"):
+            name = str(info.get("emulator") or info.get("system"))
+            found.append("Emulator: " + (name[:1].upper() + name[1:]))
+
+    seen, result = set(), []
+
+    for item in found:
+        if item.lower() not in seen:
+            seen.add(item.lower())
+            result.append(item)
+
+    return result
+
+
+def in_group(row, group):
+    """14.8.13: True when the shortcut is in the group (a full name such as 'Platform: Cracked', or words in one)."""
+    group = str(group).strip().lower()
+    return any(group == g.lower() or group in g.lower() for g in row_groups(row))
+
+
+def choose_rows(sm, rows, games):
+    """
+    14.8.13: asks which shortcuts to set up: all of them, one game (search), or one group (Platform / Emulator /
+    Category, with how many shortcuts are in each). Returns the rows to go on with.
+    """
+    pick = sm.ask("\nWhich shortcuts?  Enter = all of them   G = a group (Cracked, Recomp, an emulator ...)   "
+                  "S = one game: ").strip().lower()
+
+    if pick == "s":
+        found = search_games(sm, games, sm.ask("   Part of the game's name: ").strip())
+
+        if found is None:
+            return []
+
+        mine = [r for r in rows if r["game"] is not None and r["game"]["Name"] == found["Name"]]
+
+        if not mine:
+            print(f"   No shortcut points at {found['Name']} yet. Run without choosing to match shortcuts by name.")
+
+        return mine
+
+    if pick != "g":
+        return rows
+
+    counts = {}
+
+    for row in rows:
+        for group in row_groups(row):
+            counts[group] = counts.get(group, 0) + 1
+
+    groups = sorted(counts, key=lambda g: (g.split(":")[0] != "Platform", g.split(":")[0] != "Emulator", g.lower()))
+
+    if not groups:
+        print("   No groups found (no shortcut is matched to a game yet).")
+        return rows
+
+    print()
+
+    for number, group in enumerate(groups, start=1):
+        print(f"   {number:>2}  {group}   ({counts[group]} shortcut(s))")
+
+    answer = sm.ask("   Which group? (number, Enter = cancel): ").strip()
+
+    if not answer.isdigit() or not 1 <= int(answer) <= len(groups):
+        return []
+
+    chosen = groups[int(answer) - 1]
+    print(f"   Only: {chosen}")
+    return [r for r in rows if chosen in row_groups(r)]
+
+
 def settle(row, only, skip):
     """Decides what happens to a shortcut once its game is known (or not)."""
     game = row["game"]
@@ -983,7 +1082,7 @@ def settle(row, only, skip):
         row["action"] = "set"
 
 
-def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=False, reset=False, relink=False):
+def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=False, reset=False, relink=False, group=None):
     print()
     print("=" * 62)
     print(" Steam setup: add the launch option to your non-Steam shortcuts")
@@ -1070,6 +1169,16 @@ def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=
 
     if not rows:
         print("\nNo shortcuts found.")
+        return 1
+
+    if group:                                               # 14.8.13: only one group (--group)
+        rows = [r for r in rows if in_group(r, group)]
+        print(f"\nOnly the group '{group}': {len(rows)} shortcut(s).")
+    elif not yes and not only:                              # 14.8.13: all, one game, or one group
+        rows = choose_rows(sm, rows, games)
+
+    if not rows:
+        print("Nothing chosen - nothing was changed.")
         return 1
 
     if not yes:

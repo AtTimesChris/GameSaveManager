@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.12
+# To do — Game Save Manager 14.8.13
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -568,6 +568,12 @@ holds only two `version.json` files and the user may delete it by hand.
        item 81 (Steam ROM Manager / EmuDeck shortcuts).
 221. [ ] **Why did the Deck believe Zelda was in step?** Its base equalled the NAS digest while its files differ (a
        backup went ahead instead of reporting a conflict). Find which path set that base (first sync / adopt?).
+
+222. [x] (14.8.13) **Steam setup by game or by group** (user, 2026-12-11): first question Enter = all / S = one game /
+       G = a group with counts (Platform from Games.json: Cracked, Recomp, Emulators, Steam, Ubisoft ...; Emulator the
+       shortcut starts; Category); `steamsetup --group <words>`. Per device as before (each device writes its own
+       launch line). Not tried against the real shortcuts.vdf by Claude (the test uses a synthetic file and stand-ins
+       for closing Steam).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

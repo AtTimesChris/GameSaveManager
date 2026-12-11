@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 14.8.12
+# Commands — Game Save Manager 14.8.13
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -529,18 +529,21 @@ options:
 
 ```text
 usage: savemanager.py steamsetup [-h] [--yes] [--only ONLY] [--skip SKIP]
-                                 [--undo] [--reset] [--relink]
+                                 [--group GROUP] [--undo] [--reset] [--relink]
 
 options:
-  -h, --help   show this help message and exit
-  --yes        do not ask for confirmation
-  --only ONLY  only these shortcuts/games, e.g. "duskfade, blue dragon"
-  --skip SKIP  leave these out
-  --undo       put back the shortcuts file from before the last setup
-  --reset      remove the manager's launch lines from every shortcut (keeps
-               everything else)
-  --relink     point every manager launch line at THIS copy of the program
-               (after moving it)
+  -h, --help     show this help message and exit
+  --yes          do not ask for confirmation
+  --only ONLY    only these shortcuts/games, e.g. "duskfade, blue dragon"
+  --skip SKIP    leave these out
+  --group GROUP  only one group: a Platform ("Cracked", "Recomp",
+                 "Emulators"), an emulator ("Ryujinx", "DuckStation") or a
+                 category
+  --undo         put back the shortcuts file from before the last setup
+  --reset        remove the manager's launch lines from every shortcut (keeps
+                 everything else)
+  --relink       point every manager launch line at THIS copy of the program
+                 (after moving it)
 ```
 
 ## health

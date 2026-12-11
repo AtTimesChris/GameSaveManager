@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.12"
+__version__ = "14.8.13"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -10738,12 +10738,13 @@ def run():
     p_steam.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     p_steam.add_argument("--only", default="", help='only these shortcuts/games, e.g. "duskfade, blue dragon"')
     p_steam.add_argument("--skip", default="", help="leave these out")
+    p_steam.add_argument("--group", default="", help='only one group: a Platform ("Cracked", "Recomp", "Emulators"), an emulator ("Ryujinx", "DuckStation") or a category')
     p_steam.add_argument("--undo", action="store_true", help="put back the shortcuts file from before the last setup")
     p_steam.add_argument("--reset", action="store_true", help="remove the manager's launch lines from every shortcut (keeps everything else)")
     p_steam.add_argument("--relink", action="store_true", help="point every manager launch line at THIS copy of the program (after moving it)")
     p_steam.set_defaults(func=lambda a, c, p: __import__("steamsetup").run(
         sys.modules[__name__], c, p, yes=a.yes, only=name_filter(a.only), skip=name_filter(a.skip),
-        undo=a.undo, reset=a.reset, relink=a.relink) or 0)
+        undo=a.undo, reset=a.reset, relink=a.relink, group=a.group) or 0)
 
     for name, helptext in (("health", "check Games.json, Tailscale, the NAS, space and permissions"),
                            ("dashboard", "stale backups, pending uploads, storage"),
