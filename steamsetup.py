@@ -149,6 +149,47 @@ def shortcut_files(sm, platform):
     return unique
 
 
+def current_profile_files(paths, all_users=False):
+    """
+    14.8.15: the shortcuts files of the Steam profile logged in last (config/loginusers.vdf: MostRecent, else the
+    newest timestamp), not every profile on the computer. Folders that are not a Steam id (e.g. a copy called
+    'Res2 Backup') are never used. all_users=True keeps every real profile.
+    """
+    real = [p for p in paths if Path(p).parent.parent.name.isdigit()]
+
+    if all_users or len(real) <= 1:
+        return real
+
+    best = None
+
+    for path in real:
+        login = Path(path).parents[3] / "config" / "loginusers.vdf"
+
+        try:
+            text = login.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+
+        for steam_id, body in re.findall(r'"(7656\d{13})"\s*\{(.*?)\}', text, re.S):
+            recent = re.search(r'"mostrecent"\s*"1"', body, re.I) is not None
+            stamp = re.search(r'"timestamp"\s*"(\d+)"', body, re.I)
+            key = (recent, int(stamp.group(1)) if stamp else 0)
+            account = str(int(steam_id) - 76561197960265728)
+
+            if best is None or key > best[0]:
+                best = (key, account)
+
+        break
+
+    if best is not None:
+        mine = [p for p in real if Path(p).parent.parent.name == best[1]]
+
+        if mine:
+            return mine
+
+    return real
+
+
 def in_gaming_mode(platform):
     """Linux: gaming mode runs Steam with -gamepadui. Closing Steam there would end the session."""
     if platform == "Windows":
@@ -1098,7 +1139,8 @@ def settle(row, only, skip):
         row["action"] = "set"
 
 
-def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=False, reset=False, relink=False, group=None):
+def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=False, reset=False, relink=False, group=None,
+        all_users=False):
     print()
     print("=" * 62)
     print(" Steam setup: add the launch option to your non-Steam shortcuts")
@@ -1106,7 +1148,7 @@ def run(sm, config, platform, files=None, yes=False, only=None, skip=None, undo=
     settings = config.get("Settings", {})
     only = only or []
     skip = (skip or []) + [str(x).lower() for x in settings.get("SteamSetupSkip", [])]
-    paths = files if files is not None else shortcut_files(sm, platform)
+    paths = files if files is not None else current_profile_files(shortcut_files(sm, platform), all_users)   # 14.8.15
 
     if not paths:
         print("\nNo non-Steam shortcuts file was found. Add a game to Steam first (Games > Add a Non-Steam Game).")

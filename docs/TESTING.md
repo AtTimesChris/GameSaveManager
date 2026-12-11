@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.14
+# Testing — Game Save Manager 14.8.15
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.14** (installed 2026-12-11 12:54). The Deck reported **14.8.6** at 14:30: install
-14.8.14 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.15** (installed 2026-12-11 13:26). The Deck reported **14.8.6** at 14:30: install
+14.8.15 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -41,7 +41,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `392 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `406 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -247,6 +247,10 @@ GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1
 | 13c.13 | 14.8.14, PC (Steam is closed and reopened): `python savemanager.py artwork --what steam` | Lists your Steam user and its Game Save Manager shortcut (or "one will be added"); after `y` Steam restarts and the library shows the cover, banner, logo and icon. |
 | 13c.14 | 14.8.14, Deck desktop mode: `python3 savemanager.py artwork` | Desktop icon with the picture; the Game Save Manager shortcut in Steam gets the pictures (added if missing). Back in gaming mode: the library shows them. |
 | 13c.15 | 14.8.14: Steam setup (`O`), answer `P`, then `1,3` | Only shortcuts 1 and 3 are set up. Next time answer `D`: only the shortcuts already set up are refreshed. |
+| 13c.16 | 14.8.15, PC (Steam is closed and reopened): `python savemanager.py artwork --what remove-others` | Lists the other Steam profiles that got the Game Save Manager shortcut from 14.8.14 (and the `Res2 Backup` copy); after `y` they are taken out again (backups in `Backups\Steam shortcuts`). Your own profile keeps it. |
+| 13c.17 | 14.8.15, PC: `python savemanager.py artwork --what steam` | Only your profile. The shortcut in the Steam library shows the icon (the new icon file has small sizes); restart Steam if it does not. Desktop / Start-menu shortcut: icon shows (Claude re-made them at 13:27; if Explorer still shows a blank icon, sign out and in once - Windows caches icons). |
+| 13c.18 | 14.8.15, Deck gaming mode: open Game Save Manager | Bigger text (about 17 point); the whole menu fits. If not: Settings item 22 "Gaming mode text size" (e.g. 14). |
+| 13c.19 | 14.8.15, Deck gaming mode: after any action, LAST RESULT | The same results page again (also in `_GameSaveManager\logs\Deck\Gaming-last-result.txt`). After the next UPDATE: "Updated 14.8.15 -> ..." at the top. |
 | 13c.11 | 14.8.13, Deck desktop mode: `python3 savemanager.py steamsetup --group Emulators` | Only the emulator shortcuts get the Deck's launch line (each device writes its own). Undo: `steamsetup --undo`. |
 
 ## 14. Holiday mode (low priority)

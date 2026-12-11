@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.14 (installed 2026-12-11 12:54 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.11 (reported 2026-12-10 10:25); the 14.8.14 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.15 (installed 2026-12-11 13:26 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.14 (updated in gaming mode 2026-12-11 13:00); the 14.8.15 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.14 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.15 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 392 checks, all pass on the installed 14.8.14. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 406 checks, all pass on the installed 14.8.15. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,49 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.14, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.14"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.15, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.15"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-11 13:30 — 14.8.15: one Steam profile, proper icon file, bigger gaming-mode text, LAST RESULT; pushed
+**What was done**
+- From the Deck's logs: the gaming-mode update 14.8.13 -> 14.8.14 succeeded (13:00:27), the menu restarted on 14.8.14;
+  no error was written anywhere. Donkey Kong now starts through the launch option on the Deck (11:39, 11:44, 11:47)
+  and its unsaved session was backed up and pushed at 12:39.
+- From the PC: the 14.8.14 `artwork` run (13:03, More tools) added the shortcut + pictures to all 7 `userdata`
+  folders (profiles 1390583505, 1724846040, 19627, 322981216, 370052096, 85799292 and the copy `Res2 Backup`); the
+  user's profile is 85799292 (newest timestamp in loginusers.vdf, 763 shortcuts). The desktop .lnk existed; its
+  icon file held only a 256 px PNG.
+- 14.8.15 (`Testing/14.8.15/`, `patch_14815.py`): `steamsetup.current_profile_files` (+ `--all-users` for steamsetup
+  and artwork); `artwork.png_pixels` / `bmp_entry` / multi-size `ico_from_png`; `artwork --what remove-others`;
+  `gaming_font_points` + Konsole `-p Font=Monospace,<pt>` in `relaunch_in_terminal`; Settings item 22
+  `GamingTextSize`; `big_choose` drops blank lines when needed; `Gaming-last-result.txt` + LAST RESULT item (before
+  UPDATE, so UPDATE stays second-last); `SAVEMANAGER_UPDATED` note after a restart. `tests/test_14815.py` (15 checks);
+  test_1486 6e, test_14814 3b updated. 406/406 on the build and installed files; NAS package identical.
+- On the PC: `artwork --what desktop --yes` re-made the desktop and Start-menu shortcuts (new 4-image icon.ico).
+- Docs: CHANGES, TESTING 13c.16-13c.19, TODO 225-227, CLAUDE.md (Steam profile rule), README, this file.
+
+**Decisions made (and why)**
+- Steam changes stay with the user: removing the shortcut from the other profiles closes Steam, so the user runs
+  `artwork --what remove-others`; Claude did not edit any shortcuts.vdf.
+- `remove-others` also cleans the `Res2 Backup` copy, because 14.8.14 had added the shortcut there.
+- Font size automatic (fits the ~28-row menu on 800 px) with a setting to override; lists still scroll when longer.
+
+**Open threads**
+- User: `artwork --what remove-others` and `--what steam` on the PC; Deck: UPDATE to 14.8.15, then `artwork` in desktop
+  mode; TESTING 13c.16-13c.19; Zelda choice.
+- Konsole `-p Font=` not yet seen on the Deck (if Konsole ignored it, the text stays as before).
+- TODO 221, UI ideas 201-207, TODO 213.
+
+**Errors**
+- The gaming-mode "error" during the 14.8.14 update could not be found (not logged); LAST RESULT keeps it next time.
+- One patch search text had the wrong indentation; fixed and re-applied on fresh copies.
+- Three older tests needed updates for deliberate changes (setting no longer last, icon layout, Res2 Backup cleaned).
+
 
 ### 2026-12-11 13:00 — 14.8.14: Steam setup D / P, icon and Steam pictures (artwork.py); PC shortcuts made; pushed
 **What was done**

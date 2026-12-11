@@ -44,7 +44,10 @@ pngs = [paths[k] for k in ("icon", "cover", "wide", "hero", "logo")]
 report("3a pictures unpacked into art/", all(p.is_file() and p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for p in pngs)
        and all(p.parent == d / "art" for p in pngs), [str(p) for p in pngs])
 ico = paths["ico"].read_bytes()
-report("3b icon.ico holds the PNG", ico[:4] == b"\x00\x00\x01\x00" and ico[22:30] == b"\x89PNG\r\n\x1a\n")
+import struct
+count = struct.unpack("<HHH", ico[:6])[2]
+offsets = [struct.unpack("<I", ico[6 + 16 * i + 12:6 + 16 * i + 16])[0] for i in range(count)]
+report("3b icon.ico holds the PNG", ico[:4] == b"\x00\x00\x01\x00" and any(ico[o:o + 8] == b"\x89PNG\r\n\x1a\n" for o in offsets))
 stamp = paths["hero"].stat().st_mtime_ns
 artwork.unpack(sm)
 report("3c unpacking again leaves them alone", paths["hero"].stat().st_mtime_ns == stamp)

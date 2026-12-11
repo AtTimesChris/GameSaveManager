@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 14.8.14
+# Commands — Game Save Manager 14.8.15
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -404,11 +404,15 @@ options:
 ## artwork
 
 ```text
-usage: savemanager.py artwork [-h] [--what {all,steam,desktop}] [--yes]
+usage: savemanager.py artwork [-h] [--what {all,steam,desktop,remove-others}]
+                              [--all-users] [--yes]
 
 options:
   -h, --help            show this help message and exit
-  --what {all,steam,desktop}
+  --what {all,steam,desktop,remove-others}
+                        remove-others: take the shortcut out of every Steam
+                        profile but yours
+  --all-users           every Steam profile on this computer, not only yours
   --yes                 do not ask
 ```
 
@@ -541,13 +545,16 @@ options:
 
 ```text
 usage: savemanager.py steamsetup [-h] [--yes] [--only ONLY] [--skip SKIP]
-                                 [--group GROUP] [--undo] [--reset] [--relink]
+                                 [--all-users] [--group GROUP] [--undo]
+                                 [--reset] [--relink]
 
 options:
   -h, --help     show this help message and exit
   --yes          do not ask for confirmation
   --only ONLY    only these shortcuts/games, e.g. "duskfade, blue dragon"
   --skip SKIP    leave these out
+  --all-users    every Steam profile on this computer, not only the one logged
+                 in last
   --group GROUP  only one group: a Platform ("Cracked", "Recomp",
                  "Emulators"), an emulator ("Ryujinx", "DuckStation") or a
                  category

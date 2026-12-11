@@ -16024,11 +16024,91 @@ def picture(name):
     return base64.b64decode("".join(PICTURES[name]))
 
 
+def png_pixels(png):
+    """14.8.15: (width, height, rows of RGBA bytes) of an 8-bit, non-interlaced RGB / RGBA PNG (the pictures here)."""
+    pos, chunks, width = 8, [], 0
+
+    while pos < len(png):
+        length, kind = struct.unpack(">I4s", png[pos:pos + 8])
+        data = png[pos + 8:pos + 8 + length]
+
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack(">IIBB", data[:10])
+        elif kind == b"IDAT":
+            chunks.append(data)
+
+        pos += 12 + length
+
+    channels = 4 if color == 6 else 3
+    raw, stride, rows, prev = zlib.decompress(b"".join(chunks)), width * channels, [], bytearray(width * channels)
+
+    for y in range(height):
+        line = raw[y * (stride + 1):(y + 1) * (stride + 1)]
+        kind, cur = line[0], bytearray(line[1:])
+
+        for i in range(stride):
+            a = cur[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+
+            if kind == 1:
+                cur[i] = (cur[i] + a) & 255
+            elif kind == 2:
+                cur[i] = (cur[i] + b) & 255
+            elif kind == 3:
+                cur[i] = (cur[i] + (a + b) // 2) & 255
+            elif kind == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                cur[i] = (cur[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+
+        rows.append(bytes(cur) if channels == 4 else bytes(v for i in range(width) for v in (*cur[i * 3:i * 3 + 3], 255)))
+        prev = cur
+
+    return width, height, rows
+
+
+def bmp_entry(width, rows, size):
+    """14.8.15: one 32-bit icon image (BMP, as every Windows program and Steam can read) scaled down to size x size."""
+    step = width / size
+    pixels = bytearray()
+
+    for y in range(size - 1, -1, -1):                       # bottom row first
+        y0, y1 = int(y * step), max(int(y * step) + 1, int((y + 1) * step))
+
+        for x in range(size):
+            x0, x1 = int(x * step), max(int(x * step) + 1, int((x + 1) * step))
+            total, count = [0, 0, 0, 0], 0
+
+            for sy in range(y0, y1):
+                row = rows[sy]
+
+                for sx in range(x0, x1):
+                    r, g, b, a = row[sx * 4:sx * 4 + 4]
+                    total[0] += r * a; total[1] += g * a; total[2] += b * a; total[3] += a
+                    count += 1
+
+            alpha = total[3] // count
+            colour = [(total[i] // total[3]) if total[3] else 0 for i in range(3)]
+            pixels += bytes((colour[2], colour[1], colour[0], alpha))
+
+    mask = bytes(((size + 31) // 32) * 4 * size)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(pixels) + len(mask), 0, 0, 0, 0)
+    return header + bytes(pixels) + mask
+
+
 def ico_from_png(png):
-    """A Windows .ico holding one 256x256 PNG (Windows Vista and newer read PNG inside .ico)."""
-    header = struct.pack("<HHH", 0, 1, 1)
-    entry = struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 6 + 16)
-    return header + entry + png
+    """A Windows .ico with 16, 32 and 48 px images (BMP) and the 256 px PNG - shown by Explorer, the taskbar and Steam."""
+    width, _, rows = png_pixels(png)
+    images = [(size, bmp_entry(width, rows, size)) for size in (16, 32, 48)] + [(256, png)]
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset, entries, data = 6 + 16 * len(images), b"", b""
+
+    for size, image in images:
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(image), offset + len(data))
+        data += image
+
+    return header + entries + data
 
 
 def unpack(sm):
@@ -16077,14 +16157,14 @@ def program_command(sm, platform):
     return f'"{folder / "GameSaveManager.sh"}"', f'"{folder}"', ""
 
 
-def steam_pictures(sm, config, platform, steamsetup, files=None, yes=False):
+def steam_pictures(sm, config, platform, steamsetup, files=None, yes=False, all_users=False):
     """
     Puts the pictures on every Game Save Manager shortcut in Steam (grid folder), sets its icon, and adds the shortcut
     when there is none. Grid pictures can be written while Steam runs (Steam shows them after it restarts); the icon
     and a new shortcut need Steam closed for a moment (desktop mode only, like Steam setup).
     """
     paths = unpack(sm)
-    vdfs = files if files is not None else steamsetup.shortcut_files(sm, platform)
+    vdfs = files if files is not None else steamsetup.current_profile_files(steamsetup.shortcut_files(sm, platform), all_users)
 
     if not vdfs:
         print("No Steam shortcuts file found on this device (is Steam installed and started once?).")
@@ -16171,6 +16251,65 @@ def steam_pictures(sm, config, platform, steamsetup, files=None, yes=False):
     return steamsetup.with_steam_closed(sm, platform, write_all) if need_vdf else write_all()
 
 
+def remove_from_other_profiles(sm, platform, steamsetup, files=None, yes=False):
+    """
+    14.8.15: takes the 'Game Save Manager' shortcut that 14.8.14 added (Exe GameSaveManager.bat / .sh) and its pictures
+    out of every Steam profile except the one logged in last. A backup of each shortcuts file is kept first.
+    """
+    every = files if files is not None else steamsetup.shortcut_files(sm, platform)
+    mine = set(steamsetup.current_profile_files(every))
+    plan = []
+
+    for vdf in every:
+        if vdf in mine:
+            continue
+
+        root = steamsetup.parse_vdf(Path(vdf).read_bytes())
+        _, shortcuts = steamsetup.field(root, "shortcuts")
+        found = [(i, e) for i, e in enumerate(shortcuts[2] if shortcuts else [])
+                 if steamsetup.get_text(e[2], "AppName") == SHORTCUT_NAME
+                 and Path(steamsetup.get_text(e[2], "Exe").strip('"')).name in ("GameSaveManager.bat", "GameSaveManager.sh")]
+
+        if found:
+            plan.append((vdf, root, found))
+
+    if not plan:
+        print("No other Steam profile has the Game Save Manager shortcut. Nothing to do.")
+        return 0
+
+    for vdf, _, found in plan:
+        print(f"  Steam profile {Path(vdf).parent.parent.name}: {len(found)} Game Save Manager shortcut(s) to remove")
+
+    if not yes and sm.ask("Remove them (Steam is closed and started again)? [y/N]: ").strip().lower() != "y":
+        print("Nothing was changed.")
+        return 1
+
+    def work():
+        for vdf, root, found in plan:
+            _, shortcuts = steamsetup.field(root, "shortcuts")
+            grid = Path(vdf).parent / "grid"
+
+            for index, entry in sorted(found, key=lambda item: item[0], reverse=True):
+                _, item = steamsetup.field(entry[2], "appid")
+
+                if item and item[0] == 0x02:
+                    for pattern in GRID.values():
+                        (grid / pattern.format(appid=item[2] & 0xFFFFFFFF)).unlink(missing_ok=True)
+
+                del shortcuts[2][index]
+
+            shortcuts[2][:] = [(kind, str(n), value) for n, (kind, _, value) in enumerate(shortcuts[2])]
+            backup = steamsetup.backup_shortcuts(sm, vdf, "before-artwork-remove")
+            temp = str(vdf) + ".tmp"
+            Path(temp).write_bytes(steamsetup.dump_vdf(root))
+            os.replace(temp, vdf)
+            print(f"  Removed from {vdf} (backup: {backup})")
+
+        return 0
+
+    return steamsetup.with_steam_closed(sm, platform, work)
+
+
 def windows_shortcuts(sm, paths):
     """Desktop and Start-menu shortcuts to GameSaveManager.bat with the icon (PowerShell's WScript.Shell)."""
     folder = Path(sm.SCRIPT_DIR)
@@ -16210,9 +16349,13 @@ def run(sm, config, platform, args=None):
         else:
             sm.cmd_desktopicon(None, config, platform)
 
-    if what in ("all", "steam"):
+    if what in ("all", "steam", "remove-others"):
         sys.path.insert(0, str(sm.SCRIPT_DIR))
         import steamsetup
-        return steam_pictures(sm, config, platform, steamsetup, yes=yes)
+
+        if what == "remove-others":
+            return remove_from_other_profiles(sm, platform, steamsetup, yes=yes)
+
+        return steam_pictures(sm, config, platform, steamsetup, yes=yes, all_users=bool(getattr(args, "all_users", False)))
 
     return 0

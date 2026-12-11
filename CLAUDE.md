@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.14
+# CLAUDE.md — Game Save Manager 14.8.15
 
-Program version: `__version__` in `savemanager.py` (14.8.14). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.15). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -72,6 +72,8 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   remembered in `State/<device>-conflicts.json` (`note_conflict`, `waiting_conflicts`, `keep_mine`, `settle_one`).
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
+- Steam: only the profile logged in last (`steamsetup.current_profile_files`, loginusers.vdf); never every
+  `userdata` folder (the PC has 6 profiles and a copy called `Res2 Backup`; 85799292 is the user's).
 - Program files are flat (no sub folders): the installed version's installer copies them and cannot make folders.
   Pictures live base64-encoded in `artwork.py` and are unpacked into `art/` (git-ignored); the source pages and
   the Edge render script are in `tools/art/` (`make_html.py`, `render.py`, `build_artwork_py.py`).

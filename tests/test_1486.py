@@ -143,7 +143,8 @@ try:
     down = sm.romm_auto_sync(dict(settings, RommAutoSync=True), "Windows", [by["Folder Game"]], "before the game")
     report("6d RomM not reachable: a log line, no error, quickly", down == "RomM not reachable" and time.time() - started < 15, down)
     x["address"] = good; (d / "RomM.json").write_text(json.dumps(x))
-    report("6e the setting is listed at the end of Settings", sm.SETTING_ITEMS[-1][2] == "RommAutoSync")
+    keys = [item[2] for item in sm.SETTING_ITEMS]
+    report("6e the setting is appended after SharedConfig (later items may follow)", keys.index("RommAutoSync") == keys.index("SharedConfig") + 1)
     # ---- 6f a save synced before and deleted here since (cards tidied by hand) is never fetched back by itself
     card.unlink()
     code, text = run_romm("list")

@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.14"
+__version__ = "14.8.15"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4337,6 +4337,7 @@ SETTING_ITEMS = [
     ("Holiday mode: local backups only, no NAS (all devices)", None, "HolidayMode", "bool", "default off; Sync when home"),
     ("Share Games.json, MyIDs and title lists through the NAS", None, "SharedConfig", "bool", "default on; this device only"),
     ("Sync linked saves with RomM by itself", None, "RommAutoSync", "bool", "default off; after Sync all, before and after a Steam launch"),
+    ("Gaming mode text size (0 = as big as the menu allows)", None, "GamingTextSize", "int", "default 0; Konsole font points"),
 ]
 
 
@@ -7999,7 +8000,9 @@ def big_choose(title, lines, next_key, note="", start=0):
     while True:
         big_header(title, note)
         size = big_screen_size()
-        per_page = max(3, (size[1] - 10 - (2 if note else 0)) // 2) if size else len(lines)
+        room = (size[1] - 10 - (2 if note else 0)) if size else 0
+        gap = 2 if not size or len(lines) * 2 <= room else 1     # 14.8.15: no blank lines when they would not fit
+        per_page = max(3, room // gap) if size else len(lines)
         first = min(max(0, position - per_page // 2), max(0, len(lines) - per_page))
 
         if first > 0:
@@ -8007,7 +8010,9 @@ def big_choose(title, lines, next_key, note="", start=0):
 
         for number in range(first, min(len(lines), first + per_page)):
             print(f"   {'>>>' if number == position else '   '}  {lines[number]}")
-            print()
+
+            if gap == 2:
+                print()
 
         if first + per_page < len(lines):
             print(f"   ... more below ({position + 1} of {len(lines)}) ...\n")
@@ -8188,7 +8193,17 @@ def big_menu(config, platform, keys=None):
         finally:
             sys.stdout = catch.stream
 
-        pager(label.upper(), big_summary(catch.text(), result), catch.text())
+        summary = big_summary(catch.text(), result)
+
+        try:                                                # 14.8.15: kept, so it can be read again (and from the PC)
+            last = SCRIPT_DIR / "Logs" / safe_name(device_name) / "Gaming-last-result.txt"
+            last.parent.mkdir(parents=True, exist_ok=True)
+            last.write_text(f"{datetime.now():%d-%m-%Y %H:%M:%S}  {label}\n\n" + "\n".join(summary) + "\n\n" + catch.text(),
+                            encoding="utf-8")
+        except OSError:
+            pass
+
+        pager(label.upper(), summary, catch.text())
 
     def pick_side(game, details):
         picked = big_choose("CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
@@ -8319,6 +8334,20 @@ def big_menu(config, platform, keys=None):
     except Exception:
         update = None
 
+    just_updated = os.environ.pop("SAVEMANAGER_UPDATED", "")
+
+    def show_last():
+        last = SCRIPT_DIR / "Logs" / safe_name(device_name) / "Gaming-last-result.txt"
+
+        try:
+            text = last.read_text(encoding="utf-8")
+        except OSError:
+            return "Nothing kept yet."
+
+        head, _, body = text.partition("\n\n")
+        pager("LAST RESULT", [head], body)
+        return None
+
     def update_now():
         if not update:
             return "No newer version on the NAS."
@@ -8330,6 +8359,7 @@ def big_menu(config, platform, keys=None):
 
         if result == 0 and keys is None:
             BIG_STATE["restart"] = True
+            os.environ["SAVEMANAGER_UPDATED"] = f"{__version__} -> {update[0]}"
 
         return "Installed." if result == 0 else "Not installed (see above)."
 
@@ -8364,6 +8394,7 @@ def big_menu(config, platform, keys=None):
                 ("RESTORE DRILL  (check 3 random backups; changes nothing)",
                  lambda: cmd_drill(argparse.Namespace(game=None, count=3), config, platform)),
             ]
+            items.append(("LAST RESULT  (show the last screen of results again)", show_last))       # 14.8.15
             items.append((f"UPDATE TO {update[0]}  (waiting on the NAS)" if update else f"PROGRAM IS UP TO DATE  ({__version__})",
                           update_now))                     # 14.8.12
             items.append(("QUIT", None))
@@ -8373,6 +8404,10 @@ def big_menu(config, platform, keys=None):
             if waiting_choice:
                 note = (f"NEEDS YOU: {len(waiting_choice)} save(s) changed on both devices - SAVES CHANGED ON BOTH "
                         f"DEVICES. " + note).strip()
+
+            if just_updated:                                # 14.8.15: said once after an update restarted the menu
+                note = (f"Updated {just_updated}. LAST RESULT shows what the update printed. " + note).strip()
+                just_updated = ""
             picked = big_choose(f"GAME SAVE MANAGER {__version__}     {device_name}", [label for label, _ in items], next_key, note, position)
 
             if picked is None:
@@ -8384,6 +8419,10 @@ def big_menu(config, platform, keys=None):
 
             if action is None:
                 break
+
+            if action is show_last:
+                show_last()
+                continue
 
             if action in (recent_games, both_changed):
                 plog.info("BIGMENU  %s", label)
@@ -9854,7 +9893,23 @@ def cmd_service(args, config, platform):
     return monitor_game(game, config, platform)
 
 
-def relaunch_in_terminal(argv):
+def gaming_font_points(settings, rows_needed=28, screen_rows_px=800):
+    """
+    14.8.15: the Konsole font size for gaming mode: GamingTextSize when set, else as big as lets the main menu
+    (about 28 rows) fit the Deck's 800-pixel-high screen, never smaller than the usual 10 and never above 22.
+    """
+    try:
+        chosen = int(settings.get("GamingTextSize") or 0)
+    except (TypeError, ValueError):
+        chosen = 0
+
+    if chosen > 0:
+        return chosen
+
+    return max(10, min(22, int(screen_rows_px / (1.65 * rows_needed))))
+
+
+def relaunch_in_terminal(argv, settings=None):
     """Started with no keyboard window (a Steam shortcut, a desktop icon)? Reopen inside Konsole."""
     if sys.platform.startswith("win") or os.environ.get("SAVEMANAGER_TERM"):
         return False
@@ -9873,6 +9928,9 @@ def relaunch_in_terminal(argv):
         # --nofork: this program waits until the Konsole window is closed. Without it Konsole detaches, this program
         # ends at once, and Steam (gaming mode) believes the "game" stopped and switches back to the library.
         extra = ["--fullscreen"] if gaming_mode() else []        # 14.7.7: gaming mode has no window frame to resize
+
+        if gaming_mode():                                   # 14.8.15: bigger text, as far as the menu still fits
+            extra += ["-p", f"Font=Monospace,{gaming_font_points(settings or {})}"]
         subprocess.run([terminal, "--nofork"] + extra + ["-e", sys.executable, str(Path(__file__).resolve())] + list(argv), env=env)
     except OSError:
         return False
@@ -10715,7 +10773,9 @@ def run():
     p_where.add_argument("game")
     p_where.set_defaults(func=cmd_whereis)
     p_art = sub.add_parser("artwork", help="the program's icon and Steam library pictures (Steam shortcut, desktop / Start menu)")
-    p_art.add_argument("--what", choices=("all", "steam", "desktop"), default="all")
+    p_art.add_argument("--what", choices=("all", "steam", "desktop", "remove-others"), default="all",
+                       help="remove-others: take the shortcut out of every Steam profile but yours")
+    p_art.add_argument("--all-users", action="store_true", help="every Steam profile on this computer, not only yours")
     p_art.add_argument("--yes", action="store_true", help="do not ask")
     p_art.set_defaults(func=lambda a, c, p: run_module("artwork", c, p, a))
     sub.add_parser("folders", help="backup folders no game uses and empty Current folders (read only)").set_defaults(func=cmd_folders)
@@ -10758,13 +10818,14 @@ def run():
     p_steam.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     p_steam.add_argument("--only", default="", help='only these shortcuts/games, e.g. "duskfade, blue dragon"')
     p_steam.add_argument("--skip", default="", help="leave these out")
+    p_steam.add_argument("--all-users", action="store_true", help="every Steam profile on this computer, not only the one logged in last")
     p_steam.add_argument("--group", default="", help='only one group: a Platform ("Cracked", "Recomp", "Emulators"), an emulator ("Ryujinx", "DuckStation") or a category')
     p_steam.add_argument("--undo", action="store_true", help="put back the shortcuts file from before the last setup")
     p_steam.add_argument("--reset", action="store_true", help="remove the manager's launch lines from every shortcut (keeps everything else)")
     p_steam.add_argument("--relink", action="store_true", help="point every manager launch line at THIS copy of the program (after moving it)")
     p_steam.set_defaults(func=lambda a, c, p: __import__("steamsetup").run(
         sys.modules[__name__], c, p, yes=a.yes, only=name_filter(a.only), skip=name_filter(a.skip),
-        undo=a.undo, reset=a.reset, relink=a.relink, group=a.group) or 0)
+        undo=a.undo, reset=a.reset, relink=a.relink, group=a.group, all_users=a.all_users) or 0)
 
     for name, helptext in (("health", "check Games.json, Tailscale, the NAS, space and permissions"),
                            ("dashboard", "stale backups, pending uploads, storage"),
@@ -10841,7 +10902,7 @@ def run():
         except OSError as error:
             print(f"(Could not tidy old logs: {error})")
 
-    if args.command in (None, "service", "tools", "restore") and relaunch_in_terminal(sys.argv[1:]):
+    if args.command in (None, "service", "tools", "restore") and relaunch_in_terminal(sys.argv[1:], config.get("Settings", {})):
         sys.exit(0)
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)

@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.14
+# To do — Game Save Manager 14.8.15
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -582,6 +582,15 @@ holds only two `version.json` files and the user may delete it by hand.
        new library). `artwork` puts them on the Game Save Manager Steam shortcut (adds one if missing; grid files
        `<appid>p.png`, `<appid>.png`, `_hero`, `_logo`, `_icon`), Windows desktop + Start-menu shortcuts (made on the
        PC 2026-12-11), Deck desktop icon. Steam part not run by Claude (it closes Steam): TESTING 13c.13 / 13c.14.
+
+225. [x] (14.8.15) **artwork / Steam setup used every Steam profile** (user, 2026-12-11): the 14.8.14 run at 13:03 added
+       the Game Save Manager shortcut + pictures to all 7 `userdata` folders on the PC (6 profiles + `Res2 Backup`).
+       Now only the last logged-in profile; `artwork --what remove-others` takes it out again (user runs it: closes
+       Steam). Not removed by Claude.
+226. [x] (14.8.15) **No icon on the desktop shortcut / in Steam**: the .ico held only a 256 px PNG; now 16/32/48 BMP + 256.
+227. [x] (14.8.15) **Gaming mode: bigger text, compact lists, LAST RESULT, "Updated" note.** The "error" the user saw
+       during the gaming-mode update to 14.8.14 is not in the Deck's logs (the update itself succeeded at 13:00:27);
+       from 14.8.15 the results page is kept and can be read again.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
