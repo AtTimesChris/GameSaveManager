@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.13
+# To do — Game Save Manager 14.8.14
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -574,6 +574,14 @@ holds only two `version.json` files and the user may delete it by hand.
        shortcut starts; Category); `steamsetup --group <words>`. Per device as before (each device writes its own
        launch line). Not tried against the real shortcuts.vdf by Claude (the test uses a synthetic file and stand-ins
        for closing Steam).
+
+223. [x] (14.8.14) **Steam setup: only chosen shortcuts** (user, 2026-12-11): D = only the ones already set up, P = pick by
+       number (with S = one game and G = a group from 14.8.13).
+224. [x] (14.8.14) **Icon and Steam library pictures** (user): `artwork.py` (cover 600x900, wide 920x430, hero 1920x620,
+       logo 1280x360, icon 256 + .ico), designed as HTML and rendered with Edge headless on the PC (no download, no
+       new library). `artwork` puts them on the Game Save Manager Steam shortcut (adds one if missing; grid files
+       `<appid>p.png`, `<appid>.png`, `_hero`, `_logo`, `_icon`), Windows desktop + Start-menu shortcuts (made on the
+       PC 2026-12-11), Deck desktop icon. Steam part not run by Claude (it closes Steam): TESTING 13c.13 / 13c.14.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

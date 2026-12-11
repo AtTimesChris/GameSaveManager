@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.13 (installed 2026-12-11 12:32 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.11 (reported 2026-12-10 10:25); the 14.8.13 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.14 (installed 2026-12-11 12:54 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.11 (reported 2026-12-10 10:25); the 14.8.14 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.13 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.14 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 377 checks, all pass on the installed 14.8.13. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 392 checks, all pass on the installed 14.8.14. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,44 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.13, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.13"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.14, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.14"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-11 13:00 — 14.8.14: Steam setup D / P, icon and Steam pictures (artwork.py); PC shortcuts made; pushed
+**What was done**
+- Answered: Steam setup only touches non-Steam shortcuts; 14.8.13 already limits it to one game or a group. The
+  gaming-mode UPDATE item arrived in 14.8.12, so 14.8.11 could not show it.
+- Artwork: designed as HTML/SVG (save disk + sync arrows, dark blue/teal, "Game Save Manager", "PC · Steam Deck ·
+  NAS"), rendered locally with Edge headless (`--screenshot`, transparent background); first renders had a cropped icon
+  (window wider than the page) and a too-wide logo, both fixed. Sources kept in `tools/art/`.
+- 14.8.14 (`Testing/14.8.14/`, `patch_14814.py`): new program file `artwork.py` (pictures base64 + `unpack`,
+  `ico_from_png`, `steam_pictures`, `windows_shortcuts`, `run`); `artwork` command and last Tools item; `desktopicon`
+  uses the icon and works on Windows; Steam setup D / P; `art/` in .gitignore. `tests/test_14814.py` (17 checks,
+  synthetic shortcuts.vdf, Steam stand-ins; real desktop / Steam never touched); test_1482 made independent of the last
+  program file. 392/392 on the build and installed files; the 14.8.13 installer brought in `artwork.py` correctly;
+  NAS package identical.
+- On the PC (user's request): `artwork --what desktop --yes` made `Desktop\Game Save Manager.lnk` and the Start-menu
+  shortcut with the icon.
+- Docs: CHANGES, TESTING 13c.12-13c.15, TODO 223-224, CLAUDE.md (flat program files, art sources), README, this file.
+
+**Decisions made (and why)**
+- Pictures inside `artwork.py`, not an `art/` folder in the package: installers up to 14.8.13 copy flat files only.
+- No imaging library installed (would need the user's OK): Edge headless renders the designs.
+- The Steam part (closes Steam, edits shortcuts.vdf) was not run by Claude: the user starts it (TESTING 13c.13/14).
+
+**Open threads**
+- User: `artwork` on the PC (Steam part) and on the Deck; TESTING 13c; Donkey Kong / Zelda choices.
+- TODO 221, UI ideas 201-207, TODO 213.
+
+**Errors**
+- A shell loop for Edge was blocked (backslash + variable in a path); replaced by `render.py`.
+- test_1482 edited the end of PROGRAM_FILES textually and broke when `artwork.py` was appended; now matches any end.
+
 
 ### 2026-12-11 12:40 — 14.8.13: Steam setup by game or by group; installed, pushed
 **What was done**

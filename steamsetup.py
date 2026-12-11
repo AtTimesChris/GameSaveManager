@@ -1017,8 +1017,24 @@ def choose_rows(sm, rows, games):
     14.8.13: asks which shortcuts to set up: all of them, one game (search), or one group (Platform / Emulator /
     Category, with how many shortcuts are in each). Returns the rows to go on with.
     """
-    pick = sm.ask("\nWhich shortcuts?  Enter = all of them   G = a group (Cracked, Recomp, an emulator ...)   "
-                  "S = one game: ").strip().lower()
+    pick = sm.ask("\nWhich shortcuts?  Enter = all   G = a group (Cracked, Recomp, an emulator ...)   S = one game   "
+                  "D = only the ones already set up   P = pick from the list: ").strip().lower()
+
+    if pick == "d":                                         # 14.8.14: refresh only what was set up before
+        done = [r for r in rows if r.get("done")]
+        print(f"   Only the {len(done)} shortcut(s) already set up.")
+        return done
+
+    if pick == "p":                                         # 14.8.14: choose any shortcuts by number
+        print()
+
+        for number, row in enumerate(rows, start=1):
+            game = row["game"]["Name"] if row.get("game") else "not matched yet"
+            print(f"   {number:>2}  {row['name'][:46]:<46}  ({game}{', set up' if row.get('done') else ''})")
+
+        answer = sm.ask("   Which ones? Numbers separated by commas, e.g. 1,4,7 (Enter = cancel): ")
+        chosen = {int(x) for x in re.findall(r"\d+", answer)}
+        return [r for number, r in enumerate(rows, start=1) if number in chosen]
 
     if pick == "s":
         found = search_games(sm, games, sm.ask("   Part of the game's name: ").strip())

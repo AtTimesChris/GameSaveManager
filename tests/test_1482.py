@@ -17,7 +17,7 @@ sm.launched_by_steam = lambda: False
 source = (d / "savemanager.py").read_text(encoding="utf-8")
 # ---- 1 the installer takes a file that only the NEW version lists
 pkg = Path(work) / "pkg" / "GameSaveManager-v99.0.0"; pkg.mkdir(parents=True)
-new_source = source.replace(f'__version__ = "{sm.__version__}"', '__version__ = "99.0.0"').replace('"CHANGES.txt", "romm.py"]', '"CHANGES.txt", "romm.py", "brandnew.py", "../evil.py"]')
+new_source = source.replace(f'__version__ = "{sm.__version__}"', '__version__ = "99.0.0"').replace('"CHANGES.txt", "romm.py"', '"CHANGES.txt", "romm.py", "brandnew.py", "../evil.py"', 1)   # 14.8.14: whatever follows
 (pkg / "savemanager.py").write_text(new_source, encoding="utf-8", newline="")
 (pkg / "brandnew.py").write_text("VALUE = 1\n"); (pkg / "notlisted.py").write_text("VALUE = 2\n")
 report("1 the package's own list is read (only real, plain file names)", "brandnew.py" in sm.package_program_files(pkg) and "../evil.py" not in sm.package_program_files(pkg)

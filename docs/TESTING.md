@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.13
+# Testing — Game Save Manager 14.8.14
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.13** (installed 2026-12-11 12:32). The Deck reported **14.8.6** at 14:30: install
-14.8.13 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.14** (installed 2026-12-11 12:54). The Deck reported **14.8.6** at 14:30: install
+14.8.14 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -41,7 +41,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `377 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `392 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -243,6 +243,10 @@ GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1
 | 13c.8 | Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) | Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`). |
 | 13c.9 | 14.8.13, PC (Steam may be open: it is closed and reopened): menu `O` (Steam setup), answer `G` | A numbered list of groups with counts: Platform (Cracked, Recomp, Emulators, Steam ...), Emulator (Ryujinx, DuckStation ...), Category. Pick one: only those shortcuts are listed; Enter keeps all of them, `n` at "Go ahead?" changes nothing. |
 | 13c.10 | 14.8.13: menu `O`, answer `S`, type part of a game's name | Only that game's shortcut is set up. |
+| 13c.12 | 14.8.14, PC: the desktop and Start menu | "Game Save Manager" with the new icon (made by Claude on 2026-12-11 12:56); double-click opens the menu. |
+| 13c.13 | 14.8.14, PC (Steam is closed and reopened): `python savemanager.py artwork --what steam` | Lists your Steam user and its Game Save Manager shortcut (or "one will be added"); after `y` Steam restarts and the library shows the cover, banner, logo and icon. |
+| 13c.14 | 14.8.14, Deck desktop mode: `python3 savemanager.py artwork` | Desktop icon with the picture; the Game Save Manager shortcut in Steam gets the pictures (added if missing). Back in gaming mode: the library shows them. |
+| 13c.15 | 14.8.14: Steam setup (`O`), answer `P`, then `1,3` | Only shortcuts 1 and 3 are set up. Next time answer `D`: only the shortcuts already set up are refreshed. |
 | 13c.11 | 14.8.13, Deck desktop mode: `python3 savemanager.py steamsetup --group Emulators` | Only the emulator shortcuts get the Deck's launch line (each device writes its own). Undo: `steamsetup --undo`. |
 
 ## 14. Holiday mode (low priority)

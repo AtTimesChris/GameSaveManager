@@ -1,5 +1,18 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.14
+  NEW     Game Save Manager has its own icon and Steam library pictures (cover, wide cover, hero banner, logo, icon),
+          kept in the new program file artwork.py and unpacked into the art/ folder when needed.
+            python savemanager.py artwork      (or More tools, last item)
+          puts them on the Game Save Manager shortcut in Steam - and adds that shortcut when there is none - so
+          gaming mode shows proper pictures; Steam is closed and started again for a moment (desktop mode). In gaming
+          mode only the pictures are written. It also makes a desktop / Start-menu shortcut with the icon (Windows) or
+          the desktop icon (Deck). --what steam | desktop, --yes.
+  NEW     Desktop icon (I on the Deck, desktopicon): uses the program's icon; on Windows it now makes a desktop and
+          Start-menu shortcut too.
+  NEW     Steam setup, first question: D = only the shortcuts already set up (refresh their launch lines), P = pick
+          shortcuts from the numbered list (e.g. 1,4,7). Enter = all, S = one game, G = a group as before.
+
 14.8.13
   NEW     Steam setup (menu O, or  steamsetup ) can set up only some non-Steam shortcuts. It first asks: Enter = all,
           S = one game (search by name), G = a group. Groups come from Games.json and the shortcut itself, with how
@@ -352,4 +365,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.13: savemanager.py, steamsetup.py and this file.
+  Files changed in 14.8.14: savemanager.py, steamsetup.py, artwork.py (new) and this file.

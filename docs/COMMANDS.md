@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 14.8.13
+# Commands — Game Save Manager 14.8.14
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -34,6 +34,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `idle` | games with no backup for a long time (read only) |
 | `drill` | restore drill: copy a NAS backup to a temporary folder and check it (changes nothing) |
 | `whereis` | one game's save here, on the NAS and locally, who wrote each and when (read only) |
+| `artwork` | the program's icon and Steam library pictures (Steam shortcut, desktop / Start menu) |
 | `folders` | backup folders no game uses and empty Current folders (read only) |
 | `log` | the last problem lines of this device's program log (--all for every line) |
 | `schema` | write Games.schema.json (key suggestions in VS Code / Visual Studio) |
@@ -398,6 +399,17 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+## artwork
+
+```text
+usage: savemanager.py artwork [-h] [--what {all,steam,desktop}] [--yes]
+
+options:
+  -h, --help            show this help message and exit
+  --what {all,steam,desktop}
+  --yes                 do not ask
 ```
 
 ## folders

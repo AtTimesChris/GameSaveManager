@@ -59,3 +59,6 @@ RomM.json
 
 # Test copies of planned versions (live inside the program folder since 2026-12-06)
 Testing/
+
+# Pictures unpacked from artwork.py on each device (14.8.14)
+/art/

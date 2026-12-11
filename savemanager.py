@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.13"
+__version__ = "14.8.14"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4416,7 +4416,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -7423,9 +7423,23 @@ def cmd_recent(args, config, platform):
 
 def cmd_desktopicon(args, config, platform):
     """Steam Deck: creates a double-clickable 'Game Save Manager' icon on the desktop."""
+    art = None
+
+    try:                                                    # 14.8.14: the program's own icon
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import artwork
+        art = artwork.unpack(sys.modules[__name__])
+    except Exception:
+        art = None
+
     if platform == "Windows":
-        print("On Windows just double-click GameSaveManager.bat (or savemanager.py).")
-        return 0
+        if art is None:
+            print("On Windows just double-click GameSaveManager.bat (or savemanager.py).")
+            return 0
+
+        made = artwork.windows_shortcuts(sys.modules[__name__], art)
+        print("Made: " + (", ".join(made) if made else "none (PowerShell could not make them)"))
+        return 0 if made else 1
 
     desktop = Path.home() / "Desktop"
 
@@ -7436,7 +7450,7 @@ def cmd_desktopicon(args, config, platform):
     script = Path(__file__).resolve()
     text = ("[Desktop Entry]\nType=Application\nName=Game Save Manager\n"
             f'Exec={sys.executable} "{script}"\nPath={script.parent}\n'
-            "Terminal=true\nIcon=utilities-terminal\n")
+            f"Terminal=true\nIcon={art['icon'] if art else 'utilities-terminal'}\n")
 
     with open(icon, "w", encoding="utf-8") as f:
         f.write(text)
@@ -7550,6 +7564,8 @@ def tools_menu(config, platform):
                   lambda: run_module("romm", config, platform, argparse.Namespace(action="list", game=None, yes=False))))
     items.append(("RomM: sync the linked emulator saves (asks first)",
                   lambda: run_module("romm", config, platform, argparse.Namespace(action="sync", game=None, yes=False))))
+    items.append(("Icon and Steam library pictures for Game Save Manager (asks first)",           # 14.8.14
+                  lambda: run_module("artwork", config, platform, argparse.Namespace(what="all", yes=False))))
 
     while True:
         print()
@@ -10698,6 +10714,10 @@ def run():
     p_where = sub.add_parser("whereis", help="one game's save here, on the NAS and locally, who wrote each and when (read only)")
     p_where.add_argument("game")
     p_where.set_defaults(func=cmd_whereis)
+    p_art = sub.add_parser("artwork", help="the program's icon and Steam library pictures (Steam shortcut, desktop / Start menu)")
+    p_art.add_argument("--what", choices=("all", "steam", "desktop"), default="all")
+    p_art.add_argument("--yes", action="store_true", help="do not ask")
+    p_art.set_defaults(func=lambda a, c, p: run_module("artwork", c, p, a))
     sub.add_parser("folders", help="backup folders no game uses and empty Current folders (read only)").set_defaults(func=cmd_folders)
     p_log = sub.add_parser("log", help="the last problem lines of this device's program log (--all for every line)")
     p_log.add_argument("--all", action="store_true", help="every line, not only problems")
