@@ -31,6 +31,7 @@
 "13c.12": {"result": "pass", "by": "file", "when": "2026-12-12 01:15", "version": ""},
 "15.1": {"result": "pass", "by": "file", "when": "2026-12-12 01:15", "version": ""},
 "13d.2": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "fits and readable"},
+"13d.4": {"result": "pass", "by": "user", "when": "2026-12-12 02:57", "version": "14.8.18", "note": "left and right jump to the top and bottom"},
 "13c.14b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.12b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.17b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},

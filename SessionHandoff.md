@@ -51,6 +51,27 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 03:30 — Unify for all Switch emulators asked; first found: mixed-up saves from the Deck (nothing changed)
+**What was done**
+- The user wants every Switch emulator in step for every game (Lichii included) and gave a folder with the saves they
+  consolidated by hand. Read-only comparison of all copies (Ryujinx, Eden/Suyu, Citron, Lichii, NAS, that folder).
+- Found TODO 236 (another game's files in several saves, spread from the Deck) and 237 (three gaps in the program).
+- Zelda Echoes: the pictures inside the slots (256 x 144 raw RGB after 16 bytes in thumb.bin) show the PC's save (June 2026, the
+  same as the user's folder) further on than Lichii's (August 2026, start of the game). `Testing/zelda/zelda_saves.png`.
+- 13d.4 passed (user).
+
+**Decisions made (and why)**
+- `SwitchUnify` NOT switched on yet although the user asked for it: it would copy the wrong saves into every emulator.
+- Order proposed: guards in the program, then the user's folder as the starting point everywhere, then unify on.
+
+**Open threads**
+- The user's yes for the order above; Zelda = the PC's save?; which Fire Emblem Three Houses (their folder has two).
+- Until then: no Sync all on either device; do not start Super Mario RPG.
+
+**Errors**
+- TODO 237 (a): the Zelda layout check of 14.8.12 does not cover the push of a local backup to the NAS.
+
+
 ### 2026-12-12 02:55 — /check-testing: 36 of 52; why Donkey Kong does not reach Lichii (nothing changed)
 **What was done**
 - 13d.5, 13d.6, 13d.10, 16.13 proved by the logs; 6.2 and 13c.3 by the user (the Deck's Donkey Kong save works on the PC in

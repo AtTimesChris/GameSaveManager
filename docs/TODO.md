@@ -629,6 +629,22 @@ holds only two `version.json` files and the user may delete it by hand.
        copy them on to more emulators. Ask: is that Arceus progress wanted? Then take them out of the Donkey Kong save
        (they stay in its older Versions).
 
+236. [ ] **Switch saves mixed up on the Deck, and spread by Sync all** (found 2026-12-12, read only; blocks TODO 234). The Deck's
+       Ryujinx folders already held other games' files before this program first saw them (2026-12-09 14:19; the Donkey Kong
+       ones are dated 19/10/26). Folder -> game matching (ExtraData0) is right, the contents are not. "Newest date wins" took them to the PC:
+       - Super Mario RPG: NAS + PC (yuzu NAND = Eden / Suyu) hold Link's Awakening files. Good copy: the user's folder.
+       - Extra files of another game: Link's Awakening (customGameData*.json), Xenoblade 2 (hs_save_data), Donkey Kong
+         (main, main2 = Legends: Arceus), Smash in Eden / Lichii (Fire Emblem Engage files), Rabbids Sparks (Save0.sav).
+       - Zelda Echoes: the Deck's "save" is Fire Emblem Three Houses + Pokemon BDSP (SaveData.bin), no Zelda slots. Its
+         upload at 02:55 tonight overwrote part of the shared copy before it failed (NAS Current = mix; Versions are good).
+       The PC's earlier copies are in Versions (`...__PC`, `...__PC__PreRestore`). The user's own consolidated saves:
+       `C:\Users\chris\Downloads\Game Save Manager\Switch Most Updated` (15 folders; .txt / .lnk files in them are notes).
+237. [ ] **Program gaps behind 236**: (a) `push_to_nas` (local backup -> NAS, also in Sync all) has no layout / conflict check, only
+       `backup_one_game` has (Zelda 02:55); (b) nothing notices that a save shares no file name with the game's earlier
+       saves; (c) `keep_copies_in_step` / `newest_time` / `list_files` treat `ExtraData0/1` inside a yuzu-family title folder
+       as save files: it would copy them into Ryujinx and delete them in Lichii. All three before `SwitchUnify` goes on.
+       User decision 2026-12-12: unify on for every Switch game, Lichii added, Arceus files into the Arceus save.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)
