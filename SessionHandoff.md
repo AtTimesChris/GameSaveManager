@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.17 (installed 2026-12-12 01:34 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.15 (updated in gaming mode 2026-12-11 13:42); the 14.8.17 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.18 (installed 2026-12-12 02:06 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.17 (updated in gaming mode 2026-12-12 01:43); the 14.8.18 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.17 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.18 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 446 checks, all pass on the installed 14.8.17. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 447 checks, all pass on the installed 14.8.18. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,36 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.17, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.17"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.18, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.18"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 02:15 — First /check-testing; 14.8.18: the watcher starts on the Deck; /setup-testing-check for other projects
+**What was done**
+- `/check-testing`: 29 of 52 passed. From the user: gaming-mode menus fit and are readable; icon and pictures show in the
+  Deck library, in Steam on the PC and on the PC desktop. 7.1d still FAILED.
+- 14.8.18: `start_launch_watcher` starts on every Linux launch and logs whether it did. 447/447; NAS package identical.
+- Personal skill `~/.claude/skills/setup-testing-check` (SKILL.md + a generic `check_testing.py`), tried on made-up logs
+  in two formats. Not in this repository.
+
+**Decisions made (and why)**
+- One setup skill that asks for the logs and writes a skill per project (the user's idea): every project logs differently,
+  the reading script stays the same.
+- No check for Steam any more before the watcher starts: on the Deck nothing else uses `launch`.
+
+**Open threads**
+- Deck: UPDATE to 14.8.18, play a game, Exit game, then `/check-testing` (7.1d).
+- Zelda: the user wants to look at both saves first.
+- Donkey Kong, session from 01:50: the NAS has the 5-minute backup of 01:55; NEEDS YOU on the Deck saves the rest.
+
+**Errors**
+- 14.8.17's watcher never started on the Deck: `launched_by_steam()` was False, because Steam gives SteamGameId to the game
+  only. Found because the launch log had no "Watcher started" line; the tests had set that variable themselves.
+
 
 ### 2026-12-12 01:45 — 14.8.17: the watcher, so closing a game on the Deck backs it up
 **What was done**

@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.18
+  FIX     The watcher of 14.8.17 never started on the Deck: it looked for variables that Steam gives to the game only.
+          Every launch on the Deck now gets it, and the launch log says whether it started.
+
 14.8.17
   FIX     Closing a game in the Deck's gaming mode (Steam button > Exit game) backed nothing up: Steam ends this
           program together with the game. A launch from Steam on the Deck now also starts a small watcher that Steam
@@ -406,4 +410,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.17: savemanager.py and this file.
+  Files changed in 14.8.18: savemanager.py and this file.

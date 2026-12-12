@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.17"
+__version__ = "14.8.18"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3281,13 +3281,14 @@ def watch_file(pid):
 
 def start_launch_watcher(game_name, command, device_name):
     """
-    Starts the watcher for this launch; True when it runs. Only where Steam can kill this program (a Steam launch on
-    the Deck / Linux; SAVEMANAGER_WATCH=1 / 0 forces it). systemd-run hands it to the system, so Steam does not see it
+    Starts the watcher for this launch; True when it runs. Always on the Deck / Linux (14.8.18: 14.8.17 looked for
+    Steam's variables first, but Steam gives those to the game only); SAVEMANAGER_WATCH=1 / 0 forces it. systemd-run hands it to the system, so Steam does not see it
     as part of the game; without systemd-run it gets a session of its own. Never stops the game from starting.
     """
     forced = os.environ.get("SAVEMANAGER_WATCH")
 
-    if forced == "0" or (forced != "1" and (sys.platform.startswith("win") or not launched_by_steam())):
+    if forced == "0" or (forced != "1" and sys.platform.startswith("win")):
+        log.info("No watcher for this launch (%s).", "switched off" if forced == "0" else "only used on the Deck")
         return False
 
     try:

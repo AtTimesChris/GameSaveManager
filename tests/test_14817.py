@@ -110,12 +110,15 @@ try:
     sm.subprocess.run = lambda c, **k: calls.append((c, k["env"])) or Done(); sm.subprocess.Popen = lambda c, **k: calls.append((c, k))
     one = sm.start_launch_watcher("Kong", [fwd(rom)], "Deck")
     Done.returncode = 1; two = sm.start_launch_watcher("Kong", [fwd(rom)], "Deck")
-    os.environ.pop("SteamGameId"); three = sm.start_launch_watcher("Kong", [fwd(rom)], "Deck")
+    os.environ.pop("SteamGameId"); Done.returncode = 0; count = len(calls)
+    three = sm.start_launch_watcher("Kong", [fwd(rom)], "Deck") and len(calls) == count + 1
+    sm.sys.platform = "win32"; four = sm.start_launch_watcher("Kong", [fwd(rom)], "Deck")
 finally:
     sm.sys.platform, sm.shutil.which, sm.subprocess.run, sm.subprocess.Popen = keep[:4]
     os.environ.clear(); os.environ.update(keep[4])
 report("5a handed to systemd-run, without Steam's variables", one and calls[0][0][:3] == ["/usr/bin/systemd-run", "--user", "--collect"] and "launchwatch" in calls[0][0]
        and "SteamGameId" not in calls[0][1] and "LD_PRELOAD" not in calls[0][1], calls[0][0])
-report("5b systemd-run refuses: a session of its own; not from Steam: no watcher", two and calls[-1][1].get("start_new_session") is True and three is False, len(calls))
+report("5b systemd-run refuses: a session of its own", two and any(isinstance(c[1], dict) and c[1].get("start_new_session") is True for c in calls), len(calls))
+report("5c without Steam's variables it starts too (the Deck, 2026-12-12); on Windows it does not", three and four is False, (three, four))
 for left in notes(): left.unlink()
 print("\n".join(res))
