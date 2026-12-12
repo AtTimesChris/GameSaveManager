@@ -51,6 +51,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 20:00 — Kirby, Rabbids, Dread confirmed; the other Switch games read; recomps asked about (no program change)
+**What was done**
+- The user loaded the three saves in Lichii: right. Backup all and Sync all ran on the PC without a Switch problem. The Deck runs 14.8.21.
+- Scarlet, Sparks of Hope, Link's Awakening, Wonder and Mario Kart read from the files: TODO 246. No save was changed.
+
+**Decisions made (and why)**
+- None of the recomp saves is linked: the Xenoblade 2 one changed size, so loading it back in an emulator must be tested first.
+
+**Open threads**
+- Deck: the two games in NEEDS YOU = the shared save (first choice); then SYNC ALL; then Zelda = the PC's save. Claude had said Zelda would
+  stand there at once: wrong, it needs a Sync all first.
+- TODO 244 (recomps), 245 (log lines), Mario Kart test, Smash: which save.
+
+**Errors**
+- `D:\NAS\emu saves\yuzu` was listed but not compared in the first round; done now, only Mario Kart was new.
+
 ### 2026-12-12 19:10 — Zelda Echoes settled; the furthest save of the other Switch games
 **What was done**
 - The user loaded the 11-heart save in Lichii and confirmed it. It is now in all five emulator folders, on the NAS and local (checked).

@@ -674,6 +674,18 @@ holds only two `version.json` files and the user may delete it by hand.
        Not readable yet: Link's Awakening (3 different runs), Mario Party Jamboree, Sparks of Hope (in use is the later one), Mario Kart, Smash.
        In use is the furthest: Donkey Kong, Three Houses, Engage, Tears of the Kingdom, DREDGE (same), Xenoblade 2.
 
+244. [ ] **Recomps share the Switch save** (user asked 2026-12-12 whether it can; design offered, waits for a yes). A recomp's save folder as one more copy
+       of a Switch game, per title. Xenoblade 2: `D:\Quiver Launcher\Ports\Switch\Xenoblade Chronicles 2\profile\save\<user>`: began as the emulators'
+       save, `bf2savefile.sav` grew 1144480 -> 1207696 bytes and was played on to 2026-11-16, so it is NOT known whether the emulators load it back: test
+       that first. OpenSmash: `OpenSmash\save\<user>\save_data` (written by 13.0.5; the emulators' by 13.0.0). FE3HRecomp `save/`, ReTri `save/` (both empty yet).
+245. [ ] **`RYUJINX` log lines are lost** (Claude): `ryujinx_folders_changed` runs while Games.json is loaded, before the program log is open. Seen on the
+       Deck 2026-12-12 19:01: two games in NEEDS YOU (Xenoblade 2, 01004AD014BF0000), no line saying which folders.
+246. [ ] **Where Switch saves are kept** (search only here): emulators' `save` folders (Ryujinx, `Settings\NAND`, yuzu, Citron old, Citron-Nightly),
+       `Settings\Save Data`, old `eden` / `eglantine` NANDs in AppData, `D:\NAS\emu saves\ryujinx\save` and `...\yuzu`, NAS `Emu\Switch` and
+       `Emu\Whole emulators\zEmu_Switch - *`, local `D:\Games\Crack Games\Crack Saves\Emu` (copies of the NAS ones).
+       Read 2026-12-12: Scarlet 2 hours in every copy; Sparks of Hope 84 minutes = in use; Link's Awakening in use is the furthest of three early runs;
+       Wonder: one save only, in use. Mario Kart: the copy of November 2023 differs both ways, put in `Testing\Saves to try`.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)
