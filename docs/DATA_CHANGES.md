@@ -4,6 +4,11 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 night - TEST: the 11-heart Echoes save in ReTri (asked by the user)
+
+**What:** `save\save_0` of ReTri filled with Lichii's Zelda Echoes save (a new game started for the test was there). Lichii's was only read.
+**Kept / undo:** `Backups/ReTri save before the test 2026-12-12`.
+
 ## 2026-12-12 20:55 - Missing PS3, Wii U and 3DS saves added; Cemu in the manager; Pokopia everywhere (asked by the user)
 
 **Added only, nothing replaced** (from `D:\NAS\emu saves`, which was only read): 32 PS3 save folders in both RPCS3 folders (Tales of Graces f slots 17-45,

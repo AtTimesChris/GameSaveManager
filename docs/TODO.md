@@ -715,6 +715,23 @@ holds only two `version.json` files and the user may delete it by hand.
        randomized, Fire Emblem, Apotris). RetroArch is backed up and shared with the Deck; the iPhone is not linked (TODO 108; its folder is read only).
        PS2: done, nothing to take from the old card. GC, Wii, PSP: one copy each, separate per game already; nothing to compare with.
 
+252. [ ] **Version 15: "keep in step" for everything** (user, 2026-12-12; holds 244, 248, 250). ON by default for each pair that was tested; built when the games with
+       saves now are tested. One game = several folders (emulators, recomps), each with its own sub folder and files never to touch; newest wins, the replaced copy
+       in Versions, another game's save refused, asked when both changed; runs at every backup, sync, fetch and launch through the manager. Manic Emu later.
+       State of the pairs: Xenoblade 2, Fortune's Weave, Pokopia recomp -> Lichii loaded by the user; Ocarina Lichii -> Longshot loaded (its own import; byte for
+       byte the same file, only slot 0 was imported; folder `%LOCALAPPDATA%\Longshot\data\profiles\default\saves\save\<user>`); Echoes Lichii -> ReTri (`save\save_0`)
+       waits for the user. The other direction of every pair is not tested.
+       Recomps in the manager with an emulator twin, not tested: Dusklight (GC card, Dolphin), Crash 1 and 2, Syphon Filter 1 and 2, Vandal Hearts (PS1 cards),
+       Super Mario World (SNES .srm), Banjo, Zelda64Recompiled, Smash N64 (N64), Sunshine, Melee (GC), Minish Cap / Picori (GBA), Bloodborne (ShadPS4).
+253. [ ] **Two manager entries point at Recompia's OLD save** (`Pokopia`: `...\PokopiaRecomp\save\account`, `Pokemon Pokopia Recomp`: `...\save`); the save in use is
+       `...\PokopiaRecomp\account`. It is safe through Lichii's copy (the same today). Waits for the user's yes to correct Games.json (see 98).
+254. [ ] **Furthest handheld / PSP / 3DS save** (read 2026-12-12 from inside the files; nothing changed). RetroArch furthest: Chrono Trigger (reads as 7:59 against 5:49 on
+       the iPhone), Crystal Clear and Zelda 1 (iPhone blank), Minish Cap (3 hearts, 35 rupees, the September 2025 `.sav`, same on the iPhone), Mario World random (2).
+       Same: Fire Emblem (chapter 12, about 6:41). No progress in any copy: Sonic 3. iPhone further: Golden Sun Dark Dawn (8046 bytes used against 296).
+       Not readable: Ghost Trick, Mario RPG, Apotris. PSP: PC furthest (Daxter 6 %, 3 bugs, slot 2; iPhone 6 %, 2 bugs). iPhone 3DS saves: never further.
+       3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
+       3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)

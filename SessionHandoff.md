@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 23:50 — Echoes in ReTri to test; handheld, PSP, 3DS and iPhone saves read; version 15 agreed
+**What was done**
+- ReTri's save folder has the same layout as the emulators' (inside `save_0`): the 11-heart save is in it, ReTri's own backed up.
+- Longshot's import: the file is byte for byte Lichii's. Progress of the 12 handheld games, PSP and 3DS read: TODO 254.
+
+**Decisions made (and why)**
+- User: the "keep in step" feature covers everything tested, on by default, built when the pairs are tested; big enough to be version 15 (TODO 252).
+- User: the iPhone (Manic Emu) is only read for now.
+
+**Open threads**
+- Does Echoes load in ReTri? One test the other way (recomp save made later -> Lichii). Three 3DS games for the user to look at. TODO 253 (yes needed).
+
+**Errors**
+- Earlier "compare" of the handheld games by size was not enough: several were decoded by their real layout instead.
+
 ### 2026-12-12 23:00 — PS3, Wii U and 3DS saves completed; Cemu in the manager
 **What was done**
 - Pokopia loads in Lichii (user), now everywhere. Missing saves added, nothing replaced (`docs/DATA_CHANGES.md`). PS3 and Cemu backed up and checked on the NAS.
