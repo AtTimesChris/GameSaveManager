@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.18
+# To do — Game Save Manager 14.8.19
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -613,7 +613,7 @@ holds only two `version.json` files and the user may delete it by hand.
 233. [x] **Testing checker for other projects** (2026-12-12): personal skill `/setup-testing-check` (`~/.claude/skills/`): asks
        where a project's logs are, then makes that project its own `/check-testing` (the user's idea). Not in this repository.
 
-234. [ ] **Donkey Kong does not reach Lichii on the PC** (user, 2026-12-12; causes shown, fix waits for their yes). Two causes:
+234. [x] (2026-12-12: Lichii added, SwitchUnify on) **Donkey Kong does not reach Lichii on the PC** (user, 2026-12-12; causes shown, fix waits for their yes). Two causes:
        (a) Lichii's NAND (`D:\Games\z Emulators\Switch\Settings\NAND\user\save\0000000000000000\D0880A45...C288`) is in no
        Switch source of Games.json; (b) even a known emulator is not updated, because `SwitchUnify` is false (only the copy
        played last is synced). Dry run with Lichii added: 60 -> 65 Switch games, and for four games Lichii's copy would
@@ -621,7 +621,7 @@ holds only two `version.json` files and the user may delete it by hand.
        Mario TTYD, 0100453019AA8000 (Ryujinx has an empty folder for those three). Proposed: add Lichii, and a per-game
        switch "keep all emulators in step" (first Donkey Kong) instead of `SwitchUnify` for everything
        (docs/SWITCH_UNIFY_PLAN.md).
-235. [ ] **Donkey Kong's save holds another game's files** (found 2026-12-12, nothing removed): `main` (1,273,310 bytes) and
+235. [x] (2026-12-12: taken out, put into the Arceus save; the user tests it) **Donkey Kong's save holds another game's files** (found 2026-12-12, nothing removed): `main` (1,273,310 bytes) and
        `main2` (8 bytes), the names and exact size of a Pokemon Legends: Arceus save (01001F5010DFA000), with other content
        than the Arceus save on the PC. They were in the Deck's Ryujinx folder `000000000000000f/0`, dated 19/10/26 20:55,
        before this program first backed it up (09/12/26 14:19), with a `save.dat` from 2022; most likely a hand or script
@@ -629,7 +629,7 @@ holds only two `version.json` files and the user may delete it by hand.
        copy them on to more emulators. Ask: is that Arceus progress wanted? Then take them out of the Donkey Kong save
        (they stay in its older Versions).
 
-236. [ ] **Switch saves mixed up on the Deck, and spread by Sync all** (found 2026-12-12, read only; blocks TODO 234). The Deck's
+236. [~] (PC, NAS and all four emulators repaired 2026-12-12, see DATA_CHANGES; the Deck fetches them after its update) **Switch saves mixed up on the Deck, and spread by Sync all** (found 2026-12-12, read only; blocks TODO 234). The Deck's
        Ryujinx folders already held other games' files before this program first saw them (2026-12-09 14:19; the Donkey Kong
        ones are dated 19/10/26). Folder -> game matching (ExtraData0) is right, the contents are not. "Newest date wins" took them to the PC:
        - Super Mario RPG: NAS + PC (yuzu NAND = Eden / Suyu) hold Link's Awakening files. Good copy: the user's folder.
@@ -639,11 +639,18 @@ holds only two `version.json` files and the user may delete it by hand.
          upload at 02:55 tonight overwrote part of the shared copy before it failed (NAS Current = mix; Versions are good).
        The PC's earlier copies are in Versions (`...__PC`, `...__PC__PreRestore`). The user's own consolidated saves:
        `C:\Users\chris\Downloads\Game Save Manager\Switch Most Updated` (15 folders; .txt / .lnk files in them are notes).
-237. [ ] **Program gaps behind 236**: (a) `push_to_nas` (local backup -> NAS, also in Sync all) has no layout / conflict check, only
+237. [x] (14.8.19) **Program gaps behind 236**: (a) `push_to_nas` (local backup -> NAS, also in Sync all) has no layout / conflict check, only
        `backup_one_game` has (Zelda 02:55); (b) nothing notices that a save shares no file name with the game's earlier
        saves; (c) `keep_copies_in_step` / `newest_time` / `list_files` treat `ExtraData0/1` inside a yuzu-family title folder
        as save files: it would copy them into Ryujinx and delete them in Lichii. All three before `SwitchUnify` goes on.
        User decision 2026-12-12: unify on for every Switch game, Lichii added, Arceus files into the Arceus save.
+
+238. [ ] **Three Switch games held back from unify** (`SwitchUnifyHold`), the copies differ and the dates do not decide: Super Mario
+       Party Jamboree (Ryujinx = Deck, May 2026 / Lichii, August 2026), Zelda Tears of the Kingdom (Ryujinx = Deck, July 2023 /
+       Eden, August 2023 / Lichii, August 2026), 01004AD014BF0000 (Eden = Deck, December 2022 / Lichii, October 2023). Ask
+       the user, put the chosen one everywhere, take the ID off the list.
+239. [ ] **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
+       were chained with `grep -v`. One script (tests, build, install, compare, tests) that stops at the first failure.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

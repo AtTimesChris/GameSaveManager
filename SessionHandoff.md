@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.18 (installed 2026-12-12 02:06 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.18 (updated in gaming mode 2026-12-12 02:14); the 14.8.18 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.19 (installed 2026-12-12 03:30 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.18 (updated in gaming mode 2026-12-12 02:14); the 14.8.19 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.18 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.19 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 447 checks, all pass on the installed 14.8.18. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 460 checks, all pass on the installed 14.8.19. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,36 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.18, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.18"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.19, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.19"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 03:50 — Switch saves repaired, Lichii added, all Switch emulators in step (14.8.19)
+**What was done**
+- 14.8.19 (`Testing/14.8.19/`): `wrong_save` / `stop_wrong_upload` / `another_games_save`, `EMULATOR_RECORDS`, `keep_copies_in_step(restored=)`,
+  `SwitchUnifyHold`, and no older local backup over a fetched save. `tests/test_14819.py`. 460/460 on the installed files.
+- 17 games repaired on the PC and the NAS (`docs/DATA_CHANGES.md`); checked afterwards: 41 Switch games the same everywhere, no
+  problems, nothing in NEEDS YOU. Lichii in Games.json, `SwitchUnify` on.
+- The Arceus files moved from Donkey Kong to Legends: Arceus.
+
+**Decisions made (and why)**
+- The user's folder is the starting point, but only each game's own files: it held mixes too (Smash files in Fire Emblem Engage,
+  Mario Kart replays in Smash, Arceus in Donkey Kong, another game's files in the May Fire Emblem Three Houses).
+- Uploads are checked, fetches are not: fetching is how the Deck gets the right saves (its own are kept first).
+- Three games held back (TODO 238): no evidence which copy is right.
+
+**Open threads**
+- Deck, in this order: UPDATE to 14.8.19, SYNC ALL, Zelda = the PC's save (TESTING 13e). TODO 238.
+- `Backups/Switch saves before 2026-12-12` can go when the user is happy.
+
+**Errors**
+- 14.8.19 was installed once with two failing tests (chained commands) and put on the NAS; corrected ten minutes later, the Deck was
+  still on 14.8.18 (TODO 239).
+
 
 ### 2026-12-12 03:30 — Unify for all Switch emulators asked; first found: mixed-up saves from the Deck (nothing changed)
 **What was done**

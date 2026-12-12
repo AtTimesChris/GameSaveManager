@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.18
+# CLAUDE.md — Game Save Manager 14.8.19
 
-Program version: `__version__` in `savemanager.py` (14.8.18). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.19). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -85,6 +85,9 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   the Edge render script are in `tools/art/` (`make_html.py`, `render.py`, `build_artwork_py.py`).
 - A new program file must be added to `PROGRAM_FILES` (and to `FILES` in `tests/run_all.py`); the installer that copies
   files is the OLD version's, so 14.8.2 reads the new version's list and restores a missing file at start.
+- Switch emulators are kept in step (`SwitchUnify` true since 2026-12-12; `SwitchUnifyHold` = title IDs left alone). An upload
+  that looks like another game's save is stopped in `wrong_save` (direct backup) and `stop_wrong_upload` (local -> NAS); never
+  add a way to the NAS without it. File dates on the NAS are upload times: judge age by `newest_save_time` in meta.json.
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up to the NAS or commit it.
 - Games.json writes go only through `edit_games_json` (plus `repair_pasted_paths` at load and the shared-settings
   merge, both with a dated copy first).

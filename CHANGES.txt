@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.19
+  FIX     Switch: a save that is another game's (not one file name in common) or laid out differently is never uploaded
+          over the shared copy any more, whichever way it goes to the NAS. Sync all could still do that for a backup
+          waiting in the local folder (Zelda Echoes of Wisdom, 12 December). It is kept in Versions and listed in NEEDS YOU.
+  FIX     Keeping all Switch emulators in step (SwitchUnify): the emulator's own ExtraData files are no longer part of a
+          save; a save just fetched or restored is the one the other emulators get, even when an old copy has a newer
+          date; a copy that looks like another game's is left alone.
+  FIX     After fetching a save, the older local backup of this device could be sent back over it at the next game start.
+  NEW     Setting SwitchUnifyHold: a list of title IDs whose emulators are NOT kept in step.
+
 14.8.18
   FIX     The watcher of 14.8.17 never started on the Deck: it looked for variables that Steam gives to the game only.
           Every launch on the Deck now gets it, and the launch log says whether it started.
@@ -410,4 +420,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.18: savemanager.py and this file.
+  Files changed in 14.8.19: savemanager.py and this file.

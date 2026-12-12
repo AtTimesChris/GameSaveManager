@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.18"
+__version__ = "14.8.19"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1035,6 +1035,11 @@ def is_wanted(relative, include, exclude):
     return True
 
 
+# 14.8.19: a yuzu-type emulator may keep its own record in the title folder itself. It is not part of the save: never
+# backed up, compared, copied to another emulator or deleted. (Inside a deeper folder it is an ordinary file.)
+EMULATOR_RECORDS = {"ExtraData0", "ExtraData1", "ExtraData_"}
+
+
 def list_files(root, include, exclude):
     """
     { "relative/path": Path } for every file under root, at every folder depth.
@@ -1056,6 +1061,9 @@ def list_files(root, include, exclude):
             continue
 
         relative = path.relative_to(root).as_posix()
+
+        if relative in EMULATOR_RECORDS:
+            continue
 
         if is_wanted(relative, include, exclude):
             files[relative] = path
@@ -1572,6 +1580,48 @@ def layout_clash(source_files, backup_files):
     return sorted((set(source_files) & folders(backup_files)) | (set(backup_files) & folders(source_files)))
 
 
+def another_games_save(game_name, files, known):
+    """
+    14.8.19: for a Switch game: do these files have not one name in common with the save that is known? Numbers do
+    not count (slot1 = slot2). Folders of a Switch emulator are easily mixed up by a copy made by hand; then one
+    game's save sits in another game's folder.
+    """
+    if not game_name.startswith("Switch - ") or "other saves" in game_name:
+        return False
+
+    shape = lambda names: {re.sub(r"\d+", "#", name.split("/")[0]).lower() for name in names}
+    return bool(files) and bool(known) and not shape(files) & shape(known)
+
+
+def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
+    """Why these files must not become the shared save without asking ("" when they may, or you chose 'keep mine')."""
+    if not files or not known or (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine":
+        return ""
+
+    if another_games_save(game_name, files, known):
+        return "looks like another game's save"
+
+    clash = layout_clash(files, known) if other_wrote_it else []
+    return f"laid out differently ({', '.join(clash[:3])} is a file on one side and a folder on the other)" if clash else ""
+
+
+def stop_wrong_upload(game_name, device_name, local_game, nas_game):
+    """
+    14.8.19: the same check for a local backup on its way to the NAS (14.8.12 had it for a direct backup only). True =
+    not uploaded: kept in Versions as a ConflictCopy instead, and remembered for NEEDS YOU.
+    """
+    files, known = list_files(Path(local_game) / "Current", [], []), list_files(Path(nas_game) / "Current", [], [])
+    why = wrong_save(game_name, device_name, files, known, read_meta(nas_game).get("last_device") != device_name)
+
+    if not why:
+        return False
+
+    log.warning("CONFLICT: %s: this device's save %s. The shared copy was not changed.", game_name, why)
+    keep_conflict_copy(Path(nas_game), files, device_name, why)
+    note_conflict(device_name, game_name, "laid out differently: " + why)
+    return True
+
+
 def keep_conflict_copy(game_folder, source_files, device_name, why):
     """
     14.8.12: keeps this device's save on the NAS for safe keeping when it cannot become the shared copy (both
@@ -1742,18 +1792,15 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
             return "conflict"
 
-    chosen_mine = (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
-    clash = (layout_clash(source_files, backup_files) if backup_files and not is_fallback and not chosen_mine
-             and last_device != device_name else [])
+    why = "" if is_fallback else wrong_save(name, device_name, source_files, backup_files, last_device != device_name)
 
-    if clash:                                               # 14.8.12: e.g. slot00 a file here, a folder in the backup
-        log.warning("CONFLICT: this save is laid out differently from the backup (%s is a file on one side and a folder "
-                    "on the other). Another game version, or another title?", ", ".join(clash[:3]))
+    if why:                                                 # 14.8.12: e.g. slot00 a file here, a folder in the backup
+        log.warning("CONFLICT: this save is laid out differently from the backup or is not this game's: it %s.", why)
         log.warning("The shared copy was not changed. Compare both (game menu 11 / Restore) and choose.")
 
         if not dry_run:
-            keep_conflict_copy(game_folder, source_files, device_name, "laid out differently")
-            note_conflict(device_name, name, "laid out differently from the shared copy")
+            keep_conflict_copy(game_folder, source_files, device_name, why)
+            note_conflict(device_name, name, "laid out differently: " + why)
 
         return "conflict"
 
@@ -2171,7 +2218,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
 
     if game.get("SwitchCopies"):
         try:
-            keep_copies_in_step(game, settings, platform, device_name, active_root)
+            keep_copies_in_step(game, settings, platform, device_name, active_root, restored=True)
         except Exception:
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
@@ -2697,9 +2744,17 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     local_time = backup_time(read_meta(local_game))
     nas_time = backup_time(nas_meta)
 
-    # The NAS still holding exactly what this device synced last means the local copy is simply newer work.
-    if has_nas and nas_digest != base and (local_time is None or (nas_time is not None and local_time <= nas_time + 1)):
+    # The NAS still holding exactly what this device synced last means the local copy is simply newer work - unless that
+    # save was FETCHED from another device (14.8.19): then the local backup may still be the one from before the fetch,
+    # and went back over the fetched save at the next game start.
+    fetched = nas_digest == base and nas_meta.get("last_device") != device_name
+
+    if has_nas and (nas_digest != base or fetched) and (
+            local_time is None or (nas_time is not None and local_time <= nas_time + (0 if fetched else 1))):
         return "stale_local"         # the local copy is OLDER than what is on the NAS - never push it over
+
+    if has_nas and stop_wrong_upload(game_name, device_name, local_game, nas_game):
+        return "nas_changed"
 
     UPLOAD["stage"] = "writing the in-progress marker"
     nas_game.mkdir(parents=True, exist_ok=True)
@@ -2767,6 +2822,9 @@ def sync_game_folder(local_game, primary, device_name):
 
     if main_digest and main_digest == base and (local_time is None or (main_time is not None and local_time <= main_time + 1)):
         return "stale_local", game_name          # an older local copy: leave the NAS alone
+
+    if main_digest and main_digest == base and stop_wrong_upload(game_name, device_name, local_game, main_game):
+        return "conflict", game_name
 
     if main_digest and main_digest == base:
         # Keep the NAS's old Current as a version first, like a normal backup does.
@@ -6223,7 +6281,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -9179,6 +9237,9 @@ def newest_time(path):
             with os.scandir(folders.pop()) as entries:
                 for entry in entries:
                     try:
+                        if entry.name in EMULATOR_RECORDS and os.path.dirname(entry.path) == str(path):
+                            continue                        # 14.8.19: written when the game starts, not when it saves
+
                         if entry.is_dir(follow_symlinks=False):
                             folders.append(entry.path)
                         elif entry.is_file():
@@ -9535,16 +9596,21 @@ def newest_switch_copy(game, platform):
     return newer
 
 
-def keep_copies_in_step(game, settings, platform, device_name, backup_root=None):
+def keep_copies_in_step(game, settings, platform, device_name, backup_root=None, restored=False):
     """
     Makes every other emulator's copy of a Switch game the same as the game's save (the newest copy).
     Before a copy is replaced, its files go into the game's Versions as '<date>__<device>__Unify-<emulator>',
-    so nothing is lost. Setting SwitchUnify: false switches this off. Returns how many copies were updated.
+    so nothing is lost. Setting SwitchUnify: false switches this off; SwitchUnifyHold: ["<title ID>", ...] leaves
+    those games alone. restored=True (14.8.19): the game's own copy was just fetched or restored, so it is the right
+    one even when another emulator's old copy has a newer date. Returns how many copies were updated.
     """
     if not game.get("SwitchCopies") or not settings.get("SwitchUnify", True):
         return 0
 
-    game = newest_switch_copy(game, platform)
+    if str(game.get("SwitchTitleID", "")).upper() in {str(t).upper() for t in settings.get("SwitchUnifyHold") or []}:
+        return 0
+
+    game = game if restored else newest_switch_copy(game, platform)
     copies = game.get("SwitchCopies") or []
 
     suffix = "" if platform == "Windows" else platform
@@ -9568,6 +9634,11 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None)
 
             if set(target_files) == set(source_files) and all(
                     quick_same(source_files[r], target_files[r]) for r in source_files):
+                continue
+
+            if another_games_save(game["Name"], source_files, target_files):
+                log.warning("%s: %s's copy has none of this save's files - one of them is another game's save. Left alone.",
+                            game["Name"], label)
                 continue
 
             if target_files:

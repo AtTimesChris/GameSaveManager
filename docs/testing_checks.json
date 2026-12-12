@@ -50,5 +50,13 @@
 {"id": "13c.3", "where": "PC", "say": "Donkey Kong: the Deck's save is on the PC", "ask": "On the PC, does Donkey Kong now open with your progress from the Deck?", "topic": "Saves", "needs": "PULLNOW .*Donkey Kong.*: fetched"},
 {"id": "13c.5", "where": "any", "say": "Zelda: which save is the real one", "ask": "Which Zelda Echoes of Wisdom save is the one to keep: the PC's (June 2026) or the Deck's (April 2026)?", "topic": "Saves"},
 {"id": "12.8", "where": "PC", "say": "A folder save in RomM opens as a zip", "ask": "In RomM's web page, does a Switch game's save show as a .zip that opens with the save files inside?", "topic": "RomM", "needs": "ROMM .*sent to RomM"},
-{"id": "13c.6", "where": "PC", "say": "The grouped main menu on the PC", "ask": "Is the PC's main menu (Every day / Find / Set up / Checks) clear, or is something hard to find?", "topic": "Menus", "needs": "END +menu +code 0", "after": "14.8.12"}
+{"id": "13c.6", "where": "PC", "say": "The grouped main menu on the PC", "ask": "Is the PC's main menu (Every day / Find / Set up / Checks) clear, or is something hard to find?", "topic": "Menus", "needs": "END +menu +code 0", "after": "14.8.12"},
+{"id": "13e.1", "where": "Deck", "say": "Update to 14.8.19 BEFORE the next Sync all", "see": "UPGRADE .*-> 14\\.8\\.(19|[2-9][0-9])"},
+{"id": "13e.2", "where": "Deck", "say": "SYNC ALL after the update: the repaired Switch saves arrive on the Deck", "see": "BIGMENU  SYNC ALL", "after": "14.8.19"},
+{"id": "13e.3", "where": "PC", "say": "Back up everything on the PC (fills the emulators that had no save yet)", "see": "Select \\(number or letter\\): -> 'b'|TOOLS +Backup all", "after": "14.8.19"},
+{"id": "13e.4", "where": "PC", "say": "Donkey Kong carries on in Lichii", "ask": "Does Donkey Kong in Lichii now open with your newest progress?", "topic": "Switch"},
+{"id": "13e.5", "where": "PC", "say": "Play in one emulator, carry on in another", "ask": "After playing a Switch game in one emulator and starting it in another, did it carry on from there?", "topic": "Switch"},
+{"id": "13e.6", "where": "any", "say": "Legends: Arceus", "ask": "Does Legends: Arceus open with the save that was in Donkey Kong's folder, and is that the one to keep?", "topic": "Switch"},
+{"id": "13e.7", "where": "PC", "say": "Super Mario RPG and Link's Awakening", "ask": "Do Super Mario RPG and Link's Awakening open with the right progress?", "topic": "Switch"},
+{"id": "13e.8", "where": "any", "say": "Zelda Echoes: the furthest save", "ask": "Which Zelda Echoes of Wisdom save slot got furthest?", "topic": "Switch"}
 ]

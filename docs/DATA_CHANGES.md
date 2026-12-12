@@ -4,6 +4,20 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 03:37 - Switch saves repaired on the PC and the NAS (asked by the user)
+
+**Why:** several Switch saves held another game's files (mixed up on the Deck before 2026-12-09, spread by Sync all).
+**What:** 17 games got one right save in Ryujinx, Eden/Suyu, Citron, Lichii, on the NAS and in the local backup: 01001F5010DFA000
+(Legends: Arceus, the two files that were in Donkey Kong), 01004D300C5AE000, 010059B017F9E000 (Eden's), Donkey Kong (`save.bin` only),
+Fire Emblem Engage (`Auto`, `Global`, `Manual0-2`), Fire Emblem Three Houses (the May 2026 save: `auto`, `slot00-14`, `suspend`,
+`system`), Mario + Rabbids Kingdom Battle (Citron's), Sparks of Hope, Mario Kart 8 (`userdata.dat`; six replays of Ryujinx left out),
+Metroid Prime Remastered, Pokemon Scarlet, Super Mario Bros Wonder, Super Mario RPG, Smash (`save_data` only), Xenoblade 2, Zelda
+Echoes of Wisdom (the PC's), Link's Awakening. Source where not named: the user's `Switch Most Updated` folder, which was only read.
+**Kept:** every replaced copy on the NAS in the game's `Versions` (`...__PC__Repair-<emulator>`, and the old shared copy), and all
+four emulator save folders as they were in `Backups/Switch saves before 2026-12-12` (531 MB; delete it when all is well).
+**Games.json:** entry `zEmu_Switch - Lichii` added, `SwitchUnify` true, `SwitchUnifyHold` with three title IDs. Copy from before:
+`Backups/Games.json/Games.json.bak-20261212-033734`. NAS + local record of Metroid Prime 4: fingerprint without ExtraData.
+
 ## 2026-12-10 01:01 — NAS: layout file moved into the program folder (chosen by the user)
 The user had moved `V:\Games\Saves\_GameSaveManager layout.json` into `_GameSaveManager\logs\` at 00:46, so 14.8.8 saw
 the NAS as ungrouped (nothing went wrong: no new folders appeared in the root). The user chose "program folder":

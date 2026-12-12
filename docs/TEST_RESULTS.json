@@ -35,5 +35,6 @@
 "13c.14b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.12b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.17b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
-"13c.3": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "worked on the PC in Ryujinx"}
+"13c.3": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "worked on the PC in Ryujinx"},
+"13c.5": {"result": "pass", "by": "user", "when": "2026-12-12 03:40", "version": "14.8.19", "note": "the PC's (June 2026), all seven saves kept"}
 }
