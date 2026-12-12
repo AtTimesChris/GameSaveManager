@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 19:10 — Zelda Echoes settled; the furthest save of the other Switch games
+**What was done**
+- The user loaded the 11-heart save in Lichii and confirmed it. It is now in all five emulator folders, on the NAS and local (checked).
+- All known Switch save folders of the PC and the NAS compared; Kirby, Rabbids and Dread decoded in every version: TODO 243.
+
+**Decisions made (and why)**
+- Progress is read from inside the save (percent, chapters, play time), not from file dates or sizes.
+- User, 2026-12-12: ask before a search wider than the folders being talked about.
+
+**Open threads**
+- TODO 243. Deck: update to 14.8.21, NEEDS YOU, tell Claude which games stand there before choosing; Zelda = the PC's save.
+
+**Errors**
+- The search for Zelda went over whole drives; only the save folders were needed. The rest of it was stopped.
+
 ### 2026-12-12 18:10 — 14.8.21 (Ryujinx's own list); every Zelda Echoes save compared
 **What was done**
 - 14.8.21: `ryujinx_index`, `ryujinx_folders_changed`, `ryujinx_detect(own_list=)`; `tests/test_14821.py` (10). 485/485 on build and installed files.

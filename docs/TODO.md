@@ -663,9 +663,16 @@ holds only two `version.json` files and the user may delete it by hand.
        saves"), Donkey Kong, Three Houses, Engage, both Mario + Rabbids. Fix: read Ryujinx's own index
        `bis/system/save/8000000000000000/0|1/imkvdb.arc` (header IMKV, count at 8, entries IMEN + key size + value size; key: title ID at 0,
        user at 8, type at 0x20; value: save ID at 0) - checked on the PC: all 55 entries match the folders. Fall back to the date without it.
-242. [ ] **Zelda Echoes: put the furthest save everywhere** (started September 2024, last saved 2024-11-13, 11 hearts): copied for the user into
+242. [x] (2026-12-12 18:20, confirmed by the user) **Zelda Echoes: put the furthest save everywhere** (started September 2024, last saved 2024-11-13, 11 hearts): copied for the user into
        `Settings\NAND\...\01008CF01BAAC000\Zelda Echos Save Folders to check furthes`; the user loads it and says if it is the one. Then: clear the two
        test folders out of that save folder (ask), put the save in every emulator and on the NAS. Safe copy: `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
+
+243. [ ] **The furthest save of every Switch game** (user, 2026-12-12). `D:\NAS\emu saves\ryujinx\save` is an old copy of the Deck's Ryujinx. Read from
+       the files: Kirby 01004D300C5AE000 there 8% (folder `...1c`), in use 2%; Mario + Rabbids Kingdom Battle there 22 chapters (`...16`), in use 1;
+       Metroid Dread 010093801237C000 there 11 hours, last area (`...0a`), in use a blank start. To be put in every emulator and on the NAS
+       (check the journal / DATA_CHANGES whether done). Pokemon Scarlet: there `main` is of 2023-05-03 (`...2f`), in use 2023-03-25: the user looks.
+       Not readable yet: Link's Awakening (3 different runs), Mario Party Jamboree, Sparks of Hope (in use is the later one), Mario Kart, Smash.
+       In use is the furthest: Donkey Kong, Three Houses, Engage, Tears of the Kingdom, DREDGE (same), Xenoblade 2.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

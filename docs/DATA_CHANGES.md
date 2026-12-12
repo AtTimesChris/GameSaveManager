@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 18:20 - Zelda Echoes: the furthest save everywhere (tested and confirmed by the user in Lichii)
+
+**What:** the save started September 2024 (11 hearts; the user's test autosave of 18:09 included) in Ryujinx, Eden/Suyu, Citron, Lichii,
+Citron-Nightly, on the NAS and in the local backup. The save it replaced: 5 hearts, June 2026.
+**Kept:** every replaced copy in the game's NAS `Versions` (`...__PC__Repair-<emulator>`). The user's two test folders were moved out of the
+live save folder to `Backups/Zelda Echoes test folders 2026-12-12` (the user's yes); `eglantine.exe` was ended (the user's yes).
+
 ## 2026-12-12 16:50 - Citron-Nightly given the right saves and added (asked by the user: every emulator the same saves)
 
 **What:** Citron-Nightly has its own save folder. 30 games filled; replaced there: Zelda Echoes (a new game started 16:10 that day), Mario
