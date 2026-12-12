@@ -599,7 +599,7 @@ holds only two `version.json` files and the user may delete it by hand.
        comparing two versions, auto-categories.
 230. [x] (2026-12-12) **Testing checked from the logs** (user): `tools/check_testing.py`, `docs/testing_checks.json`,
        `docs/TEST_RESULTS.json`, skill `.claude/skills/check-testing`. First run: 24 of 52 steps proved, 1 failed.
-231. [x] (14.8.17 the watcher, 14.8.18 so that it starts on the Deck; agreed by the user 2026-12-12; not seen on the Deck yet: TESTING 7.1d) **BUG: closing a game in gaming mode backs nothing up.** All three Donkey Kong
+231. [x] (14.8.17 the watcher, 14.8.18 so that it starts on the Deck; agreed by the user 2026-12-12; proven on the Deck 2026-12-12 02:19) **BUG: closing a game in gaming mode backs nothing up.** All three Donkey Kong
        launches on the Deck (2026-12-11 11:39, 11:44, 11:47) have a START and "will be backed up after the game", then
        nothing: no "Command finished", no END. Steam's "Exit game" ends the whole process tree, the save manager
        included. Second effect: the "playing on this device" flag stays for 5 minutes, so the PC warns about playing on both (that was

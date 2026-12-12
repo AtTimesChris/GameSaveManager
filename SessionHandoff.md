@@ -11,7 +11,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 ## Current state
 
 - **Versions:** PC 14.8.18 (installed 2026-12-12 02:06 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.17 (updated in gaming mode 2026-12-12 01:43); the 14.8.18 package waits in `_GameSaveManager\updates` on the NAS. Until
+  Deck 14.8.18 (updated in gaming mode 2026-12-12 02:14); the 14.8.18 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
 - **Git:** everything up to 14.8.18 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
@@ -50,6 +50,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 02:25 — The watcher is proven on the Deck (7.1d passed)
+**What was done**
+- `/check-testing`: 30 of 52 passed, none failed. Donkey Kong was closed with Exit game; the log has `Watcher started` at
+  02:15:27, the close at 02:19:01, `WATCHED ...: backed_up, NAS pushed` at 02:19:08 (7 seconds).
+
+**Decisions made (and why)**
+- The timed backup while playing stays at 5 minutes (user asked about 30 seconds): the watcher covers closing a game, the
+  timer only matters for a crash, and a shorter one keeps more versions.
+
+**Open threads**
+- PC: fetch the Deck's Donkey Kong save (6.2, 13c.3). Zelda choice. The rest of 13d on the Deck.
+
+**Errors**
+- None.
+
 
 ### 2026-12-12 02:15 — First /check-testing; 14.8.18: the watcher starts on the Deck; /setup-testing-check for other projects
 **What was done**
