@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.20
+# To do — Game Save Manager 14.8.21
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -658,13 +658,14 @@ holds only two `version.json` files and the user may delete it by hand.
        `pull_now` refuses too. After playing there, the new game would count as newer work and go over the good one.
        Fix: `stale_local` becomes a conflict (asked in Sync all, shown in NEEDS YOU) and `pull_now` offers the choice.
 
-241. [ ] **Two Ryujinx folders for one game: the manager takes the one with the newest file date, not the one Ryujinx uses** (found
+241. [x] (14.8.21; not yet seen on the Deck: its log lines `RYUJINX <game>: Ryujinx uses folder ...` tell) **Two Ryujinx folders for one game: the manager takes the one with the newest file date, not the one Ryujinx uses** (found
        2026-12-12, cause shown to the user, waits for a yes). On the Deck: Zelda Echoes (the furthest save is in `...5a`, listed under "other
        saves"), Donkey Kong, Three Houses, Engage, both Mario + Rabbids. Fix: read Ryujinx's own index
        `bis/system/save/8000000000000000/0|1/imkvdb.arc` (header IMKV, count at 8, entries IMEN + key size + value size; key: title ID at 0,
        user at 8, type at 0x20; value: save ID at 0) - checked on the PC: all 55 entries match the folders. Fall back to the date without it.
-242. [ ] **Zelda Echoes: put the furthest save everywhere** (started September 2024, last saved 2024-11-13, 11 hearts): waits for the user's
-       yes and for all emulators closed. Safe copy: `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
+242. [ ] **Zelda Echoes: put the furthest save everywhere** (started September 2024, last saved 2024-11-13, 11 hearts): copied for the user into
+       `Settings\NAND\...\01008CF01BAAC000\Zelda Echos Save Folders to check furthes`; the user loads it and says if it is the one. Then: clear the two
+       test folders out of that save folder (ask), put the save in every emulator and on the NAS. Safe copy: `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

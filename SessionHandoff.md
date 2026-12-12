@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.20 (installed 2026-12-12 16:45 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck (now 14.8.19, updated 2026-12-12 03:54); the 14.8.20 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.21 (installed 2026-12-12 17:41 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck (now 14.8.19, updated 2026-12-12 03:54); the 14.8.21 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.20 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.21 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 475 checks, all pass on the installed 14.8.20. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 485 checks, all pass on the installed 14.8.21. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -50,6 +50,26 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 18:10 — 14.8.21 (Ryujinx's own list); every Zelda Echoes save compared
+**What was done**
+- 14.8.21: `ryujinx_index`, `ryujinx_folders_changed`, `ryujinx_detect(own_list=)`; `tests/test_14821.py` (10). 485/485 on build and installed files.
+  On the PC the list gives the same 43 folders as before.
+- All of C, D, E and `V:\Games\Saves`: 74 save folders, 442 slots, compared by content. Furthest: the run of September 2024, last saved 2024-11-13 01:20,
+  11 hearts at most (7 left). Next: 5 hearts (February 2025, June 2026), 4 hearts (Lichii), 3 hearts (October 2024, 11 minutes). The index byte for
+  hearts was checked with the user's screenshots (5 hearts, prologue 20).
+- Copy placed where the user asked (TODO 242). An old copy of the Deck's Ryujinx saves is in `D:\NAS\emu saves\ryujinx\save`: useful for other games.
+
+**Decisions made (and why)**
+- A game whose folder changes is asked about first: the Deck's other folders may hold old saves with new dates.
+
+**Open threads**
+- TODO 242: the user loads the save. Until then no Backup all / Sync all on the PC: the two test folders sit INSIDE the shared save folder and would be
+  backed up as part of the save and copied to every emulator.
+- Deck: update to 14.8.21, read its `RYUJINX` log lines, settle NEEDS YOU game by game.
+
+**Errors**
+- None.
 
 ### 2026-12-12 17:10 — 14.8.20 installed; Citron-Nightly added; the furthest Zelda save found on the Deck
 **What was done**

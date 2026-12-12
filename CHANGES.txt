@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.21
+  FIX     Ryujinx: the save folder of a game now comes from Ryujinx's own list (the one it opens). Until now, with two
+          folders for one game, the one with the newest file date was used, and a folder copied in by hand counted for
+          the game it came from. The other folder stays backed up under "Switch - Ryujinx other saves".
+  NEW     When a game turns out to use another folder than before, its save is not sent over the shared copy until you
+          chose: it is listed in NEEDS YOU and asked in Sync all. The program log says which folders (RYUJINX ...).
+
 14.8.20
   FIX     Sync all called a save "uploaded" when the NAS had refused it because it was an OLDER one (the Deck's empty Zelda
           Echoes of Wisdom). Such a save is now a choice: asked in Sync all and before the game starts, listed in NEEDS YOU,
@@ -428,4 +435,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.20: savemanager.py and this file.
+  Files changed in 14.8.21: savemanager.py and this file.

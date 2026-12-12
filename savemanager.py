@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.20"
+__version__ = "14.8.21"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -9376,13 +9376,93 @@ def ryujinx_folder_info(folder):
     return (f"{program:016X}", raw[0x20]) if program else None
 
 
-def ryujinx_detect(ryu):
+def ryujinx_index(ryu):
+    """
+    14.8.21: Ryujinx's own list of save folders: { folder name: (TITLE ID, save type) }, or None when it cannot be read.
+    It is what Ryujinx opens. ExtraData0 inside a folder only says what the folder was once made for: it is wrong after
+    a folder was copied in by hand, and a folder Ryujinx does not use any more keeps it too.
+    File: bis/system/save/8000000000000000/0/imkvdb.arc ("0" = finished, "1" = being written). Header "IMKV", a number,
+    the number of entries; an entry: "IMEN", key size, value size, key (title ID at 0, save type at 0x20), value (folder at 0).
+    """
+    home = Path(ryu).parent.parent / "system" / "save" / "8000000000000000"
+
+    for part in ("0", "1"):
+        try:
+            raw = (home / part / "imkvdb.arc").read_bytes()
+
+            if raw[:4] != b"IMKV":
+                continue
+
+            found, at = {}, 12
+
+            for _ in range(int.from_bytes(raw[8:12], "little")):
+                key_size, value_size = int.from_bytes(raw[at + 4:at + 8], "little"), int.from_bytes(raw[at + 8:at + 12], "little")
+                key, value = raw[at + 12:at + 12 + key_size], raw[at + 12 + key_size:at + 12 + key_size + value_size]
+
+                if raw[at:at + 4] != b"IMEN" or len(key) < 0x21 or len(key) != key_size or len(value) < 8 or len(value) != value_size:
+                    raise ValueError("not the expected layout")
+
+                found[f"{int.from_bytes(value[:8], 'little'):016x}"] = (f"{int.from_bytes(key[:8], 'little'):016X}", key[0x20])
+                at += 12 + key_size + value_size
+
+            if found:
+                return found
+        except (OSError, ValueError):
+            continue
+
+    return None
+
+
+def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix=""):
+    """
+    14.8.21: remembers which Ryujinx folder each game uses on this device (State/<device>-ryujinx-folders.json). When a
+    game turns out to use ANOTHER folder than the program used until now, the save in it may be old: nothing is sent
+    over the shared copy until you chose (NEEDS YOU / Sync all). The first time, the folder used until 14.8.20 (the
+    newest file date) is the one compared with. Never fails.
+    """
+    try:
+        now = ryujinx_detect(ryu)
+
+        if not now:
+            return
+
+        device_name = get_device_name(settings, platform)
+        file = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-ryujinx-folders.json"
+
+        try:
+            book = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            book = {}
+
+        key = str(ryu)
+        before = book.get(key) if isinstance(book.get(key), dict) else ryujinx_detect(ryu, own_list=False)
+
+        if book.get(key) == now:
+            return
+
+        book[key] = now
+        file.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(file, book)                       # first, so a game is asked about once
+
+        for title_id, sub in sorted(now.items()):
+            was = before.get(title_id)
+
+            if was and was != sub:
+                name = f"Switch - {titles.get(title_id, {}).get('Name') or title_id}{name_suffix}"
+                plog.info("RYUJINX  %s: Ryujinx uses folder %s (the program used %s until now)", name, sub, was)
+                note_conflict(device_name, name, f"may be {OLDER_THAN_SHARED}: Ryujinx uses folder {sub}, not {was}")
+    except Exception:
+        pass
+
+
+def ryujinx_detect(ryu, own_list=True):
     """
     { TITLE ID: "<folder>/0" } for every game Ryujinx has a save folder for, read from Ryujinx itself, so
     nobody has to link folders by hand. The player's game save is used; a device save only for games
-    without one (e.g. Mario Kart 8). Two folders for one game (two profiles): the newest one.
+    without one (e.g. Mario Kart 8). Two folders for one game: the one in Ryujinx's own list (14.8.21), then the newest.
     """
     found = {}
+    listed = (ryujinx_index(ryu) if own_list else None) or {}
 
     try:
         folders = [d for d in Path(ryu).iterdir() if d.is_dir() and re.fullmatch(r"[0-9A-Fa-f]{16}", d.name)]
@@ -9390,13 +9470,13 @@ def ryujinx_detect(ryu):
         return {}
 
     for folder in folders:
-        info = ryujinx_folder_info(folder)
+        info = listed.get(folder.name.lower()) or ryujinx_folder_info(folder)
 
         if not info or info[1] not in (1, 3) or not (folder / "0").is_dir():
             continue
 
         title_id, kind = info
-        rank = (1 if kind == 1 else 0, newest_time(folder))
+        rank = (folder.name.lower() in listed, 1 if kind == 1 else 0, newest_time(folder))
 
         if title_id not in found or rank > found[title_id][0]:
             found[title_id] = (rank, f"{folder.name}/0")
@@ -9482,8 +9562,11 @@ def expand_switch(config, platform):
     # Ryujinx records which game each of its numbered save folders belongs to: use that (no hand linking needed)
     for game in config["Games"]:
         if game.get("SwitchRyujinxSource" + suffix):
-            add_detected_ryujinx(titles, Path(expand_path(game["SwitchRyujinxSource" + suffix], settings, platform)),
-                                 suffix, settings)
+            ryu = Path(expand_path(game["SwitchRyujinxSource" + suffix], settings, platform))
+            add_detected_ryujinx(titles, ryu, suffix, settings)
+
+            if settings.get("SwitchRyujinxAutoLink", True) and ryu.is_dir():
+                ryujinx_folders_changed(ryu, titles, suffix, settings, platform, game.get("SwitchNameSuffix", ""))
 
     games = []
     primary, fallback = get_roots(settings, platform)
