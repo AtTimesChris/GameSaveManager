@@ -4,6 +4,12 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 18:47 - Kirby, Mario + Rabbids Kingdom Battle, Metroid Dread: the furthest saves (allowed by the user)
+
+**What:** from the old Deck copy `D:\NAS\emu saves\ryujinx\save` (only read): Kirby 8% (was 2%), Rabbids 22 chapters (was 1), Dread 11 hours
+(was a blank start), in every PC emulator folder, on the NAS and in the local backup.
+**Kept:** every replaced copy in the game's NAS `Versions` (`...__PC__Repair-<emulator>`).
+
 ## 2026-12-12 18:20 - Zelda Echoes: the furthest save everywhere (tested and confirmed by the user in Lichii)
 
 **What:** the save started September 2024 (11 hearts; the user's test autosave of 18:09 included) in Ryujinx, Eden/Suyu, Citron, Lichii,

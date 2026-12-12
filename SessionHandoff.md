@@ -61,7 +61,8 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 - User, 2026-12-12: ask before a search wider than the folders being talked about.
 
 **Open threads**
-- TODO 243. Deck: update to 14.8.21, NEEDS YOU, tell Claude which games stand there before choosing; Zelda = the PC's save.
+- The three saves of TODO 243 are in place since 18:47 (checked); the user still loads them. Left: Pokemon Scarlet and the unreadable ones.
+- Deck: update to 14.8.21, NEEDS YOU, tell Claude which games stand there before choosing; Zelda = the PC's save.
 
 **Errors**
 - The search for Zelda went over whole drives; only the save folders were needed. The rest of it was stopped.
