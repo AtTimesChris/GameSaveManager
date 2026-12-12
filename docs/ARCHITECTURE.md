@@ -31,7 +31,7 @@ Shared code must not assume path syntax, process launch, permissions or mounts a
 `expand_games` = `expand_switch` → `expand_pergame` → `expand_perfile`:
 - `SwitchSource` (yuzu/Eden/Suyu/Citron profile folder) + `SwitchRyujinxSource` → one `Switch - <name>` per title; the
   newest copy is the Source, the others are in `SwitchCopies` and kept in step by `keep_copies_in_step` after every
-  backup/game exit (snapshot `…__Unify-<emulator>` first; off with `Settings.SwitchUnify: false`).
+  backup/game exit (since 15.0.0 `instep.py` brings linked recomps and emulators in step before that; snapshot `…__Unify-<emulator>` first; off with `Settings.SwitchUnify: false`).
   Ryujinx's numbered folders are mapped by reading each folder's `ExtraData0` (title ID in bytes 0–7, save type at
   0x20: 1 = game save, 3 = device save, 2 = download cache) in `ryujinx_detect` / `add_detected_ryujinx` (off with
   `SwitchRyujinxAutoLink: false`); manual links in `SwitchTitles.json` are the fallback. Unmapped Ryujinx folders go to

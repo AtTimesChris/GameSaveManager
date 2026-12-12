@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 14.8.21
+# Commands — Game Save Manager 15.0.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -13,6 +13,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switch` | list Switch titles found on this device and name unknown ones |
 | `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
+| `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
 | `launchwatch` | used by launch itself on the Deck: backs up when Steam closed it with the game |
@@ -146,6 +147,17 @@ usage: savemanager.py switchunify [-h] [--yes]
 options:
   -h, --help  show this help message and exit
   --yes       no questions
+```
+
+## instep
+
+```text
+usage: savemanager.py instep [-h] [--preview] [--yes]
+
+options:
+  -h, --help  show this help message and exit
+  --preview   only show what would be copied
+  --yes       no questions (what needs a choice stays waiting)
 ```
 
 ## tools

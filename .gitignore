@@ -16,6 +16,9 @@ Backups/
 NasMount.sh
 NasAutoMount.sh
 
+# The list of this PC's save folders
+Save folders.md
+
 # Upgrade packages and Python's compiled files
 *.zip
 __pycache__/

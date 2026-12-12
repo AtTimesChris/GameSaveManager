@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.21 (installed 2026-12-12 17:41 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck (now 14.8.19, updated 2026-12-12 03:54); the 14.8.21 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 15.0.0 (installed 2026-12-12 23:02 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.21 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 485 checks, all pass on the installed 14.8.21. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 505 checks, all pass on the installed 15.0.0. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -50,6 +50,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-13 01:30 — Version 15.0.0: keep in step, installed and switched on
+**What was done**
+- `instep.py`, hooks in `savemanager.py`, `tests/test_1500.py` (20). 505/505 on the build and on the installed files. Two old checks (14.8.14, 14.8.15) now test
+  the exact number of their menu line instead of "the last one".
+- 14 groups set up, 113 games in step; `Save folders.md` lists every save folder. Ocarina's round trip works (user).
+
+**Decisions made (and why)**
+- The base fingerprint decides, not the date; when unsure the user is asked. Three tested pairs had been played on since: the newest of the same run was chosen.
+- `Save folders.md` is git-ignored: the GitHub project is public.
+
+**Open threads**
+- Melee: the user chooses. Deck: update to 15.0.0. Tests 13f. TODO 255 (watcher on the PC), 256 (iPhone).
+
+**Errors**
+- The release script stopped twice on old checks; nothing had been installed. That is what it is for (TODO 239 can become a tool).
 
 ### 2026-12-13 00:30 — Echoes works in ReTri; Longshot's save in Lichii to test; furthest 3DS saves in place; recomps researched
 **What was done**

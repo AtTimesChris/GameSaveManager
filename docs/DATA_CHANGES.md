@@ -4,6 +4,15 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 23:05 - Version 15 switched on; round trips for Minish Cap and Bloodborne; two Pokopia entries made one (asked by the user)
+
+**Games.json:** `KeepInStep`, `StepGroups` (14 groups); entry `Pokopia` now points at `...\PokopiaRecomp\account`; entry `Pokemon Pokopia Recomp` removed (its NAS
+folder stays). Copy from before: `Backups/Games.json/Games.json.bak-20261212-230524`.
+**Saves:** Minish Cap (35 rupees) into RetroArch's `.srm` and Project Picori; Bloodborne recomp (23 minutes) into both ShadPS4 folders; first step: Fortune's Weave
+and Ocarina from Lichii, Echoes from ReTri, Kid Icarus / Ultimate NES Remix / S.T.E.A.M. from Citra, Super Mario World from the recomp (6 exits against 2),
+Crash 2 new in DuckStation, Twilight Princess new in Dolphin. `fefw.ini`: four paths of the old folder corrected.
+**Kept:** `Backups/Round trips 2026-12-13` and `Backups/Keep in step/<game>`.
+
 ## 2026-12-12 22:10 - Furthest 3DS and Golden Sun saves; TEST: Longshot's Ocarina save in Lichii (asked by the user)
 
 **What:** Super Mario 3D Land: Azahar's (world 2) into Citra. Mario Kart 7: the old copy's (`D:\NAS\emu saves`) into Citra and Azahar. Golden Sun Dark Dawn: the

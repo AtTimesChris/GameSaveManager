@@ -1,5 +1,16 @@
 GAME SAVE MANAGER - CHANGES
 
+15.0.0
+  NEW     Keep in step: an emulator and a recomp, or two emulators, always have the same save of a game, so whichever you
+          open carries on. Set up per game in Games.json (Settings.StepGroups), on by default. It runs before and after a
+          game started through the program, before a backup and Sync all, and after a fetch or restore. Only the copy that
+          changed is copied to the others; what they had is kept in Backups\Keep in step (newest 30 each). You are asked
+          when two were played, when they were never the same, and when the newer save looks like a new game. Nothing is
+          copied while one of the programs is open.
+          By hand: More tools > Keep emulators and recomps in step, or  python savemanager.py instep [--preview]
+  NEW     After a recomp was played, the Switch game it belongs to is backed up too, so the other device gets it.
+  FIX     The log lines about Ryujinx folders (14.8.21) were lost.
+
 14.8.21
   FIX     Ryujinx: the save folder of a game now comes from Ryujinx's own list (the one it opens). Until now, with two
           folders for one game, the one with the newest file date was used, and a folder copied in by hand counted for
@@ -435,4 +446,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.21: savemanager.py and this file.
+  Files changed in 15.0.0: savemanager.py, instep.py (new) and this file.

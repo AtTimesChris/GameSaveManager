@@ -108,5 +108,5 @@ report("8b LAST RESULT shows it again", "SUMMARY:" in out and "LAST RESULT" in o
 os.environ["SAVEMANAGER_UPDATED"] = "14.8.14 -> 14.8.15"
 code, out = capture(sm.big_menu, conf(), "Windows", keys=["back"])
 report("9 'Updated' note once after an update", "Updated 14.8.14 -> 14.8.15" in out and "SAVEMANAGER_UPDATED" not in os.environ, out[:600])
-report("10 Settings item 22 appended", sm.SETTING_ITEMS[-1][2] == "GamingTextSize")
+report("10 Settings item 22 appended", sm.SETTING_ITEMS[19][2] == "GamingTextSize")
 print("\n".join(res))

@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.21
+# To do — Game Save Manager 15.0.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -674,11 +674,11 @@ holds only two `version.json` files and the user may delete it by hand.
        Not readable yet: Link's Awakening (3 different runs), Mario Party Jamboree, Sparks of Hope (in use is the later one), Mario Kart, Smash.
        In use is the furthest: Donkey Kong, Three Houses, Engage, Tears of the Kingdom, DREDGE (same), Xenoblade 2.
 
-244. [ ] **Recomps share the Switch save** (user asked 2026-12-12 whether it can; design offered, waits for a yes). A recomp's save folder as one more copy
+244. [x] (15.0.0) **Recomps share the Switch save** (user asked 2026-12-12 whether it can; design offered, waits for a yes). A recomp's save folder as one more copy
        of a Switch game, per title. Xenoblade 2: `D:\Quiver Launcher\Ports\Switch\Xenoblade Chronicles 2\profile\save\<user>`: began as the emulators'
        save, `bf2savefile.sav` grew 1144480 -> 1207696 bytes and was played on to 2026-11-16, so it is NOT known whether the emulators load it back: test
        that first. OpenSmash: `OpenSmash\save\<user>\save_data` (written by 13.0.5; the emulators' by 13.0.0). FE3HRecomp `save/`, ReTri `save/` (both empty yet).
-245. [ ] **`RYUJINX` log lines are lost** (Claude): `ryujinx_folders_changed` runs while Games.json is loaded, before the program log is open. Seen on the
+245. [x] (15.0.0) **`RYUJINX` log lines are lost** (Claude): `ryujinx_folders_changed` runs while Games.json is loaded, before the program log is open. Seen on the
        Deck 2026-12-12 19:01: two games in NEEDS YOU (Xenoblade 2, 01004AD014BF0000), no line saying which folders.
 246. [ ] **Where Switch saves are kept** (search only here): emulators' `save` folders (Ryujinx, `Settings\NAND`, yuzu, Citron old, Citron-Nightly),
        `Settings\Save Data`, old `eden` / `eglantine` NANDs in AppData, `D:\NAS\emu saves\ryujinx\save` and `...\yuzu`, NAS `Emu\Switch` and
@@ -706,7 +706,7 @@ holds only two `version.json` files and the user may delete it by hand.
        - PS1: `Chicken Run (USA)_1.mcd` only in the old copy. PS2: two cards of February 2024 there. GC, Wii, PSP: one place each.
        - The Deck has a path only for DuckStation, PCSX2 and RetroArch (besides Switch).
 
-250. [ ] **"Keep these folders in step" for anything, not only Switch** (user wants it for 3DS; the same thing is TODO 244 for recomps). One entry = one game, several
+250. [x] (15.0.0) **"Keep these folders in step" for anything, not only Switch** (user wants it for 3DS; the same thing is TODO 244 for recomps). One entry = one game, several
        folders; the rules of the Switch unify (newest wins, replaced copy in Versions, another game's save refused, ask when both changed).
        3DS: Citra and Azahar per title ID. Five titles differ now and need a choice first: 00030200, 00030700, 00053f00, 00132100, 00132500 (Citra newer,
        July 2026); 00030700 has a third, fuller version in the old copy (10 files).
@@ -715,7 +715,7 @@ holds only two `version.json` files and the user may delete it by hand.
        randomized, Fire Emblem, Apotris). RetroArch is backed up and shared with the Deck; the iPhone is not linked (TODO 108; its folder is read only).
        PS2: done, nothing to take from the old card. GC, Wii, PSP: one copy each, separate per game already; nothing to compare with.
 
-252. [ ] **Version 15: "keep in step" for everything** (user, 2026-12-12; holds 244, 248, 250). ON by default for each pair that was tested; built when the games with
+252. [x] (15.0.0; 14 groups, 113 games on the PC) **Version 15: "keep in step" for everything** (user, 2026-12-12; holds 244, 248, 250). ON by default for each pair that was tested; built when the games with
        saves now are tested. One game = several folders (emulators, recomps), each with its own sub folder and files never to touch; newest wins, the replaced copy
        in Versions, another game's save refused, asked when both changed; runs at every backup, sync, fetch and launch through the manager. Manic Emu later.
        State of the pairs: Xenoblade 2, Fortune's Weave, Pokopia recomp -> Lichii loaded by the user; Ocarina Lichii -> Longshot loaded (its own import; byte for
@@ -729,7 +729,7 @@ holds only two `version.json` files and the user may delete it by hand.
        (raw N64 save data, byte order to check), Smash N64 (own 3036-byte file), Vandal Hearts, Syphon Filter 1 (no save yet).
        Recomps in the manager with an emulator twin, not tested: Dusklight (GC card, Dolphin), Crash 1 and 2, Syphon Filter 1 and 2, Vandal Hearts (PS1 cards),
        Super Mario World (SNES .srm), Banjo, Zelda64Recompiled, Smash N64 (N64), Sunshine, Melee (GC), Minish Cap / Picori (GBA), Bloodborne (ShadPS4).
-253. [ ] **Two manager entries point at Recompia's OLD save** (`Pokopia`: `...\PokopiaRecomp\save\account`, `Pokemon Pokopia Recomp`: `...\save`); the save in use is
+253. [x] (2026-12-12 23:05) **Two manager entries point at Recompia's OLD save** (`Pokopia`: `...\PokopiaRecomp\save\account`, `Pokemon Pokopia Recomp`: `...\save`); the save in use is
        `...\PokopiaRecomp\account`. It is safe through Lichii's copy (the same today). Waits for the user's yes to correct Games.json (see 98).
 254. [ ] **Furthest handheld / PSP / 3DS save** (read 2026-12-12 from inside the files; nothing changed). RetroArch furthest: Chrono Trigger (reads as 7:59 against 5:49 on
        the iPhone), Crystal Clear and Zelda 1 (iPhone blank), Minish Cap (3 hearts, 35 rupees, the September 2025 `.sav`, same on the iPhone), Mario World random (2).
@@ -737,6 +737,11 @@ holds only two `version.json` files and the user may delete it by hand.
        Not readable: Ghost Trick, Mario RPG, Apotris. PSP: PC furthest (Daxter 6 %, 3 bugs, slot 2; iPhone 6 %, 2 bugs). iPhone 3DS saves: never further.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
+
+255. [ ] **Keep in step, next:** a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
+       background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Melee waits for the user's choice. Not linked yet: Banjo,
+       Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).
+256. [ ] **The iPhone is behind** (never written so far) in: Chrono Trigger, Crystal Clear, Zelda 1, Daxter, Majora's Mask 3D, Fire Emblem Fates, Ultimate NES Remix.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

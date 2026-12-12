@@ -60,5 +60,9 @@
 {"id": "13e.7", "where": "PC", "say": "Super Mario RPG and Link's Awakening", "ask": "Do Super Mario RPG and Link's Awakening open with the right progress?", "topic": "Switch"},
 {"id": "13e.8", "where": "any", "say": "Zelda Echoes: the furthest save", "ask": "Which Zelda Echoes of Wisdom save slot got furthest?", "topic": "Switch"},
 {"id": "13e.9", "where": "Deck", "say": "Update to 14.8.20, then SYNC ALL: Zelda Echoes asks or stands in NEEDS YOU", "see": "Zelda Echoes of Wisdom: (NAS save used|NOT uploaded|fetched|newer save fetched)", "after": "14.8.20"},
-{"id": "13e.10", "where": "Deck", "say": "Update to 14.8.21: the folders Ryujinx really uses", "see": "UPGRADE .*-> 14\\.8\\.(2[1-9]|[3-9][0-9])"}
+{"id": "13e.10", "where": "Deck", "say": "Update to 14.8.21: the folders Ryujinx really uses", "see": "UPGRADE .*-> 14\\.8\\.(2[1-9]|[3-9][0-9])"},
+{"id": "13f.1", "where": "PC", "say": "Keep emulators and recomps in step, by hand", "see": "TOOL +instep|command: instep", "after": "15.0.0"},
+{"id": "13f.2", "where": "PC", "say": "A save made in a recomp reaches the emulator", "see": "INSTEP +.*(Recomp|Longshot|ReTri|Recompia|fefw).* -> the others", "after": "15.0.0"},
+{"id": "13f.3", "where": "PC", "say": "A save made in Lichii reaches the recomp", "see": "INSTEP +.*: Lichii -> the others", "after": "15.0.0"},
+{"id": "13f.4", "where": "PC", "say": "Bloodborne in ShadPS4 and Minish Cap in RetroArch / Picori", "ask": "Do Bloodborne (ShadPS4) and Minish Cap (RetroArch and Project Picori) open with the same save?", "topic": "Keep in step"}
 ]

@@ -113,5 +113,5 @@ report("10 D after that: only the one set up", "Only the 1 shortcut(s) already s
 code, out = capture(sm.tools_menu, conf(), "Windows", answers=["q"])
 numbers = [l.strip() for l in out.splitlines() if l.strip()[:2].strip().isdigit()]
 last = max(numbers, key=lambda l: int(l.split()[0]))
-report("11 Tools: the new item has the highest number", "Icon and Steam library pictures" in last, last)
+report("11 Tools: the item keeps its number (20)", any(l.startswith("20 ") and "Icon and Steam library pictures" in l for l in numbers), numbers)
 print("\n".join(res))

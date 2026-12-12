@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.21
+# CLAUDE.md — Game Save Manager 15.0.0
 
-Program version: `__version__` in `savemanager.py` (14.8.21). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (15.0.0). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -54,7 +54,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
 - `savemanager.py` (~9,400 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
-  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py` receive the main
+  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
   (`Source` / `SourceSteamDeck`).
@@ -80,6 +80,9 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   `analyze_for_pull`. A choice "keep mine" is stored with `keep_mine` and used up by the upload.
 - Ryujinx folders: `ryujinx_index` (its own list, imkvdb.arc) decides, ExtraData0 and dates only without it (14.8.21). The folder used
   per game is kept in `State/<device>-ryujinx-folders.json`; a change is put to the user before anything is uploaded.
+- Keep in step (`instep.py`, 15.0.0): `Settings.StepGroups` links folders or files of one game on this device (emulators, recomps). The base
+  fingerprint in `State/<device>-instep.json` decides which copy changed, never the date; unsure = ask (`step_waiting`, NEEDS YOU). Called only
+  through `step_now` (before / after a game, backup, Sync all, end of `apply_restore`). `Save folders.md` (git-ignored) lists every folder.
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - Steam: only the profile logged in last (`steamsetup.current_profile_files`, loginusers.vdf); never every

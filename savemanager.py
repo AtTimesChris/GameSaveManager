@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.21"
+__version__ = "15.0.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2254,6 +2254,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
         except Exception:
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
+    step_now(settings, platform, "after a fetch or restore")          # 15.0.0
     return copied
 
 
@@ -2582,6 +2583,10 @@ def cmd_backup(args, config, platform):
 
     for name in excluded:
         log.info("Excluded (SkipOn / --skip): %s", name)
+
+    if not getattr(args, "dry_run", False):
+        stepped = stepped_switch_games(step_now(settings, platform, "before a backup"), games)      # 15.0.0
+        final += [g for g in stepped if g not in final]
 
     counts = {}
     failed = []
@@ -3487,7 +3492,12 @@ def cmd_launchwatch(args, config, platform):
 
     try:
         time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
+        stepped = stepped_switch_games(step_now(settings, platform, "after the game"), config["Games"])      # 15.0.0
         result, nas_status = post_game_backup(game, settings, platform, device_name)
+
+        for other in stepped:
+            if other["Name"] != name:
+                post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name)
     except Exception:
         log.exception("Backup after the game FAILED")
 
@@ -3802,7 +3812,7 @@ def cmd_launch(args, config, platform):
         return subprocess.run(command, cwd=cwd).returncode
 
     try:
-        return launch_owned(game, command, cwd, args, settings, platform, device_name, log_file)
+        return launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, config["Games"])
     finally:
         try:
             launch_lock.unlink(missing_ok=True)
@@ -3810,7 +3820,7 @@ def cmd_launch(args, config, platform):
             pass
 
 
-def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file):
+def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, games=()):
     """The rest of cmd_launch, run while this launch owns the game (see claim_launch)."""
     name = game["Name"]
     started = datetime.now()
@@ -3913,6 +3923,9 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         except Exception:
             log.exception("Pre-launch check failed - launching anyway")
 
+    if not skip_checks and any(what == "copy" for _, what, _, _ in step_now(settings, platform, "before the game")):    # 15.0.0
+        game = newest_switch_copy(game, platform)
+
     if game.get("SwitchCopies"):
         try:
             keep_copies_in_step(game, settings, platform, device_name)       # the emulator you start has the newest save
@@ -3971,7 +3984,12 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
             log.warning("A timed backup is still busy after 10 minutes - backing up anyway.")
 
         try:
+            stepped = stepped_switch_games(step_now(settings, platform, "after the game"), games)          # 15.0.0
             result, nas_status = post_game_backup(game, settings, platform, device_name, args.force_nas)
+
+            for other in stepped:                           # a recomp was played: its Switch game goes to the NAS too
+                if other["Name"] != name:
+                    post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name, args.force_nas)
         finally:
             if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
@@ -4631,6 +4649,7 @@ SETTING_ITEMS = [
     ("Share Games.json, MyIDs and title lists through the NAS", None, "SharedConfig", "bool", "default on; this device only"),
     ("Sync linked saves with RomM by itself", None, "RommAutoSync", "bool", "default off; after Sync all, before and after a Steam launch"),
     ("Gaming mode text size (0 = as big as the menu allows)", None, "GamingTextSize", "int", "default 0; Konsole font points"),
+    ("Keep emulators and recomps in step (StepGroups)", None, "KeepInStep", "bool", "default on"),
 ]
 
 
@@ -4710,7 +4729,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -4851,6 +4870,45 @@ def devices_behind(settings, platform, primary, device_name, minimum):
     expected = [str(n) for n in settings.get("DeviceNames", {}).values() if str(n) != device_name]
     return [f"{n} ({seen.get(safe_name(n), 'has not reported a version yet')})" for n in expected
             if version_key(seen.get(safe_name(n), "0")) < version_key(minimum)]
+
+
+def step_now(settings, platform, when=""):
+    """
+    15.0.0: brings the emulators and recomps of Settings.StepGroups in step (instep.py). Returns the results, [] when there
+    is nothing to do. Whatever goes wrong is only logged: it never stops a game, a backup or a sync.
+    """
+    if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+        return []
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import instep
+        return instep.step_all(sys.modules[__name__], settings, platform, when)
+    except Exception as error:
+        log.warning("Keep in step skipped (%s)", error)
+        return []
+
+
+def log_what_waited():
+    """15.0.0: lines that were found before the program log was open."""
+    while LOG_LATER:
+        plog.info("%s", LOG_LATER.pop(0))
+
+
+def step_waiting(device_name):
+    """15.0.0: {game: why} of the linked saves that need your choice."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import instep
+        return instep.waiting(sys.modules[__name__], device_name)
+    except Exception:
+        return {}
+
+
+def stepped_switch_games(results, games):
+    """The Switch games whose save was just brought here from a recomp (they have their own backup)."""
+    titles = {group["title"] for group, what, _, _ in results if what == "copy" and group["title"]}
+    return [g for g in games if str(g.get("SwitchTitleID", "")).upper() in titles]
 
 
 def romm_auto_sync(settings, platform, games, when=""):
@@ -6124,6 +6182,9 @@ def cmd_syncall(args, config, platform):
         cmd_sync(argparse.Namespace(), config, platform)
         setup_logging("SyncAll", device_name)
 
+    if any(what == "copy" for _, what, _, _ in step_now(settings, platform, "before Sync all")):      # 15.0.0
+        config["Games"] = [newest_switch_copy(g, platform) for g in config["Games"]]
+
     only = name_filter(getattr(args, "only", ""))
     skip = name_filter(getattr(args, "skip", ""))
     games = [g for g in available_games(config["Games"], settings, platform)
@@ -6361,7 +6422,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -7819,7 +7880,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators")),
                   ("Restore and history", ("Restore", "Recently", "List games")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
@@ -7888,6 +7949,8 @@ def tools_menu(config, platform):
                   lambda: run_module("romm", config, platform, argparse.Namespace(action="sync", game=None, yes=False))))
     items.append(("Icon and Steam library pictures for Game Save Manager (asks first)",           # 14.8.14
                   lambda: run_module("artwork", config, platform, argparse.Namespace(what="all", yes=False))))
+    items.append(("Keep emulators and recomps in step (do it now, choose what waits)",                   # 15.0.0
+                  lambda: run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))))
 
     while True:
         print()
@@ -8840,8 +8903,17 @@ def big_menu(config, platform, keys=None):
         items = [(f"BACK UP {game['Name'].upper()}  (its last session was not saved)", "do",
                   (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform)))
                  for game, lock in unfinished_sessions(device_name, config["Games"])]
-        return items + [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
-                        for name in sorted(waiting) if name in by_name]
+        items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
+                  for name in sorted(waiting) if name in by_name]
+        return items + [(f"CHOOSE: {name}  (emulator or recomp)", "do", (lambda n=name, e=entry: pick_step(n, e)))      # 15.0.0
+                        for name, entry in sorted(step_waiting(device_name).items())]
+
+    def pick_step(name, entry):
+        import instep
+        copies = list(entry.get("copies") or {})
+        picked = big_choose(name.upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key)
+        return ("Left for later." if picked is None or picked >= len(copies)
+                else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
 
     def both_changed():
         primary, _ = get_roots(settings, platform)
@@ -9413,6 +9485,9 @@ def ryujinx_index(ryu):
     return None
 
 
+LOG_LATER = []                                              # 15.0.0: found while Games.json is read, before the log is open
+
+
 def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix=""):
     """
     14.8.21: remembers which Ryujinx folder each game uses on this device (State/<device>-ryujinx-folders.json). When a
@@ -9449,7 +9524,7 @@ def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix
 
             if was and was != sub:
                 name = f"Switch - {titles.get(title_id, {}).get('Name') or title_id}{name_suffix}"
-                plog.info("RYUJINX  %s: Ryujinx uses folder %s (the program used %s until now)", name, sub, was)
+                LOG_LATER.append(f"RYUJINX  {name}: Ryujinx uses folder {sub} (the program used {was} until now)")
                 note_conflict(device_name, name, f"may be {OLDER_THAN_SHARED}: Ryujinx uses folder {sub}, not {was}")
     except Exception:
         pass
@@ -10451,11 +10526,11 @@ def service_menu(config, platform):
             print(" HOLIDAY MODE: saves stay local. Switch off in G Settings when home, then Y.")
 
         print("=" * 52)
-        waiting_choice = waiting_conflicts(device_name)          # 14.8.12: what needs you comes first
+        waiting_choice = {**waiting_conflicts(device_name), **step_waiting(device_name)}      # 14.8.12 / 15.0.0
 
         if waiting_choice:
             names = ", ".join(sorted(waiting_choice)[:4]) + (" ..." if len(waiting_choice) > 4 else "")
-            print(f"\n NEEDS YOU: {len(waiting_choice)} save(s) changed on both devices - X to choose: {names}")
+            print(f"\n NEEDS YOU: {len(waiting_choice)} save(s) changed in two places - X to choose: {names}")
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
@@ -10561,7 +10636,12 @@ def service_menu(config, platform):
             cmd_syncall(argparse.Namespace(only="", skip="", yes=False), config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "x":                                 # 14.8.12
-            choose_conflicts(config, platform)
+            if waiting_conflicts(device_name) or not step_waiting(device_name):
+                choose_conflicts(config, platform)
+
+            if step_waiting(device_name):                   # 15.0.0
+                run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))
+
             ask("\nPress Enter to continue...")
         elif choice == "i" and platform != "Windows":
             cmd_desktopicon(argparse.Namespace(), config, platform)
@@ -11461,6 +11541,11 @@ def run():
     p_unify.add_argument("--yes", action="store_true", help="no questions")
     p_unify.set_defaults(func=lambda a, c, p: run_module("switchunify", c, p, a) or 0)
 
+    p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
+    p_step.add_argument("--preview", action="store_true", help="only show what would be copied")
+    p_step.add_argument("--yes", action="store_true", help="no questions (what needs a choice stays waiting)")
+    p_step.set_defaults(func=lambda a, c, p: run_module("instep", c, p, a) or 0)
+
     sub.add_parser("tools", help="restore, sync, launch options and other tools").set_defaults(
         func=lambda a, c, p: tools_menu(c, p))
 
@@ -11643,6 +11728,7 @@ def run():
 
     if not any(isinstance(handler, logging.FileHandler) for handler in plog.handlers):
         start_program_log(get_device_name(config.get("Settings", {}), platform), args.command or "menu")
+        log_what_waited()
 
     started = time.time()
     REACH_TIMEOUT["seconds"] = float(config.get("Settings", {}).get("NasReachableSeconds", 5))
