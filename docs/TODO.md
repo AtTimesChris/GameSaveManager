@@ -613,6 +613,22 @@ holds only two `version.json` files and the user may delete it by hand.
 233. [x] **Testing checker for other projects** (2026-12-12): personal skill `/setup-testing-check` (`~/.claude/skills/`): asks
        where a project's logs are, then makes that project its own `/check-testing` (the user's idea). Not in this repository.
 
+234. [ ] **Donkey Kong does not reach Lichii on the PC** (user, 2026-12-12; causes shown, fix waits for their yes). Two causes:
+       (a) Lichii's NAND (`D:\Games\z Emulators\Switch\Settings\NAND\user\save\0000000000000000\D0880A45...C288`) is in no
+       Switch source of Games.json; (b) even a known emulator is not updated, because `SwitchUnify` is false (only the copy
+       played last is synced). Dry run with Lichii added: 60 -> 65 Switch games, and for four games Lichii's copy would
+       become the newest at once: Zelda Echoes of Wisdom (Lichii 10/08/26 19:42, Ryujinx 04/06/26), Metroid Dread, Paper
+       Mario TTYD, 0100453019AA8000 (Ryujinx has an empty folder for those three). Proposed: add Lichii, and a per-game
+       switch "keep all emulators in step" (first Donkey Kong) instead of `SwitchUnify` for everything
+       (docs/SWITCH_UNIFY_PLAN.md).
+235. [ ] **Donkey Kong's save holds another game's files** (found 2026-12-12, nothing removed): `main` (1,273,310 bytes) and
+       `main2` (8 bytes), the names and exact size of a Pokemon Legends: Arceus save (01001F5010DFA000), with other content
+       than the Arceus save on the PC. They were in the Deck's Ryujinx folder `000000000000000f/0`, dated 19/10/26 20:55,
+       before this program first backed it up (09/12/26 14:19), with a `save.dat` from 2022; most likely a hand or script
+       copy that merged folders. They went to the NAS and the PC with Donkey Kong. Harmless for Donkey Kong so far, but do not
+       copy them on to more emulators. Ask: is that Arceus progress wanted? Then take them out of the Donkey Kong save
+       (they stay in its older Versions).
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)

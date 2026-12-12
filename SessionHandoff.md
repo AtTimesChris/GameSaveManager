@@ -51,6 +51,24 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 02:55 — /check-testing: 36 of 52; why Donkey Kong does not reach Lichii (nothing changed)
+**What was done**
+- 13d.5, 13d.6, 13d.10, 16.13 proved by the logs; 6.2 and 13c.3 by the user (the Deck's Donkey Kong save works on the PC in
+  Ryujinx). None failed.
+- Read only: Lichii is in no Switch source and `SwitchUnify` is off (TODO 234); Donkey Kong's save carries two files of a
+  Pokemon Legends: Arceus save (TODO 235). Dry run of adding Lichii in a scratch copy.
+
+**Decisions made (and why)**
+- None yet: both fixes touch the user's Games.json and saves, so they wait for a yes.
+
+**Open threads**
+- TODO 234 and 235. Zelda Echoes of Wisdom has a third copy, in Lichii (10/08/26), newer than both known ones: look at it
+  before choosing (13c.5).
+
+**Errors**
+- None.
+
+
 ### 2026-12-12 02:25 — The watcher is proven on the Deck (7.1d passed)
 **What was done**
 - `/check-testing`: 30 of 52 passed, none failed. Donkey Kong was closed with Exit game; the log has `Watcher started` at

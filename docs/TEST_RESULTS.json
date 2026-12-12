@@ -7,6 +7,7 @@
 "4.2": {"result": "pass", "by": "log", "when": "2026-12-08 03:31", "version": "14.7.4"},
 "5.1": {"result": "pass", "by": "log", "when": "2026-12-09 02:19", "version": "14.7.6"},
 "5.2": {"result": "pass", "by": "log", "when": "2026-12-11 13:06", "version": "14.8.14"},
+"6.2": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "Donkey Kong from the Deck arrived on the PC"},
 "7.1": {"result": "pass", "by": "log", "when": "2026-12-10 01:55", "version": "14.8.9"},
 "7.1d": {"result": "pass", "by": "log", "when": "2026-12-12 02:19", "version": "14.8.18"},
 "7.3": {"result": "pass", "by": "log", "when": "2026-12-11 12:39", "version": "14.8.11"},
@@ -19,8 +20,12 @@
 "13c.4": {"result": "pass", "by": "log", "when": "2026-12-11 21:39", "version": "14.8.15"},
 "13c.14": {"result": "pass", "by": "log", "when": "2026-12-11 13:48", "version": "14.8.15"},
 "13d.1": {"result": "pass", "by": "log", "when": "2026-12-12 01:43", "version": "14.8.15"},
+"13d.5": {"result": "pass", "by": "log", "when": "2026-12-12 02:36", "version": "14.8.18"},
+"13d.6": {"result": "pass", "by": "log", "when": "2026-12-12 02:37", "version": "14.8.18"},
+"13d.10": {"result": "pass", "by": "log", "when": "2026-12-12 02:38", "version": "14.8.18"},
 "16.5": {"result": "pass", "by": "log", "when": "2026-12-11 11:34", "version": "14.8.11"},
 "16.12": {"result": "pass", "by": "log", "when": "2026-12-11 12:40", "version": "14.8.11"},
+"16.13": {"result": "pass", "by": "log", "when": "2026-12-12 02:37", "version": "14.8.18"},
 "13b.8": {"result": "pass", "by": "file", "when": "2026-12-12 01:15", "version": ""},
 "13c.4b": {"result": "pass", "by": "file", "when": "2026-12-12 01:15", "version": ""},
 "13c.12": {"result": "pass", "by": "file", "when": "2026-12-12 01:15", "version": ""},
@@ -28,5 +33,6 @@
 "13d.2": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "fits and readable"},
 "13c.14b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.12b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
-"13c.17b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"}
+"13c.17b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
+"13c.3": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "worked on the PC in Ryujinx"}
 }
