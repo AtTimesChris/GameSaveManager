@@ -4,6 +4,12 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 20:01 - Mario Kart 8 (21 gold) and Xenoblade 2 (the recomp's save) everywhere (asked / tested by the user)
+
+**What:** Mario Kart `userdata.dat` of November 2023 (21 gold, was 18) and the Xenoblade 2 save that the user loaded in Lichii, in every PC emulator folder,
+on the NAS and in the local backup. **Kept:** every replaced copy in the game's NAS `Versions` (`...__PC__Repair-<emulator>`, and the shared ones).
+The warning of the entry below (no Backup all) is over.
+
 ## 2026-12-12 evening - TEST: the recomp's Xenoblade 2 save in Lichii's folder (asked by the user)
 
 **What:** `bf2option.sav` and `bf2savefile.sav` in `Settings\NAND\...\0100E95004038000` (shared by Lichii, Citron, Eden, Eglantine) replaced by the copies

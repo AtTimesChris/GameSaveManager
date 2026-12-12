@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 21:10 — Xenoblade 2 and Mario Kart in place; recomp saves of Pokopia and Fortune's Weave compared
+**What was done**
+- The recomp's Xenoblade 2 save loads in Lichii (user). It and the 21-gold Mario Kart save are in every emulator and on the NAS (checked).
+- The user's own Quiver library read (`library.json`, `installs.json`); findings for linking recomps in TODO 248.
+
+**Decisions made (and why)**
+- Nothing linked yet: one direction (recomp -> emulator) is proven for one game only.
+
+**Open threads**
+- TODO 244 / 248: the user's yes for the link, and for the Fortune's Weave test in Lichii. Where does the later Pokopia play live?
+- Whether the Deck's Ryujinx has the Xenoblade 2 update that this save needs is not known.
+
+**Errors**
+- None.
+
 ### 2026-12-12 20:40 — Xenoblade 2 recomp save put in Lichii as a test; Mario Kart cups counted
 **What was done**
 - The recomp's Xenoblade 2 save is in the Lichii folder, both saves backed up (`docs/DATA_CHANGES.md`). Same kind of file, 63 KB longer (newer game update).

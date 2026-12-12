@@ -686,9 +686,15 @@ holds only two `version.json` files and the user may delete it by hand.
        Read 2026-12-12: Scarlet 2 hours in every copy; Sparks of Hope 84 minutes = in use; Link's Awakening in use is the furthest of three early runs;
        Wonder: one save only, in use. Mario Kart: the copy of November 2023 differs both ways, put in `Testing\Saves to try`.
 
-247. [ ] **Mario Kart 8: the save with the most cups** (user). Read from `userdata.dat` (trophies 0x710, stars 0x610, one byte a cup: 3 gold, 2 silver, 1 bronze;
+247. [x] (2026-12-12 20:01, in place; the user still looks at the cups) **Mario Kart 8: the save with the most cups** (user). Read from `userdata.dat` (trophies 0x710, stars 0x610, one byte a cup: 3 gold, 2 silver, 1 bronze;
        worked out from 13 different saves, not documented anywhere): November 2023 = 21 gold (`D:\NAS\emu saves\yuzu`, also the old `eden` NAND),
        in use = 18 gold, all others 0 to 4. The user loads the 2023 one (`Testing\Saves to try`) and says which is kept.
+
+248. [ ] **Recomp links, what was found 2026-12-12** (for 244). Xenoblade 2: works recomp -> Lichii (the user loaded it). Pokopia: Recompia
+       `D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\save\account\<user>` is byte for byte Lichii's `0400A3A01EE4C000` (7 November, so later play is NOT in it: ask).
+       Fortune's Weave: `...\FireEmblemFortunesWeave-FefwRecomp\save\account\<user>` has the same files and header as Lichii's `04007EF01F8AE000`, and is
+       further (16 November against 7 November): test it in Lichii first. Each recomp has a `<user>.meta` beside the folder: never touch it.
+       The user keeps Quiver's cloud saves off.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
