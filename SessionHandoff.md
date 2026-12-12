@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 21:40 — Fortune's Weave test in Lichii; the newer Pokopia save found
+**What was done**
+- Fortune's Weave: the recomp's save (confirmed by the user as the furthest) is in Lichii, both backed up.
+- Pokopia: Recompia keeps the save in use in `account\`, beside an old `save\account\`. Safety copy made, nothing else touched.
+- Two different projects are called fefw-recomp: Goldoire's (in `D:\Quiver Launcher`, used by the user, 9 of 10) and GregorioRuiz98's (old folder, 1 of 6).
+
+**Decisions made (and why)**
+- None.
+
+**Open threads**
+- Does Fortune's Weave load in Lichii? Pokopia into Lichii: waits for the user's yes. Longshot: try the newest build; Ocarina saves not compared.
+
+**Errors**
+- The Pokopia save was first compared in the old `save\` folder only.
+
 ### 2026-12-12 21:10 — Xenoblade 2 and Mario Kart in place; recomp saves of Pokopia and Fortune's Weave compared
 **What was done**
 - The recomp's Xenoblade 2 save loads in Lichii (user). It and the 21-gold Mario Kart save are in every emulator and on the NAS (checked).

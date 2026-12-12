@@ -691,7 +691,8 @@ holds only two `version.json` files and the user may delete it by hand.
        in use = 18 gold, all others 0 to 4. The user loads the 2023 one (`Testing\Saves to try`) and says which is kept.
 
 248. [ ] **Recomp links, what was found 2026-12-12** (for 244). Xenoblade 2: works recomp -> Lichii (the user loaded it). Pokopia: Recompia
-       `D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\save\account\<user>` is byte for byte Lichii's `0400A3A01EE4C000` (7 November, so later play is NOT in it: ask).
+       `D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\save\account\<user>` is byte for byte Lichii's `0400A3A01EE4C000` (7 November). The save really in use is in
+       `...\PokopiaRecomp\account\<user>` (no `save\`): 12 December, `STGDAT01.BIN` 3443400 bytes; copy in `Backups/Pokopia recomp save 2026-12-12`.
        Fortune's Weave: `...\FireEmblemFortunesWeave-FefwRecomp\save\account\<user>` has the same files and header as Lichii's `04007EF01F8AE000`, and is
        further (16 November against 7 November): test it in Lichii first. Each recomp has a `<user>.meta` beside the folder: never touch it.
        The user keeps Quiver's cloud saves off.

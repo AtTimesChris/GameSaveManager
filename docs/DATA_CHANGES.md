@@ -4,6 +4,12 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 late evening - TEST: the recomp's Fortune's Weave save in Lichii's folder (asked by the user)
+
+**What:** `000/Auto`, `Chapter_Ism_0_2`, `Global` replaced and `Chapter_Ism_0_3` added in `Settings\NAND\...\04007EF01F8AE000`, from the Goldoire fefw-recomp
+(`D:\Quiver Launcher`, only read). **Kept / undo:** `Backups/Fortunes Weave before the recomp test 2026-12-12` (`Lichii`, `Recomp`).
+No Backup all / Sync all on the PC until the user said whether it loads.
+
 ## 2026-12-12 20:01 - Mario Kart 8 (21 gold) and Xenoblade 2 (the recomp's save) everywhere (asked / tested by the user)
 
 **What:** Mario Kart `userdata.dat` of November 2023 (21 gold, was 18) and the Xenoblade 2 save that the user loaded in Lichii, in every PC emulator folder,
