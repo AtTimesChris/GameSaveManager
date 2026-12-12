@@ -102,14 +102,14 @@ os.environ["SteamGameId"] = "123"                    # as when Steam starts it: 
 try:
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        code = sm.big_menu(conf(), "Windows", keys=["down", "down", "down", "select", "select", "up", "up", "select", "back", "back"])
+        code = sm.big_menu(conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "select", "back", "pick:BACK UP AND", "pick:WHAT WOULD", "select", "back", "back"])
     text = buf.getvalue()
     report("6 big menu: moves, runs Status and the preview, returns, quits", code == 0 and "GAME SAVE MANAGER" in text and "NAS folder:" in text
            and "Sync all preview on PC" in text and text.count(">>>") >= 6, text[-400:])
     write(str(src["Good"]), "a.sav", "Good-newer", 6000)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        sm.big_menu(conf(), "Windows", keys=["select", "select", "back"])
+        sm.big_menu(conf(), "Windows", keys=["pick:SYNC ALL", "select", "back"])
     report("6b big menu: Sync all uploads a newer save without asking anything", read(str(nas / "Good" / "Current"), "a.sav") == "Good-newer", buf.getvalue()[-300:])
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -119,7 +119,7 @@ try:
     sm.cmd_status = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        code = sm.big_menu(conf(), "Windows", keys=["down", "down", "down", "select", "select", "back"])
+        code = sm.big_menu(conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "select", "back", "back"])
     sm.cmd_status = boom
     report("6d an action that fails does not close the menu", code == 0 and "stopped with an error: boom" in buf.getvalue())
 finally:

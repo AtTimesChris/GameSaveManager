@@ -1,5 +1,24 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.16
+  NEW     Gaming mode starts with a short first screen and folders, so nothing has to be scrolled:
+            NEEDS YOU (only when something waits), SYNC ALL, RECENT GAMES, GAMES, BACK UP AND RESTORE, CHECKS, ROMM,
+            SETTINGS, PROGRAM, UPDATE (only when there is one), QUIT.
+          New there, as on the desktop: favourites, pinned and hidden games, categories, played this week, every
+          setting that needs no typing, health check, dashboard, space used, the NAS check, folders no game uses,
+          games with no backup for a year, problem lines of the log, recent backups, pinned versions, share settings,
+          support bundle, what's new; and per game: where is this save, details, pin a version, export, favourite,
+          pinned, hide, playing / finished / dropped.
+          ALL GAMES is split A-Z into groups that fit one screen. D-pad left / right moves a page in a long list.
+  FIX     Gaming mode text was far too big in 14.8.15 (it was calculated, not measured, and long lines wrapped). The
+          window is now measured and the text is as big as still shows 30 lines of 88 letters. The first time, or on
+          another screen, the window opens twice. No line is ever wider than the window. Settings > Gaming mode text
+          size still sets a fixed size.
+  NEW     Results in gaming mode: one page with the summary; Down reads everything, A or B goes back. A save that
+          needs your choice is no longer called "Finished without problems".
+  NEW     The program log says how each gaming-mode action ended (BIGDONE) and the size of the window (SCREENSIZE),
+          so the tests you did can be ticked off from the logs.
+
 14.8.15
   FIX     Steam setup and artwork used every Steam profile on the computer (and copies such as "Res2 Backup"). Now
           only the profile logged in last (Steam's loginusers.vdf); --all-users for every real profile.
@@ -378,4 +397,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.15: savemanager.py, steamsetup.py, artwork.py and this file.
+  Files changed in 14.8.16: savemanager.py and this file.

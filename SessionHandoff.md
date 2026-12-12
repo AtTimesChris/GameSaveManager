@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.15 (installed 2026-12-11 13:26 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.14 (updated in gaming mode 2026-12-11 13:00); the 14.8.15 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.16 (installed 2026-12-12 01:17 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.15 (updated in gaming mode 2026-12-11 13:42); the 14.8.16 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.15 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.16 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 406 checks, all pass on the installed 14.8.15. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 433 checks, all pass on the installed 14.8.16. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,46 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.15, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.15"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.16, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.16"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 01:25 — 14.8.16 gaming mode with folders that fit; testing checked from the logs; launch bug found
+**What was done**
+- 14.8.16 (`Testing/14.8.16/`, `patch_14816.py`): `big_menu` rewritten (first screen + folders, features listed in
+  CHANGES), `big_choose` (nothing wider than the window, left / right = a page, `pick:<text>` for tests),
+  `letter_groups`, settings from `SETTING_ITEMS` (`SETTING_STEPS`, `setting_default`), one-page results, log lines
+  `BIGDONE` and `SCREENSIZE`; text size: `gaming_screen_check` measures the window, writes `State/gaming-screen.json`,
+  and `relaunch_in_terminal` opens it again once with `gaming_font_points` (30 rows x 88 columns).
+- Tests: `tests/test_14816.py` (16 checks, draws every screen at 88 x 30), five older test files now choose lines by name.
+- Testing checker: `tools/check_testing.py` + `docs/testing_checks.json` (52 steps) + `docs/TEST_RESULTS.json` + skill
+  `.claude/skills/check-testing/SKILL.md` + `tests/test_check_testing.py` (11 checks). 433/433 on the installed files.
+- First real run: 24 of 52 proved by the logs, 1 failed (7.1d), 5 questions for the user.
+- Logs looked up for the user: nothing is deleted (KeepLogDays 0): PC run logs from 2026-10-29, program log from
+  December 2026; the NAS gets what changed in the last 31 days, from 2026-12-10 on, and is never cleaned.
+
+**Decisions made (and why)**
+- Folders instead of "append above QUIT": the user asked for no scrolling and for more features; tests no longer
+  depend on positions.
+- Text size is measured, not calculated: 14.8.15's guess from pixels came out far too big on the Deck.
+- The log reading is a script and the skill only reads its ~2 KB result: several MB of logs would cost far more tokens.
+- A step counts as passed only when the log proves it; anything about looks is asked, at most 4 questions at a time.
+
+**Open threads**
+- TODO 231 (closing a game in gaming mode backs nothing up): cause shown to the user, fix waits for their yes.
+- User: update the Deck, then `/check-testing`.
+- Zelda: the Deck's save is now on the NAS as a ConflictCopy (2026-12-11 21:39); which one to keep is still open.
+
+**Errors**
+- Corrected: the 2026-12-11 entry called Donkey Kong's launches on the Deck working. They start through the save
+  manager, but none of them reached its backup (TODO 231).
+- The checker's first version passed an action that crashed and ignored a good launch before a stopped one; its own
+  test found both, fixed.
+
 
 ### 2026-12-11 13:30 — 14.8.15: one Steam profile, proper icon file, bigger gaming-mode text, LAST RESULT; pushed
 **What was done**

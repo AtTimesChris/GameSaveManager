@@ -59,7 +59,7 @@ report("3e remembered as needing a choice", "Zelda" in sm.load_conflicts("Deck")
 # menus
 code, out = capture(sm.tools_menu, conf(), "Windows", answers=["q"])
 report("4 Tools menu headings", "Every day" in out and "RomM" in out and "Setup" in out, out[:400])
-big_keys = ["back"]
+big_keys = ["pick:PROGRAM", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=big_keys)
 report("5a gaming mode: NEEDS YOU note and up-to-date line", "NEEDS YOU: 1" in out and "PROGRAM IS UP TO DATE" in out, out[:700])
 
@@ -96,7 +96,7 @@ calls = []
 real_sync, real_pull = sm.cmd_syncall, sm.pull_now
 sm.cmd_syncall = lambda a, c, p: sm.LAST_SYNC.__setitem__("conflicts", ["Zelda"]) or 0
 sm.pull_now = lambda g, c, p, choose=None: calls.append(g["Name"]) or "chosen"
-code, out = capture(sm.big_menu, conf(), "Windows", keys=["select", "select", "select", "back"])
+code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:SYNC ALL", "select", "select", "back"])
 sm.cmd_syncall, sm.pull_now = real_sync, real_pull
 report("8 gaming mode asks straight after Sync all", calls == ["Zelda"], (calls, out[-300:]))
 updates = sm.nas_dir(nas, sm.NAS_UPDATES); updates.mkdir(parents=True, exist_ok=True)
@@ -108,7 +108,7 @@ real_up = sm.cmd_upgrade
 sm.cmd_upgrade = lambda a, c, p: got.append((a.source, a.yes)) or 0
 cfg = conf()
 n = len([1 for _ in range(1)])
-code, out = capture(sm.big_menu, cfg, "Windows", keys=["up", "up", "select", "up", "select", "select", "back"])
+code, out = capture(sm.big_menu, cfg, "Windows", keys=["pick:UPDATE TO", "pick:YES", "select", "back"])
 sm.cmd_upgrade = real_up
 report("9 UPDATE item installs after YES (no typed question)", "UPDATE TO 99.0.0" in out and got and got[0][1] is True
        and got[0][0].endswith("GameSaveManager-v99.0.0.zip"), (got, out[-400:]))

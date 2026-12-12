@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.15
+# CLAUDE.md — Game Save Manager 14.8.16
 
-Program version: `__version__` in `savemanager.py` (14.8.15). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.16). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -65,7 +65,9 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   they may live in one `_GameSaveManager/` folder, and do since 2026-12-09): never build `primary / NAS_SETTINGS`,
   and never take a program folder's `.parent` as the NAS root (14.8.7 bug fix). The layout file is found with
   `layout_file(root)` (14.8.9: `_GameSaveManager/layout.json` on the NAS, the old root file elsewhere).
-- Gaming mode (`big_menu`): append new main-menu items just above QUIT (tests and muscle memory use positions).
+- Gaming mode (`big_menu`, 14.8.16): a short first screen with folders (user, 2026-12-12: nothing may need scrolling). Put a
+  new item in the folder it belongs to; every screen must fit 88 x 30 (test_14816 draws them all). Tests choose lines
+  by name (key `pick:<text>`), never by position. `done()` logs `BIGDONE <label>: ok | code N | error`.
 - More tools are numbered by the order they are appended (numbers differ per device: the Deck has a desktop-icon
   item); headings group them by label (`TOOLS_SECTIONS`), so never group or test by fixed numbers.
 - A save that cannot become the shared copy is kept as `Versions/<date>__<device>__ConflictCopy` (pinned) and
@@ -91,6 +93,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 | Planned features and ideas | `docs/TODO.md` |
 | Every command and its options (made by `tools/commands_doc.py`; run it after adding a command) | `docs/COMMANDS.md` |
 | What the user tests by hand, and how a release is tested (update it with every feature) | `docs/TESTING.md` |
+| Which tests are done, failed or open: run `python -B -I tools/check_testing.py` (skill `/check-testing`), never read the logs by hand; a new feature adds its lines to `docs/testing_checks.json` | `docs/TEST_RESULTS.json` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
 | RomM link (calls, steps, open decisions) | `docs/ROMM_PLAN.md` |

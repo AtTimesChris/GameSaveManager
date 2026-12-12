@@ -76,21 +76,21 @@ try:
     other_device_saves("Same", "Same-from-deck")
     order = [g["Name"] for g in sorted(sm.available_games(conf()["Games"], st, "Windows"),
                                        key=lambda g: str(sm.load_menu_state("PC")["played"].get(g["Name"], "")), reverse=True) if g["Name"] in ("Mine", "Same")]
-    steps = ["down"] * 5 + ["select"] + ["down"] * order.index("Same") + ["select", "down", "select", "select", "back", "back", "back"]
+    steps = ["pick:RECENT GAMES", "pick:Same", "pick:GET THE OTHER", "select", "back", "back", "back"]
     _, text = out_of(sm.big_menu, conf(), "Windows", keys=steps)
     report("3 RECENT GAMES > a game > GET THE OTHER DEVICE'S SAVE fetches it", read(str(src["Same"])) == "Same-from-deck" and "RECENT GAMES" in text and "Fetched the save from Deck" in text, text[-500:])
     write(str(src["Mine"]), "save.dat", "Mine-3", 6000); other_device_saves("Mine", "Mine-deck")
-    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["down"] * 6 + ["select", "select", "down", "select", "select", "back", "back"])
+    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:BACK UP AND", "pick:SAVES CHANGED", "pick:Mine", "pick:KEEP THIS", "select", "select", "back", "back"])
     report("3b SAVES CHANGED ON BOTH DEVICES > game > KEEP THIS DEVICE'S SAVE", read(str(src["Mine"])) == "Mine-3" and "CHANGED ON BOTH DEVICES (1)" in text
            and sm.analyze_for_pull(game("Mine"), st, "Windows", "PC", Path(nas))[0] == "local_ahead", text[-400:])
-    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["down"] * 6 + ["select", "select", "back"])
+    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:BACK UP AND", "pick:SAVES CHANGED", "select", "back", "back"])
     report("3c nothing changed on both: says so", "No save is changed on both devices" in text)
     dead.write_text("999999"); write(str(src["Crashed"]), "save.dat", "Crashed-again", 7000)
-    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["down"] * 7 + ["select", "select", "back"])
+    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:NEEDS YOU", "pick:BACK UP CRASHED", "select", "back"])
     report("3d a session never backed up is a line in the menu and backing it up works", "ITS LAST SESSION WAS NOT SAVED".lower() in text.lower()
            and read(str(nas / "Crashed" / "Current")) == "Crashed-again" and not dead.exists(), text[-300:])
-    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["down", "down", "down", "select", "select", "up", "up", "up", "up", "select"])
-    report("3e the first five lines are where they were in 14.7.7 and QUIT is last", "NAS folder:" in text and text.rstrip().endswith("B / Esc: back") is True)
+    _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "select", "back", "pick:QUIT"])
+    report("3e STATUS is in CHECKS and QUIT closes the menu", "NAS folder:" in text and text.rstrip().endswith("B / Esc: back") is True)
 finally:
     os.environ.pop("SteamGameId", None)
 # ---- 4 RomM: a stand-in server that answers as RomM 5.4.1 describes

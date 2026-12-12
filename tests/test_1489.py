@@ -83,10 +83,10 @@ report("6 summary: problems first, then the rest", summary[0].startswith("WARNIN
        and summary[-1] == "Finished without problems.", summary)
 
 # 7 gaming mode: new items appended, all games -> restore list -> NO; switch RomM by itself on
-keys = ["down"] * 7 + ["select", "select", "down", "down", "select", "select", "select", "back", "back", "back"]
+keys = ["pick:GAMES  >", "pick:ALL GAMES", "pick:One Game", "pick:RESTORE A VERSION", "select", "pick:NO", "back", "back", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=keys)
-report("7a ALL GAMES and RESTORE screens", "ALL GAMES (" in out and "RESTORE ONE GAME" in out and "Newest first" in out, out[-600:])
-keys = ["down"] * 9 + ["select", "select", "back"]
+report("7a ALL GAMES and RESTORE screens", "ALL GAMES" in out and "RESTORE: ONE GAME" in out and "Newest first" in out, out[-600:])
+keys = ["pick:ROMM", "pick:BY ITSELF", "select", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=keys)
 data = json.loads((d / "Games.json").read_text())
 report("7b switch RomM sync by itself", data["Settings"].get("RommAutoSync") is True and "is now ON" in out, out[-300:])
@@ -100,8 +100,8 @@ sm.big_screen_size = lambda: (80, 16)
 lines = [f"Game {n}" for n in range(30)]
 picked, out = capture(sm.big_choose, "LIST", lines, iter(["down", "down", "select"]).__next__)
 report("8a long list shows a window", picked == 2 and "more below (3 of 30)" in out and "Game 29" not in out and "\x1b[2J" in out, out[-300:])
-code, out = capture(sm.big_menu, conf(), "Windows", keys=["down"] * 3 + ["select", "down", "select", "back"])
-report("8b pager after an action", "SUMMARY:" in out and "D-pad: scroll" in out, out[-400:])
+code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "down", "select", "back", "back"])
+report("8b pager after an action", "SUMMARY:" in out and "Up / down: read" in out, out[-400:])
 sm.big_screen_size = real_size
 
 print("\n".join(res))

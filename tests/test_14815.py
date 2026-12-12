@@ -77,8 +77,8 @@ report("4b yours untouched; the copied folder cleaned too (14.8.14 had added it 
        and names(vdfs["Res2 Backup"]) == [] and (Path(vdfs["111"]).parent / "grid" / "3000000011p.png").exists())
 
 # gaming mode font
-report("5 font: automatic 17, setting wins", sm.gaming_font_points({}) == 17 and sm.gaming_font_points({"GamingTextSize": 14}) == 14
-       and sm.gaming_font_points({"GamingTextSize": "x"}) == 17, sm.gaming_font_points({}))
+report("5 font: 10 before the window was measured, the setting wins", sm.gaming_font_points({}) == 10 and sm.gaming_font_points({"GamingTextSize": 14}) == 14
+       and sm.gaming_font_points({"GamingTextSize": "x"}) == 10, sm.gaming_font_points({}))
 calls = []
 real = (sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.subprocess.run, sm.sys.stdin)
 class NoTty:
@@ -100,10 +100,10 @@ sm.big_screen_size = real_size
 report("7 no blank lines when they would not fit: all 8 shown", "Item 7" in out and "more below" not in out, out[-300:])
 
 # last result kept and shown again; updated note
-capture(sm.big_menu, conf(), "Windows", keys=["down", "down", "down", "select", "select", "back"])
+capture(sm.big_menu, conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "select", "back", "back"])
 last = d / "Logs" / "PC" / "Gaming-last-result.txt"
 report("8a the last result is kept", last.is_file() and "STATUS" in last.read_text(encoding="utf-8").upper(), last)
-code, out = capture(sm.big_menu, conf(), "Windows", keys=["up", "up", "up", "select", "select", "back"])
+code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:PROGRAM", "pick:LAST RESULT", "select", "back", "back"])
 report("8b LAST RESULT shows it again", "SUMMARY:" in out and "LAST RESULT" in out, out[-400:])
 os.environ["SAVEMANAGER_UPDATED"] = "14.8.14 -> 14.8.15"
 code, out = capture(sm.big_menu, conf(), "Windows", keys=["back"])
