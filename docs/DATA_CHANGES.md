@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 20:55 - Missing PS3, Wii U and 3DS saves added; Cemu in the manager; Pokopia everywhere (asked by the user)
+
+**Added only, nothing replaced** (from `D:\NAS\emu saves`, which was only read): 32 PS3 save folders in both RPCS3 folders (Tales of Graces f slots 17-45,
+Ratchet & Clank ToD slot 4, Resistance, White Knight Chronicles II); 5 Wii U games in Cemu; 3DS: 2 games Citra -> Azahar, 7 Azahar -> Citra, 0011c400 in both.
+Undo = remove those folders. **Games.json:** entry `zEmu_WiiU - Cemu`; copy from before `Backups/Games.json/Games.json.bak-20261212-205635`.
+**Pokopia** (loaded by the user in Lichii) in every yuzu-type folder, on the NAS and local; replaced copies in its NAS `Versions`.
+
 ## 2026-12-12 night - Fortune's Weave everywhere; TEST: the recomp's Pokopia save in Lichii's folder (both asked by the user)
 
 **What:** Fortune's Weave (loaded by the user in Lichii) in every yuzu-type folder on the PC, on the NAS and local. Pokopia: the four files in

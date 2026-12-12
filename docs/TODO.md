@@ -706,6 +706,15 @@ holds only two `version.json` files and the user may delete it by hand.
        - PS1: `Chicken Run (USA)_1.mcd` only in the old copy. PS2: two cards of February 2024 there. GC, Wii, PSP: one place each.
        - The Deck has a path only for DuckStation, PCSX2 and RetroArch (besides Switch).
 
+250. [ ] **"Keep these folders in step" for anything, not only Switch** (user wants it for 3DS; the same thing is TODO 244 for recomps). One entry = one game, several
+       folders; the rules of the Switch unify (newest wins, replaced copy in Versions, another game's save refused, ask when both changed).
+       3DS: Citra and Azahar per title ID. Five titles differ now and need a choice first: 00030200, 00030700, 00053f00, 00132100, 00132500 (Citra newer,
+       July 2026); 00030700 has a third, fuller version in the old copy (10 files).
+251. [ ] **Handheld saves** (read 2026-12-12): 78 GB / GBA / DS / SNES / NES / Mega Drive games in RetroArch and on the iPhone (Manic Emu); 66 without a difference, 12 with
+       different versions (Chrono Trigger, Crystal Clear, Golden Sun Dark Dawn, Ghost Trick, Minish Cap, Zelda, Pokemon Crystal, Sonic 3, Mario RPG, Mario World
+       randomized, Fire Emblem, Apotris). RetroArch is backed up and shared with the Deck; the iPhone is not linked (TODO 108; its folder is read only).
+       PS2: done, nothing to take from the old card. GC, Wii, PSP: one copy each, separate per game already; nothing to compare with.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)

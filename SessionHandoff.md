@@ -51,6 +51,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 23:00 — PS3, Wii U and 3DS saves completed; Cemu in the manager
+**What was done**
+- Pokopia loads in Lichii (user), now everywhere. Missing saves added, nothing replaced (`docs/DATA_CHANGES.md`). PS3 and Cemu backed up and checked on the NAS.
+- PS2 cards, 3DS, handheld saves and the iPhone folder read: TODO 250, 251.
+
+**Decisions made (and why)**
+- 3DS games that differ were left alone: a newer date does not mean further.
+- Longshot: its own "Import saves" (makes a backup) instead of a copy by hand, because it keeps a working copy of each save.
+
+**Open threads**
+- ReTri has no `save` folder until it was played once; then compare the layout and put the 11-heart save in. Longshot import by the user.
+- TODO 250 waits for the user's yes.
+
+**Errors**
+- The PS3 backup was cut off by a two-minute limit set by Claude; run again and checked.
+
 ### 2026-12-12 22:20 — Fortune's Weave everywhere; Pokopia test in Lichii; the other emulators looked at
 **What was done**
 - Fortune's Weave loads in Lichii (user), now in every emulator and on the NAS. Pokopia (Recompia's) in Lichii, both backed up.
