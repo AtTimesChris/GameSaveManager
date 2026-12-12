@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.16 (installed 2026-12-12 01:17 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.15 (updated in gaming mode 2026-12-11 13:42); the 14.8.16 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.17 (installed 2026-12-12 01:34 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck 14.8.15 (updated in gaming mode 2026-12-11 13:42); the 14.8.17 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.16 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.17 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 433 checks, all pass on the installed 14.8.16. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 446 checks, all pass on the installed 14.8.17. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -43,13 +43,42 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 6. Which of TODO 125-138 to build next; Switch phase 2 step 1 (`docs/SWITCH_UNIFY_PLAN.md`) when agreed.
 
 ### Open threads for Claude
-- Program folders are moved (14:36): after the Deck installs 14.8.16, check that `settings\Deck\version.json` gets a
-  new time and PC Status / `devices` show "Deck ... 14.8.16"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
+- Program folders are moved (14:36): after the Deck installs 14.8.17, check that `settings\Deck\version.json` gets a
+  new time and PC Status / `devices` show "Deck ... 14.8.17"; read the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143, user did it by hand), Manic Emu bridge (TODO 108),
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 01:45 — 14.8.17: the watcher, so closing a game on the Deck backs it up
+**What was done**
+- The user agreed the cause (TODO 231). 14.8.17 (`Testing/14.8.17/`, `patch_14817.py`): `start_launch_watcher` (from
+  `launch_owned`, just before the game), `watch_launch`, `cmd_launchwatch` (hidden command `launchwatch <pid>`),
+  `launch_lock_path`, `clear_playing_marker`, `game_needle` / `game_still_running` / `process_stamp` (read `/proc`).
+- `tests/test_14817.py` (13 checks), among them a real one: separate processes, the launch and its game are killed, the
+  save must reach the NAS folder. 446/446 on the installed files; NAS package identical.
+- Launch logs now reach the NAS right after a game (`launch` leaves with `os._exit`, so it never sent them itself).
+- Testing check 7.1d now needs `WATCHED ...: backed_up` from 14.8.17 on; it stays FAILED until the Deck proves it.
+
+**Decisions made (and why)**
+- A separate process, not catching a stop signal: it is not known whether Steam sends one first, and the watcher works
+  either way. `systemd-run --user` puts it outside Steam's process tree (one-off, nothing installed); without it, a
+  session of its own.
+- The watcher loads nothing while the game runs (no settings, no game list), so it costs the game nothing.
+- Only for launches from Steam on Linux: on the PC, the launches in the log did finish. `SAVEMANAGER_WATCH=0` / `1`
+  switches it off / on.
+- When the backup fails, the lock stays, so NEEDS YOU still offers the session.
+
+**Open threads**
+- Deck: UPDATE to 14.8.17, play and close a game, then `/check-testing` (7.1d and the 13d steps).
+- TODO 232 (launchgroup), 233 (a testing checker for other projects: asked, waits for the user's answer).
+
+**Errors**
+- Corrected: the "playing on the Deck" flag was said to stay for good; it counts for 5 minutes only.
+- Not proven on the Deck: that Steam leaves a `systemd-run` process alone, and that it ends this program by killing it
+  (the logs show it just stops).
+
 
 ### 2026-12-12 01:25 — 14.8.16 gaming mode with folders that fit; testing checked from the logs; launch bug found
 **What was done**

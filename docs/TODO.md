@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.16
+# To do — Game Save Manager 14.8.17
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -599,14 +599,19 @@ holds only two `version.json` files and the user may delete it by hand.
        comparing two versions, auto-categories.
 230. [x] (2026-12-12) **Testing checked from the logs** (user): `tools/check_testing.py`, `docs/testing_checks.json`,
        `docs/TEST_RESULTS.json`, skill `.claude/skills/check-testing`. First run: 24 of 52 steps proved, 1 failed.
-231. [ ] **BUG, cause found, fix NOT agreed yet: closing a game in gaming mode backs nothing up.** All three Donkey Kong
+231. [x] (14.8.17, the watcher; agreed by the user 2026-12-12; not seen on the Deck yet: TESTING 7.1d) **BUG: closing a game in gaming mode backs nothing up.** All three Donkey Kong
        launches on the Deck (2026-12-11 11:39, 11:44, 11:47) have a START and "will be backed up after the game", then
        nothing: no "Command finished", no END. Steam's "Exit game" ends the whole process tree, the save manager
-       included. Second effect: the "playing on this device" flag stays, so the PC warns about playing on both (that was
+       included. Second effect: the "playing on this device" flag stays for 5 minutes, so the PC warns about playing on both (that was
        the "conflict" at every PC start). Proposed: `launch` starts a small watcher outside Steam's process tree
        (`systemd-run --user`, else a new session) that waits for the game to end, then does the backup an unfinished
        session gets today (`back_up_unfinished`) and clears the flag. Unknown: whether Steam sends a signal first
        (SIGTERM could be caught) - the watcher does not depend on it.
+
+232. [ ] **launchgroup has the same weakness** (S): a whole group started from Steam on the Deck (`cmd_launchgroup`) has no
+       watcher and no lock, so Exit game skips its backup too. Only if the user uses it there.
+233. [ ] **Testing checker for other projects** (user asked 2026-12-12): the idea carries over, this script does not (it knows
+       this program's log lines). A general version = one personal skill + one small script + a check list per project.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

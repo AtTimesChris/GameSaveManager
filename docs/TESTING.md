@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.16
+# Testing — Game Save Manager 14.8.17
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.16** (installed 2026-12-12 01:17). The Deck reported **14.8.6** at 14:30: install
-14.8.16 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.17** (installed 2026-12-12 01:34). The Deck reported **14.8.6** at 14:30: install
+14.8.17 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -41,7 +41,7 @@ In PowerShell, in the program folder:
 python -B -I tests/run_all.py
 ```
 
-**Expect:** one line per test file, all `ok`, and at the end `433 passed, 0 failed` (the number grows with each
+**Expect:** one line per test file, all `ok`, and at the end `446 passed, 0 failed` (the number grows with each
 version). It copies only the program files to a temporary folder; your Games.json, saves and NAS are never touched.
 
 **If a line says FAIL or CRASHED:** copy the lines under it and send them to Claude.
@@ -260,7 +260,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 
 | # | Do | Expect |
 |---|---|---|
-| 13d.1 | UPDATE TO 14.8.16, then start the program again from the library | The first start may open the window twice (it measures the screen and picks the text size). |
+| 13d.1 | UPDATE TO 14.8.17, then start the program again from the library | The first start may open the window twice (it measures the screen and picks the text size). |
 | 13d.2 | Look at the first screen and open a few folders | Everything fits without scrolling and is readable. If not: SETTINGS > Gaming mode text size. |
 | 13d.3 | Open GAMES, BACK UP AND RESTORE, CHECKS, ROMM, SETTINGS, PROGRAM once each | Each opens; B goes back. |
 | 13d.4 | A long list (CATEGORIES, or a game's versions): D-pad left / right | Jumps a page. |
@@ -270,7 +270,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13d.8 | SETTINGS > change one, then change it back | "... is now ...". |
 | 13d.9 | CHECKS > RESTORE DRILL | Three games PASS. |
 | 13d.10 | A game > ADD TO FAVOURITES, then GAMES > FAVOURITES | The game is there. |
-| 7.1d | Play a game from Steam, close it with the Steam button > Exit game | KNOWN TO FAIL up to 14.8.16: Steam ends the save manager too (TODO 231). Until it is fixed: open Game Save Manager afterwards > NEEDS YOU > BACK UP ... |
+| 7.1d | 14.8.17: play a game from Steam for more than a minute, save in the game, then Steam button > Exit game. Wait about 20 seconds | The save is backed up (the log says `WATCHED <game>: backed_up`). Game Save Manager shows no NEEDS YOU for it, and the PC fetches the save with Sync all. Failed up to 14.8.16. |
 
 ## 14. Holiday mode (low priority)
 

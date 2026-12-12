@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.16
+# CLAUDE.md — Game Save Manager 14.8.17
 
-Program version: `__version__` in `savemanager.py` (14.8.16). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.17). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -68,6 +68,9 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 - Gaming mode (`big_menu`, 14.8.16): a short first screen with folders (user, 2026-12-12: nothing may need scrolling). Put a
   new item in the folder it belongs to; every screen must fit 88 x 30 (test_14816 draws them all). Tests choose lines
   by name (key `pick:<text>`), never by position. `done()` logs `BIGDONE <label>: ok | code N | error`.
+- Steam's Exit game on the Deck kills `launch` with the game, so nothing after `subprocess.run` is certain to run:
+  anything that must happen after a game also belongs in `cmd_launchwatch` (14.8.17, the watcher; it loads no settings
+  while the game runs and logs WATCHER / WATCHED, never START / END).
 - More tools are numbered by the order they are appended (numbers differ per device: the Deck has a desktop-icon
   item); headings group them by label (`TOOLS_SECTIONS`), so never group or test by fixed numbers.
 - A save that cannot become the shared copy is kept as `Versions/<date>__<device>__ConflictCopy` (pinned) and

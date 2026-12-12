@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.16"
+__version__ = "14.8.17"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -739,8 +739,7 @@ def start_program_log(device_name, command):
         if not isinstance(sys.stderr, _ProgramLogTee) and sys.stderr is not None:
             sys.stderr = _ProgramLogTee(sys.stderr)
 
-        plog.info("START    v%s  %s  pid %s  command: %s  args: %s",
-                  __version__, device_name, os.getpid(), command, " ".join(sys.argv[1:]))
+        plog.info("%-8s v%s  %s  pid %s  command: %s  args: %s", "WATCHER" if command == "launchwatch" else "START", __version__, device_name, os.getpid(), command, " ".join(sys.argv[1:]))
         return path
     except Exception:
         return None
@@ -3141,13 +3140,17 @@ def pid_alive(pid):
         return True
 
 
+def launch_lock_path(device_name, game_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-launch-{safe_name(game_name)}.lock"
+
+
 def claim_launch(device_name, game_name):
     """
     One 'launch' per game per device: returns the lock file when this launch owns the game, or None when another
     launch of the same game is still running here (then this one starts the game without its own save sync, so two
     wrappers never back up or pull the same save at once).
     """
-    lock = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-launch-{safe_name(game_name)}.lock"
+    lock = launch_lock_path(device_name, game_name)
 
     try:
         if lock.exists() and pid_alive(lock.read_text(encoding="utf-8").strip()):
@@ -3211,17 +3214,195 @@ def start_playing_marker(game_folder, device_name):
 
     def finish():
         stop.set()
-
-        try:
-            with open(marker, "r", encoding="utf-8") as f:
-                mine = json.load(f).get("device") == device_name
-
-            if mine:
-                marker.unlink()
-        except (OSError, ValueError):
-            pass
+        clear_playing_marker(game_folder, device_name)
 
     return finish
+
+
+def clear_playing_marker(game_folder, device_name):
+    """Removes this device's own '.playing.json' (never another device's)."""
+    marker = Path(game_folder) / PLAYING_MARKER
+
+    try:
+        with open(marker, "r", encoding="utf-8") as f:
+            mine = json.load(f).get("device") == device_name
+
+        if mine:
+            marker.unlink()
+    except (OSError, ValueError):
+        pass
+
+
+# ---------------------------------------------------------------- the watcher (14.8.17)
+# Closing a game with Steam's "Exit game" in gaming mode ends everything Steam started, this program included, so the
+# backup after the game never ran. 'launch' therefore starts a second, tiny copy of this program outside Steam's
+# reach. It only waits. When 'launch' ended by itself there is nothing to do; when it was killed (its lock file is
+# still there) the watcher waits until the game is gone and does what 'launch' would have done.
+def process_stamp(pid, proc="/proc"):
+    """When this process started, as text (Linux), so a later process with the same number is not taken for it."""
+    try:
+        fields = (Path(proc) / str(pid) / "stat").read_text(encoding="utf-8", errors="replace").rsplit(")", 1)[1].split()
+        return "" if fields[0] == "Z" else fields[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def game_needle(command):
+    """The part of a game's command line to recognise the game by: the rom, else the program. None when unsure."""
+    words = [str(word) for word in command]
+
+    while "--" in words:                                    # only what comes after Steam's own wrappers
+        words = words[words.index("--") + 1:]
+
+    files = [word for word in words if "/" in word and Path(word).is_file()]
+    return files[-1] if files and not files[-1].startswith(("/usr/", "/bin/")) else None
+
+
+def game_still_running(needle, proc="/proc"):
+    """Linux: does any process still have this rom / program on its command line?"""
+    if not needle:
+        return False
+
+    wanted = needle.encode("utf-8", "surrogateescape")
+
+    for folder in Path(proc).glob("[0-9]*"):
+        try:
+            if wanted in (folder / "cmdline").read_bytes():
+                return True
+        except OSError:
+            continue
+
+    return False
+
+
+def watch_file(pid):
+    return SCRIPT_DIR / "State" / f"launch-watch-{int(pid)}.json"
+
+
+def start_launch_watcher(game_name, command, device_name):
+    """
+    Starts the watcher for this launch; True when it runs. Only where Steam can kill this program (a Steam launch on
+    the Deck / Linux; SAVEMANAGER_WATCH=1 / 0 forces it). systemd-run hands it to the system, so Steam does not see it
+    as part of the game; without systemd-run it gets a session of its own. Never stops the game from starting.
+    """
+    forced = os.environ.get("SAVEMANAGER_WATCH")
+
+    if forced == "0" or (forced != "1" and (sys.platform.startswith("win") or not launched_by_steam())):
+        return False
+
+    try:
+        pid = os.getpid()
+
+        for old in (SCRIPT_DIR / "State").glob("launch-watch-*.json"):
+            if time.time() - old.stat().st_mtime > 7 * 86400:
+                old.unlink(missing_ok=True)
+
+        write_json_atomic(watch_file(pid), {"pid": pid, "stamp": process_stamp(pid), "game": game_name, "device": device_name,
+                                            "needle": game_needle(command), "started": datetime.now().isoformat(timespec="seconds")})
+        watcher = [sys.executable, str(Path(__file__).resolve()), "launchwatch", str(pid)]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("Steam", "STEAM", "SAVEMANAGER"))
+               and k not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+        quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+        system = None if sys.platform.startswith("win") else shutil.which("systemd-run")
+
+        if system:
+            try:
+                done = subprocess.run([system, "--user", "--collect", "--quiet", "--unit", f"game-save-manager-watch-{pid}"] + watcher,
+                                      timeout=5, **quiet)
+
+                if done.returncode == 0:
+                    log.info("Watcher started: the save is backed up even when Steam closes this program with the game.")
+                    return True
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+        subprocess.Popen(watcher, start_new_session=True, **quiet)
+        log.info("Watcher started (own session): the save is backed up even when Steam closes this program with the game.")
+        return True
+    except Exception:
+        log.exception("Could not start the watcher (carrying on)")
+        return False
+
+
+def launch_was_killed(info):
+    """The launch is over but its lock file still names it: it never got to its own backup."""
+    try:
+        lock = launch_lock_path(info["device"], info["game"])
+        return lock.read_text(encoding="utf-8").strip() == str(info["pid"])
+    except OSError:
+        return False
+
+
+def watch_launch(pid, pause=2.0, proc="/proc"):
+    """
+    Waits until the launch with this process number is over, then - if it was killed - until its game is gone too.
+    Returns its notes when the backup is still to do (with "ended"), else None. Loads no settings and no games: it
+    must not slow the game down.
+    """
+    try:
+        with open(watch_file(pid), "r", encoding="utf-8") as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return None
+
+    while pid_alive(pid) and (not info.get("stamp") or process_stamp(pid, proc) == info["stamp"]):
+        time.sleep(pause)
+
+    while launch_was_killed(info) and game_still_running(info.get("needle"), proc):
+        time.sleep(pause)
+
+    watch_file(pid).unlink(missing_ok=True)
+
+    if not launch_was_killed(info):                         # it ended by itself, or the game was started again
+        return None
+
+    info["ended"] = datetime.now().isoformat(timespec="seconds")
+    return info
+
+
+def cmd_launchwatch(args, config, platform):
+    """Used by 'launch' itself (see above): the backup after a game whose launch was killed with it."""
+    info = getattr(args, "info", None)
+
+    if not info:
+        return 0                                            # nothing to do; the logs still go to the NAS
+
+    settings = config.get("Settings", {})
+    name, device_name = info["game"], info["device"]
+    game = next((g for g in config["Games"] if g["Name"] == name), None)
+    result, nas_status = "failed", "not attempted"
+    setup_logging("Launch-" + name + "-after", device_name)
+    log.info("%s was closed together with the save manager (Steam's Exit game) - backing it up now.", name)
+
+    if game is None:
+        plog.warning("WATCHED  %s: not in Games.json any more", name)
+        return 1
+
+    try:
+        time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
+        result, nas_status = post_game_backup(game, settings, platform, device_name)
+    except Exception:
+        log.exception("Backup after the game FAILED")
+
+    if launch_was_killed(info):                             # not when the game was started again meanwhile
+        primary, _ = get_roots(settings, platform)
+
+        if primary and reachable(primary):
+            clear_playing_marker(game_dir(primary, name), device_name)
+
+        if result not in ("failed", "missing"):             # else it stays listed as a session that was not saved
+            launch_lock_path(device_name, name).unlink(missing_ok=True)
+
+    record_session(device_name, name, datetime.fromisoformat(info["started"]), datetime.fromisoformat(info["ended"]))
+    plog.info("WATCHED  %s: %s, NAS %s", name, result, nas_status)
+
+    if result in ("backed_up", "unchanged"):
+        romm_auto_sync(settings, platform, [game], "after the game")
+
+    notify(name, {"backed_up": "Save backed up.", "unchanged": "Save already up to date.",
+                  "conflict": "Changed on both devices: open Game Save Manager > NEEDS YOU."}.get(result, f"Backup: {result}")
+           + f" NAS: {nas_status}")
+    return 0 if result in ("backed_up", "unchanged") else 1
 
 
 def process_running(name):
@@ -3637,6 +3818,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         except Exception:
             log.exception("Could not write the 'playing now' marker (carrying on)")
 
+    start_launch_watcher(name, command, device_name)        # 14.8.17: Steam's Exit game ends this program too
     play_started = datetime.now()                           # 14.7.6: play time
 
     try:
@@ -11052,6 +11234,9 @@ def run():
     p_launch.add_argument("game", help="game name as in Games.json")
     p_launch.add_argument("command", nargs=argparse.REMAINDER, help="-- then the game's command")
     p_launch.set_defaults(func=cmd_launch)
+    p_watch = sub.add_parser("launchwatch", help="used by launch itself on the Deck: backs up when Steam closed it with the game")
+    p_watch.add_argument("pid", type=int)
+    p_watch.set_defaults(func=cmd_launchwatch)
 
     p_recent = sub.add_parser("recent", help="recently backed-up games")
     p_recent.add_argument("--count", type=int, default=15)
@@ -11204,6 +11389,10 @@ def run():
     if args.command not in ("launch", "launchgroup"):
         for variable in ("SteamGameId", "SteamAppId", "SteamOverlayGameId"):
             os.environ.pop(variable, None)
+
+    if args.command == "launchwatch":                       # 14.8.17: first wait (nothing is loaded while the game runs)
+        args.info = watch_launch(args.pid)
+
     try:
         with Progress("Loading your games (checking the backup folders)"):
             config = expand_games(load_config(), platform)
@@ -11228,7 +11417,7 @@ def run():
     except (TypeError, ValueError):
         pass
 
-    if args.command not in ("launch", "launchgroup", "upgrade"):     # never slow down a game start / never touch an upgrade
+    if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade"):     # never slow down a game start / never touch an upgrade
         try:
             back = restore_missing_program_files()          # 14.8.2
 
@@ -11259,7 +11448,7 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    share_now = args.command not in ("launch", "launchgroup", "upgrade", "share")
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share")
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
@@ -11310,7 +11499,8 @@ def run():
     if share_now:
         share_on_exit(platform)
 
-    plog.info("END      %s  code %s  after %.1f s", args.command, code, time.time() - started)
+    if args.command != "launchwatch":
+        plog.info("END      %s  code %s  after %.1f s", args.command, code, time.time() - started)
 
     if args.command in ("launch", "launchgroup"):
         # Leave at once (even if a network thread is still stuck) so Steam never waits on us.

@@ -13,7 +13,7 @@
 {"id": "6.2", "where": "PC", "say": "A save made on the Deck arrives on the PC", "see": "PULLNOW .*: fetched"},
 {"id": "6.3", "where": "PC", "say": "Undo the last restore / pull (game menu 9)", "see": "RUN LOG .*Undo|Go ahead\\? \\[y/N\\]: -> 'y'"},
 {"id": "7.1", "where": "PC", "say": "Play a game from Steam, close it: the save is backed up", "see": "START .*command: \\[", "then": "END ", "skip": "Playing on both at once", "bad": "the game was closed but the save manager never got to its backup"},
-{"id": "7.1d", "where": "Deck", "say": "Play a game from Steam in gaming mode, close it: the save is backed up", "see": "START .*SteamLaunch", "then": "END ", "bad": "the game was closed but the save manager never got to its backup"},
+{"id": "7.1d", "where": "Deck", "say": "Play a game from Steam in gaming mode, Steam button > Exit game: the save is backed up", "see": "WATCHED .*: (backed_up|unchanged)", "bad_see": "WATCHED .*: (failed|missing|refused)", "after": "14.8.17"},
 {"id": "7.3", "where": "Deck", "say": "An unfinished session is offered and backed up", "see": "RECOVER .*backed_up"},
 {"id": "10.1", "where": "PC", "say": "Menu U (Upgrade)", "see": "Select \\(number or letter\\): -> 'u'"},
 {"id": "12.1", "where": "PC", "say": "romm status", "see": "args: romm status"},

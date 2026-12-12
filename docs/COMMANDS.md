@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 14.8.16
+# Commands — Game Save Manager 14.8.17
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -15,6 +15,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
+| `launchwatch` | used by launch itself on the Deck: backs up when Steam closed it with the game |
 | `recent` | recently backed-up games |
 | `share` | bring Games.json, MyIDs and title lists in step with the NAS now |
 | `status` | one screen: NAS, waiting uploads, games played elsewhere (changes nothing) |
@@ -168,6 +169,18 @@ positional arguments:
 options:
   -h, --help   show this help message and exit
   --force-nas  wait for the NAS backup however long it takes
+```
+
+## launchwatch
+
+```text
+usage: savemanager.py launchwatch [-h] pid
+
+positional arguments:
+  pid
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ## recent

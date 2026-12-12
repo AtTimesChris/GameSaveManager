@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.17
+  FIX     Closing a game in the Deck's gaming mode (Steam button > Exit game) backed nothing up: Steam ends this
+          program together with the game. A launch from Steam on the Deck now also starts a small watcher that Steam
+          does not see. When the launch was ended with the game, the watcher waits until the game is gone, backs the
+          save up (local, then the NAS), takes away the "playing on the Deck" flag, counts the play time and syncs
+          RomM if that is on. After a normal end it does nothing. The program log says: WATCHED <game>: backed_up.
+          Nothing is installed: the watcher is one process that ends by itself.
+  FIX     The logs of a game launch on the Deck reach the NAS straight after the game, not at the next menu start.
+
 14.8.16
   NEW     Gaming mode starts with a short first screen and folders, so nothing has to be scrolled:
             NEEDS YOU (only when something waits), SYNC ALL, RECENT GAMES, GAMES, BACK UP AND RESTORE, CHECKS, ROMM,
@@ -397,4 +406,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.16: savemanager.py and this file.
+  Files changed in 14.8.17: savemanager.py and this file.
