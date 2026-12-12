@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 20:40 — Xenoblade 2 recomp save put in Lichii as a test; Mario Kart cups counted
+**What was done**
+- The recomp's Xenoblade 2 save is in the Lichii folder, both saves backed up (`docs/DATA_CHANGES.md`). Same kind of file, 63 KB longer (newer game update).
+- 13 different Mario Kart saves: TODO 247. Recomps compared from the launcher's own catalog (recommendations, not tried).
+
+**Decisions made (and why)**
+- Lichii is the test emulator from now on (user), not Citron-Nightly. Scarlet stays as it is (user).
+
+**Open threads**
+- Does Xenoblade 2 load in Lichii? No -> put `Backups/Xenoblade 2 before the recomp test 2026-12-12/Lichii` back. Yes -> TODO 244. No Backup all until then.
+- Mario Kart: which save. Smash: OpenSmash's has everything (user).
+
+**Errors**
+- None.
+
 ### 2026-12-12 20:00 — Kirby, Rabbids, Dread confirmed; the other Switch games read; recomps asked about (no program change)
 **What was done**
 - The user loaded the three saves in Lichii: right. Backup all and Sync all ran on the PC without a Switch problem. The Deck runs 14.8.21.

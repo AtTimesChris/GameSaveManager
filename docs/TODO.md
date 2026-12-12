@@ -686,6 +686,10 @@ holds only two `version.json` files and the user may delete it by hand.
        Read 2026-12-12: Scarlet 2 hours in every copy; Sparks of Hope 84 minutes = in use; Link's Awakening in use is the furthest of three early runs;
        Wonder: one save only, in use. Mario Kart: the copy of November 2023 differs both ways, put in `Testing\Saves to try`.
 
+247. [ ] **Mario Kart 8: the save with the most cups** (user). Read from `userdata.dat` (trophies 0x710, stars 0x610, one byte a cup: 3 gold, 2 silver, 1 bronze;
+       worked out from 13 different saves, not documented anywhere): November 2023 = 21 gold (`D:\NAS\emu saves\yuzu`, also the old `eden` NAND),
+       in use = 18 gold, all others 0 to 4. The user loads the 2023 one (`Testing\Saves to try`) and says which is kept.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)

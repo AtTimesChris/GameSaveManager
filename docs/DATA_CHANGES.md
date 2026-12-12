@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 evening - TEST: the recomp's Xenoblade 2 save in Lichii's folder (asked by the user)
+
+**What:** `bf2option.sav` and `bf2savefile.sav` in `Settings\NAND\...\0100E95004038000` (shared by Lichii, Citron, Eden, Eglantine) replaced by the copies
+of the XC2 recomp. The recomp's own folder was only read.
+**Kept / undo:** `Backups/Xenoblade 2 before the recomp test 2026-12-12` (`Lichii` = put this back; `Recomp` = the recomp's). No Backup all / Sync all on the
+PC until the user said whether it loads: the test save has the newest date and would go to every emulator and the NAS.
+
 ## 2026-12-12 18:47 - Kirby, Mario + Rabbids Kingdom Battle, Metroid Dread: the furthest saves (allowed by the user)
 
 **What:** from the old Deck copy `D:\NAS\emu saves\ryujinx\save` (only read): Kirby 8% (was 2%), Rabbids 22 chapters (was 1), Dread 11 hours
