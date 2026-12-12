@@ -720,7 +720,13 @@ holds only two `version.json` files and the user may delete it by hand.
        in Versions, another game's save refused, asked when both changed; runs at every backup, sync, fetch and launch through the manager. Manic Emu later.
        State of the pairs: Xenoblade 2, Fortune's Weave, Pokopia recomp -> Lichii loaded by the user; Ocarina Lichii -> Longshot loaded (its own import; byte for
        byte the same file, only slot 0 was imported; folder `%LOCALAPPDATA%\Longshot\data\profiles\default\saves\save\<user>`); Echoes Lichii -> ReTri (`save\save_0`)
-       waits for the user. The other direction of every pair is not tested.
+       waits for the user.
+       (2026-12-12 22:10: Echoes loads in ReTri; Longshot is portable now: `D:\Quiver Launcher\Ports\Switch 2\OoTRecomp-LongShot\Longshot\data\profiles\default\saves`;
+       its save made in the recomp is in Lichii, waits for the user.) The other direction of the other pairs is not tested. Each pair needs ONE round trip.
+       Checked in their GitHub pages and real files 2026-12-12. Same file as the emulator's: Dusklight, melee-pc, Melee Unlocked (`.gci`, Dolphin), Picori (`tmc.sav`, mGBA
+       order, says so itself), Crash 1 / 2 and Syphon Filter 2 (131072-byte PS1 card), Bloodborne (CUSA00900/SPRJ0005 like ShadPS4), Super Mario World (2048-byte .srm).
+       Import only: Sunshine (launcher takes a Dolphin `.gci`, keeps its own .dat / .stat). ZeldaWWHDRecomp takes a Cemu `cking.sav` folder. Not known: Banjo, Zelda64
+       (raw N64 save data, byte order to check), Smash N64 (own 3036-byte file), Vandal Hearts, Syphon Filter 1 (no save yet).
        Recomps in the manager with an emulator twin, not tested: Dusklight (GC card, Dolphin), Crash 1 and 2, Syphon Filter 1 and 2, Vandal Hearts (PS1 cards),
        Super Mario World (SNES .srm), Banjo, Zelda64Recompiled, Smash N64 (N64), Sunshine, Melee (GC), Minish Cap / Picori (GBA), Bloodborne (ShadPS4).
 253. [ ] **Two manager entries point at Recompia's OLD save** (`Pokopia`: `...\PokopiaRecomp\save\account`, `Pokemon Pokopia Recomp`: `...\save`); the save in use is

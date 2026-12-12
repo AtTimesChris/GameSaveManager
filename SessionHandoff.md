@@ -51,6 +51,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 00:30 — Echoes works in ReTri; Longshot's save in Lichii to test; furthest 3DS saves in place; recomps researched
+**What was done**
+- Furthest saves placed (`docs/DATA_CHANGES.md`). Save formats of 15 recomps checked (GitHub pages + the files here): TODO 252.
+
+**Decisions made (and why)**
+- One round trip (recomp -> emulator -> recomp) per recomp is enough; pairs that share the exact same file type need the least testing.
+
+**Open threads**
+- Does Ocarina (slot 1, saved in Longshot) load in Lichii? No Backup all until then. TODO 253: the user thought the old recomp was meant; asked again.
+
+**Errors**
+- None.
+
 ### 2026-12-12 23:50 — Echoes in ReTri to test; handheld, PSP, 3DS and iPhone saves read; version 15 agreed
 **What was done**
 - ReTri's save folder has the same layout as the emulators' (inside `save_0`): the 11-heart save is in it, ReTri's own backed up.

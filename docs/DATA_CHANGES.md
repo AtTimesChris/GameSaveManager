@@ -4,6 +4,12 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 22:10 - Furthest 3DS and Golden Sun saves; TEST: Longshot's Ocarina save in Lichii (asked by the user)
+
+**What:** Super Mario 3D Land: Azahar's (world 2) into Citra. Mario Kart 7: the old copy's (`D:\NAS\emu saves`) into Citra and Azahar. Golden Sun Dark Dawn: the
+iPhone's save into RetroArch's `.dsv` (its 122-byte ending kept; the iPhone file only read). Ocarina: Longshot's six slots into
+`Settings\NAND\...\0400486024DEC000` (slot 1 and the options are new). **Kept / undo:** `Backups/Furthest saves 2026-12-12 night`, one folder each.
+
 ## 2026-12-12 night - TEST: the 11-heart Echoes save in ReTri (asked by the user)
 
 **What:** `save\save_0` of ReTri filled with Lichii's Zelda Echoes save (a new game started for the test was there). Lichii's was only read.
