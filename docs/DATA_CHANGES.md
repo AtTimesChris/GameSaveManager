@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 16:50 - Citron-Nightly given the right saves and added (asked by the user: every emulator the same saves)
+
+**What:** Citron-Nightly has its own save folder. 30 games filled; replaced there: Zelda Echoes (a new game started 16:10 that day), Mario
+Kart 8, Sparks of Hope, 01004D300C5AE000. `Games.json`: entry `zEmu_Switch - Citron Nightly` added.
+**Kept:** the replaced saves in each game's NAS `Versions` (`...__PC__Repair-Citron-Nightly`), the whole folder as it was in
+`Backups/Citron-Nightly saves before 2026-12-12`; `Backups/Games.json/Games.json.bak-20261212-165036`.
+
 ## 2026-12-12 04:13 - The three held-back Switch games settled (copies chosen by the user)
 
 **What:** one save in Ryujinx, Eden/Suyu, Citron, Lichii, on the NAS and in the local backup: Super Mario Party Jamboree (the Deck's,

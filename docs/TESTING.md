@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 14.8.19
+# Testing — Game Save Manager 14.8.20
 
 Two kinds of testing:
 
@@ -22,8 +22,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 | Grouped folders (section 15) | `python savemanager.py layout --undo` (also puts the program folders back) |
 | A RomM fetch replaced a save | The save you had is backed up first: game menu `11` lists it, `3` restores it |
 
-**Versions:** the PC runs **14.8.19** (installed 2026-12-12 03:30). The Deck reported **14.8.6** at 14:30: install
-14.8.19 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
+**Versions:** the PC runs **14.8.20** (installed 2026-12-12 16:45). The Deck reported **14.8.6** at 14:30: install
+14.8.20 there (before backing up any emulator game on the Deck: versions before 14.8.9 do not find
 `_GameSaveManager\layout.json`) with `U` (section 13). The grouped NAS folders and the one `_GameSaveManager` program folder are both in
 use (section 15).
 
@@ -284,6 +284,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13e.6 | Legends: Arceus | The save that was in Donkey Kong's folder; the one from February 2025 is in Versions (`Repair-Ryujinx`). |
 | 13e.7 | Super Mario RPG, Link's Awakening | The right progress again. |
 | 13e.8 | Zelda Echoes: look at all seven saves | Tell Claude which is furthest. |
+| 13e.9 | Deck: UPDATE TO 14.8.20, then SYNC ALL | Zelda Echoes is NOT called uploaded: it asks, or stands in NEEDS YOU. Choose the PC's save. |
 
 ## 14. Holiday mode (low priority)
 

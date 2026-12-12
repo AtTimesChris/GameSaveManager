@@ -10,13 +10,13 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 14.8.19 (installed 2026-12-12 03:30 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
-  Deck 14.8.18 (updated in gaming mode 2026-12-12 02:14); the 14.8.19 package waits in `_GameSaveManager\updates` on the NAS. Until
+- **Versions:** PC 14.8.20 (installed 2026-12-12 16:45 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+  Deck (now 14.8.19, updated 2026-12-12 03:54); the 14.8.20 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
-- **Git:** everything up to 14.8.19 committed and pushed (standing permission: commit + push after each tested,
+- **Git:** everything up to 14.8.20 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 460 checks, all pass on the installed 14.8.19. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 475 checks, all pass on the installed 14.8.20. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -50,6 +50,25 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-12 17:10 — 14.8.20 installed; Citron-Nightly added; the furthest Zelda save found on the Deck
+**What was done**
+- 14.8.20 (`Testing/14.8.20/`): `behind_shared`, `OLDER_THAN_SHARED`, `keep_mine` used up by the upload, honest Sync all lines.
+  `tests/test_14820.py` (15). 475/475 on the build and on the installed files; the three packages are the same.
+- Citron-Nightly filled and added (`docs/DATA_CHANGES.md`). Eden, Eglantine, Citron and Lichii all use `Settings\NAND` (their settings files).
+- Zelda Echoes: the user's screenshots show the saves load, but are a replay from February 2025. The furthest is in the Deck's Ryujinx folder
+  `...5a` (NAS: `Switch - Ryujinx other saves (Deck)`): saved 2024-11-13, 11 hearts. Copy in `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
+  `Echos Wisdom` and `Settings\Save Data` are early saves (19 February 2025).
+
+**Decisions made (and why)**
+- Citron-Nightly was filled BEFORE it was added: its new Zelda game had the newest date and would have gone to every emulator.
+- Nothing put over the Zelda saves yet: Eglantine was running and the user must confirm the pictures.
+
+**Open threads**
+- TODO 242 (Zelda), then TODO 241 (two Ryujinx folders for one game). Both wait for the user's yes.
+
+**Errors**
+- Earlier answer "the PC's Zelda looks furthest" was wrong: only the folders named Zelda had been compared, not "other saves".
 
 ### 2026-12-12 04:30 — Three held-back games settled; why Zelda is empty on the Deck (no program change)
 **What was done**

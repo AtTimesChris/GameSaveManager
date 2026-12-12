@@ -58,5 +58,6 @@
 {"id": "13e.5", "where": "PC", "say": "Play in one emulator, carry on in another", "ask": "After playing a Switch game in one emulator and starting it in another, did it carry on from there?", "topic": "Switch"},
 {"id": "13e.6", "where": "any", "say": "Legends: Arceus", "ask": "Does Legends: Arceus open with the save that was in Donkey Kong's folder, and is that the one to keep?", "topic": "Switch"},
 {"id": "13e.7", "where": "PC", "say": "Super Mario RPG and Link's Awakening", "ask": "Do Super Mario RPG and Link's Awakening open with the right progress?", "topic": "Switch"},
-{"id": "13e.8", "where": "any", "say": "Zelda Echoes: the furthest save", "ask": "Which Zelda Echoes of Wisdom save slot got furthest?", "topic": "Switch"}
+{"id": "13e.8", "where": "any", "say": "Zelda Echoes: the furthest save", "ask": "Which Zelda Echoes of Wisdom save slot got furthest?", "topic": "Switch"},
+{"id": "13e.9", "where": "Deck", "say": "Update to 14.8.20, then SYNC ALL: Zelda Echoes asks or stands in NEEDS YOU", "see": "Zelda Echoes of Wisdom: (NAS save used|NOT uploaded|fetched|newer save fetched)", "after": "14.8.20"}
 ]

@@ -1,4 +1,4 @@
-# To do — Game Save Manager 14.8.19
+# To do — Game Save Manager 14.8.20
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
@@ -652,11 +652,19 @@ holds only two `version.json` files and the user may delete it by hand.
 239. [ ] **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
        were chained with `grep -v`. One script (tests, build, install, compare, tests) that stops at the first failure.
 
-240. [ ] **Sync all says "uploaded" when the upload was refused, and the device stays stuck** (found 2026-12-12, waits for the user's yes).
+240. [x] (14.8.20) **Sync all says "uploaded" when the upload was refused, and the device stays stuck** (found 2026-12-12).
        Deck, Zelda Echoes: its base equals the NAS copy, but its game folder holds an empty save, so `analyze_for_pull` says
        `local_ahead`; `push_to_nas` rightly answers `stale_local`; Sync all still lists it as uploaded and never asks, and
        `pull_now` refuses too. After playing there, the new game would count as newer work and go over the good one.
        Fix: `stale_local` becomes a conflict (asked in Sync all, shown in NEEDS YOU) and `pull_now` offers the choice.
+
+241. [ ] **Two Ryujinx folders for one game: the manager takes the one with the newest file date, not the one Ryujinx uses** (found
+       2026-12-12, cause shown to the user, waits for a yes). On the Deck: Zelda Echoes (the furthest save is in `...5a`, listed under "other
+       saves"), Donkey Kong, Three Houses, Engage, both Mario + Rabbids. Fix: read Ryujinx's own index
+       `bis/system/save/8000000000000000/0|1/imkvdb.arc` (header IMKV, count at 8, entries IMEN + key size + value size; key: title ID at 0,
+       user at 8, type at 0x20; value: save ID at 0) - checked on the PC: all 55 entries match the folders. Fall back to the date without it.
+242. [ ] **Zelda Echoes: put the furthest save everywhere** (started September 2024, last saved 2024-11-13, 11 hearts): waits for the user's
+       yes and for all emulators closed. Safe copy: `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

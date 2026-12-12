@@ -1,5 +1,13 @@
 GAME SAVE MANAGER - CHANGES
 
+14.8.20
+  FIX     Sync all called a save "uploaded" when the NAS had refused it because it was an OLDER one (the Deck's empty Zelda
+          Echoes of Wisdom). Such a save is now a choice: asked in Sync all and before the game starts, listed in NEEDS YOU,
+          and GET THE OTHER DEVICE'S SAVE works for it. Until you choose, a game played on top of it is kept on this
+          device and does not go over the shared save.
+  FIX     "Keep this device's save" now really sends that save at the next backup, also when its backup is older.
+  FIX     Sync all lists an upload that did not finish as "uploaded later", not as uploaded.
+
 14.8.19
   FIX     Switch: a save that is another game's (not one file name in common) or laid out differently is never uploaded
           over the shared copy any more, whichever way it goes to the NAS. Sync all could still do that for a backup
@@ -420,4 +428,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 14.8.19: savemanager.py and this file.
+  Files changed in 14.8.20: savemanager.py and this file.

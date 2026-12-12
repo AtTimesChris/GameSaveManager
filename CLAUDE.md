@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 14.8.19
+# CLAUDE.md — Game Save Manager 14.8.20
 
-Program version: `__version__` in `savemanager.py` (14.8.19). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (14.8.20). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -76,6 +76,8 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   item); headings group them by label (`TOOLS_SECTIONS`), so never group or test by fixed numbers.
 - A save that cannot become the shared copy is kept as `Versions/<date>__<device>__ConflictCopy` (pinned) and
   remembered in `State/<device>-conflicts.json` (`note_conflict`, `waiting_conflicts`, `keep_mine`, `settle_one`).
+- "Known here" (base = the NAS copy) does not mean "newer here": `behind_shared` (14.8.20) finds an older save; every state goes through
+  `analyze_for_pull`. A choice "keep mine" is stored with `keep_mine` and used up by the upload.
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - Steam: only the profile logged in last (`steamsetup.current_profile_files`, loginusers.vdf); never every

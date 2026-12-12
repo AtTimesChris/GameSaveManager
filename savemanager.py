@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "14.8.19"
+__version__ = "14.8.20"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1519,6 +1519,31 @@ def keep_mine(device_name, name):
         pass
 
 
+OLDER_THAN_SHARED = "older than the shared copy"
+
+
+def behind_shared(game_name, device_name, local_digest, remote_meta, fallback):
+    """
+    14.8.20: the NAS copy is the one this device knows about (the base), and yet the save here is an OLDER one: another
+    device wrote the NAS copy, and the save here is still exactly this device's last local backup from before that. It
+    looked like "changed here" and was never asked about, and never uploaded either (push_to_nas: stale_local).
+    """
+    entry = load_conflicts(device_name).get(game_name) or {}
+
+    if entry.get("keep") == "mine":
+        return False
+
+    if OLDER_THAN_SHARED in str(entry.get("why", "")):
+        return True
+
+    if not fallback or not local_digest or remote_meta.get("last_device") in (None, device_name):
+        return False
+
+    own = read_meta(game_dir(Path(fallback), game_name))
+    own_time, remote_time = backup_time(own), backup_time(remote_meta)
+    return bool(own.get("digest") == local_digest and own_time and remote_time and own_time <= remote_time)
+
+
 def settle_one(game, config, platform, choose):
     """
     14.8.12: one remembered conflict. A save laid out differently is settled here (use the shared copy = restore it,
@@ -1529,7 +1554,7 @@ def settle_one(game, config, platform, choose):
     name = game["Name"]
     entry = load_conflicts(device_name).get(name) or {}
 
-    if "laid out" not in str(entry.get("why", "")):
+    if "laid out" not in str(entry.get("why", "")) and OLDER_THAN_SHARED not in str(entry.get("why", "")):
         return pull_now(game, config, platform, choose)
 
     primary, _ = get_roots(settings, platform)
@@ -1597,6 +1622,9 @@ def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
     """Why these files must not become the shared save without asking ("" when they may, or you chose 'keep mine')."""
     if not files or not known or (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine":
         return ""
+
+    if OLDER_THAN_SHARED in str((load_conflicts(device_name).get(game_name) or {}).get("why", "")):
+        return f"is {OLDER_THAN_SHARED}, or was started from an older one, and waits for your choice"      # 14.8.20
 
     if another_games_save(game_name, files, known):
         return "looks like another game's save"
@@ -1793,6 +1821,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             return "conflict"
 
     why = "" if is_fallback else wrong_save(name, device_name, source_files, backup_files, last_device != device_name)
+
+    if not why and not is_fallback and backup_files and base and base == meta.get("digest") and behind_shared(
+            name, device_name, folder_digest(source_files), meta, get_roots(settings, platform)[1]):
+        why = f"is {OLDER_THAN_SHARED}"                     # 14.8.20
 
     if why:                                                 # 14.8.12: e.g. slot00 a file here, a folder in the backup
         log.warning("CONFLICT: this save is laid out differently from the backup or is not this game's: it %s.", why)
@@ -2734,8 +2766,14 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     if has_nas and not nas_digest:
         return "needs_sync"          # an old v12 folder: 'Sync' adopts it once
 
+    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 14.8.20
+
     if nas_digest == local_digest:
         set_base(device_name, game_name, local_digest)
+
+        if chosen:
+            note_conflict(device_name, game_name, None)
+
         return "same"
 
     if nas_digest and nas_digest != base and nas_meta.get("last_device") != device_name:
@@ -2749,7 +2787,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     # and went back over the fetched save at the next game start.
     fetched = nas_digest == base and nas_meta.get("last_device") != device_name
 
-    if has_nas and (nas_digest != base or fetched) and (
+    if has_nas and not (chosen and nas_digest == base) and (nas_digest != base or fetched) and (
             local_time is None or (nas_time is not None and local_time <= nas_time + (0 if fetched else 1))):
         return "stale_local"         # the local copy is OLDER than what is on the NAS - never push it over
 
@@ -2773,6 +2811,10 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     UPLOAD["stage"] = "finishing"
     marker.unlink()
     set_base(device_name, game_name, local_digest)
+
+    if chosen:
+        note_conflict(device_name, game_name, None)
+
     return "pushed"
 
 
@@ -3069,7 +3111,10 @@ def pre_launch_check(game, settings, platform, device_name):
         set_base(device_name, name, remote_digest)
         return True
 
-    if local_files and base == remote_digest:
+    behind = bool(local_files) and base == remote_digest and behind_shared(
+        name, device_name, local_digest, meta, get_roots(settings, platform)[1])
+
+    if local_files and base == remote_digest and not behind:
         log.info("This device has changes that are not backed up yet - they will be backed up after the game.")
         return True
 
@@ -3102,7 +3147,8 @@ def pre_launch_check(game, settings, platform, device_name):
             use_remote = remote_newest > local_newest
             log.info("ConflictPolicy AutoNewest - %s.", "using the cloud save" if use_remote else "keeping this device's save")
         else:
-            why = ("Both devices changed this save since they last synced."
+            why = ("The save on this device is older than the cloud save." if behind else
+                   "Both devices changed this save since they last synced."
                    if both_changed else "A newer save was found in the cloud.")
             message = (f"{name}\n\n{why}\n\n"
                        f"This device ({device_name}):\n  {describe_side(len(local_files), local_size, local_newest)}\n\n"
@@ -3130,6 +3176,7 @@ def pre_launch_check(game, settings, platform, device_name):
     if not use_remote:
         log.info("Keeping this device's save (the cloud copy stays in Versions after the next backup).")
         set_base(device_name, name, remote_digest)
+        keep_mine(device_name, name)                        # 14.8.20: or an unchanged save would never go up
         return True
 
     if not nas_copy_complete(game_folder, remote_files):
@@ -3150,6 +3197,7 @@ def pre_launch_check(game, settings, platform, device_name):
     else:
         log.info("Pulled %d file(s) from %s.", copied, remote_device)
         set_base(device_name, name, remote_digest)
+        note_conflict(device_name, name, None)              # 14.8.20: settled
 
     return True
 
@@ -3660,6 +3708,10 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
         return result, f"pending (upload too slow - was {stage})"
 
     log.info("NAS: %s", status)
+
+    if status == "stale_local":                             # 14.8.20: the save here is an older one: say so and ask
+        log.warning("%s: the save here is %s - not uploaded. Choose in NEEDS YOU / Sync all.", name, OLDER_THAN_SHARED)
+        note_conflict(device_name, name, OLDER_THAN_SHARED)
 
     if status in ("pushed", "same"):
         keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))
@@ -5329,7 +5381,10 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     if local_digest == remote_digest:
         return "uptodate", details
 
-    if local_files and base == remote_digest:
+    details["behind"] = bool(local_files) and base == remote_digest and behind_shared(      # 14.8.20
+        name, device_name, local_digest, read_meta(game_folder), get_roots(settings, platform)[1])
+
+    if local_files and base == remote_digest and not details["behind"]:
         return "local_ahead", details
 
     remote_files = list_files(current, include, exclude)
@@ -5339,6 +5394,9 @@ def analyze_for_pull(game, settings, platform, device_name, root):
 
     if not local_files:
         return "pull", details
+
+    if details["behind"]:
+        return "conflict", details
 
     if base is not None and base == local_digest:
         # Nothing changed HERE since we last synced, so the NAS copy is the other device's newer work (or a restore
@@ -5971,7 +6029,7 @@ def syncall_preview(args, config, platform, primary, fallback):
             elif state == "conflict":
                 policy = game.get("ConflictPolicy") or policy_default
                 what = {"AlwaysLocal": "this device's save is kept", "AutoNewest": "the newer one is taken"}.get(policy, "you are asked")
-                ask_you.append(f"{name}  (both changed: {what})")
+                ask_you.append(f"{name}  ({'older save here' if details.get('behind') else 'both changed'}: {what})")
 
     print()
     print(f"  Sync all preview on {device_name}: {len(games)} game(s) looked at, nothing was changed")
@@ -6075,6 +6133,7 @@ def cmd_syncall(args, config, platform):
     interactive = not getattr(args, "yes", False) and not launched_by_steam()
     results = {"uptodate": 0, "nolocal": 0, "busy": 0}
     uploaded = []
+    later, behind = [], []                                 # 14.8.20
     pulled = []
     conflicts = []
     kept = []
@@ -6111,8 +6170,17 @@ def cmd_syncall(args, config, platform):
 
                 try:
                     result, nas_status = post_game_backup(game, settings, platform, device_name)
-                    log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), name, nas_status)
-                    uploaded.append(name)
+
+                    if nas_status in ("stale_local", "nas_changed") or result == "conflict":      # 14.8.20: refused
+                        log.warning("[%d/%d] %s: NOT uploaded, the shared copy was left alone (%s) - needs your choice",
+                                    number, len(games), name, nas_status)
+                        conflicts.append(name)
+                    elif nas_status.startswith("pending"):
+                        log.warning("[%d/%d] %s: saved here, still to be uploaded (%s)", number, len(games), name, nas_status)
+                        later.append(name)
+                    else:
+                        log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), name, nas_status)
+                        uploaded.append(name)
                 except Exception:
                     log.exception("FAILED to upload %s", name)
                     failed.append(name)
@@ -6137,7 +6205,10 @@ def cmd_syncall(args, config, platform):
                 (pulled if ok else failed).append(name)
                 continue
 
-            # a real conflict: both devices changed it
+            # a real conflict: both devices changed it, or the save here is an older one (14.8.20)
+            if details.get("behind"):
+                behind.append(name)
+
             policy = game.get("ConflictPolicy") or policy_default
 
             if policy == "AlwaysLocal":
@@ -6148,7 +6219,7 @@ def cmd_syncall(args, config, platform):
             if policy == "AutoNewest":
                 use_remote = details["remote_newest"] > (details["local_newest"] or 0)
             elif interactive:
-                message = (f"{name}\n\nBoth devices changed this save.\n\n"
+                message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}\n\n"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
                            f"{len(details['local_files'])} file(s)\n\n"
                            f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
@@ -6186,6 +6257,9 @@ def cmd_syncall(args, config, platform):
     for name in uploaded[:12]:
         log.info("      ^ %s", name)
 
+    if later:
+        log.warning("  Saved here, uploaded later: %d (%s)", len(later), ", ".join(later[:5]))
+
     log.info("  Fetched newer saves: %d", len(pulled))
 
     for name in pulled:
@@ -6195,7 +6269,7 @@ def cmd_syncall(args, config, platform):
         log.info("  Kept this device's save in a conflict: %d (%s)", len(kept), ", ".join(kept[:5]))
 
     if conflicts:
-        log.warning("  NEEDS YOUR DECISION (both changed): %s", "; ".join(conflicts))
+        log.warning("  NEEDS YOUR DECISION (two different saves): %s", "; ".join(conflicts))
         log.warning("  Run  syncall  without --yes, or use Restore (menu E) for each.")
 
     if failed:
@@ -6216,11 +6290,17 @@ def cmd_syncall(args, config, platform):
     except Exception as error:
         log.warning("Could not compare the file rules with the other device (%s).", error)
 
-    for name in conflicts:                                  # 14.8.12: shown at the top of the menus until settled
-        note_conflict(device_name, name, "changed on both devices")
+    remembered = waiting_conflicts(device_name)
 
-    for name in uploaded + pulled + kept:
+    for name in conflicts:                                  # 14.8.12: shown at the top of the menus until settled
+        if name not in remembered:                          # 14.8.20: a backup may have noted the exact reason already
+            note_conflict(device_name, name, OLDER_THAN_SHARED if name in behind else "changed on both devices")
+
+    for name in uploaded + pulled:
         note_conflict(device_name, name, None)
+
+    for name in kept:                                       # 14.8.20: the next upload is your choice, whatever its date
+        keep_mine(device_name, name)
 
     LAST_SYNC["conflicts"] = list(conflicts)
     romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
@@ -8177,7 +8257,7 @@ def pull_now(game, config, platform, choose=None):
         if pick == "mine":
             set_base(device_name, name, details["remote_digest"])
             plog.info("PULLNOW  %s: both changed - this device's save kept", name)
-            note_conflict(device_name, name, None)                                          # 14.8.12
+            keep_mine(device_name, name)                                                    # 14.8.20 (was: forgotten)
             return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
 
         if pick != "nas":
