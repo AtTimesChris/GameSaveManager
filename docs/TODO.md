@@ -697,6 +697,15 @@ holds only two `version.json` files and the user may delete it by hand.
        further (16 November against 7 November): test it in Lichii first. Each recomp has a `<user>.meta` beside the folder: never touch it.
        The user keeps Quiver's cloud saves off.
 
+249. [ ] **Other emulators: saves in more than one place** (read 2026-12-12, nothing changed; the user decides). Old copy = `D:\NAS\emu saves`.
+       - Wii U: Cemu is NOT in the manager. In use (`AppData\Roaming\Cemu\mlc01`) practically no saves; old copy 60 files in 5 games (2021-2022).
+       - PS3: two RPCS3 save folders (`z Emulators\PS3 - RPCS3`, backed up; `Recomp2\Apps\Emu\RPCS3 - PS3 Emu`, not), same size and date now. The old copy
+         has 66 save folders, in use 35; most of the missing ones are BLUS30903-APPDATA16 and up (January-February 2024).
+       - PS4: two ShadPS4 save folders the same way, same size and date now.
+       - 3DS: Citra and Azahar each have their own saves (7 games only in Azahar, 2 only in Citra, a few newer in Citra); both are backed up, not kept in step.
+       - PS1: `Chicken Run (USA)_1.mcd` only in the old copy. PS2: two cards of February 2024 there. GC, Wii, PSP: one place each.
+       - The Deck has a path only for DuckStation, PCSX2 and RetroArch (besides Switch).
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)

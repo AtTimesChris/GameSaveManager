@@ -51,6 +51,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 22:20 — Fortune's Weave everywhere; Pokopia test in Lichii; the other emulators looked at
+**What was done**
+- Fortune's Weave loads in Lichii (user), now in every emulator and on the NAS. Pokopia (Recompia's) in Lichii, both backed up.
+- Read only: where the other systems' saves are, against the old copy: TODO 249.
+
+**Decisions made (and why)**
+- Nothing of the other systems changed: which copy is right is the user's choice.
+
+**Open threads**
+- Does Pokopia load in Lichii? TODO 249: Cemu first (no backup at all), then PS3. Longshot is being built by the user. TODO 244: the link itself.
+
+**Errors**
+- None.
+
 ### 2026-12-12 21:40 — Fortune's Weave test in Lichii; the newer Pokopia save found
 **What was done**
 - Fortune's Weave: the recomp's save (confirmed by the user as the furthest) is in Lichii, both backed up.
