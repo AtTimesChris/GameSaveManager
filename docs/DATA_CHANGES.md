@@ -4,6 +4,14 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-12 04:13 - The three held-back Switch games settled (copies chosen by the user)
+
+**What:** one save in Ryujinx, Eden/Suyu, Citron, Lichii, on the NAS and in the local backup: Super Mario Party Jamboree (the Deck's,
+May 2026; only `bqSaveData` and `bqSaveData2`: the folder also held five files that look like Breath of the Wild's: `0/`, `option.sav`,
+`tracker/`), Zelda Tears of the Kingdom (Eden's, August 2023), 01004AD014BF0000 = Sonic Frontiers (the Deck's, December 2022).
+**Kept:** every replaced copy in the game's NAS `Versions` (`...__PC__Repair-<emulator>` and the old shared copies `...__Deck`).
+**Games.json:** `SwitchUnifyHold` emptied. Copy from before: `Backups/Games.json/Games.json.bak-20261212-041710`.
+
 ## 2026-12-12 03:37 - Switch saves repaired on the PC and the NAS (asked by the user)
 
 **Why:** several Switch saves held another game's files (mixed up on the Deck before 2026-12-09, spread by Sync all).

@@ -51,6 +51,26 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-12 04:30 — Three held-back games settled; why Zelda is empty on the Deck (no program change)
+**What was done**
+- Jamboree, Tears of the Kingdom and Sonic Frontiers the same in every emulator, NAS and local (`docs/DATA_CHANGES.md`); checked again
+  afterwards. `SwitchUnifyHold` is empty.
+- Zelda Echoes: one user profile per emulator on the PC, the save is in the folder of that profile, and its index (`save.meta`) lists all
+  seven slots in all four emulators. Not a profile problem there.
+- The Deck fetched 11 games at 03:57, but not Zelda: its empty save stayed and was reported as "uploaded (stale_local)". The NAS copy is intact.
+
+**Decisions made (and why)**
+- The user chose: Jamboree = Deck, Tears of the Kingdom = Eden, Sonic Frontiers = Deck. No program change before the user agrees (TODO 240).
+- The PC's Zelda looks further than Lichii's old one: 5 hearts against 4 in the index (read from the bytes, not shown in the game).
+
+**Open threads**
+- TODO 240. Until then: do not play Zelda Echoes on the Deck.
+- The user saw Zelda start like a new game: not said on which device. Lichii ran it for 18 seconds at 03:55; ask.
+- PC Backup all at 03:59 went to the LOCAL folder (NAS too slow at that moment) and RomM timed out; RomM answered again at 04:10. Needs a Sync all.
+
+**Errors**
+- Zelda Versions of 2026-12-09 14:31 to 2026-12-12 03:37:28 (most of them) have the Deck's empty index with the PC's slots: they open as a new game.
+
 ### 2026-12-12 03:50 — Switch saves repaired, Lichii added, all Switch emulators in step (14.8.19)
 **What was done**
 - 14.8.19 (`Testing/14.8.19/`): `wrong_save` / `stop_wrong_upload` / `another_games_save`, `EMULATOR_RECORDS`, `keep_copies_in_step(restored=)`,

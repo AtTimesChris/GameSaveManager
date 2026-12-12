@@ -645,12 +645,18 @@ holds only two `version.json` files and the user may delete it by hand.
        as save files: it would copy them into Ryujinx and delete them in Lichii. All three before `SwitchUnify` goes on.
        User decision 2026-12-12: unify on for every Switch game, Lichii added, Arceus files into the Arceus save.
 
-238. [ ] **Three Switch games held back from unify** (`SwitchUnifyHold`), the copies differ and the dates do not decide: Super Mario
+238. [x] (2026-12-12 04:13, chosen by the user: Deck / Eden / Deck) **Three Switch games held back from unify** (`SwitchUnifyHold`), the copies differ and the dates do not decide: Super Mario
        Party Jamboree (Ryujinx = Deck, May 2026 / Lichii, August 2026), Zelda Tears of the Kingdom (Ryujinx = Deck, July 2023 /
        Eden, August 2023 / Lichii, August 2026), 01004AD014BF0000 (Eden = Deck, December 2022 / Lichii, October 2023). Ask
        the user, put the chosen one everywhere, take the ID off the list.
 239. [ ] **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
        were chained with `grep -v`. One script (tests, build, install, compare, tests) that stops at the first failure.
+
+240. [ ] **Sync all says "uploaded" when the upload was refused, and the device stays stuck** (found 2026-12-12, waits for the user's yes).
+       Deck, Zelda Echoes: its base equals the NAS copy, but its game folder holds an empty save, so `analyze_for_pull` says
+       `local_ahead`; `push_to_nas` rightly answers `stale_local`; Sync all still lists it as uploaded and never asks, and
+       `pull_now` refuses too. After playing there, the new game would count as newer work and go over the good one.
+       Fix: `stale_local` becomes a conflict (asked in Sync all, shown in NEEDS YOU) and `pull_now` offers the choice.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
