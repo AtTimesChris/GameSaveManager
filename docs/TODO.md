@@ -435,7 +435,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
        (screenshots or a crash dump inside the save folder).
 154. [x] (14.8.7) **Friendly message on an old Python** (S, item 33): one line naming the Python version needed,
        instead of a traceback.
-155. [ ] **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history
+155. [x] (15.2.0; the backup after it already does nothing when nothing changed) **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history
        and the backup after it is skipped when nothing changed.
 156. [x] (14.8.8) **Restore drill** (S): pick one random game, unpack its newest NAS version into a temporary folder and compare
        it with its record: proves the backups can really be restored.

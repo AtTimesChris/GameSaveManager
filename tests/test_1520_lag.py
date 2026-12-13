@@ -25,4 +25,11 @@ deck(newest[-2]); one = sm.devices_lagging(st, "Windows")
 deck(newest[-3]); two = sm.devices_lagging(st, "Windows")
 report("2 one release behind: nothing; two: named with the count", one == [] and two == [("Deck", newest[-3], 2)], (newest, one, two))
 report("3 Holiday mode: nothing", sm.devices_lagging(dict(st, HolidayMode=True), "Windows") == [])
+from datetime import datetime, timedelta
+import logging
+lines = []; catch = logging.Handler(); catch.emit = lambda r: lines.append(r.getMessage()); sm.plog.addHandler(catch)
+t0 = datetime(2031, 1, 1, 10, 0, 0)
+a = sm.record_session("PC", "G", t0, t0 + timedelta(seconds=5)); b = sm.record_session("PC", "G", t0, t0 + timedelta(seconds=30)); c = sm.record_session("PC", "G", t0, t0 + timedelta(seconds=600))
+e = sm.load_playtime("PC")["G"]; logged = any("SHORT    G ended 5 s" in l for l in lines)
+report("4 a start that ended within 15 s is noted as short and logged; under a minute is not play time; longer is", (a, b, c) == (False, False, True) and e.get("short") == 1 and e["count"] == 1 and e["seconds"] == 600 and logged, (e, logged))
 print("\n".join(res))

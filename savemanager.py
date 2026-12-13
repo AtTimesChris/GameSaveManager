@@ -9411,14 +9411,27 @@ def load_playtime(device_name):
         return {}
 
 
+SHORT_SESSION = 15                                          # seconds
+
+
 def record_session(device_name, game_name, started, ended):
     """
     14.7.6: adds one play session (from the launch wrapper) to State/<device>-playtime.json:
     { game: { "seconds": total, "count": sessions, "last": when it ended, "sessions": [[start, seconds], newest 30] } }.
-    Sessions under a minute are not counted (a launcher that closed at once). Never stops the caller.
+    Sessions under a minute are not counted (a launcher that closed at once); under 15 seconds they are counted as "short"
+    (15.2.0: probably crashed or did not start) and logged as SHORT. Never stops the caller.
     """
     try:
         seconds = int((ended - started).total_seconds())
+
+        if seconds < SHORT_SESSION:                         # 15.2.0 (TODO 155): it probably did not start, or crashed
+            data = load_playtime(device_name)
+            entry = data.setdefault(game_name, {"seconds": 0, "count": 0, "sessions": []})
+            entry["short"] = int(entry.get("short", 0)) + 1
+            entry["last_short"] = ended.isoformat(timespec="seconds")
+            write_json_atomic(playtime_file(device_name), data, ensure_ascii=False)
+            plog.warning("SHORT    %s ended %d s after it started: did it crash or not start?", game_name, seconds)
+            return False
 
         if seconds < 60:
             return False
@@ -10623,6 +10636,9 @@ def show_details(game, settings, platform, device_name, state):
           f"{game_flag(state, game, 'Favourite')} / {game_flag(state, game, 'Hidden')}")
     print(f" Last played here : {state['played'].get(game['Name'], '-')}")
     played = load_playtime(device_name).get(game["Name"], {})          # 14.7.6
+    if played.get("short"):                                 # 15.2.0
+        print(f" Short starts     : {played['short']} ended within {SHORT_SESSION} seconds (crashed or did not start?), last {played.get('last_short', '?').replace('T', ' ')}")
+
     print(f" Play time here   : {human_duration(played.get('seconds', 0))} in {played.get('count', 0)} session(s) "
           f"(counted since 14.7.6, launch option only)")
     print(f" Status           : {play_status(state, game['Name'], played.get('last') or state['played'].get(game['Name']))}")

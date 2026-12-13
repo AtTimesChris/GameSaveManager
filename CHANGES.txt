@@ -13,6 +13,8 @@ GAME SAVE MANAGER - CHANGES
   FIX     PC watcher: a save file dated in the future (a wrong clock) no longer keeps it waiting for ever; it goes on after 10 minutes.
   NEW     At start: a line when another device is two or more versions behind (it may not understand newer backups).
   NEW     Game lists (desktop): [NEEDS YOU] after a game whose save changed in two places.
+  NEW     A game that ends within 15 seconds of its launch is noted (log line SHORT, game Details "Short starts"): it probably
+          crashed or did not start.
   NEW     --timing (e.g. python savemanager.py --timing): how long each step of the start took, to find what is slow. Also in the log.
   NEW     --safe (e.g. python savemanager.py --safe): when something hangs, this one run uses no NAS, no RomM and no shared
           settings; backups go to the local folder. Nothing in your settings is changed.

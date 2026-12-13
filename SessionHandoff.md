@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 12:45 — Short starts (TODO 155)
+**What was done**
+- `record_session`: a session under 15 s counts as "short" in the play-time file and logs `SHORT`; game Details shows it. Check 4 in `tests/test_1520_lag.py`.
+
+**Decisions made (and why)**
+- No change to the backup after it: it already does nothing when the save did not change.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 12:30 — --timing (TODO 187)
 **What was done**
 - `timed(...)` around the start steps (Games.json, tidy, shared settings, NAS version checks); `--timing` prints them and logs `TIMING`. Checks 4-5 in `tests/test_1520_safe.py`.
