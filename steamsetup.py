@@ -160,9 +160,22 @@ def current_profile_files(paths, all_users=False):
     if all_users or len(real) <= 1:
         return real
 
+    account = logged_in_account(real)
+
+    if account is not None:
+        mine = [p for p in real if Path(p).parent.parent.name == account]
+
+        if mine:
+            return mine
+
+    return real
+
+
+def logged_in_account(paths):
+    """15.2.0: the Steam account number (the userdata folder name) logged in last, from config/loginusers.vdf, or None."""
     best = None
 
-    for path in real:
+    for path in paths:
         login = Path(path).parents[3] / "config" / "loginusers.vdf"
 
         try:
@@ -181,13 +194,7 @@ def current_profile_files(paths, all_users=False):
 
         break
 
-    if best is not None:
-        mine = [p for p in real if Path(p).parent.parent.name == best[1]]
-
-        if mine:
-            return mine
-
-    return real
+    return best[1] if best else None
 
 
 def in_gaming_mode(platform):

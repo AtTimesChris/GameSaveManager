@@ -412,6 +412,15 @@ def check_steam(sm, config, platform):
         say("info", "No non-Steam shortcuts file found (fine if you do not use Steam shortcuts on this device)")
         return
 
+    account, mine = steamsetup.logged_in_account(paths), str(sm.load_my_ids().get("SteamUserID", ""))      # 15.2.0 (TODO 152)
+
+    if account and mine and account != mine:
+        say("warn", f"Steam is logged in with account {account}, but your save paths use account {mine} (MyIDs.json)",
+            "Saves of Steam games are looked for in the other account's folder. Logged in with the wrong account? Log in with yours. "
+            "A new account for good? Menu M (My IDs) finds the new number.")
+    elif account and mine:
+        say("ok", "Steam is logged in with the account your save paths use")
+
     here = os.path.normcase(os.path.normpath(str(Path(sm.__file__).resolve())))
     total = 0
     wrong = []

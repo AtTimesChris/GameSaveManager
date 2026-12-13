@@ -429,7 +429,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 150. [x] (14.8.8) **NAS write test before Sync all** (S): write and remove a small test file first, so a share that has become
        read-only is reported once instead of failing game by game.
 151. [x] (14.8.7) **NAS speed in Status** (S): time one small read; "slow" over 500 ms explains slow syncs on the Deck's Wi-Fi.
-152. [ ] **Steam account changed** (S): warn when the Steam user folder in use differs from the one the paths were made
+152. [x] (15.2.0, in the health check) **Steam account changed** (S): warn when the Steam user folder in use differs from the one the paths were made
        for (a new account would make every Steam game look empty).
 153. [x] (14.8.8) **Save grew unusually** (S): like the shrink warning, but for a save that is suddenly ten times bigger
        (screenshots or a crash dump inside the save folder).

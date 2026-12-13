@@ -55,6 +55,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 13:30 — Another Steam account logged in (TODO 152)
+**What was done**
+- `steamsetup.logged_in_account` (taken out of `current_profile_files`, which uses it); `check_steam` in health compares it with MyIDs' SteamUserID.
+  `tests/test_1520_steam.py` (made-up Steam folder).
+
+**Decisions made (and why)**
+- In the health check (and doctor), not at every start: reading Steam's files at start would slow every start.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 13:15 — Status offers fixes (TODO 206, part)
 **What was done**
 - `offer_fixes` after Status in More tools: send waiting backups now; choose between two changed saves. `facts` is now always filled by `status_screen`. Check 5 in `tests/test_1520_json.py`.
