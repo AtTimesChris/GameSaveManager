@@ -381,8 +381,14 @@ def get_roots(settings, platform):
     return primary, fallback
 
 
+SAFE = {"on": False}                                        # 15.2.0 (TODO 172): --safe, this run only
+
+
 def holiday_mode(settings, platform):
-    """Settings.HolidayMode: true (every device) or { "SteamDeck": true } (one device). Default off."""
+    """Settings.HolidayMode: true (every device) or { "SteamDeck": true } (one device). Default off. Always on with --safe."""
+    if SAFE["on"]:
+        return True
+
     value = settings.get("HolidayMode", False)
 
     if isinstance(value, dict):
@@ -5113,7 +5119,7 @@ def romm_auto_sync(settings, platform, games, when=""):
     14.8.6: with 'RommAutoSync' on and this device paired with RomM (RomM.json), syncs the linked games among
     `games` without asking (romm.auto_sync). Anything that goes wrong is only logged: it never stops a launch or a sync.
     """
-    if not settings.get("RommAutoSync", False) or not (SCRIPT_DIR / "RomM.json").is_file():
+    if SAFE["on"] or not settings.get("RommAutoSync", False) or not (SCRIPT_DIR / "RomM.json").is_file():
         return None
 
     try:
@@ -10804,7 +10810,9 @@ def service_menu(config, platform):
         print("=" * 52)
         print(f" Game Save Manager v{__version__}   {device_name} ({platform})")
 
-        if holiday_mode(settings, platform):
+        if SAFE["on"]:
+            print(" SAFE START (--safe): no NAS, no RomM, no shared settings in this run.")
+        elif holiday_mode(settings, platform):
             print(" HOLIDAY MODE: saves stay local. Switch off in G Settings when home, then Y.")
 
         print("=" * 52)
@@ -11143,7 +11151,10 @@ _MISSING = object()
 
 
 def shared_enabled(settings, platform):
-    """Settings.SharedConfig: true (default), false, or { "SteamDeck": false } for one device."""
+    """Settings.SharedConfig: true (default), false, or { "SteamDeck": false } for one device. Off with --safe."""
+    if SAFE["on"]:
+        return False
+
     value = settings.get("SharedConfig", True)
 
     if isinstance(value, dict):
@@ -11817,6 +11828,8 @@ def run():
     parser = argparse.ArgumentParser(description=f"Game Save Manager v{__version__}")
     parser.add_argument("--os", choices=["Windows", "SteamDeck", "Linux"],
                         help="pretend to be another device (for testing)")
+    parser.add_argument("--safe", action="store_true",
+                        help="when something hangs: this run uses no NAS, no RomM and no shared settings (like Holiday mode, nothing is changed)")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("list", help="list games and their paths on this device").set_defaults(func=cmd_list)
@@ -12023,6 +12036,10 @@ def run():
 
     args = parser.parse_args()
     platform = args.os or detect_platform()
+    SAFE["on"] = bool(getattr(args, "safe", False))
+
+    if SAFE["on"]:
+        print("SAFE START: this run uses no NAS, no RomM and no shared settings. Backups go to the local folder. Start without --safe to go back.")
 
     # A menu started from a Steam shortcut (or from the Konsole it opens) inherits Steam's game variables, which
     # would make every question answer itself with "nothing" and the window close at once. Only a game launch keeps them.

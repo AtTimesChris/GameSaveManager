@@ -77,5 +77,6 @@
 {"id": "13h.4", "where": "any", "say": "status --json", "see": "command: status +args: .*--json", "after": "15.2.0"},
 {"id": "13h.5", "where": "PC", "say": "? on the main menu", "ask": "Does ? on the main menu explain every letter clearly?", "topic": "Menus"},
 {"id": "13h.6", "where": "PC", "say": "The start says the Deck is behind", "ask": "When the Deck was two or more versions behind, did the PC's menu say so at start?", "topic": "Devices"},
+{"id": "13h.8", "where": "any", "say": "--safe start", "see": "command: .*args: .*--safe", "after": "15.2.0"},
 {"id": "13h.1", "where": "Deck", "say": "Only if you use launchgroup: Exit game still backs the group up", "see": "WATCHED +Group - .*(backed_up|unchanged)", "after": "15.2.0"}
 ]

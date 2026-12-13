@@ -13,6 +13,8 @@ GAME SAVE MANAGER - CHANGES
   FIX     PC watcher: a save file dated in the future (a wrong clock) no longer keeps it waiting for ever; it goes on after 10 minutes.
   NEW     At start: a line when another device is two or more versions behind (it may not understand newer backups).
   NEW     Game lists (desktop): [NEEDS YOU] after a game whose save changed in two places.
+  NEW     --safe (e.g. python savemanager.py --safe): when something hangs, this one run uses no NAS, no RomM and no shared
+          settings; backups go to the local folder. Nothing in your settings is changed.
   NEW     ? on the main menu: one line on what each letter does.
   Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py and this file.
 

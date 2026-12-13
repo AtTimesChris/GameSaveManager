@@ -462,7 +462,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 169. [x] (14.8.8) **Weekly play report** (S): `playtime --week` / `--month`.
 170. [x] (14.8.8) **Pinned versions list** (S): every pinned version of every game in one list.
 171. [ ] **Dates in your own format** (S): one setting for day/month order and 12/24 hours.
-172. [ ] **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs.
+172. [x] (15.2.0) **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs.
 
 ### Backups and space
 173. [x] (14.8.8) **Exclude suggestions** (S): `testrules` points out large files that look like logs, shader caches or crash

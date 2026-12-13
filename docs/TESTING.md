@@ -322,6 +322,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13h.5 | Desktop main menu, type `?` | One line for each letter on the screen. Is any of them unclear? |
 | 13h.6 | Start the PC's menu while the Deck still runs an older version (two releases behind) | A line: "Deck still runs ..., N versions behind". |
 | 13h.7 | While NEEDS YOU lists a game: desktop menu > A All games | That game has `[NEEDS YOU]` after its name. |
+| 13h.8 | `python savemanager.py --safe` | "SAFE START" at the top; the menu opens at once even with the NAS switched off. |
 | 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
 
 ## 14. Holiday mode (low priority)

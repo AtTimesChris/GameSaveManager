@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 12:15 — --safe start (TODO 172)
+**What was done**
+- `SAFE["on"]` from `--safe`: `holiday_mode` is true, `shared_enabled` false, RomM auto sync off, for that run only. `tests/test_1520_safe.py`.
+
+**Decisions made (and why)**
+- Built on Holiday mode, which already keeps every NAS path away (`get_roots`): one rule, no second list of places to skip.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 12:00 (second overnight part, the user asked to go on) — [NEEDS YOU] in game lists (TODO 202, part); 178 already there
 **What was done**
 - `MENU_NEEDS`, filled by the main menu; `marks()` adds [NEEDS YOU]. Check 6 in `tests/test_1520_jump.py`. TODO 178 marked done (`versions` shows the device).
