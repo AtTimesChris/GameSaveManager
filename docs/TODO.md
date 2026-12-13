@@ -475,7 +475,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 178. [ ] **Backup history per device** (S): which device made each of the last ten backups of a game.
 
 ### Emulators
-179. [ ] **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
+179. [x] (already there: `switch` lists unnamed title IDs and names them; found 2026-12-13) **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
        to name them.
 180. [ ] **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
 181. [ ] **PCSX2 Folder card vs file card** (M): warn when the PC and the Deck use different PCSX2 card types for the
@@ -485,7 +485,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 
 ### Devices and NAS
 184. [x] (14.8.8) **`devices` command** (S): each device, its version, when it last synced and when it last backed up.
-185. [ ] **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
+185. [x] (15.2.0) **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
        behind.
 186. [x] (14.8.8) **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
 187. [ ] **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).

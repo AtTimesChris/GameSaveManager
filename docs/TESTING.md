@@ -320,6 +320,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13h.3 | Desktop menu > a game list (All games), type `zel` | The list jumps to the page with the first Zelda game. |
 | 13h.4 | `python savemanager.py status --json` | One block of JSON with version, NAS, waiting uploads and `problems`; nothing else printed. |
 | 13h.5 | Desktop main menu, type `?` | One line for each letter on the screen. Is any of them unclear? |
+| 13h.6 | Start the PC's menu while the Deck still runs an older version (two releases behind) | A line: "Deck still runs ..., N versions behind". |
 | 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
 
 ## 14. Holiday mode (low priority)

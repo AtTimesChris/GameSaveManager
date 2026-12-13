@@ -52,6 +52,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 04:15 (overnight run) — The other device behind (TODO 185); 179 was already there
+**What was done**
+- `devices_lagging`: at the start of the menu, a line for each other device two or more releases (counted in CHANGES.txt) behind. `tests/test_1520_lag.py`.
+- TODO 179 marked done: `switch` already lists title IDs without a name and offers to name them.
+- TODO 91 / 188 (`NasConnect.bat`) left: it says "ask"; the question is in the overnight status file.
+
+**Decisions made (and why)**
+- Counted in releases, not in version numbers, so 14.8.21 -> 15.0.0 counts as one.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 04:00 (overnight run) — ? on the main menu (TODO 166, part)
 **What was done**
 - `MENU_HELP` + `menu_help`; `?` on the desktop main menu. `tests/test_1520_help.py` checks that every letter on the screen has a line, and no other.

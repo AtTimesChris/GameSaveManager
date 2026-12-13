@@ -11373,6 +11373,30 @@ def note_version_on_nas(settings, platform, primary=None):
         pass
 
 
+def devices_lagging(settings, platform, minimum=2):
+    """15.2.0 (TODO 185): [(device, version, how many releases behind)] of the other devices that are at least 'minimum' behind,
+    counted with the versions in CHANGES.txt. Reads only; [] when the NAS cannot be reached."""
+    primary, _ = get_roots(settings, platform)
+
+    if not primary or holiday_mode(settings, platform) or not reachable(primary):
+        return []
+
+    try:
+        releases = set(re.findall(r"^(\d+\.\d+\.\d+)\s*$", (SCRIPT_DIR / "CHANGES.txt").read_text(encoding="utf-8", errors="replace"), re.M))
+    except OSError:
+        return []
+
+    found = []
+
+    for device, version, _ in other_device_versions(settings, platform, primary):
+        behind = len([r for r in releases if version_key(version) < version_key(r) <= version_key(__version__)])
+
+        if behind >= minimum:
+            found.append((device, version, behind))
+
+    return found
+
+
 def other_device_versions(settings, platform, primary):
     """[(device, version, when)] from the other devices' version.json files."""
     found = []
@@ -12081,6 +12105,9 @@ def run():
 
             if newer:
                 print(f"\n*** Version {newer[0]} is on the NAS (you have {__version__}). Press U to install it. ***")
+
+            for other, version, behind in devices_lagging(config.get("Settings", {}), platform):          # 15.2.0
+                print(f"*** {other} still runs {version}, {behind} versions behind this one: start the manager there and press U. ***")
         except Exception:
             pass
 
