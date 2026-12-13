@@ -28,6 +28,9 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
 
 ### Waiting on the user
+00. **Overnight 2026-12-13 (branch `overnight/2026-12-13`, not merged, not pushed, not installed):** install with
+   `tools/release.py --install` (morning report in `Testing/OVERNIGHT_STATUS.md`), try TESTING 13g and 13h, then merge and push.
+   Answer: write or drop `NasConnect.bat` (TODO 91 / 188).
 0. **TESTING 13c (14.8.12):** settle Donkey Kong on the Deck (keep the Deck's save), decide which Zelda save is real,
    run `steamsetup` on the Deck so emulator games go through the launch option (14.8.13: `--group Emulators`, or G
    in the first question, to do only those).
