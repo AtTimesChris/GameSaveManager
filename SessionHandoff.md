@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 11:00 — /check-testing: 51 of 66, one failed (13e.5), cause found, nothing changed
+**What was done**
+- Passed by the user: 13e.4, 13e.6, 13e.7, 13e.8, 13f.4. Failed: 13e.5 (play in one emulator, carry on in another).
+
+**Decisions made (and why)**
+- None: the user agrees on the way first.
+
+**Open threads**
+- Cause of 13e.5 (evidence): Mario + Rabbids Kingdom Battle was saved in Lichii at 00:10, no launch, backup or sync through the manager after it, so Ryujinx has
+  the older save. All other 27 games in both emulators are the same. Ways: Steam shortcuts through the manager (TODO 257), Sync all in between, the watcher (TODO 255).
+  Not known: which game the user tried.
+
+**Errors**
+- None.
+
 ### 2026-12-13 10:30 — iPhone updated, Melee settled, A Link to the Past found, saves documented
 **What was done**
 - The user's tests: Fortune's Weave and Pokopia saved in the recomp, Bloodborne in ShadPS4: brought in step and on the NAS. Minish Cap right in both programs.
