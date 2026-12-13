@@ -4,6 +4,14 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-13 - Saves that no program used were adopted (asked by the user); nothing replaced in a game folder
+
+**Switch, 18 titles** in Lichii, the other yuzu-type folders, (two also) Ryujinx, the NAS and local: 13 the Deck had (01002B00111A2000, 010036E00FB20000, Pokemon Mystery
+Dungeon DX, 010040E0116B8000, 0100410016E82000, 010043B013C5C000, Bayonetta 3, 01005EA01C0FC000, 01009FB016286000, 0100C2500FC20000, 0100CC80140F8000,
+0100CD801CE5E000, 0100E21011446000) and 5 of old copies (Axiom Verge, 0100646009FBE000, Breath of the Wild, Mario Party Superstars, Brilliant Diamond: 4 minutes).
+The NAS copy of Mario Party Superstars also held a new game of Xenoblade 2; it is in that game's `Versions`.
+**RetroArch, 15 new files** from the iPhone (only read): GoldenEye, Majora's Mask, Donkey Kong Country, 12 DS games. Undo = remove these files / folders.
+
 ## 2026-12-13 - iPhone (Manic Emu) saves updated; Melee = Dolphin's; A Link to the Past on the PC (asked by the user)
 
 **iPhone folder in iCloud:** Chrono Trigger, Zelda 1 and Crystal Clear from RetroArch; Daxter slot 2 added from PPSSPP; Majora's Mask 3D, Fire Emblem Fates and

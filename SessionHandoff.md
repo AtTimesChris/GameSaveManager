@@ -51,6 +51,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 12:30 — Abandoned saves adopted; the PC watcher planned as the next feature
+**What was done**
+- All catalogued saves checked for titles without a save in use and for files in the wrong game's folder: TODO 259, `docs/DATA_CHANGES.md`.
+- `docs/WATCHER_PLAN.md`. Scripts: `Testing/save-tools/orphans.py`, `handheld.py`, `adopt.py`.
+
+**Decisions made (and why)**
+- User: the watcher is next. The user opened the emulators directly, which explains 13e.5.
+
+**Open threads**
+- The three questions in the watcher plan; 15.0.1 (launch waits for recomps, names for three games) is its first step.
+
+**Errors**
+- The check script reported 13 failures: only the "last synced" mark was missing for games that were already right on the NAS; set, 18 of 18 the same.
+
 ### 2026-12-13 11:00 — /check-testing: 51 of 66, one failed (13e.5), cause found, nothing changed
 **What was done**
 - Passed by the user: 13e.4, 13e.6, 13e.7, 13e.8, 13f.4. Failed: 13e.5 (play in one emulator, carry on in another).

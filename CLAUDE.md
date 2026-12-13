@@ -110,6 +110,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 | Which tests are done, failed or open: run `python -B -I tools/check_testing.py` (skill `/check-testing`), never read the logs by hand; a new feature adds its lines to `docs/testing_checks.json` | `docs/TEST_RESULTS.json` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
+| The PC watcher: the next feature, how to build it | `docs/WATCHER_PLAN.md` |
 | How to read a save and tell which copy is further (PS2 / PS1 cards, Switch, 3DS, GB ...); scripts in `Testing/save-tools/` | `docs/SAVE_FORMATS.md` |
 | Every save folder on this PC, old leftovers, where the lost saves were (git-ignored, never commit) | `Save folders.md` |
 | RomM link (calls, steps, open decisions) | `docs/ROMM_PLAN.md` |

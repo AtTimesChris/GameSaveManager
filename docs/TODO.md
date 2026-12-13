@@ -738,15 +738,19 @@ holds only two `version.json` files and the user may delete it by hand.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
 
-255. [ ] (user 2026-12-13: wanted, but not yet) **Keep in step, next:** a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
+255. [ ] **NEXT (user, 2026-12-13): the PC watcher, 15.1.0.** How to build it: `docs/WATCHER_PLAN.md` (three questions for the user first). a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
        background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Not linked yet: Banjo,
        Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).
 256. [x] (2026-12-13, written with a backup; the user tries them on the phone) **The iPhone was behind** in: Chrono Trigger, Crystal Clear, Zelda 1, Daxter, Majora's Mask 3D, Fire Emblem Fates, Ultimate NES Remix.
 
-257. [ ] **Steam shortcuts that go past the manager** (2026-12-13): 10 of 763 on the PC start through it. The recomps and Lichii do not, so keep in step runs only at
+257. [ ] (the user knows main menu > L; for a recomp choose the `Switch - ...` entry) **Steam shortcuts that go past the manager** (2026-12-13): 10 of 763 on the PC start through it. The recomps and Lichii do not, so keep in step runs only at
        the next backup or Sync all. Set up the chosen ones (`O` > P; Steam restarts): Xenoblade 2 Recomp, Lichii Ocarina, Dusklight ... Wrong targets seen:
        "Fire Emblem: Fortune's Weave" (old folder, no exe there), "Twilight Princess Dusklight" (old Quiver). Waits for the user's list.
 258. [ ] **Old save folders** (`Save folders.md`, about 2 GB): the user decides what may go; nothing is deleted by Claude.
+
+259. [x] (2026-12-13) **No save left behind:** every Switch title found in any copy now has a save in use (18 added); the 15 games only the iPhone had are in RetroArch.
+       Already furthest: PS1 (the PC's cards hold all slots of the iPhone's and more). Not decided, not readable: Ghost Trick, Mario RPG, Apotris.
+       Not taken: Crash Bandicoot, Symphony of the Night, Rayman 2 and MGS VR of the iPhone (empty cards), N64 Ocarina of the iPhone (no save in it).
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
