@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 13:00 — Z = again on the main menu (TODO 164)
+**What was done**
+- The main menu remembers the last letter (not Q, Z, ?, or a game number); Z does it again, shown as "Z Again (R)". Check 3 in `tests/test_1520_help.py`.
+
+**Decisions made (and why)**
+- Z: one of the free letters (J, V, W, Z); only for this run, nothing stored.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 12:45 — Short starts (TODO 155)
 **What was done**
 - `record_session`: a session under 15 s counts as "short" in the play-time file and logs `SHORT`; game Details shows it. Check 4 in `tests/test_1520_lag.py`.

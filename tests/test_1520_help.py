@@ -22,4 +22,10 @@ for osname in ("Windows", "SteamDeck"):
     explained = set(re.findall(r"^  ([A-Z?])  ", helped, re.M))
     report(f"1 {osname}: every letter on the screen is explained, and only those", letters and letters == explained, (sorted(letters), sorted(explained)))
     report(f"2 {osname}: the help lines fit (at most 150 characters, wrapped by the window)", all(len(l) <= 150 for l in helped.splitlines()), max(map(len, helped.splitlines())))
+answers, out, ran = ["r", "", "z", "", "?", "", "q"], io.StringIO(), []
+sm.ask = lambda prompt="": answers.pop(0) if answers else "q"
+sm.cmd_recent = lambda *a: ran.append("r") or 0
+with contextlib.redirect_stdout(out): sm.service_menu(sm.expand_games(sm.load_config(), osname), osname)
+text = out.getvalue()
+report("3 Z does the last letter again, and then it is on the screen and in the help", ran == ["r", "r"] and "Z Again (R)" in text and "  Z  Again" in text, (ran, text[-600:]))
 print("\n".join(res))

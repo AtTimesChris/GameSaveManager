@@ -10823,12 +10823,13 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
     "d": "Dashboard: old backups, uploads still waiting, space used.", "k": "Health check (also: doctor): program files, NAS, clock, space, what to do about each problem.",
     "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: everything else, grouped by what it is for.",
+    "z": "Again: does the last letter you chose once more (shown after the first one).",
     "q": "Quit.", "?": "This list."}
 
 
-def menu_help(platform, primary, waiting):
+def menu_help(platform, primary, waiting, last=None):
     """The lines of '?': only the letters this screen shows."""
-    shown = [k for k in MENU_HELP if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows")]
+    shown = [k for k in MENU_HELP if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows") and (k != "z" or last)]
     return [f"  {k.upper()}  {MENU_HELP[k]}" for k in shown] + ["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."]
 
 
@@ -10837,6 +10838,7 @@ def service_menu(config, platform):
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
     games = config["Games"]
+    last = None                                             # 15.2.0 (TODO 164): Z does it again
 
     while True:
         state = load_menu_state(device_name)
@@ -10887,15 +10889,21 @@ def service_menu(config, platform):
         print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
         print(f" Set up    : N Add a game   M My IDs   G Settings   O Steam setup   L Steam launch line"
               + ("   I Desktop icon" if platform != "Windows" else ""))
-        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help")
+        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help"
+              + (f"   Z Again ({last.upper()})" if last else ""))
         print(f" ({len(visible)} games on this device, {len(games) - len(here)} have no save path here)")
         choice = ask("\nSelect (number or letter): ").strip().lower()
         picked = None
 
+        if choice == "z" and last:
+            choice = last
+        elif len(choice) == 1 and choice in MENU_HELP and choice not in "qz?":
+            last = choice
+
         if choice in ("q", ""):
             return 0
         elif choice == "?":
-            print("\n" + "\n".join(menu_help(platform, primary, waiting_choice)))
+            print("\n" + "\n".join(menu_help(platform, primary, waiting_choice, last)))
             ask("\nPress Enter to continue...")
         elif choice.isdigit() and 1 <= int(choice) <= len(numbered):
             picked = numbered[int(choice) - 1]

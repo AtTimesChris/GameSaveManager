@@ -452,7 +452,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 
 ### Everyday use
 163. [x] (15.2.0) **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
-164. [ ] **Repeat last action** (S): one key in the main menu that runs the last command again.
+164. [x] (15.2.0: Z) **Repeat last action** (S): one key in the main menu that runs the last command again.
 165. [x] (14.8.8) **`search <text>`** (S): find a game by part of its name, title ID or game code across Games.json,
        SwitchTitles, RomM links and the backup folders.
 166. [~] (15.2.0: the main menu; the other menus say enough on their own lines) **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
