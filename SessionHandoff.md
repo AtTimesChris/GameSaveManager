@@ -51,6 +51,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 13:30 — The watcher: drafted too early, put away; documents complete
+**What was done**
+- Claude took the user's answers for the go-ahead and started to build; the user stopped it. Checked: 15.0.0 untouched, 505/505, nothing installed, no package, no start
+  with Windows. The draft and its test are in `Testing/15.1.0/`; `tests/run_all.py` put back.
+- `docs/WATCHER_PLAN.md`: decisions, the draft and its state, the steps to finish it. TODO 255, 259.
+
+**Decisions made (and why)**
+- User: start with Windows yes, fetch while idle yes, notices only for problems. Build later, when told.
+- User: Ghost Trick and Dead Cells are played on PC; Mario RPG (SNES) from scratch; Apotris does not matter.
+
+**Open threads**
+- Build 15.1.0 when the user says so. Until then: launch option (L), or Sync all between two programs.
+
+**Errors**
+- An answer to a design question is not an order to build: ask "shall I build it now?" separately.
+
 ### 2026-12-13 12:30 — Abandoned saves adopted; the PC watcher planned as the next feature
 **What was done**
 - All catalogued saves checked for titles without a save in use and for files in the wrong game's folder: TODO 259, `docs/DATA_CHANGES.md`.

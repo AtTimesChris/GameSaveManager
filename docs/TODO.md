@@ -738,7 +738,9 @@ holds only two `version.json` files and the user may delete it by hand.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
 
-255. [ ] **NEXT (user, 2026-12-13): the PC watcher, 15.1.0.** How to build it: `docs/WATCHER_PLAN.md` (three questions for the user first). a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
+255. [ ] **NEXT (user, 2026-12-13): the PC watcher, 15.1.0.** Planned, the three questions answered, a draft with tests
+       is in `Testing/15.1.0/`; NOT installed. Build it only when the user says so: `docs/WATCHER_PLAN.md`, "Steps when the user says build it". It also holds the fix for
+       recomps with their own launcher (Longshot, Recompia: `launch` may back up too early) and search names for games called by a number. a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
        background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Not linked yet: Banjo,
        Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).
 256. [x] (2026-12-13, written with a backup; the user tries them on the phone) **The iPhone was behind** in: Chrono Trigger, Crystal Clear, Zelda 1, Daxter, Majora's Mask 3D, Fire Emblem Fates, Ultimate NES Remix.
@@ -749,7 +751,7 @@ holds only two `version.json` files and the user may delete it by hand.
 258. [ ] **Old save folders** (`Save folders.md`, about 2 GB): the user decides what may go; nothing is deleted by Claude.
 
 259. [x] (2026-12-13) **No save left behind:** every Switch title found in any copy now has a save in use (18 added); the 15 games only the iPhone had are in RetroArch.
-       Already furthest: PS1 (the PC's cards hold all slots of the iPhone's and more). Not decided, not readable: Ghost Trick, Mario RPG, Apotris.
+       Already furthest: PS1 (the PC's cards hold all slots of the iPhone's and more). Settled by the user: Ghost Trick and Dead Cells (0100646009FBE000) are played on PC now, SNES Mario RPG starts from scratch, Apotris has no progress.
        Not taken: Crash Bandicoot, Symphony of the Night, Rayman 2 and MGS VR of the iPhone (empty cards), N64 Ocarina of the iPhone (no save in it).
 
 ## Ideas offered, not agreed

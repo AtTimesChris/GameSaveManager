@@ -1,7 +1,7 @@
 # PC watcher: how to build it (next feature, planned as 15.1.0)
 
-Asked for by the user 2026-12-13 as the NEXT thing to build (TODO 255). Nothing of it exists yet. The Deck's `launchwatch` (14.8.17) is something else: it
-belongs to one launch and ends with it.
+Asked for by the user 2026-12-13 as the NEXT thing to build (TODO 255). **Not built into the program: do not install or switch it on until the user says
+"build it".** A draft exists (see "The draft" below). The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
 
 ## What it is for
 
@@ -12,11 +12,11 @@ what `launch` does after a game: keep in step, then back up, then the NAS.
 **What it cannot do:** fetch a newer save from the Deck BEFORE a game that was opened directly; the game is already reading its save then. Two answers:
 fetch while nothing is open (below), and keep telling the user that the launch option (main menu > L) is the complete way.
 
-## Decisions to ask the user first
+## Decided by the user (2026-12-13)
 
-1. May it start with Windows? Proposed: a shortcut in the user's own Startup folder (no administrator, removed by deleting it). Not a service, not a scheduled task.
-2. May it fetch newer saves from the NAS while no game is open (at start, then every 30 minutes)? Only the safe cases, like `syncall --yes`.
-3. A notice in the corner after each save, only for problems, or never?
+1. It may start with Windows: a shortcut in the user's own Startup folder (no administrator, removed by deleting it). Not a service, not a scheduled task.
+2. It may fetch newer saves from the NAS while no game is open. Only when just one side changed.
+3. A notice in the corner only for problems and for saves that need a choice. Not after each save.
 
 ## Design
 
@@ -40,13 +40,40 @@ fetch while nothing is open (below), and keep telling the user that the launch o
 - **Log:** `PCWATCH started`, `PCWATCH <program> closed: <game> in step, backed up`, `PCWATCH problem: ...` in the program log; one line per event, nothing per look.
 - **NAS away or slow:** the backup goes to the local folder as always; tried again by the next Sync all.
 
-## Steps
+## The draft (`Testing/15.1.0/`, git-ignored, only on this PC)
 
-1. 15.0.1 first: `launch` waits for the programs of the step group as well (Longshot, Recompia), and names for 0400486024DEC000 (Ocarina of Time),
-   0400A3A01EE4C000 (Pokopia), 04007EF01F8AE000 (Fortune's Weave), so L finds them. This is needed by the watcher too.
-2. `pcwatch.py` with the looking part replaceable (a function that returns names), so tests need no real program.
-3. `--once` and the tests, then `--install` / `--remove`, status line in Status, settings, menus.
-4. A week with only the log (setting `PcWatch: "log"`): compare what it would have done with what happened, then switch it on.
+| File | What |
+|---|---|
+| `pcwatch.py` | the watcher, complete: program list, sessions, quiet saves, fetch, notice, install / remove / status, one at a time (a Windows mutex) |
+| `patch151.py` | makes the 15.1.0 `savemanager.py` and `CHANGES.txt` from 15.0.0 ones put in that folder (run from the project folder) |
+| `savemanager.py`, `instep.py`, `CHANGES.txt` | the result of that patch |
+| `test_1510.py` | 25 checks with an invented program list and clock |
+
+State on 2026-12-13: 24 of 25 checks passed. The last one (11b) was wrong in the test itself: two invented saves had the same length and date, which the
+fingerprint cache takes for one file; the test was corrected but NOT run again. The whole suite was never finished with the draft. Nothing was installed.
+
+Different from the first plan, and why:
+- One release 15.1.0 instead of 15.0.1 first: the launch part is small and shares the code (`step_groups_of`).
+- The three games are NOT renamed. The folder on the NAS carries the name, so a rename would leave the backups and the Deck behind. `SWITCH_ALSO` holds names
+  that are only searched and shown; L finds "Ocarina" and still writes `Switch - 0400486024DEC000`.
+- One at a time by a Windows mutex, not by a lock file: nothing is left over after a crash or a restart.
+- Fetching looks only at games whose NAS record was written by another device, then uses `pull_now`. A whole Sync all every 30 minutes would load the NAS
+  (the first one took 9 minutes on 2026-12-12).
+- A launcher and its game that close together are ONE session (the draft first backed up twice; fixed and tested).
+
+## Steps when the user says "build it"
+
+1. If 15.0.0 changed meanwhile: copy the new `savemanager.py`, `instep.py` and `CHANGES.txt` into `Testing/15.1.0/`, run `patch151.py`. It stops at the first place that
+   does not fit any more.
+2. Copy `test_1510.py` to `tests/`, add `"pcwatch.py"` to `FILES` in `tests/run_all.py`. Run that test, then the whole suite on a test build. Only go on at 0 failed.
+3. Build the package, install with Upgrade, compare, run the suite on the installed files.
+4. Try it by hand first, without the Windows start: `python savemanager.py pcwatch`, open and close a game, read the `PCWATCH` lines in the program log.
+   Look at its load in Task Manager.
+5. Ask the user, then `python savemanager.py pcwatch --install`. Run it in the user's own terminal: a program started inside the Claude app may get its own copy
+   of AppData, and the shortcut would not be seen by Windows.
+6. `docs/TESTING.md` (section 13g), `docs/testing_checks.json`, README, CLAUDE.md, COMMANDS.md, ARCHITECTURE.md, journal; commit and push.
+
+Not built, could be added: a log-only week (`PcWatch: "log"`).
 
 ## Tests (`tests/test_1510.py`, synthetic names and folders only)
 
