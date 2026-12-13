@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 15.0.0
+# CLAUDE.md — Game Save Manager 15.1.0
 
-Program version: `__version__` in `savemanager.py` (15.0.0). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (15.1.0). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -54,7 +54,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
 - `savemanager.py` (~9,400 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam
-  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py` receive the main
+  launch wrapper, upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py` receive the main
   module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix
   (`Source` / `SourceSteamDeck`).
@@ -83,6 +83,10 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 - Keep in step (`instep.py`, 15.0.0): `Settings.StepGroups` links folders or files of one game on this device (emulators, recomps). The base
   fingerprint in `State/<device>-instep.json` decides which copy changed, never the date; unsure = ask (`step_waiting`, NEEDS YOU). Called only
   through `step_now` (before / after a game, backup, Sync all, end of `apply_restore`). `Save folders.md` (git-ignored) lists every folder.
+- PC watcher (`pcwatch.py`, 15.1.0; setting `PcWatch`, off until `pcwatch --install`): compares program names only, starts `savemanager.py` for the
+  work, and leaves a game to `launch` while its launch lock is in use. Everything outside is handed into `Watcher(...)`: test it with an invented list.
+- Work that writes saves or backups from a new place takes `save_turn("backup")` / `save_turn("instep")` (15.1.0; `@in_turn` on the commands): two
+  programs of this folder never do it at once. Never hold a turn while a game runs.
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - Steam: only the profile logged in last (`steamsetup.current_profile_files`, loginusers.vdf); never every
@@ -110,7 +114,7 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 | Which tests are done, failed or open: run `python -B -I tools/check_testing.py` (skill `/check-testing`), never read the logs by hand; a new feature adds its lines to `docs/testing_checks.json` | `docs/TEST_RESULTS.json` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
-| The PC watcher: the next feature, how to build it | `docs/WATCHER_PLAN.md` |
+| The PC watcher: how it works, what is left to do by hand | `docs/WATCHER_PLAN.md` |
 | How to read a save and tell which copy is further (PS2 / PS1 cards, Switch, 3DS, GB ...); scripts in `Testing/save-tools/` | `docs/SAVE_FORMATS.md` |
 | Every save folder on this PC, old leftovers, where the lost saves were (git-ignored, never commit) | `Save folders.md` |
 | RomM link (calls, steps, open decisions) | `docs/ROMM_PLAN.md` |

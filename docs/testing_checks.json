@@ -64,5 +64,12 @@
 {"id": "13f.1", "where": "PC", "say": "Keep emulators and recomps in step, by hand", "see": "TOOL +instep|command: instep", "after": "15.0.0"},
 {"id": "13f.2", "where": "PC", "say": "A save made in a recomp reaches the emulator", "see": "INSTEP +.*(Recomp|Longshot|ReTri|Recompia|fefw).* -> the others", "after": "15.0.0"},
 {"id": "13f.3", "where": "PC", "say": "A save made in Lichii reaches the recomp", "see": "INSTEP +.*: Lichii -> the others", "after": "15.0.0"},
-{"id": "13f.4", "where": "PC", "say": "Bloodborne in ShadPS4 and Minish Cap in RetroArch / Picori", "ask": "Do Bloodborne (ShadPS4) and Minish Cap (RetroArch and Project Picori) open with the same save?", "topic": "Keep in step"}
+{"id": "13f.4", "where": "PC", "say": "Bloodborne in ShadPS4 and Minish Cap in RetroArch / Picori", "ask": "Do Bloodborne (ShadPS4) and Minish Cap (RetroArch and Project Picori) open with the same save?", "topic": "Keep in step"},
+{"id": "13g.1", "where": "PC", "say": "pcwatch in a window: a game opened outside the program is backed up after it closed", "see": "PCWATCH +\\S.*: .* backed up", "after": "15.1.0"},
+{"id": "13g.2", "where": "PC", "say": "With the watcher: save in Lichii, close it, open the recomp", "ask": "With the watcher running: after saving in an emulator you opened directly, did the recomp or other emulator carry on from there?", "topic": "PC watcher"},
+{"id": "13g.3", "where": "PC", "say": "Leave Lichii open for 6 minutes after saving", "see": "PCWATCH +.* is still open, its save has rested", "after": "15.1.0"},
+{"id": "13g.4", "where": "PC", "say": "A start through the launch option is left to it", "see": "PCWATCH +.*started through the program, nothing to do", "after": "15.1.0"},
+{"id": "13g.5", "where": "PC", "say": "pcwatch --install", "see": "PCWATCH +starts with Windows from now on", "after": "15.1.0"},
+{"id": "13g.6", "where": "PC", "say": "Restart Windows: the watcher runs, no visible load", "ask": "After restarting Windows, does Status say the PC watcher is running, and does Task Manager show no load for pythonw.exe?", "topic": "PC watcher"},
+{"id": "13g.7", "where": "PC", "say": "A save of the Deck arrives while the PC is idle", "see": "PCWATCH +.*: Fetched the save from", "after": "15.1.0"}
 ]

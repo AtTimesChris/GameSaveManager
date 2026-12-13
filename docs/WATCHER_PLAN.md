@@ -1,7 +1,7 @@
-# PC watcher: how to build it (next feature, planned as 15.1.0)
+# PC watcher (15.1.0)
 
-Asked for by the user 2026-12-13 as the NEXT thing to build (TODO 255). **Not built into the program: do not install or switch it on until the user says
-"build it".** A draft exists (see "The draft" below). The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
+**Built and tested off-screen on 2026-12-13 (branch `overnight/2026-12-13`); NOT installed, never run on the real games.** Steps 1, 2 and 6 below are done, steps 3 to 5
+are the user's. The user said "build it" on 2026-12-13 (TODO 255). "What was built differently" below wins over the older text. The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
 
 ## What it is for
 
@@ -40,6 +40,19 @@ fetch while nothing is open (below), and keep telling the user that the launch o
 - **Log:** `PCWATCH started`, `PCWATCH <program> closed: <game> in step, backed up`, `PCWATCH problem: ...` in the program log; one line per event, nothing per look.
 - **NAS away or slow:** the backup goes to the local folder as always; tried again by the next Sync all.
 
+## What was built differently, and why (2026-12-13)
+
+- **The setting is off until `--install` switches it on** (as in "Design"; the draft had it on). `--remove` switches it off. Windows starts `pcwatch --auto`, which ends when
+  the setting is off. `pcwatch` typed by hand always runs, in its window, so it can be tried first.
+- **A game without a `Process` name is never fetched:** nobody could tell that it is open. Sync all does those.
+- **`launch` owns games, not programs:** a second game played in the same emulator window is backed up by the watcher. A launch of a recomp's own entry also covers
+  the shared Switch entry (the draft did that work twice).
+- **A backup by hand:** `save_turn` (a lock on `State/backup.turn` that the system itself gives back when a program ends). The watcher looks again later; a second
+  backup by hand waits up to 10 minutes. Keep in step has its own turn. The launch lock could not be used: `launch` would have started without its save check.
+- **Starting again after an upgrade** waits until the files stayed the same for a minute and no watched program is open. The old watcher gives its mutex back first.
+- **A half-saved Games.json:** one notice, the games known before are still watched.
+- `launch` waits only for linked programs that were not open before the game.
+
 ## The draft (`Testing/15.1.0/`, git-ignored, only on this PC)
 
 | File | What |
@@ -75,7 +88,7 @@ Different from the first plan, and why:
 
 Not built, could be added: a log-only week (`PcWatch: "log"`).
 
-## Tests (`tests/test_1510.py`, synthetic names and folders only)
+## Tests (`tests/test_1510.py` and `tests/test_1510_more.py`, synthetic names and folders only)
 
 closed program -> in step and backed up once · two programs of a group, only after the last one · started through `launch`: left alone · save still changing:
 waits · nothing changed: no backup · emulator open, save quiet: backup only · Games.json changed: new programs known · second watcher refuses · old lock ignored ·

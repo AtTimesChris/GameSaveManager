@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.0.0"
+__version__ = "15.1.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -214,6 +214,89 @@ def repair_pasted_paths(path=None):
           f"Copy from before: {backup}")
     plog.info("CONFIG   %s: %d pasted path(s) fixed on line %s (copy: %s)", path.name, len(fixed), shown, backup)
     return len(fixed)
+
+
+TURNS = {}                                                  # 15.1.0: name -> [how deep, open file] of the turns this program holds
+
+
+class save_turn:
+    """
+    15.1.0: two programs of this folder (the PC watcher, the menu, a launch) never do the same kind of work at once:
+        with save_turn("backup", 600) as mine:
+    waits until the other one is finished. mine is False when it took longer than that (the other one keeps its turn).
+    Windows / Linux hold the lock on State/<name>.turn and let go of it when the program ends, also after a crash, so
+    nothing is left over and nothing has to be broken open. When locking is impossible everything works as before.
+    """
+    def __init__(self, name, wait=0, say=True):
+        self.name, self.wait, self.say, self.mine = name, wait, say, False
+
+    @staticmethod
+    def hold(file):
+        if sys.platform.startswith("win"):
+            import msvcrt
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def __enter__(self):
+        if self.name in TURNS:                              # Sync all calls Sync: the same turn
+            TURNS[self.name][0] += 1
+            self.mine = True
+            return True
+
+        try:
+            (SCRIPT_DIR / "State").mkdir(parents=True, exist_ok=True)
+            file = open(SCRIPT_DIR / "State" / f"{self.name}.turn", "a+b")
+        except OSError:
+            return True
+
+        end, told = time.monotonic() + self.wait, False
+
+        while True:
+            try:
+                self.hold(file)
+                TURNS[self.name] = [1, file]
+                self.mine = True
+                return True
+            except OSError:
+                if time.monotonic() >= end:
+                    file.close()
+                    return False
+
+                if self.say and not told:
+                    told = True
+                    log.info("Another Game Save Manager is busy with this right now (the PC watcher?) - waiting for it ...")
+
+                time.sleep(0.5)
+
+    def __exit__(self, *problem):
+        if self.mine:
+            TURNS[self.name][0] -= 1
+
+            if TURNS[self.name][0] == 0:
+                TURNS.pop(self.name)[1].close()             # closing gives the lock back
+
+        return False
+
+
+def in_turn(work):
+    """15.1.0: a backup or sync waits for one that another program is making, at most 10 minutes; then it goes on as before."""
+    import functools
+
+    @functools.wraps(work)
+    def waits(*args, **more):
+        if args and (getattr(args[0], "preview", False) or getattr(args[0], "dry_run", False)):
+            return work(*args, **more)                      # changes nothing: no turn, not even its file
+
+        with save_turn("backup", 600) as mine:
+            if not mine:
+                log.warning("The other one is still busy after 10 minutes - carrying on anyway.")
+
+            return work(*args, **more)
+
+    return waits
 
 
 def load_config():
@@ -1954,6 +2037,22 @@ def write_info(game, source, current, differences, game_folder, device_name):
 # ----------------------------------------------------------------------
 # Finding / choosing games
 # ----------------------------------------------------------------------
+# 15.1.0: names to FIND a Switch game by while its backups still carry the title ID. Renaming the game itself would leave its
+# backups (and the other device) behind, so the name is only shown and searched.
+SWITCH_ALSO = {
+    "0400486024DEC000": "Zelda Ocarina of Time (Switch 2)", "04007EF01F8AE000": "Fire Emblem Fortune's Weave",
+    "0400A3A01EE4C000": "Pokemon Pokopia", "01004D300C5AE000": "Kirby and the Forgotten Land",
+    "01001F5010DFA000": "Pokemon Legends Arceus", "01004AD014BF0000": "Sonic Frontiers", "0100646009FBE000": "Dead Cells",
+    "01004A4010FEA000": "Bayonetta 3", "0100052004384000": "Axiom Verge", "01006FE013472000": "Mario Party Superstars",
+    "01003D200BAA2000": "Pokemon Mystery Dungeon Rescue Team DX"}
+
+
+def also_known(game):
+    """The search name of a game that is still called by its title ID, or ""."""
+    title = str(game.get("SwitchTitleID", "")).upper()
+    return SWITCH_ALSO.get(title, "") if title and title in game["Name"].upper() else ""
+
+
 def find_games(games, query):
     """Exact name, then 'contains', then spelling-tolerant (per word), then whole-name."""
     wanted = query.strip().lower()
@@ -1963,7 +2062,7 @@ def find_games(games, query):
     if exact:
         return exact[:1]
 
-    contains = [g for g in games if wanted in g["Name"].lower()]
+    contains = [g for g in games if wanted in f"{g['Name']} {also_known(g)}".lower()]
 
     if contains:
         return contains
@@ -1971,7 +2070,7 @@ def find_games(games, query):
     results = []
 
     for game in games:
-        for word in re.findall(r"[a-z0-9]+", game["Name"].lower()):
+        for word in re.findall(r"[a-z0-9]+", f"{game['Name']} {also_known(game)}".lower()):
             if difflib.SequenceMatcher(None, wanted, word).ratio() >= 0.7:
                 results.append(game)
                 break
@@ -2005,7 +2104,7 @@ def choose_game(games, query=None):
     print()
 
     for number, game in enumerate(matches, start=1):
-        print(f"  {number}. {game['Name']}")
+        print(f"  {number}. {game['Name']}" + (f"   ({also_known(game)})" if also_known(game) else ""))
 
     print("  0. Cancel")
     choice = ask("Select: ").strip()
@@ -2508,6 +2607,7 @@ def cmd_list(args, config, platform):
     return 0
 
 
+@in_turn
 def cmd_backup(args, config, platform):
     settings = config.get("Settings", {})
     games = config["Games"]
@@ -2905,6 +3005,7 @@ def sync_game_folder(local_game, primary, device_name):
     return "conflict", game_name
 
 
+@in_turn
 def cmd_sync(args, config, platform):
     """
     Pushes backups made while the NAS was unreachable or slow (the local fallback) to the NAS.
@@ -3942,6 +4043,10 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         except Exception:
             log.exception("Could not write the 'playing now' marker (carrying on)")
 
+    # 15.1.0: the linked programs (a recomp behind its own launcher). One that is open already, like an emulator window you
+    # left open, is not what this launch starts: waiting for it could take hours.
+    linked = [p for group in step_groups_of(settings, platform, game) for c in group["copies"] for p in c["process"]] if platform == "Windows" else []
+    linked = [p for p in dict.fromkeys(linked) if not process_running_any([p])]
     start_launch_watcher(name, command, device_name)        # 14.8.17: Steam's Exit game ends this program too
     play_started = datetime.now()                           # 14.7.6: play time
 
@@ -3958,6 +4063,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
     # Some launchers hand over to another program and exit straight away.
     names = process_names(game)
+    names += [p for p in linked if p not in names]          # 15.1.0
 
     if names and sys.platform.startswith("win"):
         time.sleep(10)
@@ -4650,6 +4756,7 @@ SETTING_ITEMS = [
     ("Sync linked saves with RomM by itself", None, "RommAutoSync", "bool", "default off; after Sync all, before and after a Steam launch"),
     ("Gaming mode text size (0 = as big as the menu allows)", None, "GamingTextSize", "int", "default 0; Konsole font points"),
     ("Keep emulators and recomps in step (StepGroups)", None, "KeepInStep", "bool", "default on"),
+    ("PC watcher: notice games opened outside this program", None, "PcWatch", "bool", "default off; pcwatch --install switches it on"),
 ]
 
 
@@ -4729,7 +4836,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -4883,7 +4990,13 @@ def step_now(settings, platform, when=""):
     try:
         sys.path.insert(0, str(SCRIPT_DIR))
         import instep
-        return instep.step_all(sys.modules[__name__], settings, platform, when)
+
+        with save_turn("instep", 60) as mine:               # 15.1.0: the PC watcher may be at it
+            if not mine:
+                log.warning("Keep in step skipped: another Game Save Manager is still doing it.")
+                return []
+
+            return instep.step_all(sys.modules[__name__], settings, platform, when)
     except Exception as error:
         log.warning("Keep in step skipped (%s)", error)
         return []
@@ -4903,6 +5016,31 @@ def step_waiting(device_name):
         return instep.waiting(sys.modules[__name__], device_name)
     except Exception:
         return {}
+
+
+def step_groups_of(settings, platform, game):
+    """15.1.0: the StepGroups a game belongs to on this device (by its Switch title, or because its save folder is in one)."""
+    if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+        return []
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import instep
+        title = str(game.get("SwitchTitleID", "")).upper()
+        source = resolve_source(game, settings, platform)
+        source = Path(source) if source else None
+        inside = lambda path: source is not None and (path == source or source in path.parents or path in source.parents)
+        return [g for g in instep.groups(sys.modules[__name__], settings, platform)
+                if (title and g["title"] == title) or (not title and any(inside(c["path"]) for c in g["copies"]))]
+    except Exception as error:
+        log.warning("Could not read the linked games (%s)", error)
+        return []
+
+
+def step_switch_game(settings, platform, game, games):
+    """The Switch game behind an entry that only names a recomp's folder, or None."""
+    titles = {g["title"] for g in step_groups_of(settings, platform, game) if g["title"]} if not game.get("SwitchTitleID") else set()
+    return next((g for g in games if str(g.get("SwitchTitleID", "")).upper() in titles), None) if titles else None
 
 
 def stepped_switch_games(results, games):
@@ -6151,6 +6289,7 @@ def choose_conflicts(config, platform, names=None, choose=None):
     return 0      # 14.8.12: the games the last Sync all left for you to choose
 
 
+@in_turn
 def cmd_syncall(args, config, platform):
     """
     Sync everything: (1) send saves that were waiting for the NAS, (2) go through every game on this device
@@ -6377,6 +6516,11 @@ def cmd_launchoption(args, config, platform):
 
     script = Path(__file__).resolve()
     print()
+    shared = step_switch_game(config.get("Settings", {}), platform, game, config["Games"])
+
+    if shared:                                              # 15.1.0
+        print(f"TIP: for this game choose  {shared['Name']}  instead: that entry is shared with your other device and checks its save too.")
+        print()
 
     if platform == "Windows":
         print("On Windows Steam often does NOT expand %command% for non-Steam shortcuts,")
@@ -6422,7 +6566,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -7188,6 +7332,14 @@ def cmd_status(args, config, platform):
         except Exception:
             pass
 
+    if platform == "Windows":                               # 15.1.0
+        try:
+            sys.path.insert(0, str(SCRIPT_DIR))
+            import pcwatch
+            print("  PC watcher: " + pcwatch.status(sys.modules[__name__], device_name)[1])
+        except Exception:
+            pass
+
     nas_ok = bool(primary) and reachable(primary)
 
     low_space = []
@@ -7880,7 +8032,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher")),
                   ("Restore and history", ("Restore", "Recently", "List games")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
@@ -7951,6 +8103,10 @@ def tools_menu(config, platform):
                   lambda: run_module("artwork", config, platform, argparse.Namespace(what="all", yes=False))))
     items.append(("Keep emulators and recomps in step (do it now, choose what waits)",                   # 15.0.0
                   lambda: run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))))
+
+    if platform == "Windows":                               # 15.1.0
+        items.append(("PC watcher: is it running, does it start with Windows",
+                      lambda: run_module("pcwatch", config, platform, argparse.Namespace(status=True, install=False, remove=False))))
 
     while True:
         print()
@@ -11540,6 +11696,13 @@ def run():
     p_unify = sub.add_parser("switchunify", help="one save per Switch game for all emulators (converts old whole-folder entries)")
     p_unify.add_argument("--yes", action="store_true", help="no questions")
     p_unify.set_defaults(func=lambda a, c, p: run_module("switchunify", c, p, a) or 0)
+
+    p_pc = sub.add_parser("pcwatch", help="PC: notice games that were opened outside this program, back them up when they close")
+    p_pc.add_argument("--install", action="store_true", help="start it with Windows, and now")
+    p_pc.add_argument("--remove", action="store_true", help="do not start it with Windows any more, and stop it")
+    p_pc.add_argument("--status", action="store_true", help="is it running?")
+    p_pc.add_argument("--auto", action="store_true", help="how Windows starts it: no window, and only while the setting PcWatch is on")
+    p_pc.set_defaults(func=lambda a, c, p: run_module("pcwatch", c, p, a) or 0)
 
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")

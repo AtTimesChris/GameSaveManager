@@ -289,9 +289,14 @@ def choose(sm, settings, platform, group_name, copy_name):
     if group is None:
         return "That game is not on this device any more."
 
-    state = load_state(sm, device)
-    what, name, why = step_group(sm, group, state, forced=copy_name)
-    save_state(sm, device, state)
+    with sm.save_turn("instep", 60) as mine:                # 15.1.0
+        if not mine:
+            return "Not done: another Game Save Manager is bringing the saves in step. Try again in a moment."
+
+        state = load_state(sm, device)
+        what, name, why = step_group(sm, group, state, forced=copy_name)
+        save_state(sm, device, state)
+
     sm.plog.info("INSTEP   %s: chosen %s: %s %s", group_name, copy_name, what, why)
     return {"copy": f"Done: {group_name} carries on from {copy_name} everywhere. The other save is kept in Backups\\Keep in step.",
             "open": f"Close this first, then choose again: {why}."}.get(what, f"Not done: {why or what}.")
@@ -322,7 +327,17 @@ def run(sm, config, platform, args):
         return 0
 
     preview = getattr(args, "preview", False)
-    results = step_all(sm, settings, platform, "by hand", preview)
+
+    if preview:
+        results = step_all(sm, settings, platform, "by hand", True)
+    else:
+        with sm.save_turn("instep", 600) as mine:           # 15.1.0: the PC watcher may be at it
+            if not mine:
+                print("Another Game Save Manager is still bringing the saves in step. Try again in a moment.")
+                return 1
+
+            results = step_all(sm, settings, platform, "by hand")
+
     words = {"same": "in step", "copy": "would be copied from" if preview else "copied from", "nothing": "no save yet",
              "ask": "NEEDS YOU", "open": "waits, open now", "failed": "NOT copied"}
     print(f"\n  Keep in step: {len(results)} game(s) on this device" + ("  (preview, nothing was changed)" if preview else ""))

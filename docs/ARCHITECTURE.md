@@ -15,6 +15,11 @@ Safety and approval rules are in `AGENTS.md`.
   `State/<device>-menu.json`, `State/shared-base/` (14.7.0), `State/last-seen-version.txt` (14.6.9),
   `Logs/<device>/` (run logs and, since 14.6.10, `Program-YYYY-MM.log`), `Logs/crash.log` (any crash), `Backups/`
   (Games.json copies, `Shared/`, `Program versions/`, `Packages/`), `CHANGES.txt` (installed since 14.6.9).
+- `pcwatch.py` (15.1.0, PC only): `run()` is the command (`--install`, `--remove`, `--status`, `--auto`), `Watcher` the work: every 5 s one list of
+  program names (`running_programs`, ctypes), sessions per program, then `savemanager.py instep --yes` and `backup "<game>"` as programs of their own.
+  `State/<device>-pcwatch.json` = sign of life, `.stop` = end; a Windows mutex keeps it to one. Plan and reasons: `docs/WATCHER_PLAN.md`.
+- `save_turn(name, wait)` (15.1.0): `State/backup.turn` and `State/instep.turn`, locked by the system while a program works (msvcrt / fcntl), so two
+  programs of this folder never back up, sync or bring in step at once. `backup`, `sync` and `syncall` take it through `@in_turn`.
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 

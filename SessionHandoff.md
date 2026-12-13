@@ -10,13 +10,14 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
+- **Built, not installed:** 15.1.0 (PC watcher) on the branch `overnight/2026-12-13`.
 - **Versions:** PC 15.0.0 (installed 2026-12-12 23:02 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
   Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
 - **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 505 checks, all pass on the installed 15.0.0. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 505 checks, all pass on the installed 15.0.0 (551 with 15.1.0 on the branch). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since
@@ -50,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-13 01:30 (overnight run) — 15.1.0, the PC watcher: built and tested off-screen, not installed
+**What was done**
+- The user's "build it" for TODO 255. `pcwatch.py`, `save_turn` in `savemanager.py`, two test files; all documents. Branch `overnight/2026-12-13` (worktree
+  `Testing/overnight-2026-12-13`), nothing pushed, packaged, installed or switched on. /check-testing in dry mode: 51 of 66, nothing new in the logs.
+
+**Decisions made (and why)**
+- Ten gaps in the draft closed; list with reasons in `docs/WATCHER_PLAN.md`, "What was built differently". Main ones: off until `--install`; a game without a
+  `Process` name is never fetched; `launch` owns games, not programs; one backup at a time.
+
+**Open threads**
+- The user: install, try by hand, `pcwatch --install` (WATCHER_PLAN steps 3 to 5), TESTING 13g. That also settles 13e.5.
+
+**Errors**
+- None in the program. One command that would have read Games.json (out of bounds that night) was refused; nothing was read.
 
 ### 2026-12-13 13:30 — The watcher: drafted too early, put away; documents complete
 **What was done**

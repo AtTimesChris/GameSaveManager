@@ -738,9 +738,9 @@ holds only two `version.json` files and the user may delete it by hand.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
 
-255. [ ] **NEXT (user, 2026-12-13): the PC watcher, 15.1.0.** Planned, the three questions answered, a draft with tests
-       is in `Testing/15.1.0/`; NOT installed. Build it only when the user says so: `docs/WATCHER_PLAN.md`, "Steps when the user says build it". It also holds the fix for
-       recomps with their own launcher (Longshot, Recompia: `launch` may back up too early) and search names for games called by a number. a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
+255. [~] (15.1.0, built and tested off-screen 2026-12-13, NOT installed: the user installs and tries it, TESTING 13g) **The PC watcher.** `docs/WATCHER_PLAN.md`.
+       It also holds the fix for recomps with their own launcher (Longshot, Recompia: `launch` may back up too early), search names for games called by a number, and
+       one backup at a time. It is the fix for failed test 13e.5. Asked for because: a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
        background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Not linked yet: Banjo,
        Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).
 256. [x] (2026-12-13, written with a backup; the user tries them on the phone) **The iPhone was behind** in: Chrono Trigger, Crystal Clear, Zelda 1, Daxter, Majora's Mask 3D, Fire Emblem Fates, Ultimate NES Remix.

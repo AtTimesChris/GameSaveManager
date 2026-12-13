@@ -298,6 +298,20 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13f.5 | Start a new game in a recomp, Sync all | It is NOT copied: NEEDS YOU asks. |
 | 13f.6 | Deck: update, SYNC ALL after you played a recomp on the PC | The Deck's Switch emulator has that save. |
 
+### 13g. The PC watcher (15.1.0, PC; after the install)
+
+| # | Do | Expect |
+|---|---|---|
+| 13g.1 | `python savemanager.py pcwatch` in a window; open a game straight from Steam, save, close it; wait a minute; Ctrl+C | The program log has `PCWATCH started` and `PCWATCH <program>: <game> backed up`. |
+| 13g.2 | The same with Lichii: save, close it, open the recomp (or the other emulator) | It carries on from there (this is 13e.5). |
+| 13g.3 | Leave Lichii's window open after the game, do nothing for 6 minutes | The log says "still open, its save has rested" and the game is backed up. |
+| 13g.4 | Start a game through its launch option while the watcher runs | One backup, not two; the log says "started through the program, nothing to do". |
+| 13g.5 | `python savemanager.py pcwatch --install` in your own terminal, then Task Manager > Details: `pythonw.exe` | CPU 0. Status says "PC watcher: running". |
+| 13g.6 | Restart Windows, then Status | "PC watcher: running" without doing anything. |
+| 13g.7 | Save a game on the Deck, close it there; leave the PC alone for half an hour | The log says `PCWATCH <game>: Fetched the save from Deck`. Only for games with a `Process` name. |
+| 13g.8 | Main menu > L, choose a recomp's own entry | A TIP names the `Switch - ...` entry. |
+| 13g.9 | Find "Ocarina" in the game list | The game called `Switch - 0400486024DEC000` is found. |
+
 ## 14. Holiday mode (low priority)
 
 | # | Do | Expect |
