@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 13:15 — Status offers fixes (TODO 206, part)
+**What was done**
+- `offer_fixes` after Status in More tools: send waiting backups now; choose between two changed saves. `facts` is now always filled by `status_screen`. Check 5 in `tests/test_1520_json.py`.
+
+**Decisions made (and why)**
+- Only in the desktop More tools: the `status` command and gaming mode ask nothing, as before.
+
+**Open threads**
+- Other problems (typos, low space, shared folders) still only say what to do.
+
+**Errors**
+- None.
+
 ### 2026-12-13 13:00 — Z = again on the main menu (TODO 164)
 **What was done**
 - The main menu remembers the last letter (not Q, Z, ?, or a game number); Z does it again, shown as "Z Again (R)". Check 3 in `tests/test_1520_help.py`.

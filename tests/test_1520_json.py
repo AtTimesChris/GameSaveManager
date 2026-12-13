@@ -29,3 +29,11 @@ report("2 the facts of the screen are in it", facts.get("version") == sm.__versi
 c2, _, _ = run("--json", "--problems"); report("3 with --problems the exit code says that something needs you", c2 == 1, c2)
 c3, text, _ = run(); report("4 plain status is the screen as before", c3 == 0 and "Local backups waiting to upload (1)" in text and "{" not in text, text[-400:])
 print("\n".join(res))
+# 15.2.0 (TODO 206): Status from the menu offers to send the waiting backup; Enter leaves it
+(w / "nas-not-there").mkdir(); asked, synced = [], []
+sm.ask = lambda prompt="": (asked.append(prompt), answer[0])[1]
+real_sync = sm.cmd_sync; sm.cmd_sync = lambda *a: synced.append(1) or 0
+for answer in ([""], ["y"]):
+    with contextlib.redirect_stdout(io.StringIO()): sm.cmd_status(sm.argparse.Namespace(fix=True), sm.expand_games(sm.load_config(), osname), osname)
+with contextlib.redirect_stdout(io.StringIO()): sm.cmd_status(sm.argparse.Namespace(), sm.expand_games(sm.load_config(), osname), osname)
+print(f"{'PASS' if len(asked) == 2 and 'Send the 1 waiting' in asked[0] and synced == [1] else 'FAIL'} 5 Status from the menu offers to send the waiting backup; Enter leaves it; the command asks nothing {asked} {synced}")

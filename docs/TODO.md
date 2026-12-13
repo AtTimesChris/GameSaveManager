@@ -522,7 +522,7 @@ holds only two `version.json` files and the user may delete it by hand.
 203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
 204. [x] (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
 205. [ ] **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
-206. [ ] **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
+206. [~] (15.2.0: waiting uploads and NEEDS YOU, in More tools > Status; the others need you anyway) **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
 207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
 
 

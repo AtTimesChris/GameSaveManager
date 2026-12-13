@@ -7403,7 +7403,13 @@ def cmd_bundle(args, config, platform):
 def cmd_status(args, config, platform):
     """15.2.0 (TODO 168): 'status --json' prints the same facts as one JSON object (for scripts), and nothing else."""
     if not getattr(args, "json", False):
-        return status_screen(args, config, platform, {})
+        facts = {}
+        code = status_screen(args, config, platform, facts)
+
+        if getattr(args, "fix", False):                     # 15.2.0 (TODO 206): the menu offers to fix what it can
+            offer_fixes(facts, config, platform)
+
+        return code
 
     import contextlib, io
     facts = {}
@@ -7413,6 +7419,25 @@ def cmd_status(args, config, platform):
 
     print(json.dumps(facts, indent=2, ensure_ascii=False))
     return code if getattr(args, "problems", False) else 0
+
+
+def offer_fixes(facts, config, platform):
+    """15.2.0: after Status (More tools), one question per problem this program can fix itself. Enter = no."""
+    settings = config.get("Settings", {})
+
+    if facts.get("waiting_uploads") and facts.get("nas", {}).get("reachable") and not holiday_mode(settings, platform):
+        if ask(f"\n  Send the {len(facts['waiting_uploads'])} waiting backup(s) to the NAS now? [y/N]: ").strip().lower() == "y":
+            cmd_sync(argparse.Namespace(), config, platform)
+
+    if facts.get("needs_you"):
+        if ask(f"\n  {len(facts['needs_you'])} save(s) changed in two places. Choose now? [y/N]: ").strip().lower() == "y":
+            device_name = get_device_name(settings, platform)
+
+            if waiting_conflicts(device_name):
+                choose_conflicts(config, platform)
+
+            if step_waiting(device_name):
+                run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))
 
 
 def status_screen(args, config, platform, facts):
@@ -7624,16 +7649,18 @@ def status_screen(args, config, platform, facts):
         if settings.get("RommAutoSync", False):
             print("  RomM automatic sync: on, has not run yet.")
 
+    facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
+                 games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
+
+    try:
+        facts["needs_you"] = sorted(set(waiting_conflicts(device_name)) | set(step_waiting(device_name)))
+    except Exception:
+        facts["needs_you"] = []
+
     if getattr(args, "problems", False):                    # 14.7.2: for scripts - exit code 1 when something needs you
         nas_down = bool(primary) and not nas_ok
         count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved) + int(nas_readonly)
-        facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
-                     games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved, problems=count)
-
-        try:
-            facts["needs_you"] = sorted(set(waiting_conflicts(device_name)) | set(step_waiting(device_name)))
-        except Exception:
-            facts["needs_you"] = []
+        facts["problems"] = count
         print(f"  Problems: {count}")
         return 1 if count else 0
 
@@ -8181,7 +8208,7 @@ def tools_menu(config, platform):
         ("Restore a game", lambda: cmd_restore(argparse.Namespace(game=None), config, platform)),
         ("List games", lambda: cmd_list(argparse.Namespace(), config, platform)),
         ("Recently backed up", lambda: cmd_recent(argparse.Namespace(count=15), config, platform)),
-        ("Status (is everything OK?)", lambda: cmd_status(argparse.Namespace(), config, platform)),
+        ("Status (is everything OK?)", lambda: cmd_status(argparse.Namespace(fix=True), config, platform)),
         ("Share settings now (Games.json, MyIDs, title lists via the NAS)",
          lambda: cmd_share(argparse.Namespace(), config, platform)),
     ]
