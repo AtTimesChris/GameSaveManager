@@ -33,4 +33,12 @@ real = sm.apply_restore.__wrapped__
 worker = threading.Thread(target=lambda: ran.append(sm.in_turn(lambda *a: time.monotonic())("game"))); start = time.monotonic(); worker.start()
 time.sleep(1.5); waiting = not ran; other.stdin.close(); other.wait(20); worker.join(30)
 report("3 a restore waits while another program backs up, then goes on", waiting and ran and ran[0] - start >= 1.4 and hasattr(sm.apply_restore, "__wrapped__") and hasattr(sm.post_game_backup, "__wrapped__"), (waiting, ran))
+save = w / "save"; save.mkdir(); (save / "slot00.part").write_text("the game's own"); (save / "slot01" ).write_text("x"); (save / ("slot02" + sm.COPY_TEMP)).write_text("half")
+found = sorted(sm.list_files(save, [], []))
+report("4 half a copy of ours is not part of the save; a game's own .part file is", found == ["slot00.part", "slot01"], found)
+bk = w / "backup" / "Zelda" / "Current"; bk.mkdir(parents=True); old = time.time() - 3 * 3600
+for name in ("slot00.part", "notes.tmp", "a.sav", "a.sav.part", "b.sav" + sm.COPY_TEMP, "meta.json.123-456.tmp", "c.sav" + sm.COPY_TEMP):
+    (bk / name).write_text("x"); os.utime(bk / name, (old, old) if name != "c.sav" + sm.COPY_TEMP else (time.time(), time.time()))
+removed = sm.remove_leftovers(bk.parent); kept = sorted(p.name for p in bk.iterdir())
+report("5 the clean-up keeps a game's own .part / .tmp files and removes only old temporary files of the program", removed == 3 and kept == sorted(["slot00.part", "notes.tmp", "a.sav", "c.sav" + sm.COPY_TEMP]), (removed, kept))
 print("\n".join(res))

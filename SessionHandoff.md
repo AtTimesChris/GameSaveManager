@@ -55,6 +55,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 14:15 — Temporary files: our own name; a game's .part file was deleted from backups (TODO 263)
+**What was done**
+- `copy_atomic` uses `.gsm-part`; `list_files` skips it. Found on the way (cause in the code, line `remove_leftovers(game_folder)` in
+  `backup_one_game`): every `.part` / `.tmp` older than 2 hours was deleted from the whole backup folder, Current included, so a game's own
+  file such as Zelda Echoes' `slot00.part` was removed from its backup at the next backup. `is_our_temp` now decides.
+- Tests: checks 4-5 in `tests/test_1520_safety.py`; `test_1463` and `test_1464` follow the new names.
+
+**Decisions made (and why)**
+- An old `.part` without its full file beside it is kept: it cannot be told apart from a game's own file. Keeping junk is safer than losing a save.
+
+**Open threads**
+- Whether a Zelda backup on the NAS lost `slot00.part` this way: read-only check for the user (`versions` of Zelda Echoes, compare Current with a Version).
+
+**Errors**
+- test_1463 expected the old rule; changed with a note.
+
 ### 2026-12-13 14:00 — 50 new improvements listed (TODO 260-309); 260-262 built
 **What was done**
 - The user asked for 50 more improvements once the list was done: `docs/TODO.md`, "Overnight review 2026-12-13".

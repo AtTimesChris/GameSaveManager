@@ -61,6 +61,7 @@ report("the undo can itself be undone", read(a) == "theirs", f"now={read(a)}")
 
 # ---- leftovers
 cur = Path(nas2) / "U" / "Current"
+write(str(cur), "old.dat", "the full file", time.time() - 3 * 3600)        # 15.2.0: an old .part goes only when its full file is there
 write(str(cur), "old.dat.part", "junk", time.time() - 3 * 3600)
 write(str(cur), "new.dat.part", "busy", time.time())
 write(str(Path(nas2) / "U"), "meta.json.123-4.tmp", "junk", time.time() - 3 * 3600)

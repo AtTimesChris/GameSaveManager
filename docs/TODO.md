@@ -762,7 +762,7 @@ holds only two `version.json` files and the user may delete it by hand.
 261. [x] (15.2.0) **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
 262. [x] (15.2.0) **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
        restore by hand and the watcher's backup of the same game could run at once.
-263. [ ] **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
+263. [x] (15.2.0: `.gsm-part`, skipped by `list_files`; found with it: `remove_leftovers` deleted games' own old `.part` / `.tmp` files from Current, fixed by `is_our_temp`) **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
        themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.
 264. [ ] **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
 265. [ ] **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.

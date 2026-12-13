@@ -1178,7 +1178,7 @@ def list_files(root, include, exclude):
 
         relative = path.relative_to(root).as_posix()
 
-        if relative in EMULATOR_RECORDS:
+        if relative in EMULATOR_RECORDS or path.name.endswith(COPY_TEMP):          # 15.2.0: half a copy left by a crash
             continue
 
         if is_wanted(relative, include, exclude):
@@ -1264,11 +1264,14 @@ def replace_retry(src, dst, tries=6):
             time.sleep(0.5 * (attempt + 1))
 
 
+COPY_TEMP = ".gsm-part"     # 15.2.0: was ".part", which games use themselves (Zelda's slot00.part), so a leftover could not be told apart
+
+
 def copy_atomic(src, dst):
     """Copies to a temporary name then renames, so an interrupted copy never leaves a half-written save."""
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    temp = dst.with_name(dst.name + ".part")
+    temp = dst.with_name(dst.name + COPY_TEMP)
 
     for attempt in range(3):                     # a Deck on Wi-Fi can drop the share for a moment: try again twice
         try:
@@ -11166,9 +11169,24 @@ def relaunch_in_terminal(argv, settings=None):
 LEFTOVER_AGE_SECONDS = 7200          # the same 2 hours other devices wait for an upload marker
 
 
+def is_our_temp(path):
+    """
+    15.2.0: only files this program made: '<name>.gsm-part' (copy_atomic), '<name>.<pid>-<thread>.tmp' (write_json_atomic), and
+    '<name>.part' of older versions only when <name> itself is there too. Before, every '.part' and '.tmp' older than 2 hours
+    was deleted from the whole backup folder, Current included, so a game's own file such as Zelda's 'slot00.part' was lost
+    from its backup.
+    """
+    name = path.name
+
+    if name.endswith(COPY_TEMP) or re.search(r"\.\d+-\d+\.tmp$", name):
+        return True
+
+    return name.endswith(".part") and (path.parent / name[:-5]).is_file()
+
+
 def remove_leftovers(folder):
     """
-    Deletes temporary files an interrupted copy left behind ('.part' from copy_atomic, '.tmp' from write_json_atomic),
+    Deletes temporary files an interrupted copy left behind (see is_our_temp),
     but only ones older than 2 hours, so a copy another device is making right now is never touched.
     Returns how many were removed.
     """
@@ -11180,7 +11198,7 @@ def remove_leftovers(folder):
 
     for path in folder.rglob("*"):
         try:
-            if path.is_file() and path.name.endswith((".part", ".tmp")) and time.time() - path.stat().st_mtime > LEFTOVER_AGE_SECONDS:
+            if path.is_file() and is_our_temp(path) and time.time() - path.stat().st_mtime > LEFTOVER_AGE_SECONDS:
                 path.unlink()
                 removed += 1
         except OSError:

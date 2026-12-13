@@ -20,7 +20,7 @@ report("normal pull still works", s == "pull" and sm.do_pull(g(deck), st, "Linux
 write(pc, "a.sav", "A2", 2000); write(pc, "b.sav", "B2", 2000)
 real = shutil.copy2; n = {"c": 0}
 def flaky(src, dst, **kw):
-    if str(dst).endswith(".part") and "Current" in str(dst):
+    if str(dst).endswith((".part", ".gsm-part")) and "Current" in str(dst):
         n["c"] += 1
         if n["c"] >= 2 and "b.sav" in str(src): raise OSError("dropped")
     return real(src, dst, **kw)
