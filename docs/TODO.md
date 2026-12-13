@@ -754,6 +754,71 @@ holds only two `version.json` files and the user may delete it by hand.
        Already furthest: PS1 (the PC's cards hold all slots of the iPhone's and more). Settled by the user: Ghost Trick and Dead Cells (0100646009FBE000) are played on PC now, SNES Mario RPG starts from scratch, Apotris has no progress.
        Not taken: Crash Bandicoot, Symphony of the Night, Rayman 2 and MGS VR of the iPhone (empty cards), N64 Ocarina of the iPhone (no save in it).
 
+## Overnight review 2026-12-13 (Claude, read in the code; the user asked for 50 more; built one by one, newest state on each line)
+
+### Reliability and safety of your saves
+260. [ ] **Games.json is written without being forced to disk** (S): `edit_games_json` writes the temporary file and renames it, but without `fsync`
+       (every other JSON file has it): after a power cut the new Games.json can be empty.
+261. [ ] **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
+262. [ ] **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
+       restore by hand and the watcher's backup of the same game could run at once.
+263. [ ] **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
+       themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.
+264. [ ] **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
+265. [ ] **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.
+266. [ ] **Lock files of a launch that never ended** (S): `unfinished_sessions` offers them; also show their age and tidy ones older than 30 days.
+267. [ ] **The watcher's sign of life can stay behind after a power cut** (S): Status says "running" up to 4 minutes; use the mutex to tell for sure.
+268. [ ] **Turn files on the NAS-free device** (S): `State/*.turn` are never removed; harmless, but `folders` could list and remove them when no program runs.
+269. [ ] **Upgrade while the PC watcher runs** (S): stop it (stop file), install, start it again, instead of waiting for it to notice.
+270. [ ] **Rollback also stops / restarts the PC watcher** (S).
+271. [ ] **A damaged meta.json** (S): one bad record stops nothing today, but say once per game which file is damaged and what to do.
+272. [ ] **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
+273. [ ] **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
+274. [ ] **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
+275. [ ] **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.
+
+### Security and privacy
+276. [ ] **RomM token in memory dumps / logs** (S): make sure exceptions from `romm.Api` never print the token or the full address.
+277. [ ] **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
+278. [ ] **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
+279. [ ] **Startup shortcut points at the right python** (S): `pcwatch --status` names the Python and the program folder the shortcut uses.
+280. [ ] **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
+281. [ ] **Public repository check** (S): a test that fails when a tracked file holds an IP address, a Steam id64 or a home folder path.
+282. [ ] **Files written by the program are not world-writable on the Deck** (S): State and the logs get the user's own rights.
+
+### Functionality
+283. [ ] **PC watcher: a log-only week** (S, planned): `PcWatch: "log"` writes what it would do, nothing else.
+284. [ ] **PC watcher in the gaming menu's PROGRAM folder** (S): status line (Windows only).
+285. [ ] **`pcwatch --status` shows the last five things it did** (S).
+286. [ ] **Watcher: games with no Process name** (M): offer to add one, from the running programs seen when the save changed.
+287. [ ] **Backup after a recomp's own launcher** (S): the recomps that have no entry of their own are listed in health as "only kept in step".
+288. [ ] **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
+289. [ ] **Status --json for the Deck's Decky plugin** (S): the same facts in one file on the NAS after every Sync all.
+290. [ ] **Restore preview in the game menu** (S): what would change (files added, replaced, removed) before a restore.
+291. [ ] **Export / import one game's settings** (S): its Games.json entry as a small file, for the other device.
+292. [ ] **A "why" for each conflict** (S): NEEDS YOU says which device wrote which save and when.
+
+### UI / UX
+293. [ ] **? on the game menu and More tools** (S): the main menu has it since 15.2.0.
+294. [ ] **Colour in Status** (S): problem lines yellow / red on a screen, as in the health check.
+295. [ ] **Main menu: one line "everything OK" or the number of problems** (S): from the same facts as Status, without the NAS reads.
+296. [ ] **Typed search also in More tools** (S): type part of a tool's name.
+297. [ ] **Remember the last page of a game list** (S).
+298. [ ] **Clearer "nothing to do" after Sync all** (S): one summary line first.
+299. [ ] **Dates in one style everywhere** (S, item 171): the same day/month/year in menus, Status and Details.
+300. [ ] **Help line for each setting** (S): the Settings list shows what each value means when chosen.
+301. [ ] **Confirm before leaving with backups waiting** (S): Q asks once when a backup waits for the NAS.
+
+### Other
+302. [ ] **Tests run in parallel** (M): the suite takes about 4 minutes; four at a time would make it about one.
+303. [ ] **`tools/release.py --check`**: build and test, then say what Upgrade would change (`upgrade --check`) without installing.
+304. [ ] **CHANGES.txt checked by a test** (S): every version's entry names its files, and every `PROGRAM_FILES` entry exists in the package.
+305. [ ] **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.
+306. [ ] **Split savemanager.py** (L): it has passed 12,000 lines; move status, menus and launch into their own files (the installer copies flat files).
+307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
+308. [ ] **One place for every State file name** (S): today each function builds its own path.
+309. [ ] **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
+
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled
 verify and "in use on another device" moved into the list above as items 9, 19 and 2.)
