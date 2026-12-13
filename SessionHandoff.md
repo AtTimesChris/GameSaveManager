@@ -52,6 +52,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 03:45 (overnight run) — status --json (TODO 168)
+**What was done**
+- `cmd_status` is now `status_screen(..., facts)`; `--json` runs it silently and prints the facts. `tests/test_1520_json.py`.
+
+**Decisions made (and why)**
+- One code path for the screen and the JSON, so they can never say different things. The NAS and local folder paths are in the JSON (it is for your own scripts).
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 03:30 (overnight run) — Type to jump in desktop game lists (TODO 163, repeat 204)
 **What was done**
 - Typing part of a name in `pick_game` starts the page at that game (its start first, then anywhere in the name, search names too). `tests/test_1520_jump.py`.

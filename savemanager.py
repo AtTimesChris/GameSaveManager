@@ -7368,6 +7368,21 @@ def cmd_bundle(args, config, platform):
 
 
 def cmd_status(args, config, platform):
+    """15.2.0 (TODO 168): 'status --json' prints the same facts as one JSON object (for scripts), and nothing else."""
+    if not getattr(args, "json", False):
+        return status_screen(args, config, platform, {})
+
+    import contextlib, io
+    facts = {}
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = status_screen(argparse.Namespace(**dict(vars(args), problems=True)), config, platform, facts)
+
+    print(json.dumps(facts, indent=2, ensure_ascii=False))
+    return code if getattr(args, "problems", False) else 0
+
+
+def status_screen(args, config, platform, facts):
     """
     One screen that answers "is everything OK?": version, device, Holiday mode, NAS reachable, clock,
     backups waiting to upload, games being played on the other device, unfinished uploads, newer program on the NAS.
@@ -7376,6 +7391,7 @@ def cmd_status(args, config, platform):
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
     primary, fallback = get_roots(settings, platform)
+    facts.update(version=__version__, device=device_name, platform=platform, holiday=holiday_mode(settings, platform))
 
     print()
     print(f"  Game Save Manager {__version__} on {device_name} ({platform})")
@@ -7395,12 +7411,14 @@ def cmd_status(args, config, platform):
         try:
             sys.path.insert(0, str(SCRIPT_DIR))
             import pcwatch
-            print("  PC watcher: " + pcwatch.status(sys.modules[__name__], device_name)[1])
+            running, text = pcwatch.status(sys.modules[__name__], device_name)
+            facts["pc_watcher"] = {"running": running, "text": text}
+            print("  PC watcher: " + text)
         except Exception:
             pass
 
     nas_ok = bool(primary) and reachable(primary)
-
+    facts.update(nas={"folder": str(primary) if primary else None, "reachable": nas_ok}, local={"folder": str(fallback) if fallback else None})
     low_space = []
 
     def free_space(folder):
@@ -7421,6 +7439,8 @@ def cmd_status(args, config, platform):
     if nas_ok:                                              # 14.8.7: explains slow syncs (Deck Wi-Fi)
         speed = nas_answer_ms(primary)
 
+        facts["nas"]["answer_ms"] = speed
+
         if speed is not None:
             print(f"  NAS answer time: {speed} ms" + ("  (slow: syncs will take longer)" if speed > SLOW_NAS_MS else ""))
 
@@ -7428,10 +7448,12 @@ def cmd_status(args, config, platform):
 
     if fallback:
         fallback_ok = reachable(fallback)
+        facts["local"]["reachable"] = fallback_ok
         print(f"  Local fallback: {fallback}  ->  {'reachable' + free_space(fallback) if fallback_ok else 'NOT reachable'}")
 
     if nas_ok:
         skew = clock_skew(primary)
+        facts["clock_ahead_of_nas_seconds"] = None if skew is None else round(skew)
 
         if skew is not None and abs(skew) > 120:
             print(f"  Clock: this device is {abs(int(skew))} s {'ahead of' if skew > 0 else 'behind'} the NAS.")
@@ -7448,6 +7470,7 @@ def cmd_status(args, config, platform):
 
     if nas_ok:                                              # 14.7.3: which version the other devices run
         for other, version, when in other_device_versions(settings, platform, primary):
+            facts.setdefault("other_devices", []).append({"device": other, "version": version, "seen": when})
             if version_key(version) < version_key(__version__):
                 print(f"  {other} runs {version} (seen {when[:16].replace('T', ' ')}): older - install the newer one there with U.")
             elif version_key(version) > version_key(__version__):
@@ -7519,6 +7542,8 @@ def cmd_status(args, config, platform):
         except Exception:
             newer = None
 
+        facts["newer_program_on_nas"] = newer[0] if newer else None
+
         if newer:
             print(f"  A newer program ({newer[0]}) is on the NAS: use Upgrade to install it.")
 
@@ -7569,6 +7594,13 @@ def cmd_status(args, config, platform):
     if getattr(args, "problems", False):                    # 14.7.2: for scripts - exit code 1 when something needs you
         nas_down = bool(primary) and not nas_ok
         count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved) + int(nas_readonly)
+        facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
+                     games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved, problems=count)
+
+        try:
+            facts["needs_you"] = sorted(set(waiting_conflicts(device_name)) | set(step_waiting(device_name)))
+        except Exception:
+            facts["needs_you"] = []
         print(f"  Problems: {count}")
         return 1 if count else 0
 
@@ -11798,6 +11830,7 @@ def run():
         func=cmd_share)
     p_status = sub.add_parser("status", help="one screen: NAS, waiting uploads, games played elsewhere (changes nothing)")
     p_status.add_argument("--problems", action="store_true", help="also print a count and exit with code 1 when anything needs you")
+    p_status.add_argument("--json", action="store_true", help="the same facts as one JSON object, for scripts (15.2.0)")
     p_status.set_defaults(func=cmd_status)
     p_versions = sub.add_parser("versions", help="list every kept version of one game (NAS and local), newest first")
     p_versions.add_argument("game")

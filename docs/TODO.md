@@ -458,7 +458,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 166. [ ] **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
 167. [x] (14.8.7) **`log` command** (S): the last problem lines of the program log (`--all` for every line), so a
        failure can be read without opening the Logs folder.
-168. [ ] **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page.
+168. [x] (15.2.0) **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page.
 169. [x] (14.8.8) **Weekly play report** (S): `playtime --week` / `--month`.
 170. [x] (14.8.8) **Pinned versions list** (S): every pinned version of every game in one list.
 171. [ ] **Dates in your own format** (S): one setting for day/month order and 12/24 hours.

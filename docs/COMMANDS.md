@@ -233,11 +233,12 @@ options:
 ## status
 
 ```text
-usage: savemanager.py status [-h] [--problems]
+usage: savemanager.py status [-h] [--problems] [--json]
 
 options:
   -h, --help  show this help message and exit
   --problems  also print a count and exit with code 1 when anything needs you
+  --json      the same facts as one JSON object, for scripts (15.2.0)
 ```
 
 ## versions

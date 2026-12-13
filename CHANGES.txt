@@ -8,6 +8,8 @@ GAME SAVE MANAGER - CHANGES
           version, the PC watcher and whether RomM answers.
   NEW     Game lists (desktop menu): type part of a name to jump to its page (the game whose name starts with it, else the
           first that contains it).
+  NEW     status --json: the same facts as Status in one JSON object, for scripts (with --problems: exit code 1 when anything
+          needs you).
   Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py and this file.
 
 15.1.0

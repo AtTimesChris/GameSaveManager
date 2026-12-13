@@ -318,6 +318,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 |---|---|---|
 | 13h.2 | `python savemanager.py doctor` on the PC | The health check; "Program files: all there", "RomM answers (N linked games)". |
 | 13h.3 | Desktop menu > a game list (All games), type `zel` | The list jumps to the page with the first Zelda game. |
+| 13h.4 | `python savemanager.py status --json` | One block of JSON with version, NAS, waiting uploads and `problems`; nothing else printed. |
 | 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
 
 ## 14. Holiday mode (low priority)
