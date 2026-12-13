@@ -451,7 +451,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 162. [x] (14.8.8) **RomM: warn when RomM's copy is much older** (S): before a fetch, say how many days older RomM's copy is.
 
 ### Everyday use
-163. [ ] **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
+163. [x] (15.2.0) **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
 164. [ ] **Repeat last action** (S): one key in the main menu that runs the last command again.
 165. [x] (14.8.8) **`search <text>`** (S): find a game by part of its name, title ID or game code across Games.json,
        SwitchTitles, RomM links and the backup folders.
@@ -520,7 +520,7 @@ holds only two `version.json` files and the user may delete it by hand.
        result kept on screen until the next choice.
 202. [ ] **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
 203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
-204. [ ] **Typed search in the desktop game list** (S, item 163).
+204. [x] (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
 205. [ ] **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
 206. [ ] **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
 207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).

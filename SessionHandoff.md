@@ -52,6 +52,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 03:30 (overnight run) — Type to jump in desktop game lists (TODO 163, repeat 204)
+**What was done**
+- Typing part of a name in `pick_game` starts the page at that game (its start first, then anywhere in the name, search names too). `tests/test_1520_jump.py`.
+
+**Decisions made (and why)**
+- n, p, b, q keep their meaning as single letters; two letters or more always search.
+
+**Open threads**
+- None.
+
+**Errors**
+- The first try jumped to the page holding the game, not to the game itself: changed so the found game is number 1.
+
 ### 2026-12-13 03:15 (overnight run) — doctor (TODO 146)
 **What was done**
 - `doctor` = `health`; health also checks every program file (missing / damaged), the Python version, the PC watcher and whether RomM answers.

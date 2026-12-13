@@ -10502,14 +10502,15 @@ def marks(state, game):
 def pick_game(title, games, state, page_size=12):
     """A numbered list with pages. Returns the chosen game or None."""
     pages = max(1, (len(games) + page_size - 1) // page_size)
-    page = 0
+    start = 0                                               # 15.2.0: a jump starts the page at the game found
 
     if not games:
         print(f"\n{title}: nothing to show.")
         return None
 
     while True:
-        chunk = games[page * page_size:(page + 1) * page_size]
+        chunk = games[start:start + page_size]
+        page = min(pages - 1, (start + page_size - 1) // page_size)
         print()
         print(f"{title}   (page {page + 1}/{pages}, {len(games)} games)")
         print("-" * 52)
@@ -10517,18 +10518,27 @@ def pick_game(title, games, state, page_size=12):
         for number, game in enumerate(chunk, start=1):
             print(f" {number:>2}  {game['Name']}{marks(state, game)}")
 
-        print("\n n next page    p previous page    0 back")
+        print("\n n next page    p previous page    0 back    or type part of a name to jump there")
         choice = ask("Select: ").strip().lower()
 
         if choice in ("0", "b", "q", ""):
             return None
 
-        if choice == "n" and page + 1 < pages:
-            page += 1
-        elif choice == "p" and page > 0:
-            page -= 1
+        if choice == "n" and start + page_size < len(games):
+            start += page_size
+        elif choice == "p" and start > 0:
+            start = max(0, start - page_size)
         elif choice.isdigit() and 1 <= int(choice) <= len(chunk):
             return chunk[int(choice) - 1]
+        elif len(choice) > 1 or choice.isalpha() and choice not in "npbq":             # 15.2.0 (TODO 163): jump
+            names = [f"{g['Name']} {also_known(g)}".lower() for g in games]
+            found = next((n for n, name in enumerate(names) if name.startswith(choice)), None)
+            found = found if found is not None else next((n for n, name in enumerate(names) if choice in name), None)
+
+            if found is None:
+                print(f"  No game here has '{choice}' in its name.")
+            else:
+                start = found
 
 
 def show_details(game, settings, platform, device_name, state):

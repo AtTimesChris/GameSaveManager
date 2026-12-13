@@ -73,5 +73,6 @@
 {"id": "13g.6", "where": "PC", "say": "Restart Windows: the watcher runs, no visible load", "ask": "After restarting Windows, does Status say the PC watcher is running, and does Task Manager show no load for pythonw.exe?", "topic": "PC watcher"},
 {"id": "13g.7", "where": "PC", "say": "A save of the Deck arrives while the PC is idle", "see": "PCWATCH +.*: Fetched the save from", "after": "15.1.0"},
 {"id": "13h.2", "where": "PC", "say": "doctor (the health check)", "see": "command: doctor", "after": "15.2.0"},
+{"id": "13h.3", "where": "PC", "say": "Type part of a name in a game list", "ask": "In a desktop game list, does typing part of a name (like zel) jump to the right page?", "topic": "Menus"},
 {"id": "13h.1", "where": "Deck", "say": "Only if you use launchgroup: Exit game still backs the group up", "see": "WATCHED +Group - .*(backed_up|unchanged)", "after": "15.2.0"}
 ]
