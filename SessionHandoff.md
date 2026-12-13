@@ -28,7 +28,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
 
 ### Waiting on the user
-00. **Overnight 2026-12-13 + second part to 12:20 (branch `overnight/2026-12-13`, not merged, not pushed, not installed):** install with
+00. **Overnight 2026-12-13 + second part to 12:50 (branch `overnight/2026-12-13`, not merged, not pushed, not installed):** install with
    `tools/release.py --install` (reports in `Testing/OVERNIGHT_STATUS.md`), try TESTING 13g and 13h (13h.1-13h.14), then merge and push.
    Answer: write or drop `NasConnect.bat` (TODO 91 / 188).
 0. **TESTING 13c (14.8.12):** settle Donkey Kong on the Deck (keep the Deck's save), decide which Zelda save is real,
@@ -54,6 +54,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-13 14:30 — Public-repo test (281), Games.json one change at a time (272); stopped at the weekly limit
+**What was done**
+- `tests/test_public_repo.py`; `edit_games_json` takes `save_turn("settings")` (check 6 in `tests/test_1520_safety.py`: four programs at once, nothing lost).
+- Stopped at 93-94 % of the weekly limit. Suite 604 / 0. Reports: `Testing/OVERNIGHT_STATUS.md`.
+
+**Decisions made (and why)**
+- The documents that name the user's folder and Steam account were not changed: a question for the user.
+
+**Open threads**
+- TODO 264-309 (except 272, 281): next in order 264 (free space before a backup), 265, 266, 276, 277, 280.
+
+**Errors**
+- None.
 
 ### 2026-12-13 14:15 — Temporary files: our own name; a game's .part file was deleted from backups (TODO 263)
 **What was done**

@@ -772,7 +772,7 @@ holds only two `version.json` files and the user may delete it by hand.
 269. [ ] **Upgrade while the PC watcher runs** (S): stop it (stop file), install, start it again, instead of waiting for it to notice.
 270. [ ] **Rollback also stops / restarts the PC watcher** (S).
 271. [ ] **A damaged meta.json** (S): one bad record stops nothing today, but say once per game which file is damaged and what to do.
-272. [ ] **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
+272. [x] (15.2.0) **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
 273. [ ] **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
 274. [ ] **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
 275. [ ] **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.

@@ -21,6 +21,7 @@ GAME SAVE MANAGER - CHANGES
   FIX     A game's own file whose name ends in .part or .tmp (Zelda's slot00.part) was deleted from its backup when it was older than
           two hours (the clean-up of half copies took it for one). Only the program's own temporary files are removed now.
   FIX     Half a copy left by a crash or a lost network is never backed up or restored as if it were part of the save.
+  FIX     Two windows of this program that change Games.json at the same moment no longer lose one of the two changes.
   FIX     A restore, a fetch and the backup after a game wait for another program's backup of the same folder (the PC watcher).
   NEW     Health check / doctor: OK green, WARN yellow, FAIL red on screen (never in logs or files; NO_COLOR switches it off).
   NEW     Health check: says so when Steam is logged in with another account than the one your save paths use (MyIDs).

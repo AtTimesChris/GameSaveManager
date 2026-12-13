@@ -4598,7 +4598,13 @@ def edit_games_json(change):
     Safely changes Games.json: change(data) edits the data and returns False to cancel.
     A dated copy (Games.json.bak-...) is kept first (the newest 20 are kept in Backups/Games.json).
     Returns the backup path, or None if nothing was written.
+    15.2.0: two programs never change it at once (save_turn "settings"): the second one reads the file after the first one's change.
     """
+    with save_turn("settings", 60):
+        return _edit_games_json(change)
+
+
+def _edit_games_json(change):
     data, had_notes = read_games_json()
 
     if had_notes:

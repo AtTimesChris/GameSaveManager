@@ -41,4 +41,8 @@ for name in ("slot00.part", "notes.tmp", "a.sav", "a.sav.part", "b.sav" + sm.COP
     (bk / name).write_text("x"); os.utime(bk / name, (old, old) if name != "c.sav" + sm.COPY_TEMP else (time.time(), time.time()))
 removed = sm.remove_leftovers(bk.parent); kept = sorted(p.name for p in bk.iterdir())
 report("5 the clean-up keeps a game's own .part / .tmp files and removes only old temporary files of the program", removed == 3 and kept == sorted(["slot00.part", "notes.tmp", "a.sav", "c.sav" + sm.COPY_TEMP]), (removed, kept))
+code = f"import sys; sys.path.insert(0, {str(d)!r}); import savemanager as s\ns.edit_games_json(lambda data: data['Settings'].setdefault('Seen', []).append(sys.argv[1]))"
+runs = [subprocess.Popen([sys.executable, "-B", "-I", "-c", code, str(n)]) for n in range(4)]
+[r.wait(60) for r in runs]; seen = sorted(json.loads((d / "Games.json").read_text())["Settings"].get("Seen", []))
+report("6 four programs change Games.json at the same moment: no change is lost", seen == ["0", "1", "2", "3"], seen)
 print("\n".join(res))
