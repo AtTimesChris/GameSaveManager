@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 13:45 — Colour in the health check (TODO 205, part)
+**What was done**
+- `healthcheck.say`: OK green, WARN yellow, FAIL red when the output is a screen; plain in files, logs, gaming mode and with NO_COLOR. Check 4 in `tests/test_1520_steam.py`.
+
+**Decisions made (and why)**
+- Only the health check / doctor for now: its lines already carry a level. Menus and Status have no levels yet.
+
+**Open threads**
+- Colour in Status, if wanted.
+
+**Errors**
+- None.
+
 ### 2026-12-13 13:30 — Another Steam account logged in (TODO 152)
 **What was done**
 - `steamsetup.logged_in_account` (taken out of `current_profile_files`, which uses it); `check_steam` in health compares it with MyIDs' SteamUserID.

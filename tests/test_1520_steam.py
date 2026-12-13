@@ -28,4 +28,14 @@ a, b = check("111"), check("222")
 report("1 another account logged in: said, with what to do", "logged in with account 222, but your save paths use account 111" in a and "My IDs" in a, a)
 report("2 the same account: ok", "the account your save paths use" in b and "but your" not in b, b)
 report("3 the shortcuts of the account logged in last are still the ones used", steamsetup.current_profile_files(paths) == [paths[1]], steamsetup.current_profile_files(paths))
+class Screen(io.StringIO):
+    def isatty(self): return True
+os.environ.pop("NO_COLOR", None); s = Screen()
+with contextlib.redirect_stdout(s): healthcheck.say("fail", "x"); healthcheck.say("info", "y")
+p = io.StringIO()
+with contextlib.redirect_stdout(p): healthcheck.say("fail", "x")
+os.environ["NO_COLOR"] = "1"; n = Screen()
+with contextlib.redirect_stdout(n): healthcheck.say("fail", "x")
+report("4 colour on a screen only: red FAIL, plain info; plain into a file or with NO_COLOR", "\033[31m[FAIL]\033[0m" in s.getvalue() and "\033" not in s.getvalue().split("\n")[1]
+       and "\033" not in p.getvalue() and "\033" not in n.getvalue(), repr(s.getvalue()))
 print("\n".join(res))

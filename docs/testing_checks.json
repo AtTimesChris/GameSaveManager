@@ -80,5 +80,6 @@
 {"id": "13h.8", "where": "any", "say": "--safe start", "see": "command: .*args: .*--safe", "after": "15.2.0"},
 {"id": "13h.9", "where": "any", "say": "--timing", "see": "TIMING +", "after": "15.2.0"},
 {"id": "13h.10", "where": "any", "say": "A start that ends at once is noted", "see": "SHORT +", "after": "15.2.0"},
+{"id": "13h.14", "where": "PC", "say": "Colours in doctor", "ask": "Does doctor show OK green, WARN yellow and FAIL red, with no odd characters?", "topic": "Menus"},
 {"id": "13h.1", "where": "Deck", "say": "Only if you use launchgroup: Exit game still backs the group up", "see": "WATCHED +Group - .*(backed_up|unchanged)", "after": "15.2.0"}
 ]

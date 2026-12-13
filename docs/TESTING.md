@@ -328,6 +328,7 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13h.11 | Desktop main menu: R (Recent backups), Enter, then Z | Z shows "Again (R)" and does R once more. |
 | 13h.12 | While a local backup waits for the NAS: T More tools > Status | "Send the 1 waiting backup(s) to the NAS now?" - y sends it. |
 | 13h.13 | `python savemanager.py health` with your own Steam account logged in | "Steam is logged in with the account your save paths use". |
+| 13h.14 | `python savemanager.py doctor` in a normal window | OK green, WARN yellow, FAIL red; no odd characters like `[32m`. |
 | 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
 
 ## 14. Holiday mode (low priority)

@@ -20,8 +20,29 @@ GB = 1024 ** 3
 COUNTS = {"ok": 0, "warn": 0, "fail": 0}
 
 
+COLOURS = {"ok": "32", "warn": "33", "fail": "31"}          # 15.2.0 (TODO 205): green, yellow, red
+
+
+def colour_on():
+    """Only on a real screen (never in a file, a log, a pipe or gaming mode's copy), and not with NO_COLOR set."""
+    try:
+        if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
+            return False
+    except (AttributeError, ValueError):
+        return False
+
+    if sys.platform.startswith("win") and not COLOURS.get("ready"):
+        os.system("")                                       # lets Windows' console understand the colour codes
+        COLOURS["ready"] = "1"
+
+    return True
+
+
 def say(level, text, detail=""):
     tag = {"ok": "[ OK ]", "warn": "[WARN]", "fail": "[FAIL]", "info": "[info]"}[level]
+
+    if level in COLOURS and colour_on():
+        tag = f"\033[{COLOURS[level]}m{tag}\033[0m"
 
     if level in COUNTS:
         COUNTS[level] += 1
