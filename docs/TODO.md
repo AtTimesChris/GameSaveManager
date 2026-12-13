@@ -488,7 +488,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 185. [x] (15.2.0) **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
        behind.
 186. [x] (14.8.8) **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
-187. [ ] **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).
+187. [x] (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).
 188. [ ] **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
        unchanged, the missing-file notice goes away).
 

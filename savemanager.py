@@ -381,6 +381,33 @@ def get_roots(settings, platform):
     return primary, fallback
 
 
+STEP_TIMES = []                                             # 15.2.0 (TODO 187): (step, seconds) of this start, for --timing
+
+
+class timed:
+    """with timed("Shared settings"): ... adds how long it took to STEP_TIMES."""
+    def __init__(self, label):
+        self.label = label
+
+    def __enter__(self):
+        self.start = time.perf_counter()
+
+    def __exit__(self, *problem):
+        STEP_TIMES.append((self.label, time.perf_counter() - self.start))
+        return False
+
+
+def show_step_times():
+    total = sum(s for _, s in STEP_TIMES)
+    print("\nHow long the start took (--timing):")
+
+    for label, seconds in STEP_TIMES:
+        print(f"  {seconds:7.2f} s  {label}")
+
+    print(f"  {total:7.2f} s  together")
+    plog.info("TIMING   %s", ", ".join(f"{label} {seconds:.2f} s" for label, seconds in STEP_TIMES))
+
+
 SAFE = {"on": False}                                        # 15.2.0 (TODO 172): --safe, this run only
 
 
@@ -11828,6 +11855,7 @@ def run():
     parser = argparse.ArgumentParser(description=f"Game Save Manager v{__version__}")
     parser.add_argument("--os", choices=["Windows", "SteamDeck", "Linux"],
                         help="pretend to be another device (for testing)")
+    parser.add_argument("--timing", action="store_true", help="say how long each step of the start took (to find what is slow)")
     parser.add_argument("--safe", action="store_true",
                         help="when something hangs: this run uses no NAS, no RomM and no shared settings (like Holiday mode, nothing is changed)")
     sub = parser.add_subparsers(dest="command")
@@ -12051,7 +12079,7 @@ def run():
         args.info = watch_launch(args.pid)
 
     try:
-        with Progress("Loading your games (checking the backup folders)"):
+        with Progress("Loading your games (checking the backup folders)"), timed("Games.json and the save folders"):
             config = expand_games(load_config(), platform)
     except FileNotFoundError:
         start_program_log(get_device_name({}, platform), args.command or "menu")
@@ -12074,6 +12102,9 @@ def run():
         PROGRESS_AFTER["seconds"] = max(0.0, float(config.get("Settings", {}).get("ProgressAfterSeconds", 2)))
     except (TypeError, ValueError):
         pass
+
+    tidy_step = timed("Program files, old backups and logs")
+    tidy_step.__enter__()
 
     if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade"):     # never slow down a game start / never touch an upgrade
         try:
@@ -12098,6 +12129,8 @@ def run():
         except OSError as error:
             print(f"(Could not tidy old logs: {error})")
 
+    tidy_step.__exit__()
+
     if args.command in (None, "service", "tools", "restore") and relaunch_in_terminal(sys.argv[1:], config.get("Settings", {})):
         sys.exit(0)
 
@@ -12111,8 +12144,9 @@ def run():
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
 
-        if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
-            config = expand_games(load_config(), platform)
+        with timed("Shared settings (NAS)"):
+            if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
+                config = expand_games(load_config(), platform)
 
     if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
         import atexit
@@ -12123,15 +12157,20 @@ def run():
         show_whats_new()
 
         try:
-            newer = newer_on_nas(config, platform)
+            with timed("Newer version, other devices (NAS)"):
+                newer = newer_on_nas(config, platform)
+                lagging = devices_lagging(config.get("Settings", {}), platform)
 
             if newer:
                 print(f"\n*** Version {newer[0]} is on the NAS (you have {__version__}). Press U to install it. ***")
 
-            for other, version, behind in devices_lagging(config.get("Settings", {}), platform):          # 15.2.0
+            for other, version, behind in lagging:          # 15.2.0
                 print(f"*** {other} still runs {version}, {behind} versions behind this one: start the manager there and press U. ***")
         except Exception:
             pass
+
+        if args.timing:
+            show_step_times()
 
         if gaming_mode():                                   # 14.7.7: the controller menu (the normal menu needs a keyboard)
             code = big_menu(config, platform)
@@ -12154,6 +12193,9 @@ def run():
         share_on_exit(platform)
         plog.info("END      menu  code %s  after %.0f s", code, time.time() - started)
         sys.exit(code)
+
+    if args.timing:
+        show_step_times()
 
     code = args.func(args, config, platform)
 

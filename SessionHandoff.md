@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 12:30 — --timing (TODO 187)
+**What was done**
+- `timed(...)` around the start steps (Games.json, tidy, shared settings, NAS version checks); `--timing` prints them and logs `TIMING`. Checks 4-5 in `tests/test_1520_safe.py`.
+
+**Decisions made (and why)**
+- Always measured (it costs nothing), only shown with `--timing`.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 12:15 — --safe start (TODO 172)
 **What was done**
 - `SAFE["on"]` from `--safe`: `holiday_mode` is true, `shared_enabled` false, RomM auto sync off, for that run only. `tests/test_1520_safe.py`.

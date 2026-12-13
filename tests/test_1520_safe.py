@@ -25,4 +25,8 @@ report("1 --safe: the backup goes to the local folder, nothing to the NAS, no sh
 report("2 Games.json is unchanged", (d / "Games.json").read_text() == conf)
 c, t = run("backup", "One")
 report("3 without --safe the NAS is used as before", c == 0 and "SAFE" not in t and (nas / "One" / "Current" / "s").is_file(), t[-300:])
+c, t = run("--timing", "--safe", "version")
+report("4 --timing names each start step and the total, and logs it", c == 0 and "How long the start took" in t and "Games.json and the save folders" in t and "together" in t
+       and "TIMING" in "".join(p.read_text(encoding="utf-8", errors="replace") for p in (d / "Logs").rglob("Program-*.log")), t[-500:])
+c, t = run("version"); report("5 without --timing nothing extra", c == 0 and "How long" not in t, t[-200:])
 print("\n".join(res))
