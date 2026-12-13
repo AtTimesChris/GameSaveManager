@@ -7,6 +7,8 @@ Two kinds of testing:
 2. **Your hands-on tests** (sections 2 to 16): what only you can check, on your real PC, Deck, NAS and RomM. Each
    step says what to do, what you should see, and what to do if you see something else.
 
+**Marks:** `[x]` works (your test) · `[x] - ❌` does not work, what went wrong in bullets under it · `[~] ~` partly tested · `[x] ✍️` works, with a note under it · `[ ]` not tried yet. **Claude's own testing, not yet yours:** `[~] 🤖 ✅` its tests pass · `[~] 🤖 ~` only partly testable (a bullet says what not) · `[~] 🤖 ❌` fails · `[~] 🤖 ✍️` Claude's note. Lines ending in a hidden `%%t <id>%%` are marked by /check-testing; mark the others yourself, notes on lines under the step.
+
 Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: they cover what you use every day.
 
 ## 0. Before you start
@@ -48,24 +50,22 @@ version). It copies only the program files to a temporary folder; your Games.jso
 
 ## 2. Start, Status and What's new (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 2.1 | Start the menu (`GameSaveManager.bat`) | The menu opens. The first time after an upgrade a "What's new in 14.8.6 (you had ...)" block shows every version since the one you had, then never again. |
-| 2.2 | `T` (More tools) > **Status (is everything OK?)** | Version 14.8.6, NAS folder reachable with free space, local folder reachable with free space, "Shared settings: on", waiting uploads, unfinished uploads. No "worth a look" list (the duplicate keys were removed on 2026-12-08). |
-| 2.3 | In PowerShell: `python savemanager.py status --problems`, then `echo $LASTEXITCODE` | The same screen plus "Problems: N". The exit code is 1 when N > 0, otherwise 0. |
-| 2.4 | `D` Dashboard | Opens in a few seconds (it took 36 s before 14.7.6). Shows games never backed up, waiting uploads, recent backups, storage. |
-| 2.5 | `K` Health check | Runs to the end without an error. |
+Each step: what to do → *what you should see*.
+- [x] **2.1** Start the menu (`GameSaveManager.bat`) → *The menu opens. The first time after an upgrade a "What's new in 14.8.6 (you had ...)" block shows every version since the one you had, then never again.* %%t 2.1%%
+- [x] **2.2** `T` (More tools) > **Status (is everything OK?)** → *Version 14.8.6, NAS folder reachable with free space, local folder reachable with free space, "Shared settings: on", waiting uploads, unfinished uploads. No "worth a look" list (the duplicate keys were removed on 2026-12-08).* %%t 2.2%%
+- [ ] **2.3** In PowerShell: `python savemanager.py status --problems`, then `echo $LASTEXITCODE` → *The same screen plus "Problems: N". The exit code is 1 when N > 0, otherwise 0.*
+- [x] **2.4** `D` Dashboard → *Opens in a few seconds (it took 36 s before 14.7.6). Shows games never backed up, waiting uploads, recent backups, storage.* %%t 2.4%%
+- [x] **2.5** `K` Health check → *Runs to the end without an error.* %%t 2.5%%
 
 ## 3. Repair the empty NAS copies (PC) — do this once
 
 The audit on 2026-12-09 found three games whose NAS `Current` folder is empty although their record says otherwise.
 
-| # | Do | Expect |
-|---|---|---|
-| 3.1 | `python savemanager.py repair` | Lists Smash N64 and Sonic 4 ep1 ("missing ... record matches the save on this device"), Sonic 4 ep2 ("needs your choice"), and old upload markers. Ends with "Nothing was changed". |
-| 3.2 | `python savemanager.py repair --fix` | Smash N64 and Sonic 4 ep1: "mended: the NAS copy now matches its record". The markers are removed. Sonic 4 ep2 is only listed. |
-| 3.3 | `python savemanager.py repair` again | Only Sonic 4 ep2 is left. |
-| 3.4 | Sonic 4 ep2: its save file is not on the PC at all. If you want it back: game menu > `3` Restore and pick one of its three versions, or back it up from the Deck if it is there. | The save appears at `...\Sonic the Hedgehog 4 - EP 2\Sonic_save.dat`. |
+Each step: what to do → *what you should see*.
+- [x] **3.1** `python savemanager.py repair` → *Lists Smash N64 and Sonic 4 ep1 ("missing ... record matches the save on this device"), Sonic 4 ep2 ("needs your choice"), and old upload markers. Ends with "Nothing was changed".* %%t 3.1%%
+- [x] **3.2** `python savemanager.py repair --fix` → *Smash N64 and Sonic 4 ep1: "mended: the NAS copy now matches its record". The markers are removed. Sonic 4 ep2 is only listed.* %%t 3.2%%
+- [ ] **3.3** `python savemanager.py repair` again → *Only Sonic 4 ep2 is left.*
+- [ ] **3.4** Sonic 4 ep2: its save file is not on the PC at all. If you want it back: game menu > `3` Restore and pick one of its three versions, or back it up from the Deck if it is there. → *The save appears at `...\Sonic the Hedgehog 4 - EP 2\Sonic_save.dat`.*
 
 ### 3b. Empty NAS folders — you tidy these by hand (optional)
 
@@ -75,11 +75,9 @@ in `Versions` and no `meta.json` (no backup ever reached it). Only the helper fi
 
 **Games no longer in Games.json — safe to delete the whole folder** (in `V:\Games\Saves`):
 
-| Folder | Check before deleting |
-|---|---|
-| `Blue Prince` | Open `Current` and `Versions`: both empty |
-| `PEAK` | Same |
-| `Sifu` | Same |
+- [ ] `Blue Prince`: Open `Current` and `Versions`: both empty
+- [ ] `PEAK`: Same
+- [ ] `Sifu`: Same
 
 **Games still in Games.json — leave them** (deleting is pointless: the next backup of that game makes the folder
 again, and fills it once the game has a save): Assassins Creed 1, Crysis 3, Dispatch, Dragon Age 2, Dragon Age 3
@@ -90,85 +88,76 @@ Games.json first (game menu or Games.json), then delete its folder.
 
 **Not empty by mistake, keep:** `ManicEmu\FromPhone` (empty on purpose: the planned phone bridge, TODO 108).
 
-| # | Do | Expect |
-|---|---|---|
-| 3.5 | Open `V:\Games\Saves\Blue Prince`, `PEAK`, `Sifu`; check `Current` and `Versions` are empty; delete the three folders in Explorer | Gone. Nothing else changes. |
-| 3.6 | `python savemanager.py status` | No new problem lines. Tell Claude so the audit list in `docs/DATA_CHANGES.md` can note it. |
+Each step: what to do → *what you should see*.
+- [ ] **3.5** Open `V:\Games\Saves\Blue Prince`, `PEAK`, `Sifu`; check `Current` and `Versions` are empty; delete the three folders in Explorer → *Gone. Nothing else changes.*
+- [ ] **3.6** `python savemanager.py status` → *No new problem lines. Tell Claude so the audit list in `docs/DATA_CHANGES.md` can note it.*
 
 ## 4. Back up, versions, restore (PC)
 
 Pick a game you play, say **Hollow Knight** or any game with a small save.
 
-| # | Do | Expect |
-|---|---|---|
-| 4.1 | Menu `S` search the game, open it, `2` Backup now | "Backup complete" or "already up to date", then "NAS: pushed". |
-| 4.2 | Game menu `11` List versions | A numbered list, newest first, with device, size, files, NAS / local, PINNED. Old folders named day-month-year sort by their real date. |
-| 4.3 | At the question type two numbers, e.g. `2 1` | "Added / Removed / Changed / The same" between those two versions. |
-| 4.4 | Game menu `10` Pin a version, label it "test pin" | The version shows PINNED in `11`. Pick it again in `10` to unpin. |
-| 4.5 | `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` | "Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards. |
-| 4.6 | Game menu `12` Export the save to a zip | A zip in `Backups\Exports`. Open it: it holds the save files. |
-| 4.7 | Game menu `4` Details | Shows "Play time here", "Status", last backup on NAS and local. |
-| 4.8 | Game menu `13`, press `F` | Details now says "Status: Finished". `13` then `A` puts it back to automatic. |
+Each step: what to do → *what you should see*.
+- [x] **4.1** Menu `S` search the game, open it, `2` Backup now → *"Backup complete" or "already up to date", then "NAS: pushed".* %%t 4.1%%
+- [x] **4.2** Game menu `11` List versions → *A numbered list, newest first, with device, size, files, NAS / local, PINNED. Old folders named day-month-year sort by their real date.* %%t 4.2%%
+- [ ] **4.3** At the question type two numbers, e.g. `2 1` → *"Added / Removed / Changed / The same" between those two versions.*
+- [ ] **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.*
+- [ ] **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.*
+- [ ] **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.*
+- [ ] **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.*
+- [ ] **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.*
 
 ## 5. Sync all and its preview (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 5.1 | `T` > **Sync all: preview** (or `python savemanager.py syncall --preview`) | Takes about 20 s (60 s before 14.7.6). Lists what would be sent, fetched or asked about; "Already the same on both sides: N"; "nothing was changed". |
-| 5.2 | Menu `Y` Sync all | Uploads and fetches what the preview said. The PS2 games (section 11) and many per-title Switch / DuckStation games get their first backup. |
-| 5.3 | Watch for `zEmu_GC - Dolphin` | It no longer stops with "Access is denied" (fixed in 14.7.6). |
-| 5.4 | Zelda Tears of the Kingdom may say "upload too slow" | Known (666 files in its album folder). It carries on next time. |
-| 5.5 | Status afterwards | "No local backups waiting to upload", or only games that really are newer here. |
+Each step: what to do → *what you should see*.
+- [x] **5.1** `T` > **Sync all: preview** (or `python savemanager.py syncall --preview`) → *Takes about 20 s (60 s before 14.7.6). Lists what would be sent, fetched or asked about; "Already the same on both sides: N"; "nothing was changed".* %%t 5.1%%
+- [x] **5.2** Menu `Y` Sync all → *Uploads and fetches what the preview said. The PS2 games (section 11) and many per-title Switch / DuckStation games get their first backup.* %%t 5.2%%
+- [ ] **5.3** Watch for `zEmu_GC - Dolphin` → *It no longer stops with "Access is denied" (fixed in 14.7.6).*
+- [ ] **5.4** Zelda Tears of the Kingdom may say "upload too slow" → *Known (666 files in its album folder). It carries on next time.*
+- [ ] **5.5** Status afterwards → *"No local backups waiting to upload", or only games that really are newer here.*
 
 ## 6. Get the other device's save now (PC, later also the Deck)
 
-| # | Do | Expect |
-|---|---|---|
-| 6.1 | Game menu `14` on a game you have not played anywhere else | "This device already has the same save as the NAS." |
-| 6.2 | On a game the Deck saved more recently (after section 13) | "Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)." |
-| 6.3 | Game menu `9` right after 6.2 | Your previous save comes back. |
+Each step: what to do → *what you should see*.
+- [ ] **6.1** Game menu `14` on a game you have not played anywhere else → *"This device already has the same save as the NAS."* %%t 6.1%%
+- [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
+- [ ] **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
 
 ## 7. Playing through Steam (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 7.1 | Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit | The game starts normally; after it closes the save is backed up (Windows notification). |
-| 7.2 | `python savemanager.py playtime` | That game with the minutes you played, the device, and "Playing". |
-| 7.3 | Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) | Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up. |
+Each step: what to do → *what you should see*.
+- [x] **7.1** Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit → *The game starts normally; after it closes the save is backed up (Windows notification).* %%t 7.1%%
+- [ ] **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".*
+- [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC <-> Deck (after the Deck is upgraded, section 13)
 
-| # | Do | Expect |
-|---|---|---|
-| 8.1 | First menu start on the Deck after upgrading | It may list settings that exist on one side only (for example Deck paths) and ask **K** keep them all / **R** one by one. Choose **K** unless something looks wrong. |
-| 8.2 | On the PC add a test game with `N` (or edit Games.json), then start the Deck's menu | The game is on the Deck too. |
-| 8.3 | Delete the test game on the PC (game menu or Games.json), start the Deck's menu | It is gone on the Deck as well. |
-| 8.4 | Status on either device | "<other device> runs 14.8.6" (or says which is older). |
+Each step: what to do → *what you should see*.
+- [ ] **8.1** First menu start on the Deck after upgrading → *It may list settings that exist on one side only (for example Deck paths) and ask **K** keep them all / **R** one by one. Choose **K** unless something looks wrong.*
+- [ ] **8.2** On the PC add a test game with `N` (or edit Games.json), then start the Deck's menu → *The game is on the Deck too.*
+- [ ] **8.3** Delete the test game on the PC (game menu or Games.json), start the Deck's menu → *It is gone on the Deck as well.*
+- [ ] **8.4** Status on either device → *"<other device> runs 14.8.6" (or says which is older).*
 
 ## 9. Pasting a path into Games.json (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 9.1 | Open Games.json, change a test game's `"Source"` to a path pasted from Explorer with single `\` (e.g. `D:\Games\Test\save`). Save, even though the editor underlines it. | |
-| 9.2 | Start the menu (or `python savemanager.py status`) | "Games.json: pasted Windows path(s) fixed on 1 line(s) ... Copy from before: Backups\Games.json\...pasted-paths". The file now has `\\`. |
-| 9.3 | Optional: add `"$schema": "./Games.schema.json",` as the first line inside Games.json after running `python savemanager.py schema` | VS Code / Visual Studio now suggests key names as you type. |
+Each step: what to do → *what you should see*.
+- [ ] **9.1** Open Games.json, change a test game's `"Source"` to a path pasted from Explorer with single `\` (e.g. `D:\Games\Test\save`). Save, even though the editor underlines it. → **
+- [ ] **9.2** Start the menu (or `python savemanager.py status`) → *"Games.json: pasted Windows path(s) fixed on 1 line(s) ... Copy from before: Backups\Games.json\...pasted-paths". The file now has `\\`.*
+- [ ] **9.3** Optional: add `"$schema": "./Games.schema.json",` as the first line inside Games.json after running `python savemanager.py schema` → *VS Code / Visual Studio now suggests key names as you type.*
 
 ## 10. Upgrade (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 10.1 | Menu `U` | "Installed: 14.8.6", one line for a newer version if there is one, and "A Every version, one each". No long list of duplicates. |
-| 10.2 | `A` | Every version once, newest first, marked newer / installed now / older. Enter cancels. |
-| 10.3 | NAS folder `_GameSaveManager updates` (later `_GameSaveManager\updates`, section 15) | The newest three packages (14.8.4, 14.8.5, 14.8.6); the rest are in `older`. |
-| 10.4 | Only if you want to try rollback: `python savemanager.py upgrade --rollback`, then menu `U` and install 14.8.6 again | "Putting back version 14.8.6 (the build before) ...", then 14.8.6 again. |
+Each step: what to do → *what you should see*.
+- [x] **10.1** Menu `U` → *"Installed: 14.8.6", one line for a newer version if there is one, and "A Every version, one each". No long list of duplicates.* %%t 10.1%%
+- [ ] **10.2** `A` → *Every version once, newest first, marked newer / installed now / older. Enter cancels.*
+- [ ] **10.3** NAS folder `_GameSaveManager updates` (later `_GameSaveManager\updates`, section 15) → *The newest three packages (14.8.4, 14.8.5, 14.8.6); the rest are in `older`.*
+- [ ] **10.4** Only if you want to try rollback: `python savemanager.py upgrade --rollback`, then menu `U` and install 14.8.6 again → *"Putting back version 14.8.6 (the build before) ...", then 14.8.6 again.*
 
 ## 11. PCSX2 folder memory card (PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 11.1 | Menu `A` All games, look for `PS2 - ` | 14 games, one per save folder on `Mcd001_converted.ps2` (e.g. `PS2 - BASCUS-97399GodOfWar`). |
-| 11.2 | `python savemanager.py library` | Lets you give them proper names (God of War, Ratchet & Clank, ...). |
-| 11.3 | Play a PS2 game in PCSX2 and save, then back that PS2 game up (game menu `2`) | The NAS gets a `PS2 - ...` folder with that game's save folder. |
+Each step: what to do → *what you should see*.
+- [ ] **11.1** Menu `A` All games, look for `PS2 - ` → *14 games, one per save folder on `Mcd001_converted.ps2` (e.g. `PS2 - BASCUS-97399GodOfWar`).*
+- [ ] **11.2** `python savemanager.py library` → *Lets you give them proper names (God of War, Ratchet & Clank, ...).*
+- [ ] **11.3** Play a PS2 game in PCSX2 and save, then back that PS2 game up (game menu `2`) → *The NAS gets a `PS2 - ...` folder with that game's save folder.*
 
 ## 12. RomM (PC)
 
@@ -182,124 +171,117 @@ State on 2026-12-09 after 14.8.6 (from `romm list`, nothing changed): Castlevani
 GONE HERE: Metal Gear Solid (Europe)_1, Metal Gear Solid_1, Parasite Eve (USA)_1, Parasite Eve_1, Parasite Eve_2
 (the cards you merged when sorting the PS1 cards).
 
-| # | Do | Expect |
-|---|---|---|
-| 12.1 | `python savemanager.py romm status` | "RomM 5.4.1 ... reachable. Token accepted ... N game(s) linked". |
-| 12.2 | `python savemanager.py romm list` | One line per linked game as above; "Nothing was changed". |
-| 12.3 | Parasite Eve (USA) (Disc 1)_1 says "fetch from RomM": in RomM's web page open Parasite Eve > saves and look at slot "GameSaveManager - Parasite Eve (USA) (Disc 1)_1" (date, size). Did you upload or play it there? | If you changed it in RomM: go on, the fetch backs your card up first. If you did not and want to keep your card: `romm unlink "DuckStation - Parasite Eve (USA) (Disc 1)_1"`, then `romm link` it again (search Parasite Eve); the next `romm sync` asks "R = take RomM's / M = send mine" - press `M`. |
-| 12.4 | The GONE HERE cards: if you merged them on purpose, unlink each: `romm unlink "DuckStation - Parasite Eve_1"` (and the other four) | "link removed (nothing was deleted in RomM)". They no longer show in `romm list`. |
-| 12.5 | `python savemanager.py romm link --all` | Suggestions now include the Switch games (Xenoblade Chronicles 2, Zelda TotK, ...) and the PS2 games, if RomM has those ROMs. Check each line; type numbers of wrong ones to leave them out, then Enter. |
-| 12.6 | Link the rest by hand: `romm link "SLUS-01235"` (search `Rayman 2`); `romm link "69-GKLE"` (search `Return of the King`); your new per-game PS1 cards (`romm link "<card's game name>"`) | Each linked. Cards of a game that already has a card linked get their own slot. |
-| 12.7 | `python savemanager.py romm sync`, answer `y`; at a GONE HERE game press Enter | Each "sent to RomM" (a folder save: "as one zip of N files"). GONE HERE: "left as it is". In RomM each game shows a save in slot "GameSaveManager" (or "GameSaveManager - <card>"). |
-| 12.8 | Xenoblade Chronicles 2 in RomM's web page > saves | A file `Switch - Xenoblade Chronicles 2.zip`. Download it and open it: the save files from the Ryujinx save folder. (RomM's own player cannot use this zip; it is a safe copy.) |
-| 12.9 | Folder save back from RomM: in RomM, upload a different zip for a small Switch game you can test with, run `romm sync` | "fetched from RomM (the save you had is in Versions, N files)". The files are in the Ryujinx save folder; game menu `11` shows a version made just before. To undo: game menu `3` and pick that version. |
-| 12.10 | Play one linked DuckStation game, save, `romm list` | That game: "send to RomM". |
-| 12.11 | Automatic sync: `G` Settings > item 21 "Sync linked saves with RomM by itself" > on | "now: True". |
-| 12.12 | Play a linked game through Steam (section 7), quit | The launch log (`Logs\PC\Launch-...`) has "RomM auto sync (after the game): 1 sent". Nothing was asked. |
-| 12.13 | Menu `Y` Sync all | At the end of its log: "RomM auto sync (after Sync all): ..." with the counts. |
-| 12.14 | Stop the RomM container (or unplug the network) and start a linked game through Steam | The game starts after at most about 10 seconds' extra wait; the log says "RomM auto sync (before the game) skipped: RomM is not reachable". |
-| 12.15 | Open a linked game in RomM's own player (browser) | Unknown whether RomM's player reads a DuckStation `.mcd` / Dolphin `.gci` as it is: tell Claude what happens. |
+Each step: what to do → *what you should see*.
+- [x] **12.1** `python savemanager.py romm status` → *"RomM 5.4.1 ... reachable. Token accepted ... N game(s) linked".* %%t 12.1%%
+- [ ] **12.2** `python savemanager.py romm list` → *One line per linked game as above; "Nothing was changed".*
+- [ ] **12.3** Parasite Eve (USA) (Disc 1)_1 says "fetch from RomM": in RomM's web page open Parasite Eve > saves and look at slot "GameSaveManager - Parasite Eve (USA) (Disc 1)_1" (date, size). Did you upload or play it there? → *If you changed it in RomM: go on, the fetch backs your card up first. If you did not and want to keep your card: `romm unlink "DuckStation - Parasite Eve (USA) (Disc 1)_1"`, then `romm link` it again (search Parasite Eve); the next `romm sync` asks "R = take RomM's / M = send mine" - press `M`.*
+- [ ] **12.4** The GONE HERE cards: if you merged them on purpose, unlink each: `romm unlink "DuckStation - Parasite Eve_1"` (and the other four) → *"link removed (nothing was deleted in RomM)". They no longer show in `romm list`.*
+- [ ] **12.5** `python savemanager.py romm link --all` → *Suggestions now include the Switch games (Xenoblade Chronicles 2, Zelda TotK, ...) and the PS2 games, if RomM has those ROMs. Check each line; type numbers of wrong ones to leave them out, then Enter.*
+- [ ] **12.6** Link the rest by hand: `romm link "SLUS-01235"` (search `Rayman 2`); `romm link "69-GKLE"` (search `Return of the King`); your new per-game PS1 cards (`romm link "<card's game name>"`) → *Each linked. Cards of a game that already has a card linked get their own slot.*
+- [x] **12.7** `python savemanager.py romm sync`, answer `y`; at a GONE HERE game press Enter → *Each "sent to RomM" (a folder save: "as one zip of N files"). GONE HERE: "left as it is". In RomM each game shows a save in slot "GameSaveManager" (or "GameSaveManager - <card>").* %%t 12.7%%
+- [ ] **12.8** Xenoblade Chronicles 2 in RomM's web page > saves → *A file `Switch - Xenoblade Chronicles 2.zip`. Download it and open it: the save files from the Ryujinx save folder. (RomM's own player cannot use this zip; it is a safe copy.)* %%t 12.8%%
+- [ ] **12.9** Folder save back from RomM: in RomM, upload a different zip for a small Switch game you can test with, run `romm sync` → *"fetched from RomM (the save you had is in Versions, N files)". The files are in the Ryujinx save folder; game menu `11` shows a version made just before. To undo: game menu `3` and pick that version.*
+- [ ] **12.10** Play one linked DuckStation game, save, `romm list` → *That game: "send to RomM".*
+- [x] **12.11** Automatic sync: `G` Settings > item 21 "Sync linked saves with RomM by itself" > on → *"now: True".* %%t 12.11%%
+- [ ] **12.12** Play a linked game through Steam (section 7), quit → *The launch log (`Logs\PC\Launch-...`) has "RomM auto sync (after the game): 1 sent". Nothing was asked.*
+- [ ] **12.13** Menu `Y` Sync all → *At the end of its log: "RomM auto sync (after Sync all): ..." with the counts.*
+- [ ] **12.14** Stop the RomM container (or unplug the network) and start a linked game through Steam → *The game starts after at most about 10 seconds' extra wait; the log says "RomM auto sync (before the game) skipped: RomM is not reachable".*
+- [ ] **12.15** Open a linked game in RomM's own player (browser) → *Unknown whether RomM's player reads a DuckStation `.mcd` / Dolphin `.gci` as it is: tell Claude what happens.*
 
 ## 13. Steam Deck: upgrade and gaming mode
 
-| # | Do | Expect |
-|---|---|---|
-| 13.1 | Deck desktop mode: start the menu, `U` | "1 Install 14.8.6 (newer)" (from the NAS). Install it. |
-| 13.2 | Start the menu again | "What's new in 14.8.6" once, then the normal menu. PC Status then says "Deck runs 14.8.6". |
-| 13.3 | Steam (desktop mode): Add a Non-Steam Game > `GameSaveManager.sh` (if it is not there yet) | It is in the Steam library. |
-| 13.4 | Switch to gaming mode, start it from the library | A full-screen terminal with big lines: SYNC ALL, WHAT WOULD SYNC ALL DO?, BACK UP EVERYTHING NOW, STATUS, PLAY TIME, RECENT GAMES, SAVES CHANGED ON BOTH DEVICES, QUIT. |
-| 13.5 | D-pad up / down, A, B | `>>>` moves; A opens; B goes back / quits. If nothing moves: in the shortcut's controller settings set D-pad to the arrow keys, A to Enter, B to Escape, and tell Claude. |
-| 13.6 | Is the text readable from where you hold the Deck? | Tell Claude yes / too small. |
-| 13.7 | WHAT WOULD SYNC ALL DO? | The list, "nothing was changed", A returns to the menu. |
-| 13.8 | RECENT GAMES > a game > GET THE OTHER DEVICE'S SAVE | "Fetched ..." or "already has the same save". |
-| 13.9 | SYNC ALL | Runs without asking anything; a save changed on both devices is listed. |
-| 13.10 | SAVES CHANGED ON BOTH DEVICES (if any) | Pick a game, then USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER. |
-| 13.11 | QUIT | Back to the Steam library. |
+Each step: what to do → *what you should see*.
+- [ ] **13.1** Deck desktop mode: start the menu, `U` → *"1 Install 14.8.6 (newer)" (from the NAS). Install it.*
+- [ ] **13.2** Start the menu again → *"What's new in 14.8.6" once, then the normal menu. PC Status then says "Deck runs 14.8.6".*
+- [ ] **13.3** Steam (desktop mode): Add a Non-Steam Game > `GameSaveManager.sh` (if it is not there yet) → *It is in the Steam library.*
+- [ ] **13.4** Switch to gaming mode, start it from the library → *A full-screen terminal with big lines: SYNC ALL, WHAT WOULD SYNC ALL DO?, BACK UP EVERYTHING NOW, STATUS, PLAY TIME, RECENT GAMES, SAVES CHANGED ON BOTH DEVICES, QUIT.*
+- [ ] **13.5** D-pad up / down, A, B → *`>>>` moves; A opens; B goes back / quits. If nothing moves: in the shortcut's controller settings set D-pad to the arrow keys, A to Enter, B to Escape, and tell Claude.*
+- [ ] **13.6** Is the text readable from where you hold the Deck? → *Tell Claude yes / too small.*
+- [x] **13.7** WHAT WOULD SYNC ALL DO? → *The list, "nothing was changed", A returns to the menu.* %%t 13.7%%
+- [ ] **13.8** RECENT GAMES > a game > GET THE OTHER DEVICE'S SAVE → *"Fetched ..." or "already has the same save".*
+- [x] **13.9** SYNC ALL → *Runs without asking anything; a save changed on both devices is listed.* %%t 13.9%%
+- [ ] **13.10** SAVES CHANGED ON BOTH DEVICES (if any) → *Pick a game, then USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER.*
+- [ ] **13.11** QUIT → *Back to the Steam library.*
 
 ### 13b. Gaming mode in 14.8.9 (Deck in gaming mode, or `python savemanager.py bigmenu` on the PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 13b.1 | Open the big menu, move up and down | The screen is redrawn in place (no pile of old screens to scroll through). The first 7 items are where they were; new items sit at the end above QUIT. |
-| 13b.2 | STATUS | While it runs you see the output; then one page: SUMMARY on top, everything below. D-pad down scrolls, A or B goes back. |
-| 13b.3 | ALL GAMES | Every game A-Z; a long list shows "more below (n of N)". Pick one: BACK UP NOW, GET THE OTHER DEVICE'S SAVE, RESTORE A VERSION, UNDO THE LAST RESTORE, SYNC WITH ROMM (linked games only), BACK. |
-| 13b.4 | A game > RESTORE A VERSION > a version > NO | Nothing changes. (YES restores it; your save goes to a Pre-restore snapshot; UNDO THE LAST RESTORE > YES puts it back.) |
-| 13b.5 | ROMM SYNC BY ITSELF: OFF (switch) | Says "is now ON"; the menu line shows ON; Settings item 21 shows it too. Switch it back if you do not want it. |
-| 13b.6 | HOLIDAY MODE (switch) twice | ON, then OFF again. |
-| 13b.7 | DEVICES, RESTORE DRILL | Versions and last backups; three random games PASS. |
-| 13b.8 | Quit, then on the PC look in `V:\Games\Saves\_GameSaveManager\logs\Deck` | The Deck's logs of the last month (the PC's are in `logs\PC`). |
+Each step: what to do → *what you should see*.
+- [ ] **13b.1** Open the big menu, move up and down → *The screen is redrawn in place (no pile of old screens to scroll through). The first 7 items are where they were; new items sit at the end above QUIT.*
+- [ ] **13b.2** STATUS → *While it runs you see the output; then one page: SUMMARY on top, everything below. D-pad down scrolls, A or B goes back.*
+- [ ] **13b.3** ALL GAMES → *Every game A-Z; a long list shows "more below (n of N)". Pick one: BACK UP NOW, GET THE OTHER DEVICE'S SAVE, RESTORE A VERSION, UNDO THE LAST RESTORE, SYNC WITH ROMM (linked games only), BACK.*
+- [ ] **13b.4** A game > RESTORE A VERSION > a version > NO → *Nothing changes. (YES restores it; your save goes to a Pre-restore snapshot; UNDO THE LAST RESTORE > YES puts it back.)*
+- [ ] **13b.5** ROMM SYNC BY ITSELF: OFF (switch) → *Says "is now ON"; the menu line shows ON; Settings item 21 shows it too. Switch it back if you do not want it.*
+- [ ] **13b.6** HOLIDAY MODE (switch) twice → *ON, then OFF again.*
+- [ ] **13b.7** DEVICES, RESTORE DRILL → *Versions and last backups; three random games PASS.*
+- [x] **13b.8** Quit, then on the PC look in `V:\Games\Saves\_GameSaveManager\logs\Deck` → *The Deck's logs of the last month (the PC's are in `logs\PC`).* %%t 13b.8%%
 
 ### 13c. Saves changed on both devices, and the Zelda / Donkey Kong cases (14.8.12)
 
-| # | Do | Expect |
-|---|---|---|
-| 13c.1 | Deck: install 14.8.12 (gaming mode: UPDATE TO 14.8.12, or desktop `U`) | The menu restarts on the new version. Afterwards the item reads "PROGRAM IS UP TO DATE". |
-| 13c.2 | Deck gaming mode: SYNC ALL | When Donkey Kong (or another game) is changed on both devices, a screen asks right after: USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER. For Donkey Kong choose KEEP THIS DEVICE'S SAVE (the Deck has your newest play), then SYNC ALL again: it is sent. |
-| 13c.3 | PC: Y Sync all (or game menu 14) for Donkey Kong | It fetches the Deck's save (yours goes to Versions first). |
-| 13c.4 | Deck: Backup all | Zelda Echoes of Wisdom no longer fails: one line "laid out differently", and the Deck's save is kept on the NAS as `Versions\<date>__Deck__ConflictCopy` (pinned). The shared copy is not changed. |
-| 13c.5 | Compare the two Zelda saves (game menu 11 on the PC lists both; the Deck's is the ConflictCopy) and decide which is the real, newest save | Then, on the device whose save should win: X (desktop) or SAVES CHANGED ON BOTH DEVICES (gaming mode) > Zelda > keep mine; Backup. On the other device: X > use the other device's save. |
-| 13c.6 | Desktop main menu | A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`. |
-| 13c.7 | T (More tools) | The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup). |
-| 13c.8 | Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) | Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`). |
-| 13c.9 | 14.8.13, PC (Steam may be open: it is closed and reopened): menu `O` (Steam setup), answer `G` | A numbered list of groups with counts: Platform (Cracked, Recomp, Emulators, Steam ...), Emulator (Ryujinx, DuckStation ...), Category. Pick one: only those shortcuts are listed; Enter keeps all of them, `n` at "Go ahead?" changes nothing. |
-| 13c.10 | 14.8.13: menu `O`, answer `S`, type part of a game's name | Only that game's shortcut is set up. |
-| 13c.12 | 14.8.14, PC: the desktop and Start menu | "Game Save Manager" with the new icon (made by Claude on 2026-12-11 12:56); double-click opens the menu. |
-| 13c.13 | 14.8.14, PC (Steam is closed and reopened): `python savemanager.py artwork --what steam` | Lists your Steam user and its Game Save Manager shortcut (or "one will be added"); after `y` Steam restarts and the library shows the cover, banner, logo and icon. |
-| 13c.14 | 14.8.14, Deck desktop mode: `python3 savemanager.py artwork` | Desktop icon with the picture; the Game Save Manager shortcut in Steam gets the pictures (added if missing). Back in gaming mode: the library shows them. |
-| 13c.15 | 14.8.14: Steam setup (`O`), answer `P`, then `1,3` | Only shortcuts 1 and 3 are set up. Next time answer `D`: only the shortcuts already set up are refreshed. |
-| 13c.16 | 14.8.15, PC (Steam is closed and reopened): `python savemanager.py artwork --what remove-others` | Lists the other Steam profiles that got the Game Save Manager shortcut from 14.8.14 (and the `Res2 Backup` copy); after `y` they are taken out again (backups in `Backups\Steam shortcuts`). Your own profile keeps it. |
-| 13c.17 | 14.8.15, PC: `python savemanager.py artwork --what steam` | Only your profile. The shortcut in the Steam library shows the icon (the new icon file has small sizes); restart Steam if it does not. Desktop / Start-menu shortcut: icon shows (Claude re-made them at 13:27; if Explorer still shows a blank icon, sign out and in once - Windows caches icons). |
-| 13c.18 | 14.8.15, Deck gaming mode: open Game Save Manager | Bigger text (about 17 point); the whole menu fits. If not: Settings item 22 "Gaming mode text size" (e.g. 14). |
-| 13c.19 | 14.8.15, Deck gaming mode: after any action, LAST RESULT | The same results page again (also in `_GameSaveManager\logs\Deck\Gaming-last-result.txt`). After the next UPDATE: "Updated 14.8.15 -> ..." at the top. |
-| 13c.11 | 14.8.13, Deck desktop mode: `python3 savemanager.py steamsetup --group Emulators` | Only the emulator shortcuts get the Deck's launch line (each device writes its own). Undo: `steamsetup --undo`. |
+Each step: what to do → *what you should see*.
+- [ ] **13c.1** Deck: install 14.8.12 (gaming mode: UPDATE TO 14.8.12, or desktop `U`) → *The menu restarts on the new version. Afterwards the item reads "PROGRAM IS UP TO DATE".*
+- [ ] **13c.2** Deck gaming mode: SYNC ALL → *When Donkey Kong (or another game) is changed on both devices, a screen asks right after: USE THE SAVE FROM PC / KEEP THIS DEVICE'S SAVE / DECIDE LATER. For Donkey Kong choose KEEP THIS DEVICE'S SAVE (the Deck has your newest play), then SYNC ALL again: it is sent.*
+- [x] **13c.3** PC: Y Sync all (or game menu 14) for Donkey Kong → *It fetches the Deck's save (yours goes to Versions first).* %%t 13c.3%%
+- [x] **13c.4** Deck: Backup all → *Zelda Echoes of Wisdom no longer fails: one line "laid out differently", and the Deck's save is kept on the NAS as `Versions\<date>__Deck__ConflictCopy` (pinned). The shared copy is not changed.* %%t 13c.4%%
+- [x] **13c.5** Compare the two Zelda saves (game menu 11 on the PC lists both; the Deck's is the ConflictCopy) and decide which is the real, newest save → *Then, on the device whose save should win: X (desktop) or SAVES CHANGED ON BOTH DEVICES (gaming mode) > Zelda > keep mine; Backup. On the other device: X > use the other device's save.* %%t 13c.5%%
+- [ ] **13c.6** Desktop main menu → *A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`.* %%t 13c.6%%
+- [ ] **13c.7** T (More tools) → *The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup).*
+- [ ] **13c.8** Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) → *Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`).*
+- [ ] **13c.9** 14.8.13, PC (Steam may be open: it is closed and reopened): menu `O` (Steam setup), answer `G` → *A numbered list of groups with counts: Platform (Cracked, Recomp, Emulators, Steam ...), Emulator (Ryujinx, DuckStation ...), Category. Pick one: only those shortcuts are listed; Enter keeps all of them, `n` at "Go ahead?" changes nothing.*
+- [ ] **13c.10** 14.8.13: menu `O`, answer `S`, type part of a game's name → *Only that game's shortcut is set up.*
+- [x] **13c.12** 14.8.14, PC: the desktop and Start menu → *"Game Save Manager" with the new icon (made by Claude on 2026-12-11 12:56); double-click opens the menu.* %%t 13c.12%%
+- [ ] **13c.13** 14.8.14, PC (Steam is closed and reopened): `python savemanager.py artwork --what steam` → *Lists your Steam user and its Game Save Manager shortcut (or "one will be added"); after `y` Steam restarts and the library shows the cover, banner, logo and icon.*
+- [x] **13c.14** 14.8.14, Deck desktop mode: `python3 savemanager.py artwork` → *Desktop icon with the picture; the Game Save Manager shortcut in Steam gets the pictures (added if missing). Back in gaming mode: the library shows them.* %%t 13c.14%%
+- [ ] **13c.15** 14.8.14: Steam setup (`O`), answer `P`, then `1,3` → *Only shortcuts 1 and 3 are set up. Next time answer `D`: only the shortcuts already set up are refreshed.*
+- [ ] **13c.16** 14.8.15, PC (Steam is closed and reopened): `python savemanager.py artwork --what remove-others` → *Lists the other Steam profiles that got the Game Save Manager shortcut from 14.8.14 (and the `Res2 Backup` copy); after `y` they are taken out again (backups in `Backups\Steam shortcuts`). Your own profile keeps it.* %%t 13c.16%%
+- [ ] **13c.17** 14.8.15, PC: `python savemanager.py artwork --what steam` → *Only your profile. The shortcut in the Steam library shows the icon (the new icon file has small sizes); restart Steam if it does not. Desktop / Start-menu shortcut: icon shows (Claude re-made them at 13:27; if Explorer still shows a blank icon, sign out and in once - Windows caches icons).* %%t 13c.17%%
+- [ ] **13c.18** 14.8.15, Deck gaming mode: open Game Save Manager → *Bigger text (about 17 point); the whole menu fits. If not: Settings item 22 "Gaming mode text size" (e.g. 14).*
+- [ ] **13c.19** 14.8.15, Deck gaming mode: after any action, LAST RESULT → *The same results page again (also in `_GameSaveManager\logs\Deck\Gaming-last-result.txt`). After the next UPDATE: "Updated 14.8.15 -> ..." at the top.*
+- [ ] **13c.11** 14.8.13, Deck desktop mode: `python3 savemanager.py steamsetup --group Emulators` → *Only the emulator shortcuts get the Deck's launch line (each device writes its own). Undo: `steamsetup --undo`.*
 
 ### 13d. Gaming mode with folders (14.8.16, Deck in gaming mode)
 
 Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE DRILL are in CHECKS, the preview and
 "changed on both devices" in BACK UP AND RESTORE, the RomM items in ROMM, switches in SETTINGS, LAST RESULT in PROGRAM.
 
-| # | Do | Expect |
-|---|---|---|
-| 13d.1 | UPDATE TO 14.8.17, then start the program again from the library | The first start may open the window twice (it measures the screen and picks the text size). |
-| 13d.2 | Look at the first screen and open a few folders | Everything fits without scrolling and is readable. If not: SETTINGS > Gaming mode text size. |
-| 13d.3 | Open GAMES, BACK UP AND RESTORE, CHECKS, ROMM, SETTINGS, PROGRAM once each | Each opens; B goes back. |
-| 13d.4 | A long list (CATEGORIES, or a game's versions): D-pad left / right | Jumps a page. |
-| 13d.5 | CHECKS > STATUS | One page with the summary; Down reads everything; B goes back. |
-| 13d.6 | CHECKS > HEALTH CHECK, then DASHBOARD | Both end without an error. |
-| 13d.7 | GAMES > ALL GAMES A-Z > a letter group > a game > WHERE IS THIS SAVE? | This device's save, the NAS copy and who wrote it. |
-| 13d.8 | SETTINGS > change one, then change it back | "... is now ...". |
-| 13d.9 | CHECKS > RESTORE DRILL | Three games PASS. |
-| 13d.10 | A game > ADD TO FAVOURITES, then GAMES > FAVOURITES | The game is there. |
-| 7.1d | 14.8.18: play a game from Steam for more than a minute, save in the game, then Steam button > Exit game. Wait about 20 seconds | The save is backed up (the log says `WATCHED <game>: backed_up`). Game Save Manager shows no NEEDS YOU for it, and the PC fetches the save with Sync all. Failed up to 14.8.17 (there the watcher never started). |
+Each step: what to do → *what you should see*.
+- [x] **13d.1** UPDATE TO 14.8.17, then start the program again from the library → *The first start may open the window twice (it measures the screen and picks the text size).* %%t 13d.1%%
+- [x] **13d.2** Look at the first screen and open a few folders → *Everything fits without scrolling and is readable. If not: SETTINGS > Gaming mode text size.* %%t 13d.2%%
+- [ ] **13d.3** Open GAMES, BACK UP AND RESTORE, CHECKS, ROMM, SETTINGS, PROGRAM once each → *Each opens; B goes back.* %%t 13d.3%%
+- [x] **13d.4** A long list (CATEGORIES, or a game's versions): D-pad left / right → *Jumps a page.* %%t 13d.4%%
+- [x] **13d.5** CHECKS > STATUS → *One page with the summary; Down reads everything; B goes back.* %%t 13d.5%%
+- [x] **13d.6** CHECKS > HEALTH CHECK, then DASHBOARD → *Both end without an error.* %%t 13d.6%%
+- [ ] **13d.7** GAMES > ALL GAMES A-Z > a letter group > a game > WHERE IS THIS SAVE? → *This device's save, the NAS copy and who wrote it.* %%t 13d.7%%
+- [ ] **13d.8** SETTINGS > change one, then change it back → *"... is now ...".* %%t 13d.8%%
+- [ ] **13d.9** CHECKS > RESTORE DRILL → *Three games PASS.* %%t 13d.9%%
+- [x] **13d.10** A game > ADD TO FAVOURITES, then GAMES > FAVOURITES → *The game is there.* %%t 13d.10%%
+- [x] **7.1d** 14.8.18: play a game from Steam for more than a minute, save in the game, then Steam button > Exit game. Wait about 20 seconds → *The save is backed up (the log says `WATCHED <game>: backed_up`). Game Save Manager shows no NEEDS YOU for it, and the PC fetches the save with Sync all. Failed up to 14.8.17 (there the watcher never started).* %%t 7.1d%%
 
 ### 13e. All Switch emulators in step (14.8.19)
 
-| # | Do | Expect |
-|---|---|---|
-| 13e.1 | Deck: UPDATE TO 14.8.19 BEFORE anything else | Older versions could put an old copy over a repaired save. |
-| 13e.2 | Deck: SYNC ALL | About 12 Switch games are fetched (the Deck's wrong ones stay in Versions). Zelda Echoes asks: USE THE SAVE FROM PC. |
-| 13e.3 | PC: `B` Backup all | Fills the emulators that had no save of a game yet. |
-| 13e.4 | PC: Donkey Kong in Lichii | Your newest progress. |
-| 13e.5 | Play a Switch game through Steam in one emulator, then start it in another | It carries on. Each replaced copy: Versions `...__PC__Unify-<emulator>`. |
-| 13e.6 | Legends: Arceus | The save that was in Donkey Kong's folder; the one from February 2025 is in Versions (`Repair-Ryujinx`). |
-| 13e.7 | Super Mario RPG, Link's Awakening | The right progress again. |
-| 13e.8 | Zelda Echoes: look at all seven saves | Tell Claude which is furthest. |
-| 13e.9 | Deck: UPDATE TO 14.8.20, then SYNC ALL | Zelda Echoes is NOT called uploaded: it asks, or stands in NEEDS YOU. Choose the PC's save. |
-| 13e.10 | Deck: UPDATE TO 14.8.21, open NEEDS YOU | Games whose folder changed to the one Ryujinx really uses stand there. Choose per game; nothing is uploaded before. |
+Each step: what to do → *what you should see*.
+- [x] **13e.1** Deck: UPDATE TO 14.8.19 BEFORE anything else → *Older versions could put an old copy over a repaired save.* %%t 13e.1%%
+- [x] **13e.2** Deck: SYNC ALL → *About 12 Switch games are fetched (the Deck's wrong ones stay in Versions). Zelda Echoes asks: USE THE SAVE FROM PC.* %%t 13e.2%%
+- [x] **13e.3** PC: `B` Backup all → *Fills the emulators that had no save of a game yet.* %%t 13e.3%%
+- [x] **13e.4** PC: Donkey Kong in Lichii → *Your newest progress.* %%t 13e.4%%
+- [x] - ❌ **13e.5** Play a Switch game through Steam in one emulator, then start it in another → *It carries on. Each replaced copy: Versions `...__PC__Unify-<emulator>`.* %%t 13e.5%%
+    - user 2026-12-13: did not carry on from one emulator to the other
+- [x] **13e.6** Legends: Arceus → *The save that was in Donkey Kong's folder; the one from February 2025 is in Versions (`Repair-Ryujinx`).* %%t 13e.6%%
+- [x] **13e.7** Super Mario RPG, Link's Awakening → *The right progress again.* %%t 13e.7%%
+- [x] **13e.8** Zelda Echoes: look at all seven saves → *Tell Claude which is furthest.* %%t 13e.8%%
+- [x] **13e.9** Deck: UPDATE TO 14.8.20, then SYNC ALL → *Zelda Echoes is NOT called uploaded: it asks, or stands in NEEDS YOU. Choose the PC's save.* %%t 13e.9%%
+- [x] **13e.10** Deck: UPDATE TO 14.8.21, open NEEDS YOU → *Games whose folder changed to the one Ryujinx really uses stand there. Choose per game; nothing is uploaded before.* %%t 13e.10%%
 
 ### 13f. Keep in step (15.0.0, PC)
 
-| # | Do | Expect |
-|---|---|---|
-| 13f.1 | Close everything, T More tools > Keep emulators and recomps in step | A list of 113 games, all "in step"; Smash Bros Melee asks: choose. |
-| 13f.2 | Save in a recomp (Longshot, ReTri, XC2 ...), close it, then Sync all | "In step: ... is now in: Lichii"; the emulator carries on from there. |
-| 13f.3 | Save in Lichii, close it, Sync all, open the recomp | It carries on. |
-| 13f.4 | Bloodborne: open it in ShadPS4; Minish Cap: in RetroArch and Project Picori | The same save in each. |
-| 13f.5 | Start a new game in a recomp, Sync all | It is NOT copied: NEEDS YOU asks. |
-| 13f.6 | Deck: update, SYNC ALL after you played a recomp on the PC | The Deck's Switch emulator has that save. |
+Each step: what to do → *what you should see*.
+- [x] **13f.1** Close everything, T More tools > Keep emulators and recomps in step → *A list of 113 games, all "in step"; Smash Bros Melee asks: choose.* %%t 13f.1%%
+- [ ] **13f.2** Save in a recomp (Longshot, ReTri, XC2 ...), close it, then Sync all → *"In step: ... is now in: Lichii"; the emulator carries on from there.* %%t 13f.2%%
+- [ ] **13f.3** Save in Lichii, close it, Sync all, open the recomp → *It carries on.* %%t 13f.3%%
+- [x] **13f.4** Bloodborne: open it in ShadPS4; Minish Cap: in RetroArch and Project Picori → *The same save in each.* %%t 13f.4%%
+- [ ] **13f.5** Start a new game in a recomp, Sync all → *It is NOT copied: NEEDS YOU asks.*
+- [ ] **13f.6** Deck: update, SYNC ALL after you played a recomp on the PC → *The Deck's Switch emulator has that save.*
 
 ### 13g. The PC watcher (15.1.0, PC; after the install)
-Marks: [x] works (your test) · [x] - ❌ does not work · [~] ~ partly tested · [x] ✍️ works, with a note. Claude's own testing, not yet yours: [~] 🤖 ✅ / 🤖 ~ / 🤖 ❌ / 🤖 ✍️ (a note or decision of Claude's).
 
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13g.1** `python savemanager.py pcwatch` in a window; open a game straight from Steam, save, close it; wait a minute; Ctrl+C → *The program log has `PCWATCH started` and `PCWATCH <program>: <game> backed up`.* %%t 13g.1%%
@@ -334,9 +316,8 @@ Each step: what to do → *what you should see*.
 
 ## 14. Holiday mode (low priority)
 
-| # | Do | Expect |
-|---|---|---|
-| 14.1 | `G` Settings > Holiday mode on, then Status | "HOLIDAY MODE is on" and, at home, "The NAS answers: ... switch Holiday mode off". Switch it off again. |
+Each step: what to do → *what you should see*.
+- [ ] **14.1** `G` Settings > Holiday mode on, then Status → *"HOLIDAY MODE is on" and, at home, "The NAS answers: ... switch Holiday mode off". Switch it off again.*
 
 ## 15. Grouped backup folders and one program folder on the NAS
 
@@ -345,45 +326,43 @@ The program folders were moved into `_GameSaveManager\` at 14:36 on 2026-12-09 b
 PC's local folder into `Emu\Switch` (24), `Emu\DuckStation` (15), `Emu\Dolphin GC USA` (13), `Emu\Dolphin GC EUR` (1),
 `Emu\Whole emulators` (18). Renames only; nothing copied or deleted. New PS2 games will go into `Emu\PS2`.
 
-| # | Do | Expect |
-|---|---|---|
-| 15.1 | Look at `V:\Games\Saves` | An `Emu` folder with the five groups; normal games unchanged in the root. |
-| 15.2 | PC: Status, Sync all preview, a backup of a Switch game | Everything is found; no new `Switch - ...` folder appears in the root. |
-| 15.3 | Deck (desktop mode, after 13.1): `python3 savemanager.py layout --apply` | Groups the Deck's own local folder ("N folder(s) moved"); the NAS part says 0 to move. |
-| 15.4 | Deck: back up a Switch or DuckStation game | It goes into `Emu\...` on the NAS, not the root. |
-| 15.5 | One program folder (after the Deck runs 14.8.6 and has started its menu once): PC `python savemanager.py layout` | "NAS program folders: 3 would move into _GameSaveManager/ (... settings, shared, updates)". |
-| 15.6 | PC: `python savemanager.py layout --apply` | Before the Deck is on 14.8.6: "not moved yet: Deck (14.8.5) must run 14.8.6". After: three lines "NAS: _GameSaveManager settings -> _GameSaveManager/settings" and so on. |
-| 15.7 | PC and Deck: Status; `U` on the Deck | "Shared settings: on", "Deck runs 14.8.6"; Upgrade still finds the packages (now in `_GameSaveManager\updates`). |
-| 15.8 | To go back: `layout --undo` on each device | Game folders return to the root; the program folders get their old names. |
+Each step: what to do → *what you should see*.
+- [x] **15.1** Look at `V:\Games\Saves` → *An `Emu` folder with the five groups; normal games unchanged in the root.* %%t 15.1%%
+- [ ] **15.2** PC: Status, Sync all preview, a backup of a Switch game → *Everything is found; no new `Switch - ...` folder appears in the root.*
+- [ ] **15.3** Deck (desktop mode, after 13.1): `python3 savemanager.py layout --apply` → *Groups the Deck's own local folder ("N folder(s) moved"); the NAS part says 0 to move.*
+- [ ] **15.4** Deck: back up a Switch or DuckStation game → *It goes into `Emu\...` on the NAS, not the root.*
+- [ ] **15.5** One program folder (after the Deck runs 14.8.6 and has started its menu once): PC `python savemanager.py layout` → *"NAS program folders: 3 would move into _GameSaveManager/ (... settings, shared, updates)".*
+- [ ] **15.6** PC: `python savemanager.py layout --apply` → *Before the Deck is on 14.8.6: "not moved yet: Deck (14.8.5) must run 14.8.6". After: three lines "NAS: _GameSaveManager settings -> _GameSaveManager/settings" and so on.*
+- [ ] **15.7** PC and Deck: Status; `U` on the Deck → *"Shared settings: on", "Deck runs 14.8.6"; Upgrade still finds the packages (now in `_GameSaveManager\updates`).*
+- [ ] **15.8** To go back: `layout --undo` on each device → *Game folders return to the root; the program folders get their old names.*
 
 ## 16. Smaller tools
 
-| # | Do | Expect |
-|---|---|---|
-| 16.1 | `python savemanager.py space` | The games that take the most room, current and versions apart, free space. |
-| 16.2 | `python savemanager.py testrules "<game>"` | Files counted / left out. Nothing changes. |
-| 16.3 | `python savemanager.py playtime "<game>"` | Total, per device, last 10 sessions. |
-| 16.4 | `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) | No error; numbers 1 to 14 are what they were. |
-| 16.5 | `python savemanager.py bundle` | A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked. |
-| 16.6 | 14.8.7: Status | New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be. |
-| 16.7 | 14.8.7: `python savemanager.py folders` | NAS and local: folders no game uses (BloonsTD6, Blue Prince, Braid, PEAK, Sifu, old zEmu_ copies) and games with an empty Current (the section 3b list). Your own `!` folders are not listed. Nothing is deleted. |
-| 16.8 | 14.8.7: `python savemanager.py log`, then `log --all --count 10` | The last problem lines of this month's log; then the last 10 lines of any kind. |
-| 16.9 | 14.8.7: `python savemanager.py romm unlink --gone`, answer `n` | Lists the GONE HERE cards (MGS / Parasite Eve, section 12) and changes nothing on `n`. Answer `y` only if you merged those cards on purpose: links go, RomM keeps the saves. |
-| 16.10 | 14.8.7: with Settings item 21 on, after Sync all: Status | "RomM automatic sync (on): last ran <time> (after Sync all): ...". |
-| 16.11 | 14.8.7: look in `V:\Games\Saves\_GameSaveManager` | `settings`, `shared`, `updates` and a stray `_GameSaveManager settings` (only two `version.json`, from the 14.8.6 bug): delete the stray folder by hand. After the next start of each device, `settings\<device>\version.json` has a new time. |
-| 16.12 | 14.8.8: `python savemanager.py devices` | PC 14.8.8, Deck and its version, and the last backup on the NAS by each device (Claude's read-only run showed Deck 14.8.6, 14:27). |
-| 16.13 | 14.8.8: `python savemanager.py drill --count 5` | Five random games, each `PASS` (Claude's read-only run: 5 of 5). Nothing changes. |
-| 16.14 | 14.8.8: `python savemanager.py search pokopia` (and a Switch title ID) | The games, title-list entries, RomM links and backup folders that hold the words. |
-| 16.15 | 14.8.8: `python savemanager.py pinned`, then `idle` | Your pinned versions with labels; games with no backup for a year (none on 2026-12-10). |
-| 16.16 | 14.8.8: `python savemanager.py testrules "<a game with screenshots or logs>"` | A list of files that look like logs / screenshots and an Exclude line to try. Nothing changes. |
-| 16.17 | 14.8.8: `python savemanager.py space --versions` and `playtime --days 7` | The biggest single versions; play time of the last week only. |
-| 16.18 | 14.8.8: `python savemanager.py upgrade --check Backups\Packages\GameSaveManager-v14.8.8.zip` | "Changes: none" and "Check only (--check): nothing was installed." |
-| 16.19 | 14.8.8: `python savemanager.py romm list` | Each line ends with `[RomM copy <date>]`; Parasite Eve (USA) (Disc 1)_1 may say "NOTE: your file here is N day(s) newer" - then do not fetch it. |
-| 16.20 | 14.8.8: `romm link --all "Switch"` and answer Enter = cancel | Only Switch games are suggested. After any link change: `Backups\RomM` holds the RomM.json from before. |
-| 16.20b | 14.8.10: start the menu, then Status | The menu opens a little faster; Status no longer shows a "cannot be written" line (only Sync all checks that). |
-| 16.20c | 14.8.11: on the PC and on the Deck: `python savemanager.py whereis "Switch - Donkey Kong Country Tropical Freeze"` | Each device's save, who wrote the NAS copy and when, versions per device, other folders with the same title ID. Send both outputs to Claude for the Donkey Kong triage (TODO 215). |
-| 16.21 | 14.8.8: Sync all on the Deck with the NAS share not mounted (only if easy to try) | One message "cannot be written to" or "not reachable", not one error per game. |
-| 16.22 | 14.8.8: `docs\COMMANDS.md` | Every command with its help text. |
+Each step: what to do → *what you should see*.
+- [ ] **16.1** `python savemanager.py space` → *The games that take the most room, current and versions apart, free space.* %%t 16.1%%
+- [ ] **16.2** `python savemanager.py testrules "<game>"` → *Files counted / left out. Nothing changes.*
+- [ ] **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.*
+- [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
+- [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
+- [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*
+- [ ] **16.7** 14.8.7: `python savemanager.py folders` → *NAS and local: folders no game uses (BloonsTD6, Blue Prince, Braid, PEAK, Sifu, old zEmu_ copies) and games with an empty Current (the section 3b list). Your own `!` folders are not listed. Nothing is deleted.*
+- [ ] **16.8** 14.8.7: `python savemanager.py log`, then `log --all --count 10` → *The last problem lines of this month's log; then the last 10 lines of any kind.*
+- [ ] **16.9** 14.8.7: `python savemanager.py romm unlink --gone`, answer `n` → *Lists the GONE HERE cards (MGS / Parasite Eve, section 12) and changes nothing on `n`. Answer `y` only if you merged those cards on purpose: links go, RomM keeps the saves.*
+- [ ] **16.10** 14.8.7: with Settings item 21 on, after Sync all: Status → *"RomM automatic sync (on): last ran <time> (after Sync all): ...".*
+- [ ] **16.11** 14.8.7: look in `V:\Games\Saves\_GameSaveManager` → *`settings`, `shared`, `updates` and a stray `_GameSaveManager settings` (only two `version.json`, from the 14.8.6 bug): delete the stray folder by hand. After the next start of each device, `settings\<device>\version.json` has a new time.*
+- [x] **16.12** 14.8.8: `python savemanager.py devices` → *PC 14.8.8, Deck and its version, and the last backup on the NAS by each device (Claude's read-only run showed Deck 14.8.6, 14:27).* %%t 16.12%%
+- [x] **16.13** 14.8.8: `python savemanager.py drill --count 5` → *Five random games, each `PASS` (Claude's read-only run: 5 of 5). Nothing changes.* %%t 16.13%%
+- [ ] **16.14** 14.8.8: `python savemanager.py search pokopia` (and a Switch title ID) → *The games, title-list entries, RomM links and backup folders that hold the words.*
+- [ ] **16.15** 14.8.8: `python savemanager.py pinned`, then `idle` → *Your pinned versions with labels; games with no backup for a year (none on 2026-12-10).*
+- [ ] **16.16** 14.8.8: `python savemanager.py testrules "<a game with screenshots or logs>"` → *A list of files that look like logs / screenshots and an Exclude line to try. Nothing changes.*
+- [ ] **16.17** 14.8.8: `python savemanager.py space --versions` and `playtime --days 7` → *The biggest single versions; play time of the last week only.*
+- [ ] **16.18** 14.8.8: `python savemanager.py upgrade --check Backups\Packages\GameSaveManager-v14.8.8.zip` → *"Changes: none" and "Check only (--check): nothing was installed."*
+- [ ] **16.19** 14.8.8: `python savemanager.py romm list` → *Each line ends with `[RomM copy <date>]`; Parasite Eve (USA) (Disc 1)_1 may say "NOTE: your file here is N day(s) newer" - then do not fetch it.*
+- [ ] **16.20** 14.8.8: `romm link --all "Switch"` and answer Enter = cancel → *Only Switch games are suggested. After any link change: `Backups\RomM` holds the RomM.json from before.*
+- [ ] **16.20b** 14.8.10: start the menu, then Status → *The menu opens a little faster; Status no longer shows a "cannot be written" line (only Sync all checks that).*
+- [ ] **16.20c** 14.8.11: on the PC and on the Deck: `python savemanager.py whereis "Switch - Donkey Kong Country Tropical Freeze"` → *Each device's save, who wrote the NAS copy and when, versions per device, other folders with the same title ID. Send both outputs to Claude for the Donkey Kong triage (TODO 215).* %%t 16.20c%%
+- [ ] **16.21** 14.8.8: Sync all on the Deck with the NAS share not mounted (only if easy to try) → *One message "cannot be written to" or "not reachable", not one error per game.*
+- [ ] **16.22** 14.8.8: `docs\COMMANDS.md` → *Every command with its help text.*
 
 ## 17. Results
 
