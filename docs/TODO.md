@@ -757,10 +757,10 @@ holds only two `version.json` files and the user may delete it by hand.
 ## Overnight review 2026-12-13 (Claude, read in the code; the user asked for 50 more; built one by one, newest state on each line)
 
 ### Reliability and safety of your saves
-260. [ ] **Games.json is written without being forced to disk** (S): `edit_games_json` writes the temporary file and renames it, but without `fsync`
+260. [x] (15.2.0; also SwitchTitles.json and EmulatorTitles.json, written in place before) **Games.json is written without being forced to disk** (S): `edit_games_json` writes the temporary file and renames it, but without `fsync`
        (every other JSON file has it): after a power cut the new Games.json can be empty.
-261. [ ] **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
-262. [ ] **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
+261. [x] (15.2.0) **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
+262. [x] (15.2.0) **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
        restore by hand and the watcher's backup of the same game could run at once.
 263. [ ] **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
        themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.

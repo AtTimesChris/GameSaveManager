@@ -55,6 +55,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 14:00 — 50 new improvements listed (TODO 260-309); 260-262 built
+**What was done**
+- The user asked for 50 more improvements once the list was done: `docs/TODO.md`, "Overnight review 2026-12-13".
+- 260-262: Games.json and copied saves forced to disk before the rename; SwitchTitles / EmulatorTitles written through a temporary file;
+  `apply_restore` and `post_game_backup` take the backup turn. `tests/test_1520_safety.py`.
+
+**Decisions made (and why)**
+- Order: reliability and security first, then interface, then the rest (the user's order).
+
+**Open threads**
+- 263 onwards.
+
+**Errors**
+- None.
+
 ### 2026-12-13 13:45 — Colour in the health check (TODO 205, part)
 **What was done**
 - `healthcheck.say`: OK green, WARN yellow, FAIL red when the output is a screen; plain in files, logs, gaming mode and with NO_COLOR. Check 4 in `tests/test_1520_steam.py`.

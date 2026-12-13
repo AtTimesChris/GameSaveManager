@@ -1273,6 +1273,10 @@ def copy_atomic(src, dst):
     for attempt in range(3):                     # a Deck on Wi-Fi can drop the share for a moment: try again twice
         try:
             shutil.copy2(src, temp)
+
+            with open(temp, "r+b") as f:             # 15.2.0: on the disk before the rename
+                os.fsync(f.fileno())
+
             break
         except FileNotFoundError:
             raise                                # the source is gone: retrying cannot help
@@ -2297,6 +2301,7 @@ def describe_restore(restore_files, dest_files):
 RESTORE_SPARE_BYTES = 50 * 1024 * 1024     # 14.8.8: room left over after a restore
 
 
+@in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
                   restore_files, dest_files, changes, remove_extra):
     """
@@ -3843,6 +3848,7 @@ def seed_before_backup(game, settings, platform, primary, fallback):
         log.exception("Could not fetch the NAS copy first (continuing without it)")
 
 
+@in_turn                                                    # 15.2.0
 def post_game_backup(game, settings, platform, device_name, force_nas=False):
     """
     After the game closes: save to the LOCAL folder first (fast, so the save is safe at once),
@@ -4613,6 +4619,8 @@ def edit_games_json(change):
 
     with open(temp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())                                # 15.2.0: on the disk before the rename (a power cut left it empty)
 
     os.replace(temp, CONFIG_PATH)
 
@@ -10221,8 +10229,7 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
 
 
 def write_switch_titles(data):
-    with open(SWITCH_TITLES_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
+    write_json_atomic(SWITCH_TITLES_FILE, data, ensure_ascii=False)        # 15.2.0: was written in place
 
 
 def read_switch_raw():
@@ -10410,8 +10417,7 @@ def cmd_library(args, config, platform):
 
             data.setdefault(label, {})[folder] = name
 
-            with open(EMULATOR_TITLES_FILE, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
+            write_json_atomic(EMULATOR_TITLES_FILE, data, ensure_ascii=False)    # 15.2.0: was written in place
 
             unnamed.remove((label, folder))
             print("Saved. Restart the program to see the new name.")

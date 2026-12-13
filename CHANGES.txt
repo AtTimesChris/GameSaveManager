@@ -16,6 +16,9 @@ GAME SAVE MANAGER - CHANGES
   NEW     A game that ends within 15 seconds of its launch is noted (log line SHORT, game Details "Short starts"): it probably
           crashed or did not start.
   NEW     Status from More tools offers to fix what it can: send waiting backups to the NAS now, choose between two changed saves.
+  FIX     Games.json is forced onto the disk before it replaces the old one, and so is every copied save file; SwitchTitles.json
+          and EmulatorTitles.json are no longer written in place (a power cut could leave them empty).
+  FIX     A restore, a fetch and the backup after a game wait for another program's backup of the same folder (the PC watcher).
   NEW     Health check / doctor: OK green, WARN yellow, FAIL red on screen (never in logs or files; NO_COLOR switches it off).
   NEW     Health check: says so when Steam is logged in with another account than the one your save paths use (MyIDs).
   NEW     --timing (e.g. python savemanager.py --timing): how long each step of the start took, to find what is slow. Also in the log.
