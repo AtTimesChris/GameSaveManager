@@ -10516,8 +10516,11 @@ def available_games(games, settings, platform):
     return [g for g in games if resolve_source(g, settings, platform)]
 
 
+MENU_NEEDS = set()                                          # 15.2.0 (TODO 202): names that need a choice, set by the main menu
+
+
 def marks(state, game):
-    text = ""
+    text = " [NEEDS YOU]" if game["Name"] in MENU_NEEDS else ""
 
     if game_flag(state, game, "Pinned"):
         text += " [P]"
@@ -10806,6 +10809,8 @@ def service_menu(config, platform):
 
         print("=" * 52)
         waiting_choice = {**waiting_conflicts(device_name), **step_waiting(device_name)}      # 14.8.12 / 15.0.0
+        MENU_NEEDS.clear()
+        MENU_NEEDS.update(waiting_choice)
 
         if waiting_choice:
             names = ", ".join(sorted(waiting_choice)[:4]) + (" ..." if len(waiting_choice) > 4 else "")

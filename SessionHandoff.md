@@ -55,6 +55,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 12:00 (second overnight part, the user asked to go on) — [NEEDS YOU] in game lists (TODO 202, part); 178 already there
+**What was done**
+- `MENU_NEEDS`, filled by the main menu; `marks()` adds [NEEDS YOU]. Check 6 in `tests/test_1520_jump.py`. TODO 178 marked done (`versions` shows the device).
+
+**Decisions made (and why)**
+- No "newer on the NAS" mark: it needs a NAS read per game every time a list is drawn.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 04:30 (overnight run) — Review of the watcher: one fix
 **What was done**
 - Read `pcwatch.py` once more. Fixed: a save file dated in the future made the watcher wait for ever ("still being written"), so that game was never backed

@@ -472,7 +472,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 176. [ ] **Checksum list on the NAS** (S): one text file per backup root listing each Current file's hash, readable
        by other tools.
 177. [x] (14.8.8) **Archive reminder** (S): list games not played for over a year, as candidates for item 16 (archive).
-178. [ ] **Backup history per device** (S): which device made each of the last ten backups of a game.
+178. [x] (already there: `versions <game>` names the device of every version; found 2026-12-13) **Backup history per device** (S): which device made each of the last ten backups of a game.
 
 ### Emulators
 179. [x] (already there: `switch` lists unnamed title IDs and names them; found 2026-12-13) **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
@@ -518,7 +518,7 @@ holds only two `version.json` files and the user may delete it by hand.
 ## UI / UX ideas offered 2026-12-10 (not agreed)
 201. [ ] **Desktop menu redraws in place too** (S-M): the same clear-and-redraw for the numbered menu, with the last
        result kept on screen until the next choice.
-202. [ ] **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
+202. [~] (15.2.0: [NEEDS YOU]; the NAS marks would need a NAS read per game in every list) **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
 203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
 204. [x] (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
 205. [ ] **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.

@@ -25,4 +25,7 @@ got, text = pick("n", "1"); report("3 n is still the next page", got and got["Na
 got, text = pick("ocarina"); report("2b the page number stays within the pages", "page 3/3" in text, text[:200])
 got, text = pick("qqq"); report("4 a name nobody has: it says so", got is None and "No game here has 'qqq'" in text, text)
 got, text = pick("5"); report("5 a number still chooses", got and got["Name"] == "Game 04", got)
+import importlib; sm2 = load(d, "t1520j2"); quiet(sm2)
+sm2.MENU_NEEDS.update({"Zelda Echoes"}); text = sm2.marks(state, {"Name": "Zelda Echoes"}) + "|" + sm2.marks(state, {"Name": "Game 01"})
+report("6 a game that needs a choice is marked in the lists, the others are not", text == " [NEEDS YOU]|", text)
 print("\n".join(res))
