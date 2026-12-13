@@ -52,6 +52,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 03:15 (overnight run) — doctor (TODO 146)
+**What was done**
+- `doctor` = `health`; health also checks every program file (missing / damaged), the Python version, the PC watcher and whether RomM answers.
+  `tests/test_1520_doctor.py`. Not installed.
+
+**Decisions made (and why)**
+- No second command with its own checks: health already did NAS read/write, clock and space, so one list stays the truth.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 02:00 (overnight run) — 15.2.0 begun: a group launch survives Steam's Exit game (TODO 232)
 **What was done**
 - `launchgroup` has the lock and the watcher of `launch`, and keep in step before and after. `tests/test_1520.py` kills a real group launch. Not installed.

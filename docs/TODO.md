@@ -418,7 +418,7 @@ Seen on the real data on 2026-12-09:
 Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 
 ### Finding problems before they cost a save
-146. [ ] **`doctor` command** (S): one screen that checks the program files, Python version, NAS read/write, RomM
+146. [x] (15.2.0: `doctor` = health, which already checked most of it; added program files, Python, PC watcher, RomM) **`doctor` command** (S): one screen that checks the program files, Python version, NAS read/write, RomM
        answer, clock and free space, and says what to do for each problem.
 147. [x] (14.8.7) **Two games share one save folder** (S): Status lists games whose save folders on this device are the
        same or one inside the other (the Pokopia case, item 98), because each backs up the other's files.

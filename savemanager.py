@@ -11905,12 +11905,13 @@ def run():
 
     for name, helptext in (("health", "check Games.json, Tailscale, the NAS, space and permissions"),
                            ("dashboard", "stale backups, pending uploads, storage"),
-                           ("verify", "check that backed-up files still match their fingerprint")):
+                           ("verify", "check that backed-up files still match their fingerprint"),
+                           ("doctor", "the same as health: every check, and what to do about each problem (15.2.0)")):
         def make(command):
             def run_tool(args, cfg, plat):
                 sys.path.insert(0, str(SCRIPT_DIR))
                 module = __import__("steamsetup" if command == "steamsetup" else "healthcheck")
-                function = {"health": "health", "dashboard": "dashboard", "verify": "verify", "steamsetup": "run"}[command]
+                function = {"health": "health", "doctor": "health", "dashboard": "dashboard", "verify": "verify", "steamsetup": "run"}[command]
                 return getattr(module, function)(sys.modules[__name__], cfg, plat) or 0
 
             return run_tool

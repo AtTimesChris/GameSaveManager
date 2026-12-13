@@ -434,11 +434,58 @@ def check_steam(sm, config, platform):
 
 def check_program(sm):
     title("The program")
-    say("info", f"Version {sm.__version__}, Python {sys.version.split()[0]}")
+    old = sys.version_info < getattr(sm, "MIN_PYTHON", (3, 8))
+    say("fail" if old else "info", f"Version {sm.__version__}, Python {sys.version.split()[0]}",
+        "Install a newer Python (Windows: python.org)" if old else "")
+    optional = {"V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat"}
+    missing, broken = [], []
 
-    for name in ("findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "Categories.json", "SwitchTitles.json"):
-        if not (sm.SCRIPT_DIR / name).exists():
-            say("warn", f"{name} is missing next to savemanager.py")
+    for name in list(getattr(sm, "PROGRAM_FILES", [])) + ["Categories.json", "SwitchTitles.json"]:      # 15.2.0: the real list
+        path = sm.SCRIPT_DIR / name
+
+        if not path.is_file():
+            missing += [] if name in optional else [name]
+        elif name.endswith(".py"):
+            try:
+                compile(path.read_text(encoding="utf-8-sig"), name, "exec")
+            except (SyntaxError, ValueError, OSError):
+                broken.append(name)
+
+    say("fail" if missing or broken else "ok", "Program files: " + ("all there" if not missing and not broken else
+        ", ".join([f"{n} missing" for n in missing] + [f"{n} damaged" for n in broken])),
+        "Install the newest package again with Upgrade (U), or: python savemanager.py upgrade --rollback" if missing or broken else "")
+
+
+def check_extras(sm, config, platform):
+    """15.2.0 (TODO 146): the PC watcher and RomM, when they are set up."""
+    title("PC watcher and RomM")
+    settings = config.get("Settings", {})
+
+    if platform == "Windows" and settings.get("PcWatch"):
+        try:
+            sys.path.insert(0, str(sm.SCRIPT_DIR))
+            import pcwatch
+            running, text = pcwatch.status(sm, sm.get_device_name(settings, platform))
+            say("ok" if running else "warn", "PC watcher: " + text, "" if running else "Start it again: python savemanager.py pcwatch --install")
+        except Exception as error:
+            say("warn", "PC watcher could not be checked", repr(error)[:100])
+
+    try:
+        sys.path.insert(0, str(sm.SCRIPT_DIR))
+        import romm
+        data = romm.load(sm)
+    except Exception:
+        return
+
+    if not data.get("address"):
+        say("info", "RomM is not set up (fine if you do not use it)")
+        return
+
+    try:
+        romm.Api(data["address"], data.get("token", ""), timeout=5).call("GET", "/api/heartbeat")
+        say("ok", f"RomM answers ({len(data.get('links') or {})} linked games)")
+    except Exception as error:
+        say("warn", "RomM does not answer", f"Is it running, and is the address in RomM.json still right? ({type(error).__name__})")
 
 
 def health(sm, config, platform):
@@ -448,11 +495,11 @@ def health(sm, config, platform):
     print(f" HEALTH CHECK   {sm.get_device_name(config.get('Settings', {}), platform)} ({platform})")
     print("=" * 56)
 
-    labels = {check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
+    labels = {check_extras: "Checking the PC watcher and RomM", check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
               check_network: "Checking the network and the NAS", check_pending: "Checking uploads",
               check_steam: "Checking Steam shortcuts", check_switch: "Checking Switch games and categories"}
 
-    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch):
+    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch, check_extras):
         try:
             with progress(sm, labels[check]):
                 check(sm, config, platform)

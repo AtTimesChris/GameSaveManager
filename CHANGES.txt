@@ -4,7 +4,9 @@ GAME SAVE MANAGER - CHANGES
   FIX     A whole group started from Steam ('launchgroup'): closing it with Steam's Exit game on the Deck skipped its backup. It now
           has the same watcher as a single game, and one launch per group at a time. Linked emulators and recomps are brought
           in step before and after a group too, and the PC watcher leaves a group to its launch.
-  Files changed in 15.2.0: savemanager.py, pcwatch.py and this file.
+  NEW     doctor: another name for health. Health now also checks every program file (missing or damaged), the Python
+          version, the PC watcher and whether RomM answers.
+  Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py and this file.
 
 15.1.0
   NEW     PC watcher: a game, emulator or recomp opened straight from Steam, Quiver or its own window is noticed when it closes:

@@ -54,6 +54,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `health` | check Games.json, Tailscale, the NAS, space and permissions |
 | `dashboard` | stale backups, pending uploads, storage |
 | `verify` | check that backed-up files still match their fingerprint |
+| `doctor` | the same as health: every check, and what to do about each problem (15.2.0) |
 | `ids` | find your own IDs (Steam, Rockstar, Ubisoft...) and save them in MyIDs.json |
 | `launchoption` | print the Steam launch option line for a game |
 
@@ -627,6 +628,15 @@ options:
 
 ```text
 usage: savemanager.py verify [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## doctor
+
+```text
+usage: savemanager.py doctor [-h]
 
 options:
   -h, --help  show this help message and exit
