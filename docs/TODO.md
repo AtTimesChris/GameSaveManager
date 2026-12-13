@@ -649,7 +649,7 @@ holds only two `version.json` files and the user may delete it by hand.
        Party Jamboree (Ryujinx = Deck, May 2026 / Lichii, August 2026), Zelda Tears of the Kingdom (Ryujinx = Deck, July 2023 /
        Eden, August 2023 / Lichii, August 2026), 01004AD014BF0000 (Eden = Deck, December 2022 / Lichii, October 2023). Ask
        the user, put the chosen one everywhere, take the ID off the list.
-239. [ ] **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
+239. [x] (2026-12-13, `tools/release.py`) **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
        were chained with `grep -v`. One script (tests, build, install, compare, tests) that stops at the first failure.
 
 240. [x] (14.8.20) **Sync all says "uploaded" when the upload was refused, and the device stays stuck** (found 2026-12-12).

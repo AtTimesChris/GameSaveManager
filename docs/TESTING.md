@@ -379,7 +379,8 @@ about what they cannot show. To see every result yourself: `python -B -I tools/c
 3. Two-device flow (`tests/test_flow.py`, `tests/test_fixes.py`) compared with the previous version: no differing lines
    after dates and timings are taken out.
 4. Read-only checks on the real setup where possible (dry runs, previews, `status`, RomM read-only calls).
-5. `tools/build_package.py --overlay Testing/<version>`, Upgrade, `cmp` the installed files with the tested ones,
-   `run_all.py` again on the installed files.
+5. `python -B -I tools/release.py --overlay Testing/<version>` (builds, runs the suite on the files of the package, stops at the
+   first failure), then the same line with `--again --install`: Upgrade, compare, suite on the installed files. Only with the
+   user's yes. Do not type these steps one by one: that is how 14.8.19 was installed with two failing tests.
 6. Update `CHANGES.txt`, the guide, `docs/*`, `SessionHandoff.md`, this file's step list when a feature changes;
    commit and push (standing permission).

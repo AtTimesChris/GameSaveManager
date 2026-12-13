@@ -79,7 +79,7 @@ Different from the first plan, and why:
 1. If 15.0.0 changed meanwhile: copy the new `savemanager.py`, `instep.py` and `CHANGES.txt` into `Testing/15.1.0/`, run `patch151.py`. It stops at the first place that
    does not fit any more.
 2. Copy `test_1510.py` to `tests/`, add `"pcwatch.py"` to `FILES` in `tests/run_all.py`. Run that test, then the whole suite on a test build. Only go on at 0 failed.
-3. Build the package, install with Upgrade, compare, run the suite on the installed files.
+3. `python -B -I tools/release.py --overlay <folder> --install`: package, tests, Upgrade, compare, tests again; stops at the first failure.
 4. Try it by hand first, without the Windows start: `python savemanager.py pcwatch`, open and close a game, read the `PCWATCH` lines in the program log.
    Look at its load in Task Manager.
 5. Ask the user, then `python savemanager.py pcwatch --install`. Run it in the user's own terminal: a program started inside the Claude app may get its own copy

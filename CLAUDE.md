@@ -40,7 +40,7 @@ python savemanager.py version
 python savemanager.py <command> -h
 python -m py_compile savemanager.py healthcheck.py findsaves.py gameinfo.py steamsetup.py
 python -B -I tests/run_all.py                                   # whole test suite on a temporary copy
-python -B -I tools/build_package.py --overlay Testing/<version>  # build the upgrade zip
+python -B -I tools/release.py --overlay Testing/<version>        # tests + upgrade zip, stops at a failure (--install: also installs)
 ```
 
 Tests are in `tests/` (since 14.7.3): `run_all.py` copies the program files only (no Games.json, State, Logs, Backups)

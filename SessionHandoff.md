@@ -52,6 +52,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 01:45 (overnight run) — One release script that stops at a failure (TODO 239)
+**What was done**
+- `tools/release.py` + `tests/test_release_tool.py` (a made-up program, 8 checks). No change to the program itself. Never run on the real program yet.
+
+**Decisions made (and why)**
+- It tests the files taken out of the finished package, so what is tested is what gets installed. Installing only with `--install`.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 01:30 (overnight run) — 15.1.0, the PC watcher: built and tested off-screen, not installed
 **What was done**
 - The user's "build it" for TODO 255. `pcwatch.py`, `save_turn` in `savemanager.py`, two test files; all documents. Branch `overnight/2026-12-13` (worktree
