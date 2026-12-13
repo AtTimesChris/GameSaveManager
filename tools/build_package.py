@@ -25,6 +25,9 @@ def main():
     version = re.search(r'__version__\s*=\s*"([^"]+)"', source).group(1)
     files = [n for n in names(source, "PROGRAM_FILES") if pick(n).is_file()]
     problems = [f"required file missing: {n}" for n in names(source, "REQUIRED_FILES") if n not in files]
+    private = ("games.json", "myids.json", "romm.json", "steammatches.json", "state", "logs", "backups")      # TODO 280: never your data
+    problems += [f"{n} is your own data and never goes into a package" for n in files
+                 if n.replace("\\", "/").split("/")[0].lower() in private or n.lower().endswith((".bak", ".log"))]
 
     for name in files:
         if name.endswith(".py"):

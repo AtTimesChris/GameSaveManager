@@ -50,4 +50,6 @@ report("5 Upgrade cancelled: noticed, because the files are not the tested ones"
 report("7 a test that fails on the installed files only: the end says so", c == 1 and "installed files did not all pass" in t, (c, t))
 (live / "spoiled").unlink(); program(live, "1.0"); c, t = run("--again", "--install", str(live))
 report("8 everything well: installed, compared and tested again", c == 0 and '"2.0"' in (live / "savemanager.py").read_text() and "Installed and tested." in t, (c, t))
+(new / "savemanager.py").write_text((PROGRAM % "2.0").replace('"CHANGES.txt"]', '"CHANGES.txt", "Games.json"]')); (new / "Games.json").write_text("{}")
+c, t = run("--again"); report("9 a program list that names Games.json: nothing is built", c == 1 and "your own data" in t, (c, t))
 print("\n".join(res))

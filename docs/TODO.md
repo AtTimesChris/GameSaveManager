@@ -782,7 +782,7 @@ holds only two `version.json` files and the user may delete it by hand.
 277. [ ] **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
 278. [ ] **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
 279. [ ] **Startup shortcut points at the right python** (S): `pcwatch --status` names the Python and the program folder the shortcut uses.
-280. [ ] **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
+280. [x] (15.2.0, in `build_package.py`, which `release.py` uses) **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
 281. [x] (15.2.0, `tests/test_public_repo.py`: program files and tests only; the documents name your user folder and Steam account, see the overnight report) **Public repository check** (S): a test that fails when a tracked file holds an IP address, a Steam id64 or a home folder path.
 282. [ ] **Files written by the program are not world-writable on the Deck** (S): State and the logs get the user's own rights.
 
