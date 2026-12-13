@@ -1,0 +1,50 @@
+# Reading saves: how two copies were compared, and how far each one is
+
+Worked out on 2026-12-12 / 13 while looking for the furthest save of each game. Everything here only READS. The scripts are in
+`Testing/save-tools/` (git-ignored: they hold this PC's paths).
+
+## The method, for any game
+
+1. **Same or not:** a fingerprint (hash) of every file. Two folders with the same fingerprints are the same save, whatever the dates say. This takes
+   hundreds of copies down to a few different ones.
+2. **Leave out what is not progress:** an emulator's own records (`ExtraData0/1`, `.metadata`, `sce_sys`), replays, notes, another game's files.
+3. **Which is further:** read it from inside the file: percent, chapters, hearts, badges, play time. Never from the date (a copy or an upload
+   gives old saves a new date) and never from the size alone.
+4. **When the layout is not known:** take several different saves of the same game and look for the bytes that change; check the guess against something the
+   user can see in the game (a screenshot, a number of hearts). Count the bytes that are not blank only to spot an empty or brand-new save.
+5. **Still unsure:** put each copy in an own folder and let the user load it.
+
+## Saves that hold many games
+
+| Container | How a single game is taken out |
+|---|---|
+| PS2 memory card (`.ps2`, 8650752 bytes) | Pages of 512 bytes + 16 bytes of error check (skip those). The header gives the page and cluster sizes and the file table; follow the chain of clusters of each folder. Every game is a folder (`BASLUS-...`); its `icon.sys` holds the name. A card that does not start with `Sony PS2 Memory Card Format` was never formatted. |
+| PS1 memory card (`.mcd`, 131072 bytes) | Starts with `MC`; 15 entries of 128 bytes from byte 128; first byte 0x51 = in use; the game's code is at byte 10 of the entry. |
+| GameCube (`.gci`) | One file per save already: game code at byte 0, file name at byte 8. |
+| Ryujinx numbered folders | Its own list `bis/system/save/8000000000000000/0/imkvdb.arc`: `IMKV`, a count, then `IMEN` entries (key: title ID at 0, save type at 0x20; value: folder number at 0). |
+| PSP / PS3 (`PARAM.SFO`) | Plain text fields: title, sub title, detail (place, level, play time). PS3: one folder per save. |
+| DeSmuME (`.dsv`) | The raw save plus 122 bytes at the end (`\|-DESMUME SAVE-\|`); RetroArch `.srm` is the raw save. |
+
+## Single games
+
+| Game | Where the progress is |
+|---|---|
+| Zelda Echoes of Wisdom | `save.meta`: blocks `Sm` (208 bytes) per slot: saved at 0x18, hearts now / most at 0x24 / 0x26 (now in quarters), place at 0x30. `thumb.bin`: 256 x 144 RGB picture after 16 bytes. |
+| Kirby and the Forgotten Land | `file0` is MessagePack: `ClearPercentCache`, `ClearedStoryStageKindMax`, `PointStarCount`. |
+| Mario + Rabbids Kingdom Battle | JSON: `myMaxChapterCompletedCount`. |
+| Mario + Rabbids Sparks of Hope | 4 bytes, then zlib; `SHK_Metadata.SAVE` has the play time and completion. |
+| Metroid Dread | `common.bmssv`: name, 8 bytes, value (float): `PlayTime`, `ITEM_MAX_LIFE`; `ScenarioID` = the area. |
+| Mario Kart 8 Deluxe | `userdata.dat`: one byte per cup, trophies from 0x710, stars from 0x610 (3 gold, 2 silver, 1 bronze). Found by comparing 13 saves. |
+| Pokemon Scarlet | XOR with a fixed 127-byte pad, then blocks each scrambled with their own key; block 0xEDAFF794 = play time. Only trusted when the whole file reads without an error. |
+| Link's Awakening (Switch) | Name at 0x20, area at 0x38, rupees at 0x7C, date at 0x88. |
+| A Link to the Past | Slots of 0x500: health 0x36C (8 = a heart), sword 0x359, pendants 0x374, crystals 0x37A, stage 0x3C5; valid when 0x3E5 is AA 55. |
+| Zelda 1 | Slot items from 0x1A, 0x28 bytes each: sword +0, rupees +0x16, hearts +0x18, triforce +0x1A. |
+| Minish Cap | 8192 bytes, every 8 bytes reversed: hearts at slot + 0xAB, rupees at + 0xC0. |
+| Fire Emblem (GBA) | Block list at 0x64; in a block: time in 1/60 s at 0, gold at 8, chapter at 0x0E. |
+| Chrono Trigger | Slots of 0xA00; play time as single digits at 0x5E5-0x5E7 (a good guess, not confirmed). |
+| Bloodborne | `userdata0000`: play time in milliseconds at 8 (a good guess, the user's memory agrees). |
+
+## Recomp and emulator
+
+The same file in both: Xenoblade 2, Fortune's Weave, Pokopia, Ocarina of Time (Switch 2), Echoes (all inside a folder named after the recomp's own user), Dusklight
+and Melee (`.gci`), Crash 2 (`.mcd`), Minish Cap (mGBA byte order). Never copied between them: `<user>.meta`, `sce_sys`, `ExtraData`.

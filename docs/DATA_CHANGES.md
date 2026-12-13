@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-13 - iPhone (Manic Emu) saves updated; Melee = Dolphin's; A Link to the Past on the PC (asked by the user)
+
+**iPhone folder in iCloud:** Chrono Trigger, Zelda 1 and Crystal Clear from RetroArch; Daxter slot 2 added from PPSSPP; Majora's Mask 3D, Fire Emblem Fates and
+Ultimate NES Remix from Azahar, in `3DS` and in `3DS(1)`. Nothing deleted. **Kept / undo:** `Backups/iPhone (Manic Emu) before 2026-12-13` (all 198 save files).
+**PC:** melee-pc got Dolphin's 2020 save (the other in `Backups/Keep in step/Smash Bros Melee`). New in RetroArch: the iPhone's A Link to the Past (9 hearts,
+Master Sword, 3 pendants, 1 crystal); there was none.
+
 ## 2026-12-12 23:05 - Version 15 switched on; round trips for Minish Cap and Bloodborne; two Pokopia entries made one (asked by the user)
 
 **Games.json:** `KeepInStep`, `StepGroups` (14 groups); entry `Pokopia` now points at `...\PokopiaRecomp\account`; entry `Pokemon Pokopia Recomp` removed (its NAS

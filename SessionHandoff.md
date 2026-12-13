@@ -51,6 +51,21 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 10:30 — iPhone updated, Melee settled, A Link to the Past found, saves documented
+**What was done**
+- The user's tests: Fortune's Weave and Pokopia saved in the recomp, Bloodborne in ShadPS4: brought in step and on the NAS. Minish Cap right in both programs.
+- `docs/SAVE_FORMATS.md` (method and formats), `Save folders.md` (git-ignored) with the old leftovers; scripts kept in `Testing/save-tools/`.
+
+**Decisions made (and why)**
+- User: the PC watcher later (TODO 255). iPhone written this once, after a backup of every save in it.
+
+**Open threads**
+- User: Super Mario World (RetroArch), Crash 2 (DuckStation), Twilight Princess (Dolphin), the other direction from Lichii, the iPhone saves, Deck to 15.0.0.
+- TODO 257: which Steam shortcuts go through the manager.
+
+**Errors**
+- None.
+
 ### 2026-12-13 01:30 — Version 15.0.0: keep in step, installed and switched on
 **What was done**
 - `instep.py`, hooks in `savemanager.py`, `tests/test_1500.py` (20). 505/505 on the build and on the installed files. Two old checks (14.8.14, 14.8.15) now test

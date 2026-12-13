@@ -24,7 +24,7 @@ Program version: `__version__` in `savemanager.py` (15.0.0). Shared working rule
 - Commit and push after each tested, installed update without asking (user, 2026-12-08), checking first that nothing
   compromising is staged; never a force push; never commit `Games.json`, `SwitchTitles.json` or other user data.
 - Read-only for the user's sake: `C:\Users\chris\Documents\PCSX2\memcards` and the Manic Emu iCloud folder
-  `D:\Clouds\iCloudDrive\iCloud~com~aoshuang~manicemu` (never delete there).
+  `D:\Clouds\iCloudDrive\iCloud~com~aoshuang~manicemu` (never delete there; written once on 2026-12-13 because the user asked: ask each time).
 - Claude Code worktrees (`.claude/worktrees/`) hold only git-tracked files (no Games.json, State, Logs, Backups,
   `.agents/skills`, `V14-GUIDE.txt`, `NasMount.sh`): not a runtime sandbox, may lag `main`. A hook blocks writing to
   the main checkout from a worktree session.
@@ -110,6 +110,8 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 | Which tests are done, failed or open: run `python -B -I tools/check_testing.py` (skill `/check-testing`), never read the logs by hand; a new feature adds its lines to `docs/testing_checks.json` | `docs/TEST_RESULTS.json` |
 | What was removed or overwritten in the user's files (add an entry for every such edit) | `docs/DATA_CHANGES.md` |
 | Design evidence (Ryujinx ExtraData, Switch phase 2, Manic Emu, PCSX2) | `docs/DESIGN_NOTES.md` |
+| How to read a save and tell which copy is further (PS2 / PS1 cards, Switch, 3DS, GB ...); scripts in `Testing/save-tools/` | `docs/SAVE_FORMATS.md` |
+| Every save folder on this PC, old leftovers, where the lost saves were (git-ignored, never commit) | `Save folders.md` |
 | RomM link (calls, steps, open decisions) | `docs/ROMM_PLAN.md` |
 | Data flow, backup layout, expansion, Progress, upgrade | `docs/ARCHITECTURE.md` |
 | Permissions and approval scope | `AGENTS.md` §2 |
