@@ -212,6 +212,11 @@ class Watcher:
         mine, owned = self.programs.get(program, set()), set()
 
         for leaf in launched:
+            group = self.sm.safe_name(self.sm.group_lock_name("x"))[:-1]
+
+            if leaf.startswith(group) and leaf not in self.covers:          # 'launchgroup Switch' looks after every Switch game
+                self.covers[leaf] = {g["Name"] for g in self.sm.group_games(self.config, self.platform, leaf[len(group):])}
+
             owned |= {n for n in mine if self.sm.safe_name(n) == leaf} | (self.covers.get(leaf, set()) & mine)
 
         return owned

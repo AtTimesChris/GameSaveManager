@@ -312,6 +312,12 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13g.8 | Main menu > L, choose a recomp's own entry | A TIP names the `Switch - ...` entry. |
 | 13g.9 | Find "Ocarina" in the game list | The game called `Switch - 0400486024DEC000` is found. |
 
+### 13h. Small things of 15.2.0 (after the install)
+
+| # | Do | Expect |
+|---|---|---|
+| 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
+
 ## 14. Holiday mode (low priority)
 
 | # | Do | Expect |

@@ -10,7 +10,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Built, not installed:** 15.1.0 (PC watcher) on the branch `overnight/2026-12-13`.
+- **Built, not installed:** 15.1.0 (PC watcher, commit 81bcac5) and 15.2.0 (later small items) on the branch `overnight/2026-12-13`.
 - **Versions:** PC 15.0.0 (installed 2026-12-12 23:02 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
   Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
@@ -51,6 +51,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-13 02:00 (overnight run) — 15.2.0 begun: a group launch survives Steam's Exit game (TODO 232)
+**What was done**
+- `launchgroup` has the lock and the watcher of `launch`, and keep in step before and after. `tests/test_1520.py` kills a real group launch. Not installed.
+
+**Decisions made (and why)**
+- Everything after the watcher is 15.2.0 in commits of its own, so 15.1.0 (commit 81bcac5) can be installed alone.
+
+**Open threads**
+- None. A group whose PC lost power is not offered as an "unfinished session" (single games are).
+
+**Errors**
+- None.
 
 ### 2026-12-13 01:45 (overnight run) — One release script that stops at a failure (TODO 239)
 **What was done**

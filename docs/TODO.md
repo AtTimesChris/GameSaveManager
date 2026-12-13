@@ -608,7 +608,7 @@ holds only two `version.json` files and the user may delete it by hand.
        session gets today (`back_up_unfinished`) and clears the flag. Unknown: whether Steam sends a signal first
        (SIGTERM could be caught) - the watcher does not depend on it.
 
-232. [ ] **launchgroup has the same weakness** (S): a whole group started from Steam on the Deck (`cmd_launchgroup`) has no
+232. [x] (15.2.0, not installed) **launchgroup has the same weakness** (S): a whole group started from Steam on the Deck (`cmd_launchgroup`) has no
        watcher and no lock, so Exit game skips its backup too. Only if the user uses it there.
 233. [x] **Testing checker for other projects** (2026-12-12): personal skill `/setup-testing-check` (`~/.claude/skills/`): asks
        where a project's logs are, then makes that project its own `/check-testing` (the user's idea). Not in this repository.

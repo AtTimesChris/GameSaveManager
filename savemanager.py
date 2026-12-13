@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.1.0"
+__version__ = "15.2.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3491,7 +3491,7 @@ def watch_file(pid):
     return SCRIPT_DIR / "State" / f"launch-watch-{int(pid)}.json"
 
 
-def start_launch_watcher(game_name, command, device_name):
+def start_launch_watcher(game_name, command, device_name, group=None):
     """
     Starts the watcher for this launch; True when it runs. Always on the Deck / Linux (14.8.18: 14.8.17 looked for
     Steam's variables first, but Steam gives those to the game only); SAVEMANAGER_WATCH=1 / 0 forces it. systemd-run hands it to the system, so Steam does not see it
@@ -3510,7 +3510,7 @@ def start_launch_watcher(game_name, command, device_name):
             if time.time() - old.stat().st_mtime > 7 * 86400:
                 old.unlink(missing_ok=True)
 
-        write_json_atomic(watch_file(pid), {"pid": pid, "stamp": process_stamp(pid), "game": game_name, "device": device_name,
+        write_json_atomic(watch_file(pid), {"pid": pid, "stamp": process_stamp(pid), "game": game_name, "device": device_name, "group": group,
                                             "needle": game_needle(command), "started": datetime.now().isoformat(timespec="seconds")})
         watcher = [sys.executable, str(Path(__file__).resolve()), "launchwatch", str(pid)]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("Steam", "STEAM", "SAVEMANAGER"))
@@ -3573,12 +3573,37 @@ def watch_launch(pid, pause=2.0, proc="/proc"):
     return info
 
 
+def watched_group(info, config, platform):
+    """15.2.0: the same for a 'launchgroup' that was killed: every changed game of the group is backed up."""
+    settings, device_name = config.get("Settings", {}), info["device"]
+    setup_logging("LaunchGroup-" + info["group"] + "-after", device_name)
+    log.info("The group %s was closed together with the save manager (Steam's Exit game) - backing it up now.", info["group"])
+    counts = {"failed": 1}
+
+    try:
+        time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
+        counts = count_results(finish_group(group_games(config, platform, info["group"]), config, platform, device_name))
+    except Exception:
+        log.exception("Backup after the group FAILED")
+
+    if launch_was_killed(info):                             # not when the group was started again meanwhile
+        launch_lock_path(device_name, info["game"]).unlink(missing_ok=True)
+
+    text = ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "no games"
+    plog.info("WATCHED  %s: %s", info["game"], text)
+    notify(info["group"], f"Backed up after closing: {text}")
+    return 1 if counts.get("failed") else 0
+
+
 def cmd_launchwatch(args, config, platform):
     """Used by 'launch' itself (see above): the backup after a game whose launch was killed with it."""
     info = getattr(args, "info", None)
 
     if not info:
         return 0                                            # nothing to do; the logs still go to the NAS
+
+    if info.get("group"):
+        return watched_group(info, config, platform)
 
     settings = config.get("Settings", {})
     name, device_name = info["game"], info["device"]
@@ -4199,6 +4224,18 @@ def backup_group(games, settings, platform, device_name):
     return results
 
 
+def group_lock_name(group):
+    return f"Group - {group}"
+
+
+def finish_group(games, config, platform, device_name):
+    """15.2.0: after a group's program closed: keep in step, then every game of the group that changed (and the linked ones)."""
+    settings = config.get("Settings", {})
+    stepped = stepped_switch_games(step_now(settings, platform, "after the group"), config["Games"])
+    names = {g["Name"] for g in games}
+    return backup_group(games + [g for g in stepped if g["Name"] not in names], settings, platform, device_name)
+
+
 def cmd_launchgroup(args, config, platform):
     """
     python savemanager.py launchgroup Switch -- <command>
@@ -4227,6 +4264,26 @@ def cmd_launchgroup(args, config, platform):
         log.warning("No games in that group here - launching without save sync.")
         return subprocess.run(command, cwd=cwd).returncode
 
+    lock = claim_launch(device_name, group_lock_name(args.group))        # 15.2.0: like 'launch'
+
+    if lock is None:
+        log.warning("The group %s is already running through another launch on this device - starting it without a second "
+                    "save sync (the first one backs it up).", args.group)
+        return subprocess.run(command, cwd=cwd).returncode
+
+    try:
+        return launchgroup_owned(args, config, platform, games, command, cwd, device_name, log_file, started)
+    finally:
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def launchgroup_owned(args, config, platform, games, command, cwd, device_name, log_file, started):
+    """The rest of cmd_launchgroup, run while this launch owns the group."""
+    settings = config.get("Settings", {})
+
     try:
         state, root, text = nas_state(settings, platform)
         log.info(text)
@@ -4250,6 +4307,7 @@ def cmd_launchgroup(args, config, platform):
     except Exception:
         log.exception("Pre-launch check failed - launching anyway")
 
+    step_now(settings, platform, "before the group")        # 15.2.0
     in_step = 0
 
     for game in games:
@@ -4278,6 +4336,7 @@ def cmd_launchgroup(args, config, platform):
 
         threading.Thread(target=loop, daemon=True).start()
 
+    start_launch_watcher(group_lock_name(args.group), command, device_name, group=args.group)       # 15.2.0
     exit_code = subprocess.run(command, cwd=cwd).returncode
     stop.set()
     closed = datetime.now()
@@ -4292,7 +4351,7 @@ def cmd_launchgroup(args, config, platform):
             log.warning("A timed backup is still busy after 10 minutes - backing up anyway.")
 
         try:
-            summary = count_results(backup_group(games, settings, platform, device_name))
+            summary = count_results(finish_group(games, config, platform, device_name))
         finally:
             if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
