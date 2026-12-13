@@ -85,8 +85,9 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
   through `step_now` (before / after a game, backup, Sync all, end of `apply_restore`). `Save folders.md` (git-ignored) lists every folder.
 - PC watcher (`pcwatch.py`, 15.1.0; setting `PcWatch`, off until `pcwatch --install`): compares program names only, starts `savemanager.py` for the
   work, and leaves a game to `launch` while its launch lock is in use. Everything outside is handed into `Watcher(...)`: test it with an invented list.
-- Work that writes saves or backups from a new place takes `save_turn("backup")` / `save_turn("instep")` (15.1.0; `@in_turn` on the commands): two
-  programs of this folder never do it at once. Never hold a turn while a game runs.
+- Work that writes saves or backups from a new place takes `save_turn("backup")` / `save_turn("instep")` (15.1.0; `@in_turn` on the commands, restore
+  and post-game backup); Games.json edits take `save_turn("settings")` (15.2.0). Two programs of this folder never do it at once. Never hold a turn while
+  a game runs. Temporary copies end in `.gsm-part`; never delete a `.part` / `.tmp` that `is_our_temp` does not call ours.
 - `SessionHandoff.md` is a running journal (user, 2026-12-09): add an entry after every finished piece of work, every
   decision and every change of task, with the four headings What was done / Decisions made / Open threads / Errors.
 - Steam: only the profile logged in last (`steamsetup.current_profile_files`, loginusers.vdf); never every

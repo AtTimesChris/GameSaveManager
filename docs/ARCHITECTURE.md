@@ -18,8 +18,11 @@ Safety and approval rules are in `AGENTS.md`.
 - `pcwatch.py` (15.1.0, PC only): `run()` is the command (`--install`, `--remove`, `--status`, `--auto`), `Watcher` the work: every 5 s one list of
   program names (`running_programs`, ctypes), sessions per program, then `savemanager.py instep --yes` and `backup "<game>"` as programs of their own.
   `State/<device>-pcwatch.json` = sign of life, `.stop` = end; a Windows mutex keeps it to one. Plan and reasons: `docs/WATCHER_PLAN.md`.
-- `save_turn(name, wait)` (15.1.0): `State/backup.turn` and `State/instep.turn`, locked by the system while a program works (msvcrt / fcntl), so two
-  programs of this folder never back up, sync or bring in step at once. `backup`, `sync` and `syncall` take it through `@in_turn`.
+- `save_turn(name, wait)` (15.1.0): `State/backup.turn`, `State/instep.turn` and (15.2.0) `State/settings.turn`, locked by the system while a program
+  works (msvcrt / fcntl), so two programs of this folder never back up, sync, restore, bring in step or change Games.json at once. `backup`, `sync`,
+  `syncall`, `apply_restore` and `post_game_backup` take it through `@in_turn`; `edit_games_json` takes "settings".
+- Temporary files (15.2.0): `copy_atomic` writes `<name>.gsm-part` (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
+  skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 

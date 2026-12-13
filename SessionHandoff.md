@@ -17,7 +17,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 - **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
   installed update; never user data, never `RomM.json`). Left out on purpose: `SwitchTitles.json`, `Categories.json`,
   `__pycache__`, `Ryujinx and Yuzu Save Game Transfer Script.bat` (TODO 92: still tracked from old commits).
-- **Tests:** `python -B -I tests/run_all.py` = 505 checks, all pass on the installed 15.0.0 (551 with 15.1.0 on the branch). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 505 checks, all pass on the installed 15.0.0 (604 with 15.2.0 on the branch `overnight/2026-12-13`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py` (run it after adding a command).
 - **NAS layout:** grouped since 2026-12-09 14:04 (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`,
   `Emu/Whole emulators`, later `Emu/PS2`). Program folders together in `_GameSaveManager\settings|shared|updates` since

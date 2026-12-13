@@ -52,6 +52,7 @@ fetch while nothing is open (below), and keep telling the user that the launch o
 - **Starting again after an upgrade** waits until the files stayed the same for a minute and no watched program is open. The old watcher gives its mutex back first.
 - **A half-saved Games.json:** one notice, the games known before are still watched.
 - `launch` waits only for linked programs that were not open before the game.
+- A save file dated in the future no longer keeps a closed program waiting for ever: after 10 minutes it is backed up anyway (`STILL_WRITING`).
 
 ## The draft (`Testing/15.1.0/`, git-ignored, only on this PC)
 
