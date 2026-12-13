@@ -299,37 +299,38 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13f.6 | Deck: update, SYNC ALL after you played a recomp on the PC | The Deck's Switch emulator has that save. |
 
 ### 13g. The PC watcher (15.1.0, PC; after the install)
+Marks: [x] works (your test) · [x] - ❌ does not work · [~] ~ partly tested · [x] ✍️ works, with a note. Claude's own testing, not yet yours: [~] 🤖 ✅ / 🤖 ~ / 🤖 ❌ / 🤖 ✍️ (a note or decision of Claude's).
 
-| # | Do | Expect |
-|---|---|---|
-| 13g.1 | `python savemanager.py pcwatch` in a window; open a game straight from Steam, save, close it; wait a minute; Ctrl+C | The program log has `PCWATCH started` and `PCWATCH <program>: <game> backed up`. |
-| 13g.2 | The same with Lichii: save, close it, open the recomp (or the other emulator) | It carries on from there (this is 13e.5). |
-| 13g.3 | Leave Lichii's window open after the game, do nothing for 6 minutes | The log says "still open, its save has rested" and the game is backed up. |
-| 13g.4 | Start a game through its launch option while the watcher runs | One backup, not two; the log says "started through the program, nothing to do". |
-| 13g.5 | `python savemanager.py pcwatch --install` in your own terminal, then Task Manager > Details: `pythonw.exe` | CPU 0. Status says "PC watcher: running". |
-| 13g.6 | Restart Windows, then Status | "PC watcher: running" without doing anything. |
-| 13g.7 | Save a game on the Deck, close it there; leave the PC alone for half an hour | The log says `PCWATCH <game>: Fetched the save from Deck`. Only for games with a `Process` name. |
-| 13g.8 | Main menu > L, choose a recomp's own entry | A TIP names the `Switch - ...` entry. |
-| 13g.9 | Find "Ocarina" in the game list | The game called `Switch - 0400486024DEC000` is found. |
+Each step: what to do → *what you should see*.
+- [~] 🤖 ✅ **13g.1** `python savemanager.py pcwatch` in a window; open a game straight from Steam, save, close it; wait a minute; Ctrl+C → *The program log has `PCWATCH started` and `PCWATCH <program>: <game> backed up`.* %%t 13g.1%%
+- [~] 🤖 ✅ **13g.2** The same with Lichii: save, close it, open the recomp (or the other emulator) → *It carries on from there (this is 13e.5).* %%t 13g.2%%
+- [~] 🤖 ✅ **13g.3** Leave Lichii's window open after the game, do nothing for 6 minutes → *The log says "still open, its save has rested" and the game is backed up.* %%t 13g.3%%
+- [~] 🤖 ✅ **13g.4** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.4%%
+- [~] 🤖 ~ **13g.5** `python savemanager.py pcwatch --install` in your own terminal, then Task Manager > Details: `pythonw.exe` → *CPU 0. Status says "PC watcher: running".* %%t 13g.5%%
+    - 🤖 the install itself was not run: not allowed overnight
+- [~] 🤖 ~ **13g.6** Restart Windows, then Status → *"PC watcher: running" without doing anything.* %%t 13g.6%%
+    - 🤖 a real Windows restart cannot be tested automatically
+- [~] 🤖 ✅ **13g.7** Save a game on the Deck, close it there; leave the PC alone for half an hour → *The log says `PCWATCH <game>: Fetched the save from Deck`. Only for games with a `Process` name.* %%t 13g.7%%
+- [~] 🤖 ✅ **13g.8** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.*
+- [~] 🤖 ✅ **13g.9** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.*
 
 ### 13h. Small things of 15.2.0 (after the install)
 
-| # | Do | Expect |
-|---|---|---|
-| 13h.2 | `python savemanager.py doctor` on the PC | The health check; "Program files: all there", "RomM answers (N linked games)". |
-| 13h.3 | Desktop menu > a game list (All games), type `zel` | The list jumps to the page with the first Zelda game. |
-| 13h.4 | `python savemanager.py status --json` | One block of JSON with version, NAS, waiting uploads and `problems`; nothing else printed. |
-| 13h.5 | Desktop main menu, type `?` | One line for each letter on the screen. Is any of them unclear? |
-| 13h.6 | Start the PC's menu while the Deck still runs an older version (two releases behind) | A line: "Deck still runs ..., N versions behind". |
-| 13h.7 | While NEEDS YOU lists a game: desktop menu > A All games | That game has `[NEEDS YOU]` after its name. |
-| 13h.8 | `python savemanager.py --safe` | "SAFE START" at the top; the menu opens at once even with the NAS switched off. |
-| 13h.9 | `python savemanager.py --timing` | Before the menu: the time of each start step; the slow one is the one to tell Claude. |
-| 13h.10 | Start a game through its launch option and close it at once (within 15 s), then the game's Details (4) | "Short starts: 1 ..."; the log has `SHORT`. |
-| 13h.11 | Desktop main menu: R (Recent backups), Enter, then Z | Z shows "Again (R)" and does R once more. |
-| 13h.12 | While a local backup waits for the NAS: T More tools > Status | "Send the 1 waiting backup(s) to the NAS now?" - y sends it. |
-| 13h.13 | `python savemanager.py health` with your own Steam account logged in | "Steam is logged in with the account your save paths use". |
-| 13h.14 | `python savemanager.py doctor` in a normal window | OK green, WARN yellow, FAIL red; no odd characters like `[32m`. |
-| 13h.1 | Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game | Within a minute the log has `WATCHED  Group - <name>: backed_up=1`. |
+Each step: what to do → *what you should see*.
+- [~] 🤖 ✅ **13h.2** `python savemanager.py doctor` on the PC → *The health check; "Program files: all there", "RomM answers (N linked games)".* %%t 13h.2%%
+- [~] 🤖 ✅ **13h.3** Desktop menu > a game list (All games), type `zel` → *The list jumps to the page with the first Zelda game.* %%t 13h.3%%
+- [~] 🤖 ✅ **13h.4** `python savemanager.py status --json` → *One block of JSON with version, NAS, waiting uploads and `problems`; nothing else printed.* %%t 13h.4%%
+- [~] 🤖 ✅ **13h.5** Desktop main menu, type `?` → *One line for each letter on the screen. Is any of them unclear?* %%t 13h.5%%
+- [~] 🤖 ✅ **13h.6** Start the PC's menu while the Deck still runs an older version (two releases behind) → *A line: "Deck still runs ..., N versions behind".* %%t 13h.6%%
+- [~] 🤖 ✅ **13h.7** While NEEDS YOU lists a game: desktop menu > A All games → *That game has `[NEEDS YOU]` after its name.*
+- [~] 🤖 ✅ **13h.8** `python savemanager.py --safe` → *"SAFE START" at the top; the menu opens at once even with the NAS switched off.* %%t 13h.8%%
+- [~] 🤖 ✅ **13h.9** `python savemanager.py --timing` → *Before the menu: the time of each start step; the slow one is the one to tell Claude.* %%t 13h.9%%
+- [~] 🤖 ✅ **13h.10** Start a game through its launch option and close it at once (within 15 s), then the game's Details (4) → *"Short starts: 1 ..."; the log has `SHORT`.* %%t 13h.10%%
+- [~] 🤖 ✅ **13h.11** Desktop main menu: R (Recent backups), Enter, then Z → *Z shows "Again (R)" and does R once more.*
+- [~] 🤖 ✅ **13h.12** While a local backup waits for the NAS: T More tools > Status → *"Send the 1 waiting backup(s) to the NAS now?" - y sends it.*
+- [~] 🤖 ✅ **13h.13** `python savemanager.py health` with your own Steam account logged in → *"Steam is logged in with the account your save paths use".*
+- [~] 🤖 ✅ **13h.14** `python savemanager.py doctor` in a normal window → *OK green, WARN yellow, FAIL red; no odd characters like `[32m`.* %%t 13h.14%%
+- [~] 🤖 ✅ **13h.1** Deck, only if a shortcut there uses `launchgroup`: save, then Steam button > Exit game → *Within a minute the log has `WATCHED  Group - <name>: backed_up=1`.* %%t 13h.1%%
 
 ## 14. Holiday mode (low priority)
 

@@ -3,17 +3,23 @@ Reads the program logs (this PC's and, from the NAS, the Deck's) and says which 
 which are still to do. Meant to be cheap to read: all log reading happens here and only a short list is printed.
     python -B -I tools/check_testing.py                              the list; what the logs prove is ticked off
     python -B -I tools/check_testing.py --dry                        the same, nothing is written
-    python -B -I tools/check_testing.py --mark 13d.2 pass "fits"      your own answer (pass / fail / skip / reset)
+    python -B -I tools/check_testing.py --mark 13d.2 pass "fits"      your own answer (pass / fail / partly / note / skip / reset)
+    python -B -I tools/check_testing.py --auto 13d.2 ok "tests pass"  Claude's own test (ok / partly / fail / idea / reset)
     python -B -I tools/check_testing.py --table                      the whole results table
     python -B -I tools/check_testing.py --show 7.1d                  the log lines behind one step (at most 12)
 Steps: docs/testing_checks.json. Results: docs/TEST_RESULTS.json. The logs, saves and the NAS are only ever read.
 Options for tests: --root <program folder>  --nas <NAS folder>.
+Every run also writes the marks into MARK_DOCS (see tools/test_marks.py).
 """
 import argparse, json, os, re, sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_marks
+
 ROOT = Path(__file__).resolve().parent.parent
+MARK_DOCS = ["docs/TESTING.md", "docs/TODO.md"]     # lines ending in %%t <id>%% get the user's marks
 LINE = re.compile(r"^(\d\d)-(\d\d)-(\d{4}) (\d\d:\d\d):\d\d  (\w+) +(.*)$")
 ACTION = re.compile(r"^(START|END|BIGMENU|TOOLS|ANSWER) ")
 ERROR = re.compile(r"stopped with an error|Traceback|^CRASH")
@@ -136,6 +142,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mark", nargs="+", metavar=("ID", "RESULT"))
     parser.add_argument("--table", action="store_true")
+    parser.add_argument("--auto", nargs="+", metavar=("ID", "RESULT"))
     parser.add_argument("--show")
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--root", default=str(ROOT))
@@ -153,11 +160,27 @@ def main():
             lines = [f"{json.dumps(k)}: {json.dumps(results[k], ensure_ascii=False)}" for k in by_id if k in results]
             results_file.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
 
+        changed = test_marks.write(root, {"mark_docs": MARK_DOCS}, results, args.dry)
+
+        if changed:
+            print(("Marks to write in: " if args.dry else "Marks written in: ") + ", ".join(changed))
+
+    if args.auto:
+        said = test_marks.record_auto(root, args.auto, by_id, version) if not args.dry else "--dry: nothing written"
+
+        if not said:
+            print("Use: --auto <id> ok|partly|fail|idea|reset [note].  Known ids: " + ", ".join(by_id))
+            return 1
+
+        print(said)
+        save()
+        return 0
+
     if args.mark:
         step, result, note = args.mark[0], (args.mark[1] if len(args.mark) > 1 else ""), " ".join(args.mark[2:])
 
-        if step not in by_id or result not in ("pass", "fail", "skip", "reset"):
-            print(f"Use: --mark <id> pass|fail|skip|reset [note].  Known ids: {', '.join(by_id)}")
+        if step not in by_id or result not in test_marks.USER_RESULTS:
+            print(f"Use: --mark <id> pass|fail|partly|note|skip|reset [note].  Known ids: {', '.join(by_id)}")
             return 1
 
         if result == "reset":
@@ -203,7 +226,7 @@ def main():
     for check in checks:
         step, known = check["id"], results.get(check["id"])
 
-        if known and known["result"] in ("pass", "skip"):
+        if known and known["result"] in ("pass", "note", "skip"):
             continue
 
         if check.get("ask"):
@@ -233,7 +256,7 @@ def main():
             todo.append((check["where"], step, check["say"], why))
 
     save()
-    good = sum(r["result"] == "pass" for r in results.values())
+    good = sum(r["result"] in ("pass", "note") for r in results.values())
 
     if args.table:
         for check in checks:

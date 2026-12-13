@@ -418,7 +418,7 @@ Seen on the real data on 2026-12-09:
 Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 
 ### Finding problems before they cost a save
-146. [x] (15.2.0: `doctor` = health, which already checked most of it; added program files, Python, PC watcher, RomM) **`doctor` command** (S): one screen that checks the program files, Python version, NAS read/write, RomM
+146. [~] 🤖 ✅ (15.2.0: `doctor` = health, which already checked most of it; added program files, Python, PC watcher, RomM) **`doctor` command** (S): one screen that checks the program files, Python version, NAS read/write, RomM %%t 13h.2%%
        answer, clock and free space, and says what to do for each problem.
 147. [x] (14.8.7) **Two games share one save folder** (S): Status lists games whose save folders on this device are the
        same or one inside the other (the Pokopia case, item 98), because each backs up the other's files.
@@ -429,13 +429,13 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 150. [x] (14.8.8) **NAS write test before Sync all** (S): write and remove a small test file first, so a share that has become
        read-only is reported once instead of failing game by game.
 151. [x] (14.8.7) **NAS speed in Status** (S): time one small read; "slow" over 500 ms explains slow syncs on the Deck's Wi-Fi.
-152. [x] (15.2.0, in the health check) **Steam account changed** (S): warn when the Steam user folder in use differs from the one the paths were made
+152. [~] 🤖 ✅ (15.2.0, in the health check) **Steam account changed** (S): warn when the Steam user folder in use differs from the one the paths were made
        for (a new account would make every Steam game look empty).
 153. [x] (14.8.8) **Save grew unusually** (S): like the shrink warning, but for a save that is suddenly ten times bigger
        (screenshots or a crash dump inside the save folder).
 154. [x] (14.8.7) **Friendly message on an old Python** (S, item 33): one line naming the Python version needed,
        instead of a traceback.
-155. [x] (15.2.0; the backup after it already does nothing when nothing changed) **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history
+155. [~] 🤖 ✅ (15.2.0; the backup after it already does nothing when nothing changed) **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history %%t 13h.10%%
        and the backup after it is skipped when nothing changed.
 156. [x] (14.8.8) **Restore drill** (S): pick one random game, unpack its newest NAS version into a temporary folder and compare
        it with its record: proves the backups can really be restored.
@@ -451,18 +451,18 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 162. [x] (14.8.8) **RomM: warn when RomM's copy is much older** (S): before a fetch, say how many days older RomM's copy is.
 
 ### Everyday use
-163. [x] (15.2.0) **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
-164. [x] (15.2.0: Z) **Repeat last action** (S): one key in the main menu that runs the last command again.
+163. [~] 🤖 ✅ (15.2.0) **Type part of a name to jump** (S): in the game list, typing letters jumps to the first matching game.
+164. [~] 🤖 ✅ (15.2.0: Z) **Repeat last action** (S): one key in the main menu that runs the last command again.
 165. [x] (14.8.8) **`search <text>`** (S): find a game by part of its name, title ID or game code across Games.json,
        SwitchTitles, RomM links and the backup folders.
 166. [~] (15.2.0: the main menu; the other menus say enough on their own lines) **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
 167. [x] (14.8.7) **`log` command** (S): the last problem lines of the program log (`--all` for every line), so a
        failure can be read without opening the Logs folder.
-168. [x] (15.2.0) **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page.
+168. [~] 🤖 ✅ (15.2.0) **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page. %%t 13h.4%%
 169. [x] (14.8.8) **Weekly play report** (S): `playtime --week` / `--month`.
 170. [x] (14.8.8) **Pinned versions list** (S): every pinned version of every game in one list.
 171. [ ] **Dates in your own format** (S): one setting for day/month order and 12/24 hours.
-172. [x] (15.2.0) **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs.
+172. [~] 🤖 ✅ (15.2.0) **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs. %%t 13h.8%%
 
 ### Backups and space
 173. [x] (14.8.8) **Exclude suggestions** (S): `testrules` points out large files that look like logs, shader caches or crash
@@ -472,10 +472,10 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 176. [ ] **Checksum list on the NAS** (S): one text file per backup root listing each Current file's hash, readable
        by other tools.
 177. [x] (14.8.8) **Archive reminder** (S): list games not played for over a year, as candidates for item 16 (archive).
-178. [x] (already there: `versions <game>` names the device of every version; found 2026-12-13) **Backup history per device** (S): which device made each of the last ten backups of a game.
+178. [~] 🤖 ✍️ (already there: `versions <game>` names the device of every version; found 2026-12-13) **Backup history per device** (S): which device made each of the last ten backups of a game.
 
 ### Emulators
-179. [x] (already there: `switch` lists unnamed title IDs and names them; found 2026-12-13) **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
+179. [~] 🤖 ✍️ (already there: `switch` lists unnamed title IDs and names them; found 2026-12-13) **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
        to name them.
 180. [ ] **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
 181. [ ] **PCSX2 Folder card vs file card** (M): warn when the PC and the Deck use different PCSX2 card types for the
@@ -485,11 +485,11 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 
 ### Devices and NAS
 184. [x] (14.8.8) **`devices` command** (S): each device, its version, when it last synced and when it last backed up.
-185. [x] (15.2.0) **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
+185. [~] 🤖 ✅ (15.2.0) **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
        behind.
 186. [x] (14.8.8) **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
-187. [x] (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).
-188. [x] (15.2.0) **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
+187. [~] 🤖 ✅ (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM). %%t 13h.9%%
+188. [~] 🤖 ✅ (15.2.0) **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
        unchanged, the missing-file notice goes away).
 
 ### Safety of the program itself
@@ -520,7 +520,7 @@ holds only two `version.json` files and the user may delete it by hand.
        result kept on screen until the next choice.
 202. [~] (15.2.0: [NEEDS YOU]; the NAS marks would need a NAS read per game in every list) **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
 203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
-204. [x] (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
+204. [~] 🤖 ✅ (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
 205. [~] (15.2.0: the health check / doctor) **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
 206. [~] (15.2.0: waiting uploads and NEEDS YOU, in More tools > Status; the others need you anyway) **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
 207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
@@ -608,7 +608,7 @@ holds only two `version.json` files and the user may delete it by hand.
        session gets today (`back_up_unfinished`) and clears the flag. Unknown: whether Steam sends a signal first
        (SIGTERM could be caught) - the watcher does not depend on it.
 
-232. [x] (15.2.0, not installed) **launchgroup has the same weakness** (S): a whole group started from Steam on the Deck (`cmd_launchgroup`) has no
+232. [~] 🤖 ✅ (15.2.0, not installed) **launchgroup has the same weakness** (S): a whole group started from Steam on the Deck (`cmd_launchgroup`) has no %%t 13h.1%%
        watcher and no lock, so Exit game skips its backup too. Only if the user uses it there.
 233. [x] **Testing checker for other projects** (2026-12-12): personal skill `/setup-testing-check` (`~/.claude/skills/`): asks
        where a project's logs are, then makes that project its own `/check-testing` (the user's idea). Not in this repository.
@@ -649,7 +649,7 @@ holds only two `version.json` files and the user may delete it by hand.
        Party Jamboree (Ryujinx = Deck, May 2026 / Lichii, August 2026), Zelda Tears of the Kingdom (Ryujinx = Deck, July 2023 /
        Eden, August 2023 / Lichii, August 2026), 01004AD014BF0000 (Eden = Deck, December 2022 / Lichii, October 2023). Ask
        the user, put the chosen one everywhere, take the ID off the list.
-239. [x] (2026-12-13, `tools/release.py`) **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
+239. [~] 🤖 ✅ (2026-12-13, `tools/release.py`) **Build step must stop on a failed test** (Claude): 14.8.19 was first installed with two failing tests, because the steps
        were chained with `grep -v`. One script (tests, build, install, compare, tests) that stops at the first failure.
 
 240. [x] (14.8.20) **Sync all says "uploaded" when the upload was refused, and the device stays stuck** (found 2026-12-12).
@@ -757,12 +757,12 @@ holds only two `version.json` files and the user may delete it by hand.
 ## Overnight review 2026-12-13 (Claude, read in the code; the user asked for 50 more; built one by one, newest state on each line)
 
 ### Reliability and safety of your saves
-260. [x] (15.2.0; also SwitchTitles.json and EmulatorTitles.json, written in place before) **Games.json is written without being forced to disk** (S): `edit_games_json` writes the temporary file and renames it, but without `fsync`
+260. [~] 🤖 ✅ (15.2.0; also SwitchTitles.json and EmulatorTitles.json, written in place before) **Games.json is written without being forced to disk** (S): `edit_games_json` writes the temporary file and renames it, but without `fsync`
        (every other JSON file has it): after a power cut the new Games.json can be empty.
-261. [x] (15.2.0) **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
-262. [x] (15.2.0) **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
+261. [~] 🤖 ✅ (15.2.0) **Copied save files are not forced to disk before the rename** (S): `copy_atomic` renames a `.part` that may still be in the cache.
+262. [~] 🤖 ✅ (15.2.0) **A restore or fetch does not wait for the PC watcher's backup** (S): `apply_restore` and `post_game_backup` take no `save_turn`, so a
        restore by hand and the watcher's backup of the same game could run at once.
-263. [x] (15.2.0: `.gsm-part`, skipped by `list_files`; found with it: `remove_leftovers` deleted games' own old `.part` / `.tmp` files from Current, fixed by `is_our_temp`) **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
+263. [~] 🤖 ✅ (15.2.0: `.gsm-part`, skipped by `list_files`; found with it: `remove_leftovers` deleted games' own old `.part` / `.tmp` files from Current, fixed by `is_our_temp`) **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
        themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.
 264. [ ] **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
 265. [ ] **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.
@@ -772,7 +772,7 @@ holds only two `version.json` files and the user may delete it by hand.
 269. [ ] **Upgrade while the PC watcher runs** (S): stop it (stop file), install, start it again, instead of waiting for it to notice.
 270. [ ] **Rollback also stops / restarts the PC watcher** (S).
 271. [ ] **A damaged meta.json** (S): one bad record stops nothing today, but say once per game which file is damaged and what to do.
-272. [x] (15.2.0) **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
+272. [~] 🤖 ✅ (15.2.0) **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
 273. [ ] **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
 274. [ ] **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
 275. [ ] **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.
@@ -782,8 +782,8 @@ holds only two `version.json` files and the user may delete it by hand.
 277. [ ] **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
 278. [ ] **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
 279. [ ] **Startup shortcut points at the right python** (S): `pcwatch --status` names the Python and the program folder the shortcut uses.
-280. [x] (15.2.0, in `build_package.py`, which `release.py` uses) **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
-281. [x] (15.2.0, `tests/test_public_repo.py`: program files and tests only; the documents name your user folder and Steam account, see the overnight report) **Public repository check** (S): a test that fails when a tracked file holds an IP address, a Steam id64 or a home folder path.
+280. [~] 🤖 ✅ (15.2.0, in `build_package.py`, which `release.py` uses) **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
+281. [~] 🤖 ✅ (15.2.0, `tests/test_public_repo.py`: program files and tests only; the documents name your user folder and Steam account, see the overnight report) **Public repository check** (S): a test that fails when a tracked file holds an IP address, a Steam id64 or a home folder path.
 282. [ ] **Files written by the program are not world-writable on the Deck** (S): State and the logs get the user's own rights.
 
 ### Functionality

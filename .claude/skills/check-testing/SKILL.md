@@ -23,3 +23,14 @@ The script does all log reading. Never read the logs, `docs/TESTING.md` or `docs
 A step that failed is checked again by itself once the logs of a later run prove it. `--table` prints every result;
 `--mark <id> reset` forgets one. New feature: add its steps to `docs/testing_checks.json` (one line each: `see` = a log
 pattern, `file` = a path, `ask` = a question only the user can answer, `after` = the version it came in).
+
+**The marks in the documents** (the user reads them in Obsidian). The script writes them into every checkbox line that ends
+in `%%t <id>%%` (hidden when read), in `docs/TESTING.md` and `docs/TODO.md`; only the mark changes, the words and notes under the line stay.
+- The user's own, from their answers or their own use in the logs: `[x]` works · `[x] - ❌` does not work, with what went
+  wrong as bullets · `[~] ~` partly tried · `[x] ✍️` works, with a note or idea. Record with `--mark <id> pass|fail|partly|note "<their words>"`.
+  In ASK THE USER, offer "Works", "Partly", "Does not work", "Not tried yet"; a note given with "Works" is `note`.
+- Claude's own testing (automated tests, hidden screenshots, a run of the code): `--auto <id> ok|partly|fail|idea "<what was
+  tested, in a few words>"` gives `[~] 🤖 ✅` · `[~] 🤖 ~` · `[~] 🤖 ❌` · `[~] 🤖 ✍️`. It stays `[~]` until the user tests it.
+  Never use `--mark` for Claude's own testing, and never write `[x]` by hand for it.
+- Every new testing or to-do line for something with a check ends with `%%t <id>%%` (several ids: `%%t 3-1 3-2%%`).
+  A line with no check is marked by hand the same way.

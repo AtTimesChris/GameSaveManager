@@ -1,0 +1,104 @@
+{
+ "13g.1": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:50",
+  "note": ""
+ },
+ "13g.3": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:50",
+  "note": ""
+ },
+ "13g.4": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:50",
+  "note": ""
+ },
+ "13g.7": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:51",
+  "note": ""
+ },
+ "13h.2": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:51",
+  "note": ""
+ },
+ "13h.4": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:51",
+  "note": ""
+ },
+ "13h.8": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:51",
+  "note": ""
+ },
+ "13h.9": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:52",
+  "note": ""
+ },
+ "13h.10": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:52",
+  "note": ""
+ },
+ "13h.1": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:52",
+  "note": ""
+ },
+ "13g.2": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:58",
+  "note": ""
+ },
+ "13h.3": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:59",
+  "note": ""
+ },
+ "13h.5": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:59",
+  "note": ""
+ },
+ "13h.6": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:44:59",
+  "note": ""
+ },
+ "13h.14": {
+  "result": "ok",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:45:00",
+  "note": ""
+ },
+ "13g.5": {
+  "result": "partly",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:45:06",
+  "note": "the install itself was not run: not allowed overnight"
+ },
+ "13g.6": {
+  "result": "partly",
+  "version": "15.2.0",
+  "when": "2026-12-13 19:45:06",
+  "note": "a real Windows restart cannot be tested automatically"
+ }
+}
