@@ -52,6 +52,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 04:00 (overnight run) — ? on the main menu (TODO 166, part)
+**What was done**
+- `MENU_HELP` + `menu_help`; `?` on the desktop main menu. `tests/test_1520_help.py` checks that every letter on the screen has a line, and no other.
+
+**Decisions made (and why)**
+- Only the main menu: its letters say little by themselves; the numbered menus already carry a description on each line. TODO 166 stays [~].
+
+**Open threads**
+- `?` for the game menu and More tools, if the user wants it.
+
+**Errors**
+- None.
+
 ### 2026-12-13 03:45 (overnight run) — status --json (TODO 168)
 **What was done**
 - `cmd_status` is now `status_screen(..., facts)`; `--json` runs it silently and prints the facts. `tests/test_1520_json.py`.

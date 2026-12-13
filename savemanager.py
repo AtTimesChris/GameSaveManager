@@ -10758,6 +10758,28 @@ def monitor_game(game, config, platform):
     return 0
 
 
+MENU_HELP = {                                               # 15.2.0 (TODO 166): ? on the main menu; a test keeps it in step with the letters
+    "y": "Sync all: sends the saves that waited for the NAS, then fetches every save another device made later. Asks only when both changed.",
+    "b": "Backup all now: every game on this device, to the NAS (or the local folder when the NAS is away or slow).",
+    "e": "Restore a game: choose a game and a version (any device's); your save now is kept first, so it can be undone.",
+    "x": "Choose: games whose save changed in two places (two devices, or two linked programs). You pick the one to keep.",
+    "s": "Search: type part of a game's name.", "a": "All games on this device, by name; type part of a name to jump.",
+    "c": "Categories: games by genre or platform.", "r": "Recent backups: what was backed up last, and by which device.",
+    "p": "Pinned games (pin one in its game menu).", "f": "Favourites.", "h": "Hidden games (hidden from the lists, still backed up).",
+    "n": "Add a game: from the catalogue, by looking for its save folder, or typed in.", "m": "My IDs: your Steam and other IDs that save paths need.",
+    "g": "Settings: the numbered list of settings, with what each one does now.", "o": "Steam setup: lets Steam start games through this program (save check before, backup after).",
+    "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
+    "d": "Dashboard: old backups, uploads still waiting, space used.", "k": "Health check (also: doctor): program files, NAS, clock, space, what to do about each problem.",
+    "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: everything else, grouped by what it is for.",
+    "q": "Quit.", "?": "This list."}
+
+
+def menu_help(platform, primary, waiting):
+    """The lines of '?': only the letters this screen shows."""
+    shown = [k for k in MENU_HELP if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows")]
+    return [f"  {k.upper()}  {MENU_HELP[k]}" for k in shown] + ["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."]
+
+
 def service_menu(config, platform):
     """The home screen: Pinned, Favourites and Recent first, then search / lists / tools."""
     settings = config.get("Settings", {})
@@ -10809,13 +10831,16 @@ def service_menu(config, platform):
         print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
         print(f" Set up    : N Add a game   M My IDs   G Settings   O Steam setup   L Steam launch line"
               + ("   I Desktop icon" if platform != "Windows" else ""))
-        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit")
+        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help")
         print(f" ({len(visible)} games on this device, {len(games) - len(here)} have no save path here)")
         choice = ask("\nSelect (number or letter): ").strip().lower()
         picked = None
 
         if choice in ("q", ""):
             return 0
+        elif choice == "?":
+            print("\n" + "\n".join(menu_help(platform, primary, waiting_choice)))
+            ask("\nPress Enter to continue...")
         elif choice.isdigit() and 1 <= int(choice) <= len(numbered):
             picked = numbered[int(choice) - 1]
         elif choice == "s":

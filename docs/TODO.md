@@ -455,7 +455,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 164. [ ] **Repeat last action** (S): one key in the main menu that runs the last command again.
 165. [x] (14.8.8) **`search <text>`** (S): find a game by part of its name, title ID or game code across Games.json,
        SwitchTitles, RomM links and the backup folders.
-166. [ ] **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
+166. [~] (15.2.0: the main menu; the other menus say enough on their own lines) **`?` on any menu** (S): a short help text for each item, from the same table as the menu.
 167. [x] (14.8.7) **`log` command** (S): the last problem lines of the program log (`--all` for every line), so a
        failure can be read without opening the Logs folder.
 168. [x] (15.2.0) **`status --json`** (S): the same facts for scripts, a Decky plugin or the NAS status page.
