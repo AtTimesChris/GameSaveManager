@@ -272,7 +272,7 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
        saving; if it changed, merge on the next run.
 90. [x] (14.7.1) **Program log: "What's new" text logged as problem lines** (S, bug). Words such as "missing" in CHANGES.txt
        match `PROBLEM_WORDS`.
-91. [ ] **`NasConnect.bat` is in `PROGRAM_FILES` but exists nowhere** (S): not in the folder, the repo or any
+91. [x] (15.2.0: dropped, the user's choice 2026-12-13: the NAS auto-connect does its job) **`NasConnect.bat` is in `PROGRAM_FILES` but exists nowhere** (S): not in the folder, the repo or any
        package back to v14. Write it or drop it from the list (ask).
 92. [ ] (14.6.2-14.7.1 committed and pushed 2026-12-07; the tracked-files part is open) **Git was ten versions
        behind** (S): `__pycache__/*.pyc` and the user's `SwitchTitles.json` / `Categories.json` / `EmulatorTitles.json`
@@ -489,7 +489,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
        behind.
 186. [x] (14.8.8) **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
 187. [x] (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM).
-188. [ ] **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
+188. [x] (15.2.0) **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
        unchanged, the missing-file notice goes away).
 
 ### Safety of the program itself

@@ -211,7 +211,7 @@ Upgrade searches too, so the other device can install it from there. `categories
 the package since 14.6.10, and Upgrade warns when a `REQUIRED_FILES` entry is missing after an install.
 Since 14.7.1 a damaged zip, or a `.py` in the package that does not compile, is refused before anything is copied,
 and an older package is announced before the question; since 14.7.2 the files that differ from the installed ones
-are listed first, and What's new shows every CHANGES.txt section newer than `last-seen-version.txt` (60 lines at most). `NasConnect.bat` is listed in `PROGRAM_FILES` but exists nowhere (TODO item 91). The first start after an Upgrade
+are listed first, and What's new shows every CHANGES.txt section newer than `last-seen-version.txt` (60 lines at most). (`NasConnect.bat` was taken off `PROGRAM_FILES` in 15.2.0: it never existed.) The first start after an Upgrade
 shows the top 25 lines of `CHANGES.txt` once (`show_whats_new`, 14.6.9); the menu says when a newer version is in
 the NAS updates folder (`newer_on_nas`, 14.6.4).
 Old specs described `GameSaveManager-v{version}.zip`, `Backups/Previous Versions/`, `CHANGELOG.md`, `ModifiedFiles/`:

@@ -30,7 +30,6 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 ### Waiting on the user
 00. **Overnight 2026-12-13 + second part to 12:50 (branch `overnight/2026-12-13`, not merged, not pushed, not installed):** install with
    `tools/release.py --install` (reports in `Testing/OVERNIGHT_STATUS.md`), try TESTING 13g and 13h (13h.1-13h.14), then merge and push.
-   Answer: write or drop `NasConnect.bat` (TODO 91 / 188).
 0. **TESTING 13c (14.8.12):** settle Donkey Kong on the Deck (keep the Deck's save), decide which Zelda save is real,
    run `steamsetup` on the Deck so emulator games go through the launch option (14.8.13: `--group Emulators`, or G
    in the first question, to do only those).
@@ -54,6 +53,19 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-13 15:00 — NasConnect.bat dropped (TODO 91 / 188)
+**What was done**
+- Taken off `PROGRAM_FILES` and the health check's list; ARCHITECTURE corrected.
+
+**Decisions made (and why)**
+- User, 2026-12-13: keep only if important; the NAS auto-connect replaced it, so it goes.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
 
 ### 2026-12-13 14:45 — Package never holds your data (TODO 280); documents checked; the end of the overnight run
 **What was done**

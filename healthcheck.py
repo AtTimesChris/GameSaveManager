@@ -467,7 +467,7 @@ def check_program(sm):
     old = sys.version_info < getattr(sm, "MIN_PYTHON", (3, 8))
     say("fail" if old else "info", f"Version {sm.__version__}, Python {sys.version.split()[0]}",
         "Install a newer Python (Windows: python.org)" if old else "")
-    optional = {"V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh", "NasConnect.bat", "GameSaveManager.sh", "GameSaveManager.bat"}
+    optional = {"V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat"}
     missing, broken = [], []
 
     for name in list(getattr(sm, "PROGRAM_FILES", [])) + ["Categories.json", "SwitchTitles.json"]:      # 15.2.0: the real list
