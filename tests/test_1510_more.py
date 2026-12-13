@@ -73,6 +73,9 @@ def broken(program, since):
     return real(program, since)
 x.changed = broken; names.update({"gsmtestgame", "gsmtestone"}); go(x, 20); put(third / "a", "third " * 9, now[0]); put(solo, "x " * 9, now[0]); names.clear(); go(x, 60); x.changed = real
 report("5 a problem with one game: a notice, and the other game is still looked after", did == ["instep --yes", "backup Third Game"] and any("gsmtestgame" in n for n in notes), (did, notes))
+# ---- a save dated in the future (a wrong clock) does not hold it up for ever
+did.clear(); names.add("gsmtestgame"); go(x, 20); put(solo, "future " * 9, now[0] + 86400); names.clear(); go(x, 300); early = list(did); go(x, 400)
+report("5b a save with a date in the future: backed up after 10 minutes instead of never", early == [] and did == ["backup Solo"], (early, did))
 # ---- Games.json half saved
 good = conf.read_text(); known = dict(x.programs); notes.clear(); conf.write_text(good[:200]); last = go(x, 200)
 bad = [n for n in notes if "Games.json" in n]; conf.write_text(good.replace("No Program", "Renamed Program")); go(x, 120)

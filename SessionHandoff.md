@@ -52,6 +52,20 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Journal
 
+### 2026-12-13 04:30 (overnight run) — Review of the watcher: one fix
+**What was done**
+- Read `pcwatch.py` once more. Fixed: a save file dated in the future made the watcher wait for ever ("still being written"), so that game was never backed
+  up and an upgrade restart waited too. Now it goes on 10 minutes after the program closed (`STILL_WRITING`). Check 5b in `tests/test_1510_more.py`.
+
+**Decisions made (and why)**
+- A commit of its own after 15.2.0's items. Installing 15.1.0 alone (commit ca1b37c) does not have it: install the newest commit instead.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
+
 ### 2026-12-13 04:15 (overnight run) — The other device behind (TODO 185); 179 was already there
 **What was done**
 - `devices_lagging`: at the start of the menu, a line for each other device two or more releases (counted in CHANGES.txt) behind. `tests/test_1520_lag.py`.

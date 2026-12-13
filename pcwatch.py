@@ -21,6 +21,7 @@ LOOK = 5                    # seconds between two looks
 MINUTE = 60                 # settings, version, open programs whose save is quiet
 QUIET = 10                  # a save that changed less than this many seconds ago is still being written
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
+STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
 FETCH = 1800                # newer saves from the NAS while nothing is open
 LINK = "Game Save Manager watcher.lnk"
 
@@ -301,8 +302,8 @@ class Watcher:
             self.log(f"{program} closed: started through the program, nothing to do")
             return True
 
-        if any(now - self.newest(n) < QUIET for n in games):
-            return False                                    # still being written
+        if any(now - self.newest(n) < QUIET for n in games) and now - session["at"] < STILL_WRITING:
+            return False                                    # still being written (a file dated in the future: not for ever)
 
         if not games and not step:
             return True
