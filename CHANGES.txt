@@ -21,7 +21,7 @@ GAME SAVE MANAGER - CHANGES
   NEW     --safe (e.g. python savemanager.py --safe): when something hangs, this one run uses no NAS, no RomM and no shared
           settings; backups go to the local folder. Nothing in your settings is changed.
   NEW     ? on the main menu: one line on what each letter does. Z does the last letter again.
-  Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py and this file.
+  Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py, steamsetup.py and this file.
 
 15.1.0
   NEW     PC watcher: a game, emulator or recomp opened straight from Steam, Quiver or its own window is noticed when it closes:
