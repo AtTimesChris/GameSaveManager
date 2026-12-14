@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.1.1"
+__version__ = "15.1.3"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4668,6 +4668,7 @@ SETTING_ITEMS = [
     ("Gaming mode text size (0 = as big as the menu allows)", None, "GamingTextSize", "int", "default 0; Konsole font points"),
     ("Keep emulators and recomps in step (StepGroups)", None, "KeepInStep", "bool", "default on"),
     ("PC watcher: notice games opened outside this program", None, "PcWatch", "bool", "default on"),
+    ("PC watcher: an icon by the clock (status, stop)", None, "PcWatchTray", "bool", "default on"),
 ]
 
 
@@ -6470,7 +6471,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "PcWatchTray", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
