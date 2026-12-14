@@ -1,5 +1,8 @@
 GAME SAVE MANAGER - CHANGES
 
+15.1.1
+  FIX     PC watcher: closing an emulator or recomp without playing no longer runs keep in step (it ran each time).
+
 15.1.0
   NEW     PC watcher: a game, emulator or recomp opened straight from Steam, Quiver or its own window is noticed when it closes:
           its save is brought in step and backed up, like after a start through this program. While nothing is open, newer
@@ -457,4 +460,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 15.1.0: savemanager.py, pcwatch.py (new) and this file.
+  Files changed in 15.1.1: savemanager.py, pcwatch.py and this file.

@@ -10,7 +10,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 15.1.0, the watcher (installed 2026-12-14 02:30 by Upgrade; not yet started with Windows: TESTING 13g.1; rollback `python savemanager.py upgrade --rollback`).
+- **Versions:** PC 15.1.1, the watcher (15.1.0 installed 2026-12-14 02:30, 15.1.1 at 02:49 by Upgrade; not yet started with Windows: TESTING 13g.1; rollback `python savemanager.py upgrade --rollback`).
   Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
 - **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
@@ -50,6 +50,22 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-14 02:55 — 15.1.1: the watcher runs keep in step only when a linked save changed
+**What was done**
+- Cause: `after()` in `pcwatch.py` set `step` for every linked program, so closing Lichii without playing started `instep --yes` and logged "no save changed".
+  Fix: the watcher keeps each program's step-group folders (`linked`) and steps only when one of them changed in the session. Check 6b in `tests/test_1510.py`.
+- 531/531 on the build and on the installed files; Upgrade 15.1.0 -> 15.1.1 (rollback kept); package on the NAS for the Deck.
+
+**Decisions made (and why)**
+- Small fix before the user's first hands-on test, so the PCWATCH log lines they read are not filled with empty runs.
+
+**Open threads**
+- Unchanged: the user runs `pcwatch --install` in their own PowerShell, then TESTING 13g. Not tried on the user's screen.
+
+**Errors**
+- The PC was switched off during the first test run (no harm: nothing installed then). `run_all.py <folder>` needs every program file in that folder, not only the changed ones.
+
 
 ### 2026-12-14 02:45 — Version 15.1.0: the PC watcher, installed (not yet started with Windows)
 **What was done**

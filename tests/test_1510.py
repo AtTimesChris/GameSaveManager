@@ -50,6 +50,7 @@ names.clear(); go(x, 60); report("5 a launcher that closes first is not the end;
 # the friend is still open
 did.clear(); names.update({"lichii", "longshot"}); go(x, 20); put(recomp / "user", {"slot": "again " * 9}, now[0]); names.discard("longshot"); go(x, 120); a = list(did); names.clear(); go(x, 60)
 report("6 the emulator still open: waits until it closes", a == [] and "instep --yes" in did and "backup " + G in did, (a, did))
+did.clear(); names.add("lichii"); go(x, 20); names.clear(); go(x, 60); report("6b a linked emulator closed without playing: nothing runs (15.1.1)", did == [], did)
 # started through launch
 did.clear(); lock = sm.launch_lock_path("PC", "Steam Game"); lock.write_text("77"); pids.add(77); names.add("steamgame"); go(x, 20); put(plainsave, {"s": "three"}, now[0]); names.clear(); go(x, 60)
 report("7a started through 'launch': left to it", did == [], did)

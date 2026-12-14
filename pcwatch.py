@@ -136,7 +136,7 @@ class Watcher:
         self.config = sm.expand_games(sm.load_config(), self.platform)
         self.settings = self.config.get("Settings", {})
         self.device = sm.get_device_name(self.settings, self.platform)
-        self.games, self.programs, self.friends, self.paths = {}, {}, {}, {}
+        self.games, self.programs, self.friends, self.paths, self.linked = {}, {}, {}, {}, {}
 
         for game in self.config["Games"]:
             paths = [sm.resolve_source(game, self.settings, self.platform)] + [Path(c["path"]) for c in game.get("SwitchCopies") or []]
@@ -158,6 +158,7 @@ class Watcher:
 
                 for program in programs:
                     self.friends.setdefault(program, set()).update(programs)
+                    self.linked.setdefault(program, []).extend(c["path"] for c in group["copies"])     # 15.1.1
                     self.programs.setdefault(program, set()).update([game] if game else [])
 
                 if game:
@@ -177,10 +178,10 @@ class Watcher:
 
         return False
 
-    def newest(self, name):
+    def newest(self, name, paths=None):
         newest = 0
 
-        for path in self.paths.get(name, ()):
+        for path in self.paths.get(name, ()) if paths is None else paths:
             try:
                 newest = max(newest, self.sm.newest_time(path) if path.exists() else 0)
             except OSError:
@@ -252,7 +253,7 @@ class Watcher:
             self.load()
 
         games = self.changed(program, session["since"])
-        step = program in self.friends
+        step = program in self.friends and self.newest(None, self.linked.get(program, ())) > session["since"]   # 15.1.1: only when a linked save changed
 
         if any(now - self.newest(n) < QUIET for n in games):
             return False                                    # still being written
