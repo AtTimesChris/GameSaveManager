@@ -118,7 +118,7 @@ Each step: what to do → *what you should see*.
 ## 6. Get the other device's save now (PC, later also the Deck)
 
 Each step: what to do → *what you should see*.
-- [ ] **6.1** Game menu `14` on a game you have not played anywhere else → *"This device already has the same save as the NAS."* %%t 6.1%%
+- [x] **6.1** Game menu `14` on a game you have not played anywhere else → *"This device already has the same save as the NAS."* %%t 6.1%%
 - [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
 - [ ] **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
 
@@ -275,8 +275,8 @@ Each step: what to do → *what you should see*.
 
 Each step: what to do → *what you should see*.
 - [x] **13f.1** Close everything, T More tools > Keep emulators and recomps in step → *A list of 113 games, all "in step"; Smash Bros Melee asks: choose.* %%t 13f.1%%
-- [ ] **13f.2** Save in a recomp (Longshot, ReTri, XC2 ...), close it, then Sync all → *"In step: ... is now in: Lichii"; the emulator carries on from there.* %%t 13f.2%%
-- [ ] **13f.3** Save in Lichii, close it, Sync all, open the recomp → *It carries on.* %%t 13f.3%%
+- [x] **13f.2** Save in a recomp (Longshot, ReTri, XC2 ...), close it, then Sync all → *"In step: ... is now in: Lichii"; the emulator carries on from there.* %%t 13f.2%%
+- [x] **13f.3** Save in Lichii, close it, Sync all, open the recomp → *It carries on.* %%t 13f.3%%
 - [x] **13f.4** Bloodborne: open it in ShadPS4; Minish Cap: in RetroArch and Project Picori → *The same save in each.* %%t 13f.4%%
 - [ ] **13f.5** Start a new game in a recomp, Sync all → *It is NOT copied: NEEDS YOU asks.*
 - [ ] **13f.6** Deck: update, SYNC ALL after you played a recomp on the PC → *The Deck's Switch emulator has that save.*
@@ -284,20 +284,20 @@ Each step: what to do → *what you should see*.
 ### 13g. The PC watcher (15.1.0-15.2.1, PC)
 
 Each step: what to do → *what you should see*.
-- [ ] **13g.1** In your own PowerShell window (not inside the Claude app): `python savemanager.py pcwatch --install` → *"Done: the watcher starts with Windows". Status shows "PC watcher: running".* %%t 13g.1%%
-- [ ] **13g.2** Open a Switch game straight in Lichii (not through Steam / L), save, close Lichii → *Within a minute: in step and backed up. Program log: `PCWATCH  lichii closed: ...`.* %%t 13g.2%%
-- [ ] **13g.3** Then open the recomp of that game → *It carries on (this is what 13e.5 missed).* %%t 13g.3%%
-- [ ] **13g.4** Leave an emulator open after saving, 6 minutes → *Backed up once (`still open, its save has rested`); in step only after it closes.* %%t 13g.4%%
+- [x] **13g.1** In your own PowerShell window (not inside the Claude app): `python savemanager.py pcwatch --install` → *"Done: the watcher starts with Windows". Status shows "PC watcher: running".* %%t 13g.1%%
+- [x] **13g.2** Open a Switch game straight in Lichii (not through Steam / L), save, close Lichii → *Within a minute: in step and backed up. Program log: `PCWATCH  lichii closed: ...`.* %%t 13g.2%%
+- [x] **13g.3** Then open the recomp of that game → *It carries on (this is what 13e.5 missed).* %%t 13g.3%%
+- [~] 🤖 ✅ **13g.4** Leave an emulator open after saving, 6 minutes → *Backed up once (`still open, its save has rested`); in step only after it closes.* %%t 13g.4%%
 - [ ] **13g.5** Task Manager while nothing is open → *`pythonw` far below 1 % (measured 0.3 %).*
-- [ ] **13g.6** Restart Windows → *It runs again (Status, or `pcwatch --status`).* %%t 13g.6%%
-- [ ] **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
+- [x] **13g.6** Restart Windows → *It runs again (Status, or `pcwatch --status`).* %%t 13g.6%%
+- [~] 🤖 ✅ **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
 - [ ] **13g.8** `python savemanager.py pcwatch --remove` (only if you want it gone) → *No shortcut; it ends within a minute.*
 - [ ] **13g.9** 15.1.2: look by the clock (the up arrow) → *The Game Save Manager icon; pointing at it shows what the watcher did last.* %%t 13g.9%%
 - [ ] **13g.10** Click the icon > Open Game Save Manager, then > Show the program log → *The menu opens in a new window; the log opens in your editor.* %%t 13g.10%%
 - [ ] **13g.11** Click the icon > Stop the watcher → *The icon goes; Status says not running. Restart Windows: it is back.* %%t 13g.11%%
 - [ ] **13g.12** 15.1.3: the next Upgrade after this one → *Within a minute the watcher runs the new version (Status shows its number), without a restart.* %%t 13g.12%%
 - [ ] **13g.13** T More tools > Find saves (findsaves) on the PC: take a snapshot → *About 15 seconds (it was almost 4 minutes).* %%t 13g.13%%
-- [ ] **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
+- [~] 🤖 ✅ **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
 - [ ] **13g.15** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.*
 - [ ] **13g.16** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.*
 

@@ -1,4 +1,4 @@
-# Game Save Manager 15.2.1
+# Game Save Manager 15.2.2
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch

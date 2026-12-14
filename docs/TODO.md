@@ -1,4 +1,4 @@
-# To do — Game Save Manager 15.1.3
+# To do — Game Save Manager 15.2.2
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -8,8 +8,7 @@ for a night run.
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
 from 260 on, then older small ones. Mark an item by writing **[overnight]** after its number. Items that need the user's screen,
 emulators, the Deck or an answer are never taken at night: they go to "Questions for you" in the status file.
-The 50 ideas 260-309 from the 13 Dec run (and 11 of them built) are on the branch `overnight/2026-12-13`: they arrive here when that
-branch is merged into `main`.
+The 50 ideas 260-309 from the 13 Dec run are below (merged into `main` with 15.2.1 on 2026-12-14).
 
 ## Planned
 - [ ] **Switch phase 2**: `SwitchUnify: true` (emulator copies kept in step). Needs the user's answer first (see

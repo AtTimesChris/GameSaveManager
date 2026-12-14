@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.2.1
+# Session Handoff — Game Save Manager 15.2.2
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-13: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,13 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.2.1 (installed 2026-12-14 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.2.2 (installed 2026-12-14 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
 - **Git:** `main` holds everything up to 15.2.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides: `steam_appid.txt`,
   `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py`, all pass on the installed 15.2.1 (count in the newest journal entry). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 631 checks, all pass on the installed 15.2.2. `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -35,6 +35,29 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-14 14:30 — 15.2.1 / 15.2.2: the overnight branch merged, one watcher, installed
+**What was done**
+- Merged `overnight/2026-12-13` (30 commits, 15.2.0) with `main` (15.1.1-15.1.3) on the branch `merge-15.2.1` in the worktree
+  `Testing/overnight-2026-12-13`. The overnight watcher is the base; added from main: the lock handle fix (the branch had the same bug),
+  keep in step only when a linked save changed, the icon, 30 tries and a log line. Conflicts in 12 files resolved; 13g keeps the user's
+  numbers (the branch's off-screen results moved in `docs/AUTO_RESULTS.json`; its launch-option step is 13g.14, L and Ocarina 13g.15/16).
+- Journal entries of both sides merged, newest first; entries before 2026-12-13 moved to `docs/HANDOFF_ARCHIVE.md` (32 kept, 33 moved).
+- 15.2.1 installed 14:15. The 15.1.3 watcher restarted itself as 15.2.1 (the 15.1.3 fix works on the PC), but 15.2.1 stopped 1 s later:
+  its minute check took the never-written `PcWatch` for off. 15.2.2 (`watch_on`, used at the start and every minute; test_1521 6-8)
+  installed 14:20; started through the real Startup shortcut, still running after 100 s. 631/631 on the package files and installed.
+- Packages are built from files made from the merge commit with each file's installed line endings: the worktree checkout had made
+  every file CRLF, `GameSaveManager.sh` too, which would break on the Deck. `main` moved to the merge with `reset --soft` (no installed file rewritten).
+
+**Decisions made (and why)**
+- User 2026-12-14: merge, combine the watchers, install. The user's 13g numbers win: their results are recorded under them.
+- A 15.1.x shortcut keeps working without writing `PcWatch` into Games.json (the user's data stays untouched).
+
+**Open threads**
+- User: TESTING 13g.9-13g.16 and 13h; the Deck to 15.2.2. The next night run starts from `main` ({BASE} = main in the prompt).
+
+**Errors**
+- 15.2.1's minute check (above): the watcher was off from 14:16 to 14:20. My test_1521 stopped before that loop; it now runs it.
 
 ### 2026-12-14 14:05 — 15.1.2 / 15.1.3 (icon, findsaves, restart), tidy-up, rules brought in line with the other projects
 **What was done**

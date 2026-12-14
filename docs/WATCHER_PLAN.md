@@ -6,6 +6,7 @@ differently" wins over the older text) merged with the 15.1.x line built on 14 D
 - 15.1.2: an icon by the clock (`Tray`: ctypes, its own thread; menu: open, log, stop, stop for good); notices through its balloon.
 - 15.1.3: it restarts after an Upgrade (a refused try kept the mutex alive; `only_one` now closes it, `let_go` before the restart).
 - 15.2.1: a start without a window counts as `--auto`, and a 15.1.x shortcut (no `--auto`, `PcWatch` never written) counts as on.
+- 15.2.2: the check every minute uses the same rule (`watch_on`); 15.2.1 stopped a few seconds after its start on the user's PC.
 The user installed it with `pcwatch --install` on 14 Dec (15.1.1) and tested Longshot -> Lichii -> Longshot (13g.2, 13g.3 passed).
 The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
 
