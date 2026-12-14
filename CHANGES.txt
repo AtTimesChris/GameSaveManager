@@ -5,7 +5,7 @@ GAME SAVE MANAGER - CHANGES
           clock, a restart after an Upgrade, keep in step only when a linked save changed, findsaves faster on the PC).
   FIX     A watcher set up with 15.1.x (its shortcut has no --auto, the setting PC watcher was never written) still starts with
           Windows and after an Upgrade. Switch the setting off to stop that.
-  Files changed in 15.2.1: savemanager.py, pcwatch.py, findsaves.py and this file.
+  Files changed in 15.2.1: savemanager.py, pcwatch.py, healthcheck.py, steamsetup.py, instep.py and this file.
 
 15.2.0
   FIX     A whole group started from Steam ('launchgroup'): closing it with Steam's Exit game on the Deck skipped its backup. It now
