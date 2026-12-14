@@ -49,7 +49,8 @@ Newest entry first. "Current state" below is rewritten each time.
 - The fixes are in the project's `autotest_project.py` only; the shared AutoTester files stay unchanged.
 
 **Open threads**
-- The user judges the three pictures (13c.6, 13c.7, 13h.3) and marks them; the fixed on-screen run to be tried once more.
+- The fixed on-screen run (15:16, by Claude, with the user's yes): all three windows on the main screen, full menu, NEEDS YOU shown,
+  every window closed by itself. The user judges the three pictures (13c.6, 13c.7, 13h.3) and marks them.
 
 **Errors**
 - None.
