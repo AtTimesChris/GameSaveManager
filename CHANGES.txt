@@ -1,5 +1,16 @@
 GAME SAVE MANAGER - CHANGES
 
+15.1.0
+  NEW     PC watcher: a game, emulator or recomp opened straight from Steam, Quiver or its own window is noticed when it closes:
+          its save is brought in step and backed up, like after a start through this program. While nothing is open, newer
+          saves of the other device are fetched (every 30 minutes; only when just one side changed). An emulator left open:
+          backed up when its save rested for 5 minutes. A notice in the corner only when something needs you. It only compares
+          names of running programs. Set up: python savemanager.py pcwatch --install (a shortcut in your Startup folder;
+          --remove takes it away, --status tells). Setting "PC watcher", a line in Status, More tools.
+  FIX     A recomp with its own launcher (Longshot, Recompia): the backup after the game waits for the game, not the launcher.
+  NEW     Switch games whose backups carry a number are found by name (Ocarina, Fortune's Weave, Pokopia, Kirby, Arceus ...).
+          Nothing is renamed. L (launch option) tells you when another entry is the better one.
+
 15.0.0
   NEW     Keep in step: an emulator and a recomp, or two emulators, always have the same save of a game, so whichever you
           open carries on. Set up per game in Games.json (Settings.StepGroups), on by default. It runs before and after a
@@ -446,4 +457,4 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 15.0.0: savemanager.py, instep.py (new) and this file.
+  Files changed in 15.1.0: savemanager.py, pcwatch.py (new) and this file.

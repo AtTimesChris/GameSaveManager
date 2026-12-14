@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.0.0
+# Commands — Game Save Manager 15.1.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -13,6 +13,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switch` | list Switch titles found on this device and name unknown ones |
 | `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
+| `pcwatch` | PC: notice games that were opened outside this program, back them up when they close |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
@@ -147,6 +148,18 @@ usage: savemanager.py switchunify [-h] [--yes]
 options:
   -h, --help  show this help message and exit
   --yes       no questions
+```
+
+## pcwatch
+
+```text
+usage: savemanager.py pcwatch [-h] [--install] [--remove] [--status]
+
+options:
+  -h, --help  show this help message and exit
+  --install   start it with Windows, and now
+  --remove    do not start it with Windows any more, and stop it
+  --status    is it running?
 ```
 
 ## instep

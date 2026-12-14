@@ -10,7 +10,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 15.0.0 (installed 2026-12-12 23:02 by Upgrade; rollback `python savemanager.py upgrade --rollback`).
+- **Versions:** PC 15.1.0, the watcher (installed 2026-12-14 02:30 by Upgrade; not yet started with Windows: TESTING 13g.1; rollback `python savemanager.py upgrade --rollback`).
   Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
 - **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
@@ -50,6 +50,25 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-14 02:45 — Version 15.1.0: the PC watcher, installed (not yet started with Windows)
+**What was done**
+- The user said "create the watcher". The 13 Dec draft was re-applied to the unchanged 15.0.0 (identical result), `tests/test_1510.py` added (25), `pcwatch.py` in
+  `tests/run_all.py`. 530/530 on the build and on the installed files. Upgrade from 15.0.0 (rollback: `upgrade --rollback`); the package is on the NAS for the Deck.
+- Real run on the PC, 90 s: 170 programs known, heartbeat written, idle load 0.31 % of one core. No game was opened or closed during it, no fetch (it waits 2 minutes).
+- Docs: TESTING 13g, testing_checks.json (13g), TODO 255 ticked, ARCHITECTURE, WATCHER_PLAN, CLAUDE.md, README, COMMANDS.md.
+
+**Decisions made (and why)**
+- `--install` is NOT run by Claude: the Startup shortcut must be made in the user's own terminal (the app's AppData is private), and it changes what starts with Windows.
+- 13g.6 (runs after a restart) is a question, not a log check: any start writes the same line.
+
+**Open threads**
+- User: `python savemanager.py pcwatch --install` in their own PowerShell, then TESTING 13g (13g.2/13g.3 = the case 13e.5 failed on).
+- Not tried on the user's screen: a real game closed while the watcher runs, a fetch, the corner notice.
+
+**Errors**
+- While re-patching, a copy step overwrote the patched savemanager.py in `Testing/15.1.0/` with 15.0.0; noticed at once, patched again and compared with the draft before any test.
+
 
 ### 2026-12-13 13:30 — The watcher: drafted too early, put away; documents complete
 **What was done**

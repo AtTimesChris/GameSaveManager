@@ -50,5 +50,7 @@
 "13e.9": {"result": "pass", "by": "log", "when": "2026-12-12 22:46", "version": "14.8.21"},
 "13e.10": {"result": "pass", "by": "log", "when": "2026-12-12 19:01", "version": "14.8.19"},
 "13f.1": {"result": "pass", "by": "log", "when": "2026-12-12 23:57", "version": "15.0.0"},
-"13f.4": {"result": "pass", "by": "user", "when": "2026-12-13 00:07", "version": "15.0.0", "note": "Minish right in both; ShadPS4 the save point last remembered"}
+"13f.2": {"result": "pass", "by": "log", "when": "2026-12-13 23:49", "version": "15.0.0"},
+"13f.4": {"result": "pass", "by": "user", "when": "2026-12-13 00:07", "version": "15.0.0", "note": "Minish right in both; ShadPS4 the save point last remembered"},
+"13g.6": {"result": "pass", "by": "log", "when": "2026-12-14 02:35", "version": "15.1.0"}
 }

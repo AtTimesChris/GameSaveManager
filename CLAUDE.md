@@ -1,6 +1,6 @@
-# CLAUDE.md — Game Save Manager 15.0.0
+# CLAUDE.md — Game Save Manager 15.1.0
 
-Program version: `__version__` in `savemanager.py` (15.0.0). Shared working rules are in `~/.claude/CLAUDE.md`.
+Program version: `__version__` in `savemanager.py` (15.1.0). Shared working rules are in `~/.claude/CLAUDE.md`.
 
 ## Safety rules (this project)
 
@@ -95,6 +95,8 @@ built in `Testing/<version>/` (patch script, diff, package) and its test file is
 - Switch emulators are kept in step (`SwitchUnify` true since 2026-12-12; `SwitchUnifyHold` = title IDs left alone). An upload
   that looks like another game's save is stopped in `wrong_save` (direct backup) and `stop_wrong_upload` (local -> NAS); never
   add a way to the NAS without it. File dates on the NAS are upload times: judge age by `newest_save_time` in meta.json.
+- PC watcher (`pcwatch.py`, 15.1.0): never asks; it only runs `instep --yes` / `backup <game>` as a separate program and leaves a game
+  owned by `launch` alone. Its log lines start with `PCWATCH`. `--install` is run by the user in their own terminal (the app's AppData is private).
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up to the NAS or commit it.
 - Games.json writes go only through `edit_games_json` (plus `repair_pasted_paths` at load and the shared-settings
   merge, both with a dated copy first).

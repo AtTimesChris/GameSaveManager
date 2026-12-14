@@ -15,6 +15,10 @@ Safety and approval rules are in `AGENTS.md`.
   `State/<device>-menu.json`, `State/shared-base/` (14.7.0), `State/last-seen-version.txt` (14.6.9),
   `Logs/<device>/` (run logs and, since 14.6.10, `Program-YYYY-MM.log`), `Logs/crash.log` (any crash), `Backups/`
   (Games.json copies, `Shared/`, `Program versions/`, `Packages/`), `CHANGES.txt` (installed since 14.6.9).
+- `pcwatch.py` (15.1.0, PC only): the watcher started with Windows (Startup-folder shortcut, `pythonw`). Every 5 s it compares
+  running program names (ctypes toolhelp) with the `Process` names of games and `StepGroups`; when one closes it runs
+  `savemanager.py instep --yes` + `backup <game>` as a separate program. Leaves games owned by `launch` alone; fetches
+  with `pull_now` while nothing is open; heartbeat `State/<device>-pcwatch.json`, stop file `.stop`. Plan: `docs/WATCHER_PLAN.md`.
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 

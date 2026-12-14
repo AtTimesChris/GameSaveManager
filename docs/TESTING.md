@@ -298,6 +298,19 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13f.5 | Start a new game in a recomp, Sync all | It is NOT copied: NEEDS YOU asks. |
 | 13f.6 | Deck: update, SYNC ALL after you played a recomp on the PC | The Deck's Switch emulator has that save. |
 
+### 13g. PC watcher (15.1.0, PC)
+
+| # | Do | Expect |
+|---|---|---|
+| 13g.1 | In your own PowerShell window (not inside the Claude app): `python savemanager.py pcwatch --install` | "Done: the watcher starts with Windows". Status shows "PC watcher: running". |
+| 13g.2 | Open a Switch game straight in Lichii (not through Steam / L), save, close Lichii | Within a minute: in step and backed up. Program log: `PCWATCH  lichii closed: ...`. |
+| 13g.3 | Then open the recomp of that game | It carries on (this is what 13e.5 missed). |
+| 13g.4 | Leave an emulator open after saving, 6 minutes | Backed up once (`still open, its save has rested`); in step only after it closes. |
+| 13g.5 | Task Manager while nothing is open | `pythonw` far below 1 % (measured 0.3 %). |
+| 13g.6 | Restart Windows | It runs again (Status, or `pcwatch --status`). |
+| 13g.7 | Play on the Deck, then leave the PC idle 30 minutes | The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice. |
+| 13g.8 | `python savemanager.py pcwatch --remove` (only if you want it gone) | No shortcut; it ends within a minute. |
+
 ## 14. Holiday mode (low priority)
 
 | # | Do | Expect |

@@ -47,9 +47,9 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [x] 14.6.9 — `status` screen (menu + command, read only: NAS, waiting uploads, played elsewhere, unfinished
   uploads, newer program); what's new shown once after Upgrade (CHANGES.txt now installed).
 - [x] 14.6.10 — categories.py + switchunify.py back in the package (left out since 14.6.2), Upgrade warns about
-  missing program files; program log Logs/<device>/Program-YYYY-MM.log (starts/ends, answers, problem lines, errors);
+  missing program files; program log Logs/<`device`>/Program-YYYY-MM.log (starts/ends, answers, problem lines, errors);
   a failing tool no longer closes the Tools menu.
-- [x] 14.7.0 — shared Games.json / MyIDs.json / Categories / SwitchTitles / EmulatorTitles via <NAS>/_GameSaveManager shared
+- [x] 14.7.0 — shared Games.json / MyIDs.json / Categories / SwitchTitles / EmulatorTitles via <`NAS`>/_GameSaveManager shared
   (three-way merge per setting and per game, State/shared-base, NAS history, local-only SharedConfig/DeviceName/HolidayMode).
 - [x] 14.7.1 — shared-settings fixes (missing local file fetched again, NAS copy re-read before saving, lists with two
   equal names not merged per name), "What's new" kept out of the problem log, safer Upgrade (damaged zip / broken
@@ -738,8 +738,7 @@ holds only two `version.json` files and the user may delete it by hand.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
 
-255. [ ] **NEXT (user, 2026-12-13): the PC watcher, 15.1.0.** Planned, the three questions answered, a draft with tests
-       is in `Testing/15.1.0/`; NOT installed. Build it only when the user says so: `docs/WATCHER_PLAN.md`, "Steps when the user says build it". It also holds the fix for
+255. [x] 15.1.0 (2026-12-14, installed; starting with Windows waits for the user: TESTING 13g) **The PC watcher.** Was planned: `docs/WATCHER_PLAN.md`, "Steps when the user says build it". It also holds the fix for
        recomps with their own launcher (Longshot, Recompia: `launch` may back up too early) and search names for games called by a number. a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
        background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Not linked yet: Banjo,
        Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).

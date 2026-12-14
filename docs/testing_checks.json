@@ -64,5 +64,11 @@
 {"id": "13f.1", "where": "PC", "say": "Keep emulators and recomps in step, by hand", "see": "TOOL +instep|command: instep", "after": "15.0.0"},
 {"id": "13f.2", "where": "PC", "say": "A save made in a recomp reaches the emulator", "see": "INSTEP +.*(Recomp|Longshot|ReTri|Recompia|fefw).* -> the others", "after": "15.0.0"},
 {"id": "13f.3", "where": "PC", "say": "A save made in Lichii reaches the recomp", "see": "INSTEP +.*: Lichii -> the others", "after": "15.0.0"},
-{"id": "13f.4", "where": "PC", "say": "Bloodborne in ShadPS4 and Minish Cap in RetroArch / Picori", "ask": "Do Bloodborne (ShadPS4) and Minish Cap (RetroArch and Project Picori) open with the same save?", "topic": "Keep in step"}
+{"id": "13f.4", "where": "PC", "say": "Bloodborne in ShadPS4 and Minish Cap in RetroArch / Picori", "ask": "Do Bloodborne (ShadPS4) and Minish Cap (RetroArch and Project Picori) open with the same save?", "topic": "Keep in step"},
+{"id": "13g.1", "where": "PC", "say": "PC watcher: start it with Windows", "see": "PCWATCH +starts with Windows", "after": "15.1.0"},
+{"id": "13g.2", "where": "PC", "say": "PC watcher: a game closed outside the program is backed up", "see": "PCWATCH +\\S+ closed: (?!started through)", "after": "15.1.0"},
+{"id": "13g.3", "where": "PC", "say": "PC watcher: the recomp carries on after Lichii", "ask": "After saving in Lichii (opened directly) and closing it, did the recomp carry on from that save?", "topic": "PC watcher"},
+{"id": "13g.4", "where": "PC", "say": "PC watcher: an emulator left open is backed up", "see": "PCWATCH +.* is still open, its save has rested", "after": "15.1.0"},
+{"id": "13g.6", "where": "PC", "say": "PC watcher: runs again after a Windows restart", "ask": "After restarting Windows, does Status say PC watcher: running?", "topic": "PC watcher"},
+{"id": "13g.7", "where": "PC", "say": "PC watcher: fetches the Deck's newer save while idle", "see": "PCWATCH +.*: Fetched", "after": "15.1.0"}
 ]
