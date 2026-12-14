@@ -281,20 +281,25 @@ Each step: what to do → *what you should see*.
 - [ ] **13f.5** Start a new game in a recomp, Sync all → *It is NOT copied: NEEDS YOU asks.*
 - [ ] **13f.6** Deck: update, SYNC ALL after you played a recomp on the PC → *The Deck's Switch emulator has that save.*
 
-### 13g. The PC watcher (15.1.0, PC; after the install)
+### 13g. The PC watcher (15.1.0-15.2.1, PC)
 
 Each step: what to do → *what you should see*.
-- [~] 🤖 ✅ **13g.1** `python savemanager.py pcwatch` in a window; open a game straight from Steam, save, close it; wait a minute; Ctrl+C → *The program log has `PCWATCH started` and `PCWATCH <program>: <game> backed up`.* %%t 13g.1%%
-- [~] 🤖 ✅ **13g.2** The same with Lichii: save, close it, open the recomp (or the other emulator) → *It carries on from there (this is 13e.5).* %%t 13g.2%%
-- [~] 🤖 ✅ **13g.3** Leave Lichii's window open after the game, do nothing for 6 minutes → *The log says "still open, its save has rested" and the game is backed up.* %%t 13g.3%%
-- [~] 🤖 ✅ **13g.4** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.4%%
-- [~] 🤖 ~ **13g.5** `python savemanager.py pcwatch --install` in your own terminal, then Task Manager > Details: `pythonw.exe` → *CPU 0. Status says "PC watcher: running".* %%t 13g.5%%
-    - 🤖 the install itself was not run: not allowed overnight
-- [~] 🤖 ~ **13g.6** Restart Windows, then Status → *"PC watcher: running" without doing anything.* %%t 13g.6%%
-    - 🤖 a real Windows restart cannot be tested automatically
-- [~] 🤖 ✅ **13g.7** Save a game on the Deck, close it there; leave the PC alone for half an hour → *The log says `PCWATCH <game>: Fetched the save from Deck`. Only for games with a `Process` name.* %%t 13g.7%%
-- [~] 🤖 ✅ **13g.8** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.*
-- [~] 🤖 ✅ **13g.9** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.*
+- [ ] **13g.1** In your own PowerShell window (not inside the Claude app): `python savemanager.py pcwatch --install` → *"Done: the watcher starts with Windows". Status shows "PC watcher: running".* %%t 13g.1%%
+- [ ] **13g.2** Open a Switch game straight in Lichii (not through Steam / L), save, close Lichii → *Within a minute: in step and backed up. Program log: `PCWATCH  lichii closed: ...`.* %%t 13g.2%%
+- [ ] **13g.3** Then open the recomp of that game → *It carries on (this is what 13e.5 missed).* %%t 13g.3%%
+- [ ] **13g.4** Leave an emulator open after saving, 6 minutes → *Backed up once (`still open, its save has rested`); in step only after it closes.* %%t 13g.4%%
+- [ ] **13g.5** Task Manager while nothing is open → *`pythonw` far below 1 % (measured 0.3 %).*
+- [ ] **13g.6** Restart Windows → *It runs again (Status, or `pcwatch --status`).* %%t 13g.6%%
+- [ ] **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
+- [ ] **13g.8** `python savemanager.py pcwatch --remove` (only if you want it gone) → *No shortcut; it ends within a minute.*
+- [ ] **13g.9** 15.1.2: look by the clock (the up arrow) → *The Game Save Manager icon; pointing at it shows what the watcher did last.* %%t 13g.9%%
+- [ ] **13g.10** Click the icon > Open Game Save Manager, then > Show the program log → *The menu opens in a new window; the log opens in your editor.* %%t 13g.10%%
+- [ ] **13g.11** Click the icon > Stop the watcher → *The icon goes; Status says not running. Restart Windows: it is back.* %%t 13g.11%%
+- [ ] **13g.12** 15.1.3: the next Upgrade after this one → *Within a minute the watcher runs the new version (Status shows its number), without a restart.* %%t 13g.12%%
+- [ ] **13g.13** T More tools > Find saves (findsaves) on the PC: take a snapshot → *About 15 seconds (it was almost 4 minutes).* %%t 13g.13%%
+- [ ] **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
+- [ ] **13g.15** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.*
+- [ ] **13g.16** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.*
 
 ### 13h. Small things of 15.2.0 (after the install)
 

@@ -9,6 +9,7 @@
 "4.2": {"result": "pass", "by": "log", "when": "2026-12-08 03:31", "version": "14.7.4"},
 "5.1": {"result": "pass", "by": "log", "when": "2026-12-09 02:19", "version": "14.7.6"},
 "5.2": {"result": "pass", "by": "log", "when": "2026-12-11 13:06", "version": "14.8.14"},
+"6.1": {"result": "pass", "by": "log", "when": "2026-12-14 12:23", "version": "15.1.1"},
 "6.2": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "Donkey Kong from the Deck arrived on the PC"},
 "7.1": {"result": "pass", "by": "log", "when": "2026-12-10 01:55", "version": "14.8.9"},
 "7.1d": {"result": "pass", "by": "log", "when": "2026-12-12 02:19", "version": "14.8.18"},
@@ -50,5 +51,11 @@
 "13e.9": {"result": "pass", "by": "log", "when": "2026-12-12 22:46", "version": "14.8.21"},
 "13e.10": {"result": "pass", "by": "log", "when": "2026-12-12 19:01", "version": "14.8.19"},
 "13f.1": {"result": "pass", "by": "log", "when": "2026-12-12 23:57", "version": "15.0.0"},
-"13f.4": {"result": "pass", "by": "user", "when": "2026-12-13 00:07", "version": "15.0.0", "note": "Minish right in both; ShadPS4 the save point last remembered"}
+"13f.2": {"result": "pass", "by": "log", "when": "2026-12-13 23:49", "version": "15.0.0"},
+"13f.3": {"result": "pass", "by": "log", "when": "2026-12-14 11:20", "version": "15.1.1"},
+"13f.4": {"result": "pass", "by": "user", "when": "2026-12-13 00:07", "version": "15.0.0", "note": "Minish right in both; ShadPS4 the save point last remembered"},
+"13g.1": {"result": "pass", "by": "log", "when": "2026-12-14 10:08", "version": "15.1.1"},
+"13g.2": {"result": "pass", "by": "log", "when": "2026-12-14 11:20", "version": "15.1.1"},
+"13g.3": {"result": "pass", "by": "user", "when": "2026-12-14 12:40", "version": "15.1.1", "note": "user 2026-12-14: Longshot save carried on in Lichii, saved, closed; Longshot carried on again"},
+"13g.6": {"result": "pass", "by": "log", "when": "2026-12-14 02:35", "version": "15.1.0"}
 }

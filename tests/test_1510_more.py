@@ -93,7 +93,7 @@ report("7a nothing is fetched while any 'launch' is busy, then it is", a != "fro
 report("7b a game without a program name is not fetched: nobody could tell that it is open", (noname / "slot").read_text() == "start " * 9)
 x.next_fetch = 10**12
 # ---- the setting
-report("8a the setting is the last one, switched off until you want it", sm.SETTING_ITEMS[-1][2] == "PcWatch" and sm.setting_default(sm.SETTING_ITEMS[-1][4]) is False)
+report("8a the setting is at the end (before the icon's, 15.1.2), switched off until you want it", [i[2] for i in sm.SETTING_ITEMS[-2:]] == ["PcWatch", "PcWatchTray"] and sm.setting_default(sm.SETTING_ITEMS[-2][4]) is False)
 y = make(auto=True); last = go(y, 60); settings(PcWatch=True); z = make(auto=True); ok = go(z, 60); settings(); off = go(z, 120); hand = go(make(), 120)
 report("8b started by Windows it ends when the setting is off; started by hand it runs", last is False and not y.again and ok is True and off is False and hand is True, (last, ok, off, hand))
 # ---- set-up commands: what they would run is caught

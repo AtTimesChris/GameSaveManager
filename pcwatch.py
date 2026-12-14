@@ -72,12 +72,14 @@ def only_one(folder):
     kernel.CreateMutexW.restype = wintypes.HANDLE
     kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
     name = "Local\\GameSaveManager-watcher-" + hashlib.sha256(str(folder).lower().encode("utf-8")).hexdigest()[:16]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
     handle = kernel.CreateMutexW(None, False, name)
 
-    if not handle or ctypes.get_last_error() == 183:        # ERROR_ALREADY_EXISTS
+    if handle and ctypes.get_last_error() == 183:           # ERROR_ALREADY_EXISTS: Windows still gave a handle to it.
+        kernel.CloseHandle(handle)                          # 15.1.3: kept open, it held the name alive, so no later try could win
         return None
 
-    return handle
+    return handle or None
 
 
 def let_go(handle):
@@ -85,7 +87,9 @@ def let_go(handle):
     from ctypes import wintypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel.CloseHandle(handle)
+
+    if handle:
+        kernel.CloseHandle(handle)
 
 
 def hidden(command, **more):
@@ -104,6 +108,196 @@ def show_notice(title, text):
                env=dict(os.environ, GSM_TITLE=title[:60], GSM_TEXT=text[:200]))
     except Exception:
         pass
+
+
+class Tray:
+    """15.1.2: the watcher's icon by the clock. Its own thread runs a hidden window for the icon's messages; the menu says how it
+    is and stops it. The balloon of this icon also carries the notices (no PowerShell needed while it runs)."""
+    ITEMS = {1: "Open Game Save Manager", 2: "Show the program log", 3: "Stop the watcher (it starts again with Windows)",
+             4: "Stop, and do not start it with Windows"}
+
+    def __init__(self, sm, device, icon_file=None):
+        self.sm, self.device, self.icon_file = sm, device, icon_file
+        self.stop, self.hwnd, self.tip, self.ready, self.added = False, None, "Game Save Manager watcher", None, False
+
+    # ---- what a menu line does (tested without Windows)
+    def choose(self, number):
+        sm = self.sm
+
+        if number == 1:
+            subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py")], cwd=str(sm.SCRIPT_DIR),
+                             creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        elif number == 2:
+            log = next((Path(h.baseFilename) for h in sm.plog.handlers if getattr(h, "baseFilename", None)), None)
+
+            if log and log.is_file():
+                os.startfile(str(log))
+        elif number in (3, 4):
+            if number == 4:
+                startup_link().unlink(missing_ok=True)
+                switch(sm, False)
+                sm.plog.info("PCWATCH  removed from the Windows start (icon)")
+
+            sm.plog.info("PCWATCH  stopped from its icon")
+            self.stop = True
+
+    def menu_lines(self, last):
+        return [(0, f"Watcher running - {last}"[:120])] + list(self.ITEMS.items())
+
+    # ---- Windows
+    def start(self):
+        import threading
+        self.ready = threading.Event()
+        threading.Thread(target=self.loop, name="tray", daemon=True).start()
+        self.ready.wait(10)
+        return bool(self.added)
+
+    def api(self):
+        import ctypes
+        from ctypes import wintypes
+        LRESULT = ctypes.c_ssize_t
+        self.ct, self.wt = ctypes, wintypes
+        self.WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+        class WNDCLASS(ctypes.Structure):
+            _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", self.WNDPROC), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+                        ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON), ("hCursor", wintypes.HANDLE),
+                        ("hbrBackground", wintypes.HBRUSH), ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+        class NOTIFY(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uID", wintypes.UINT), ("uFlags", wintypes.UINT),
+                        ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HICON), ("szTip", ctypes.c_wchar * 128),
+                        ("dwState", wintypes.DWORD), ("dwStateMask", wintypes.DWORD), ("szInfo", ctypes.c_wchar * 256),
+                        ("uTimeout", wintypes.UINT), ("szInfoTitle", ctypes.c_wchar * 64), ("dwInfoFlags", wintypes.DWORD),
+                        ("guidItem", ctypes.c_byte * 16), ("hBalloonIcon", wintypes.HICON)]
+
+        self.WNDCLASS, self.NOTIFY = WNDCLASS, NOTIFY
+        u, k, s = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32"), ctypes.WinDLL("shell32")
+        self.u, self.s = u, s
+        u.DefWindowProcW.restype, u.DefWindowProcW.argtypes = LRESULT, [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.CreateWindowExW.restype = wintypes.HWND
+        u.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        u.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASS)]
+        u.LoadImageW.restype, u.LoadImageW.argtypes = wintypes.HANDLE, [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                                                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        u.LoadIconW.restype, u.LoadIconW.argtypes = wintypes.HICON, [wintypes.HINSTANCE, wintypes.LPVOID]
+        u.CreatePopupMenu.restype = wintypes.HMENU
+        u.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+        u.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.LPVOID]
+        u.DestroyMenu.argtypes = [wintypes.HMENU]
+        u.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+        u.TranslateMessage.argtypes = u.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+        u.DestroyWindow.argtypes = [wintypes.HWND]
+        u.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+        u.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+        s.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFY)]
+        k.GetModuleHandleW.restype, k.GetModuleHandleW.argtypes = wintypes.HMODULE, [wintypes.LPCWSTR]
+        self.hinst = k.GetModuleHandleW(None)
+
+    def data(self, flags):
+        d = self.NOTIFY()
+        d.cbSize, d.hWnd, d.uID, d.uFlags, d.uCallbackMessage, d.hIcon = self.ct.sizeof(self.NOTIFY), self.hwnd, 1, flags, 0x8001, self.icon
+        d.szTip = self.tip[:127]
+        return d
+
+    def add(self):
+        self.added = bool(self.s.Shell_NotifyIconW(0, self.ct.byref(self.data(1 | 2 | 4))))          # NIM_ADD: message, icon, tip
+
+    def update(self, text):
+        """New tooltip (only when it changed)."""
+        text = ("GSM watcher: " + text)[:127]
+
+        if text != self.tip and self.added:
+            self.tip = text
+            self.s.Shell_NotifyIconW(1, self.ct.byref(self.data(4)))
+
+    def balloon(self, title, text):
+        if not self.added:
+            return show_notice(title, text)
+
+        d = self.data(0x10)                                 # NIF_INFO
+        d.szInfoTitle, d.szInfo, d.dwInfoFlags = title[:63], text[:255], 2      # NIIF_WARNING
+        self.s.Shell_NotifyIconW(1, self.ct.byref(d))
+
+    def show_menu(self):
+        u, last = self.u, self.tip.replace("GSM watcher: ", "")
+        menu = u.CreatePopupMenu()
+
+        for number, text in self.menu_lines(last):
+            u.AppendMenuW(menu, 1 if number == 0 else 0, number, text)          # MF_GRAYED for the status line
+
+            if number == 0 or number == 2:
+                u.AppendMenuW(menu, 0x800, 0, None)        # MF_SEPARATOR
+
+        point = self.wt.POINT()
+        u.GetCursorPos(self.ct.byref(point))
+        u.SetForegroundWindow(self.hwnd)
+        chosen = u.TrackPopupMenu(menu, 0x100 | 0x80 | 0x2, point.x, point.y, 0, self.hwnd, None)   # RETURNCMD, NONOTIFY, RIGHTBUTTON
+        u.PostMessageW(self.hwnd, 0, 0, 0)
+        u.DestroyMenu(menu)
+
+        if chosen:
+            try:
+                self.choose(chosen)
+            except Exception as error:
+                self.sm.plog.warning("PCWATCH  icon menu: %s", error)
+
+    def loop(self):
+        try:
+            self.api()
+            u, again = self.u, self.u.RegisterWindowMessageW("TaskbarCreated")
+
+            def proc(hwnd, message, wparam, lparam):
+                if message == 0x8001 and (lparam & 0xFFFF) in (0x0202, 0x0205):    # left or right button up on the icon
+                    self.show_menu()
+                    return 0
+
+                if message == again:                        # Explorer started again: the icon must be added again
+                    self.add()
+                    return 0
+
+                if message == 0x0002:                       # WM_DESTROY
+                    u.PostQuitMessage(0)
+                    return 0
+
+                return u.DefWindowProcW(hwnd, message, wparam, lparam)
+
+            self.proc = self.WNDPROC(proc)                  # kept, or Python frees the callback
+            klass = self.WNDCLASS(lpfnWndProc=self.proc, hInstance=self.hinst, lpszClassName="GameSaveManagerWatcher")
+            u.RegisterClassW(self.ct.byref(klass))
+            self.hwnd = u.CreateWindowExW(0, "GameSaveManagerWatcher", "Game Save Manager watcher", 0, 0, 0, 0, 0, None, None, self.hinst, None)
+            self.icon = None
+
+            if self.icon_file and Path(self.icon_file).is_file():
+                self.icon = u.LoadImageW(None, str(self.icon_file), 1, 16, 16, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
+
+            self.icon = self.icon or u.LoadIconW(None, self.ct.c_void_p(32512))        # IDI_APPLICATION
+            self.add()
+        except Exception as error:
+            self.sm.plog.warning("PCWATCH  no icon by the clock: %s", error)
+            self.added = False
+        finally:
+            self.ready.set()
+
+        if not self.added:
+            return
+
+        message = self.wt.MSG()
+
+        while self.u.GetMessageW(self.ct.byref(message), None, 0, 0) > 0:
+            self.u.TranslateMessage(self.ct.byref(message))
+            self.u.DispatchMessageW(self.ct.byref(message))
+
+    def close(self):
+        if self.added:
+            self.s.Shell_NotifyIconW(2, self.ct.byref(self.data(0)))           # NIM_DELETE
+            self.added = False
+
+        if self.hwnd:
+            self.u.PostMessageW(self.hwnd, 0x0010, 0, 0)    # WM_CLOSE: the window ends its own loop
 
 
 def python_exe(windowless=False):
@@ -148,7 +342,7 @@ class Watcher:
         self.config, self.stamp = config, stamp[:2] + (self.stamp or stamp)[2:]
         self.settings = self.config.get("Settings", {})
         self.device = sm.get_device_name(self.settings, self.platform)
-        self.games, self.programs, self.friends, self.paths, self.covers = {}, {}, {}, {}, {}
+        self.games, self.programs, self.friends, self.paths, self.covers, self.linked = {}, {}, {}, {}, {}, {}
 
         for game in self.config["Games"]:
             if self.platform in game.get("SkipOn", []):
@@ -177,6 +371,7 @@ class Watcher:
 
                 for program in programs:
                     self.friends.setdefault(program, set()).update(programs)
+                    self.linked.setdefault(program, []).extend(c["path"] for c in group["copies"])     # 15.1.1
                     self.programs.setdefault(program, set()).update(members)
 
                 for name in entries:                        # 'launch' of a recomp's own entry looks after the Switch entry too
@@ -222,10 +417,10 @@ class Watcher:
 
         return owned
 
-    def newest(self, name):
+    def newest(self, name, paths=None):
         newest = 0
 
-        for path in self.paths.get(name, ()):
+        for path in self.paths.get(name, ()) if paths is None else paths:
             try:
                 newest = max(newest, self.sm.newest_time(path) if path.exists() else 0)
             except OSError:
@@ -296,7 +491,7 @@ class Watcher:
             self.reload()
 
         games = [n for n in self.changed(program, session["since"]) if n not in session["ours"]]
-        step = program in self.friends
+        step = program in self.friends and self.newest(None, self.linked.get(program, ())) > session["since"]   # 15.1.1
 
         if session["ours"] and not games:
             self.log(f"{program} closed: started through the program, nothing to do")
@@ -515,7 +710,8 @@ def run(sm, config, platform, args):
     device = sm.get_device_name(config.get("Settings", {}), platform)
 
     if getattr(args, "status", False):
-        print("  PC watcher: " + status(sm, device)[1] + f"\n  Starts with Windows: {'yes' if startup_link().is_file() else 'no'}")
+        print("  PC watcher: " + status(sm, device)[1] + f"\n  Starts with Windows: {'yes' if startup_link().is_file() else 'no'}"
+              + ("\n  Icon by the clock: click it to stop the watcher" if config.get("Settings", {}).get("PcWatchTray", True) else ""))
         return 0
 
     if getattr(args, "install", False):
@@ -541,15 +737,17 @@ def run(sm, config, platform, args):
         print("Done: it does not start with Windows any more, and a running one ends within a few seconds.")
         return 0
 
-    auto = getattr(args, "auto", False)
+    # 15.2.1: started without a window (pythonw: Windows' start or a restart) counts as --auto; a shortcut made by 15.1.x has no
+    # --auto and its device no PcWatch setting: while that shortcut is there and the setting was never written, it counts as on.
+    auto = getattr(args, "auto", False) or Path(sys.executable).name.lower() == "pythonw.exe"
 
-    if auto and not config.get("Settings", {}).get("PcWatch", False):
+    if auto and not config.get("Settings", {}).get("PcWatch", startup_link().is_file()):
         sm.plog.info("PCWATCH  not started: switched off in the settings")
         return 0
 
     mine = None
 
-    for _ in range(6):                                      # the one before may just be ending (a new version)
+    for _ in range(30):                                     # the one before may just be ending (a new version)
         mine = only_one(sm.SCRIPT_DIR)
 
         if mine:
@@ -559,6 +757,7 @@ def run(sm, config, platform, args):
 
     if not mine:
         print("The watcher runs already.")
+        sm.plog.info("PCWATCH  another watcher runs already: this one ends")
         return 0
 
     for name in ("stdout", "stderr"):                       # pythonw has none
@@ -571,14 +770,35 @@ def run(sm, config, platform, args):
     watcher.waiting = set(sm.waiting_conflicts(device)) | set(sm.step_waiting(device))
     watcher.log(f"started, {len(watcher.programs)} programs known")
     faults = 0
+    tray = None
+
+    if config.get("Settings", {}).get("PcWatchTray", True):     # 15.1.2
+        try:
+            import artwork
+            icon = artwork.unpack(sm).get("ico")
+        except Exception:
+            icon = None
+
+        tray = Tray(sm, device, icon)
+
+        if tray.start():
+            watcher.notice = tray.balloon
+        else:
+            tray = None
 
     if not auto:
         print("The PC watcher runs in this window. Open and close a game, then read the PCWATCH lines in the program log.\nCtrl+C ends it.")
 
     while True:
         try:
+            if tray and tray.stop:
+                break
+
             if not watcher.look():
                 break
+
+            if tray:
+                tray.update(watcher.last[6:] if watcher.last[:2].isdigit() else watcher.last)
 
             faults = 0
             time.sleep(LOOK)
@@ -597,6 +817,9 @@ def run(sm, config, platform, args):
 
     watcher.log("starts again (new version or month)" if watcher.again and auto else "stopped")
     watcher.file("json").unlink(missing_ok=True)            # the sign of life: Status says at once that it stopped
+    if tray:
+        tray.close()
+
     let_go(mine)                                            # before the next one starts, or that one would find this one
 
     if watcher.again and auto:

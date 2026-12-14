@@ -41,7 +41,8 @@ LAST_FILE = Path(tempfile.gettempdir()) / "findsaves-last-changes.json"
 # Folders that are never saves and are huge or change constantly.
 SKIP_DIRS = {"cache", "gpucache", "code cache", "shadercache", "logs", "crashpad", "crashes",
              "trash", "baloo", "kwalletd", "steam", "chromium", "google-chrome", "mozilla",
-             ".mozilla", "node_modules", "__pycache__", "temp", "tmp"}
+             ".mozilla", "node_modules", "__pycache__", "temp", "tmp",
+             "synologydrive"}                                # 15.1.2: Synology Drive's own data, 570,000 files on the PC
 
 # File patterns that Wine/Proton and the desktop rewrite all the time. --all turns this off.
 NOISE = ["*.reg", "*/drive_c/windows/*", "*/drive_c/program files*", "*/drive_c/programdata/microsoft/*",
@@ -85,18 +86,24 @@ def scan(roots):
         if not root.exists():
             continue
 
-        for folder, dirs, files in os.walk(root):
-            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+        waiting = [str(root)]                               # 15.1.2: scandir gives date and size without asking again
 
-            for name in files:
-                path = os.path.join(folder, name)
+        while waiting:
+            try:
+                entries = list(os.scandir(waiting.pop()))
+            except OSError:
+                continue
 
+            for entry in entries:
                 try:
-                    stat = os.stat(path)
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name.lower() not in SKIP_DIRS:
+                            waiting.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        stat = entry.stat(follow_symlinks=False)
+                        found[entry.path] = [stat.st_mtime, stat.st_size]
                 except OSError:
                     continue
-
-                found[path] = [stat.st_mtime, stat.st_size]
 
     return found
 

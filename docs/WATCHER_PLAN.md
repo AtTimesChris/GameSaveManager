@@ -1,7 +1,13 @@
 # PC watcher (15.1.0)
 
-**Built and tested off-screen on 2026-12-13 (branch `overnight/2026-12-13`); NOT installed, never run on the real games.** Steps 1, 2 and 6 below are done, steps 3 to 5
-are the user's. The user said "build it" on 2026-12-13 (TODO 255). "What was built differently" below wins over the older text. The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
+**Installed 2026-12-14 as 15.2.1**, one watcher: the overnight build (13 Dec, branch `overnight/2026-12-13`, described below; "What was built
+differently" wins over the older text) merged with the 15.1.x line built on 14 Dec in `main`:
+- 15.1.1: keep in step runs only when a save folder of the closed program's step groups changed (closing Lichii without playing ran it each time).
+- 15.1.2: an icon by the clock (`Tray`: ctypes, its own thread; menu: open, log, stop, stop for good); notices through its balloon.
+- 15.1.3: it restarts after an Upgrade (a refused try kept the mutex alive; `only_one` now closes it, `let_go` before the restart).
+- 15.2.1: a start without a window counts as `--auto`, and a 15.1.x shortcut (no `--auto`, `PcWatch` never written) counts as on.
+The user installed it with `pcwatch --install` on 14 Dec (15.1.1) and tested Longshot -> Lichii -> Longshot (13g.2, 13g.3 passed).
+The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
 
 ## What it is for
 

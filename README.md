@@ -1,8 +1,8 @@
-# Game Save Manager 15.2.0
+# Game Save Manager 15.2.1
 
 Backs up, versions and syncs game saves between a Windows PC and a Steam Deck through a NAS (with a local fallback),
 including emulator saves (Switch, DuckStation, Dolphin and others), with conflict handling, restore and a Steam launch
-wrapper. Python 3.11 standard library only.
+wrapper. On the PC an optional watcher (`pcwatch --install`, an icon by the clock) backs up games that were opened outside the program. Python 3.11 standard library only.
 
 Start: `GameSaveManager.bat` (Windows), `GameSaveManager.sh` (Deck/Linux) or `python savemanager.py`.
 User guide: `V14-GUIDE - Example.txt`. Your own data (`Games.json`, `MyIDs.json`, `State/`, `Logs/`, `Backups/`) is

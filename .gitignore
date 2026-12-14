@@ -65,3 +65,7 @@ Testing/
 
 # Pictures unpacked from artwork.py on each device (14.8.14)
 /art/
+
+# Shared through the NAS, your own lists (untracked 2026-12-14)
+SwitchTitles.json
+Categories.json

@@ -1,7 +1,15 @@
-# To do — Game Save Manager 15.0.0
+# To do — Game Save Manager 15.1.3
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
-`docs/DESIGN_NOTES.md`. A listed item is not approval to build it (AGENTS.md §14).
+`docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
+for a night run.
+
+## Overnight queue (user, 2026-12-14)
+An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
+from 260 on, then older small ones. Mark an item by writing **[overnight]** after its number. Items that need the user's screen,
+emulators, the Deck or an answer are never taken at night: they go to "Questions for you" in the status file.
+The 50 ideas 260-309 from the 13 Dec run (and 11 of them built) are on the branch `overnight/2026-12-13`: they arrive here when that
+branch is merged into `main`.
 
 ## Planned
 - [ ] **Switch phase 2**: `SwitchUnify: true` (emulator copies kept in step). Needs the user's answer first (see
@@ -47,9 +55,9 @@ Planned and requested work. Tick with the version when built; never delete an un
 - [x] 14.6.9 — `status` screen (menu + command, read only: NAS, waiting uploads, played elsewhere, unfinished
   uploads, newer program); what's new shown once after Upgrade (CHANGES.txt now installed).
 - [x] 14.6.10 — categories.py + switchunify.py back in the package (left out since 14.6.2), Upgrade warns about
-  missing program files; program log Logs/<device>/Program-YYYY-MM.log (starts/ends, answers, problem lines, errors);
+  missing program files; program log Logs/<`device`>/Program-YYYY-MM.log (starts/ends, answers, problem lines, errors);
   a failing tool no longer closes the Tools menu.
-- [x] 14.7.0 — shared Games.json / MyIDs.json / Categories / SwitchTitles / EmulatorTitles via <NAS>/_GameSaveManager shared
+- [x] 14.7.0 — shared Games.json / MyIDs.json / Categories / SwitchTitles / EmulatorTitles via <`NAS`>/_GameSaveManager shared
   (three-way merge per setting and per game, State/shared-base, NAS history, local-only SharedConfig/DeviceName/HolidayMode).
 - [x] 14.7.1 — shared-settings fixes (missing local file fetched again, NAS copy re-read before saving, lists with two
   equal names not merged per name), "What's new" kept out of the problem log, safer Upgrade (damaged zip / broken
@@ -738,9 +746,8 @@ holds only two `version.json` files and the user may delete it by hand.
        3DS: Mario Kart 7 the old copy (7 ghosts, twice the data); Ultimate NES Remix practically the same; the user looks at Kid Icarus Uprising, Super Mario
        3D Land, Code Name S.T.E.A.M. in Citra and Azahar.
 
-255. [~] (15.1.0, built and tested off-screen 2026-12-13, NOT installed: the user installs and tries it, TESTING 13g) **The PC watcher.** `docs/WATCHER_PLAN.md`.
-       It also holds the fix for recomps with their own launcher (Longshot, Recompia: `launch` may back up too early), search names for games called by a number, and
-       one backup at a time. It is the fix for failed test 13e.5. Asked for because: a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
+255. [x] 15.1.0 (built overnight 2026-12-13 and again 2026-12-14; one watcher installed as 15.2.1, started with Windows by the user; TESTING 13g) **The PC watcher.** Was planned: `docs/WATCHER_PLAN.md`, "Steps when the user says build it". It also holds the fix for
+       recomps with their own launcher (Longshot, Recompia: `launch` may back up too early) and search names for games called by a number. a recomp or emulator opened outside the program is only noticed at the next backup, Sync all or launch through it: a small
        background watcher on the PC would do it at once (needs the user's yes: starts with Windows). Not linked yet: Banjo,
        Zelda64Recompiled, Smash N64, Sunshine (import only), Vandal Hearts, Syphon Filter 1 and 2 (no save), OpenSmash (newer game version), Wind Waker HD (not installed).
 256. [x] (2026-12-13, written with a backup; the user tries them on the phone) **The iPhone was behind** in: Chrono Trigger, Crystal Clear, Zelda 1, Daxter, Majora's Mask 3D, Fire Emblem Fates, Ultimate NES Remix.

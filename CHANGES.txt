@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+15.2.1
+  NEW     One PC watcher: the overnight build of 15.1.0 / 15.2.0 and the fixes of 15.1.1-15.1.3 together (the icon by the
+          clock, a restart after an Upgrade, keep in step only when a linked save changed, findsaves faster on the PC).
+  FIX     A watcher set up with 15.1.x (its shortcut has no --auto, the setting PC watcher was never written) still starts with
+          Windows and after an Upgrade. Switch the setting off to stop that.
+  Files changed in 15.2.1: savemanager.py, pcwatch.py, findsaves.py and this file.
+
 15.2.0
   FIX     A whole group started from Steam ('launchgroup'): closing it with Steam's Exit game on the Deck skipped its backup. It now
           has the same watcher as a single game, and one launch per group at a time. Linked emulators and recomps are brought
@@ -31,6 +38,20 @@ GAME SAVE MANAGER - CHANGES
           settings; backups go to the local folder. Nothing in your settings is changed.
   NEW     ? on the main menu: one line on what each letter does. Z does the last letter again.
   Files changed in 15.2.0: savemanager.py, pcwatch.py, healthcheck.py, steamsetup.py and this file.
+
+15.1.3
+  FIX     PC watcher: after an Upgrade it did not start again (the new one waited for the old one's lock and kept it alive itself).
+          Start it once by hand after installing this version, or restart Windows; later upgrades start it again by themselves.
+
+15.1.2
+  NEW     PC watcher: an icon by the clock. Point at it: what it did last. Click it: open Game Save Manager, show the log,
+          stop the watcher, or stop it and do not start it with Windows. Its notices come from this icon. Setting
+          "PC watcher: an icon by the clock" turns it off.
+  FIX     Find saves (findsaves) on the PC: skips Synology Drive's own files (570,000 here) and reads folders faster; one look
+          took almost 4 minutes.
+
+15.1.1
+  FIX     PC watcher: closing an emulator or recomp without playing no longer runs keep in step (it ran each time).
 
 15.1.0
   NEW     PC watcher: a game, emulator or recomp opened straight from Steam, Quiver or its own window is noticed when it closes:
@@ -493,4 +514,3 @@ GAME SAVE MANAGER - CHANGES
 14.6.2  Launch gate, flagged interrupted NAS backups, timed-backup lock, digest-based "who changed it",
         safe JSON writes.
 
-  Files changed in 15.1.0: savemanager.py, instep.py, pcwatch.py (new) and this file.
