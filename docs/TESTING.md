@@ -53,7 +53,8 @@ version). It copies only the program files to a temporary folder; your Games.jso
 Each step: what to do → *what you should see*.
 - [x] **2.1** Start the menu (`GameSaveManager.bat`) → *The menu opens. The first time after an upgrade a "What's new in 14.8.6 (you had ...)" block shows every version since the one you had, then never again.* %%t 2.1%%
 - [x] **2.2** `T` (More tools) > **Status (is everything OK?)** → *Version 14.8.6, NAS folder reachable with free space, local folder reachable with free space, "Shared settings: on", waiting uploads, unfinished uploads. No "worth a look" list (the duplicate keys were removed on 2026-12-08).* %%t 2.2%%
-- [ ] **2.3** In PowerShell: `python savemanager.py status --problems`, then `echo $LASTEXITCODE` → *The same screen plus "Problems: N". The exit code is 1 when N > 0, otherwise 0.*
+- [x] **2.3** In PowerShell: `python savemanager.py status --problems`, then `echo $LASTEXITCODE` → *The same screen plus "Problems: N". The exit code is 1 when N > 0, otherwise 0.* %%t 2.3%%
+    - 🤖 🖥️ off screen (no picture): Problems: 5, exit code 1 (as it should).
 - [x] **2.4** `D` Dashboard → *Opens in a few seconds (it took 36 s before 14.7.6). Shows games never backed up, waiting uploads, recent backups, storage.* %%t 2.4%%
 - [x] **2.5** `K` Health check → *Runs to the end without an error.* %%t 2.5%%
 
@@ -99,12 +100,18 @@ Pick a game you play, say **Hollow Knight** or any game with a small save.
 Each step: what to do → *what you should see*.
 - [x] **4.1** Menu `S` search the game, open it, `2` Backup now → *"Backup complete" or "already up to date", then "NAS: pushed".* %%t 4.1%%
 - [x] **4.2** Game menu `11` List versions → *A numbered list, newest first, with device, size, files, NAS / local, PINNED. Old folders named day-month-year sort by their real date.* %%t 4.2%%
-- [ ] **4.3** At the question type two numbers, e.g. `2 1` → *"Added / Removed / Changed / The same" between those two versions.*
-- [ ] **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.*
-- [ ] **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.*
-- [ ] **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.*
-- [ ] **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.*
-- [ ] **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.*
+- [~] 🤖 ✅ **4.3** At the question type two numbers, e.g. `2 1` → *"Added / Removed / Changed / The same" between those two versions.* %%t 4.3%%
+    - 🤖 🖥️ off screen (no picture): 2 versions; the comparison printed: Added, Removed, Changed, The same.
+- [~] 🤖 ✅ **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.* %%t 4.4%%
+    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__14-47-06__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
+- [~] 🤖 ✅ **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.* %%t 4.5%%
+    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__14-47-06__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
+- [~] 🤖 ✅ **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.* %%t 4.6%%
+    - 🤖 🖥️ off screen (no picture): Alpha-20261214-144708.zip: 3 file(s), the save is in it.
+- [~] 🤖 ✅ **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.* %%t 4.7%%
+    - 🤖 🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
+- [~] 🤖 ✅ **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.* %%t 4.8%%
+    - 🤖 🖥️ off screen (no picture): After F Details says Finished: yes; after A it is automatic again: yes.
 
 ## 5. Sync all and its preview (PC)
 
@@ -120,13 +127,15 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*.
 - [x] **6.1** Game menu `14` on a game you have not played anywhere else → *"This device already has the same save as the NAS."* %%t 6.1%%
 - [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
-- [ ] **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
+- [~] 🤖 ✅ **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797259625-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
 Each step: what to do → *what you should see*.
 - [x] **7.1** Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit → *The game starts normally; after it closes the save is backed up (Windows notification).* %%t 7.1%%
-- [ ] **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".*
+- [~] 🤖 ✅ **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".* %%t 7.2%%
+    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing' (minutes counted: yes; 'Playing': yes).
 - [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC <-> Deck (after the Deck is upgraded, section 13)
@@ -224,7 +233,7 @@ Each step: what to do → *what you should see*.
 - [x] **13c.4** Deck: Backup all → *Zelda Echoes of Wisdom no longer fails: one line "laid out differently", and the Deck's save is kept on the NAS as `Versions\<date>__Deck__ConflictCopy` (pinned). The shared copy is not changed.* %%t 13c.4%%
 - [x] **13c.5** Compare the two Zelda saves (game menu 11 on the PC lists both; the Deck's is the ConflictCopy) and decide which is the real, newest save → *Then, on the device whose save should win: X (desktop) or SAVES CHANGED ON BOTH DEVICES (gaming mode) > Zelda > keep mine; Backup. On the other device: X > use the other device's save.* %%t 13c.5%%
 - [ ] **13c.6** Desktop main menu → *A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`.* %%t 13c.6%%
-- [ ] **13c.7** T (More tools) → *The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup).*
+- [ ] **13c.7** T (More tools) → *The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup).* %%t 13c.7%%
 - [ ] **13c.8** Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) → *Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`).*
 - [ ] **13c.9** 14.8.13, PC (Steam may be open: it is closed and reopened): menu `O` (Steam setup), answer `G` → *A numbered list of groups with counts: Platform (Cracked, Recomp, Emulators, Steam ...), Emulator (Ryujinx, DuckStation ...), Category. Pick one: only those shortcuts are listed; Enter keeps all of them, `n` at "Go ahead?" changes nothing.*
 - [ ] **13c.10** 14.8.13: menu `O`, answer `S`, type part of a game's name → *Only that game's shortcut is set up.*
@@ -278,7 +287,8 @@ Each step: what to do → *what you should see*.
 - [x] **13f.2** Save in a recomp (Longshot, ReTri, XC2 ...), close it, then Sync all → *"In step: ... is now in: Lichii"; the emulator carries on from there.* %%t 13f.2%%
 - [x] **13f.3** Save in Lichii, close it, Sync all, open the recomp → *It carries on.* %%t 13f.3%%
 - [x] **13f.4** Bloodborne: open it in ShadPS4; Minish Cap: in RetroArch and Project Picori → *The same save in each.* %%t 13f.4%%
-- [ ] **13f.5** Start a new game in a recomp, Sync all → *It is NOT copied: NEEDS YOU asks.*
+- [~] 🤖 ✅ **13f.5** Start a new game in a recomp, Sync all → *It is NOT copied: NEEDS YOU asks.* %%t 13f.5%%
+    - 🤖 🖥️ off screen (no picture): NEEDS YOU said: yes; both saves untouched: yes.    Zelda test                                    NEEDS YOU: these have not been in step before and are different
 - [ ] **13f.6** Deck: update, SYNC ALL after you played a recomp on the PC → *The Deck's Switch emulator has that save.*
 
 ### 13g. The PC watcher (15.1.0-15.2.1, PC)
@@ -298,8 +308,11 @@ Each step: what to do → *what you should see*.
 - [ ] **13g.12** 15.1.3: the next Upgrade after this one → *Within a minute the watcher runs the new version (Status shows its number), without a restart.* %%t 13g.12%%
 - [ ] **13g.13** T More tools > Find saves (findsaves) on the PC: take a snapshot → *About 15 seconds (it was almost 4 minutes).* %%t 13g.13%%
 - [~] 🤖 ✅ **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
-- [ ] **13g.15** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.*
-- [ ] **13g.16** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.*
+    - 🤖 🖥️ off screen (no picture): Watcher log 'started through the program, nothing to do': yes; a second backup by the watcher: no.
+- [~] 🤖 ✅ **13g.15** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.* %%t 13g.15%%
+    - 🤖 🖥️ off screen (no picture): TIP: for this game choose  Switch - 0400486024DEC000  instead: that entry is shared with your other device and checks its save too.
+- [~] 🤖 ✅ **13g.16** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.* %%t 13g.16%%
+    - 🤖 🖥️ off screen (no picture): whereis ocarina found 'Switch - 0400486024DEC000': yes.
 
 ### 13h. Small things of 15.2.0 (after the install)
 
@@ -344,28 +357,37 @@ Each step: what to do → *what you should see*.
 ## 16. Smaller tools
 
 Each step: what to do → *what you should see*.
-- [ ] **16.1** `python savemanager.py space` → *The games that take the most room, current and versions apart, free space.* %%t 16.1%%
-- [ ] **16.2** `python savemanager.py testrules "<game>"` → *Files counted / left out. Nothing changes.*
-- [ ] **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.*
+- [~] 🤖 ✅ **16.1** `python savemanager.py space` → *The games that take the most room, current and versions apart, free space.* %%t 16.1%%
+    - 🤖 🖥️ off screen (no picture):       1.3 KB     1.2 KB      185 B     5  Alpha |       1.2 KB     1.2 KB       27 B     2  Fake Game |   Fewer versions: VersionCount / VersionThinAfterDays (p
+- [x] **16.2** `python savemanager.py testrules "<game>"` → *Files counted / left out. Nothing changes.* %%t 16.2%%
+    - 🤖 🖥️ off screen (no picture): Counted / left out shown, the log file named as one to leave out, nothing changed: yes.
+- [~] 🤖 ✅ **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.* %%t 16.3%%
+    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing |        2026-12-14 14:47  PC       1 min
 - [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
 - [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
 - [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*
-- [ ] **16.7** 14.8.7: `python savemanager.py folders` → *NAS and local: folders no game uses (BloonsTD6, Blue Prince, Braid, PEAK, Sifu, old zEmu_ copies) and games with an empty Current (the section 3b list). Your own `!` folders are not listed. Nothing is deleted.*
-- [ ] **16.8** 14.8.7: `python savemanager.py log`, then `log --all --count 10` → *The last problem lines of this month's log; then the last 10 lines of any kind.*
+- [~] 🤖 ✅ **16.7** 14.8.7: `python savemanager.py folders` → *NAS and local: folders no game uses (BloonsTD6, Blue Prince, Braid, PEAK, Sifu, old zEmu_ copies) and games with an empty Current (the section 3b list). Your own `!` folders are not listed. Nothing is deleted.* %%t 16.7%%
+    - 🤖 🖥️ off screen (no picture): A folder no game uses is listed and kept: yes.
+- [~] 🤖 ✅ **16.8** 14.8.7: `python savemanager.py log`, then `log --all --count 10` → *The last problem lines of this month's log; then the last 10 lines of any kind.* %%t 16.8%%
+    - 🤖 🖥️ off screen (no picture): log: exit 0; log --all --count 10: 10 log line(s) shown.
 - [ ] **16.9** 14.8.7: `python savemanager.py romm unlink --gone`, answer `n` → *Lists the GONE HERE cards (MGS / Parasite Eve, section 12) and changes nothing on `n`. Answer `y` only if you merged those cards on purpose: links go, RomM keeps the saves.*
 - [ ] **16.10** 14.8.7: with Settings item 21 on, after Sync all: Status → *"RomM automatic sync (on): last ran <time> (after Sync all): ...".*
 - [ ] **16.11** 14.8.7: look in `V:\Games\Saves\_GameSaveManager` → *`settings`, `shared`, `updates` and a stray `_GameSaveManager settings` (only two `version.json`, from the 14.8.6 bug): delete the stray folder by hand. After the next start of each device, `settings\<device>\version.json` has a new time.*
 - [x] **16.12** 14.8.8: `python savemanager.py devices` → *PC 14.8.8, Deck and its version, and the last backup on the NAS by each device (Claude's read-only run showed Deck 14.8.6, 14:27).* %%t 16.12%%
 - [x] **16.13** 14.8.8: `python savemanager.py drill --count 5` → *Five random games, each `PASS` (Claude's read-only run: 5 of 5). Nothing changes.* %%t 16.13%%
-- [ ] **16.14** 14.8.8: `python savemanager.py search pokopia` (and a Switch title ID) → *The games, title-list entries, RomM links and backup folders that hold the words.*
-- [ ] **16.15** 14.8.8: `python savemanager.py pinned`, then `idle` → *Your pinned versions with labels; games with no backup for a year (none on 2026-12-10).*
+- [~] 🤖 ✅ **16.14** 14.8.8: `python savemanager.py search pokopia` (and a Switch title ID) → *The games, title-list entries, RomM links and backup folders that hold the words.* %%t 16.14%%
+    - 🤖 🖥️ off screen (no picture):   NAS backup folder: Alpha |   Local backup folder: Alpha |   3 found for 'alpha'.
+- [~] 🤖 ✅ **16.15** 14.8.8: `python savemanager.py pinned`, then `idle` → *Your pinned versions with labels; games with no backup for a year (none on 2026-12-10).* %%t 16.15%%
+    - 🤖 🖥️ off screen (no picture): pinned: No pinned versions. Pin one from the game menu (Versions) to keep it for good. / idle: Games with no backup for more than 365 day(s): 0
 - [ ] **16.16** 14.8.8: `python savemanager.py testrules "<a game with screenshots or logs>"` → *A list of files that look like logs / screenshots and an Exclude line to try. Nothing changes.*
-- [ ] **16.17** 14.8.8: `python savemanager.py space --versions` and `playtime --days 7` → *The biggest single versions; play time of the last week only.*
+- [~] 🤖 ✅ **16.17** 14.8.8: `python savemanager.py space --versions` and `playtime --days 7` → *The biggest single versions; play time of the last week only.* %%t 16.17%%
+    - 🤖 🖥️ off screen (no picture): space --versions:   Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings). / playtime --days 7:        1 min  Fake Game  (PC 1 min)
 - [ ] **16.18** 14.8.8: `python savemanager.py upgrade --check Backups\Packages\GameSaveManager-v14.8.8.zip` → *"Changes: none" and "Check only (--check): nothing was installed."*
 - [ ] **16.19** 14.8.8: `python savemanager.py romm list` → *Each line ends with `[RomM copy <date>]`; Parasite Eve (USA) (Disc 1)_1 may say "NOTE: your file here is N day(s) newer" - then do not fetch it.*
 - [ ] **16.20** 14.8.8: `romm link --all "Switch"` and answer Enter = cancel → *Only Switch games are suggested. After any link change: `Backups\RomM` holds the RomM.json from before.*
 - [ ] **16.20b** 14.8.10: start the menu, then Status → *The menu opens a little faster; Status no longer shows a "cannot be written" line (only Sync all checks that).*
-- [ ] **16.20c** 14.8.11: on the PC and on the Deck: `python savemanager.py whereis "Switch - Donkey Kong Country Tropical Freeze"` → *Each device's save, who wrote the NAS copy and when, versions per device, other folders with the same title ID. Send both outputs to Claude for the Donkey Kong triage (TODO 215).* %%t 16.20c%%
+- [~] 🤖 ✅ **16.20c** 14.8.11: on the PC and on the Deck: `python savemanager.py whereis "Switch - Donkey Kong Country Tropical Freeze"` → *Each device's save, who wrote the NAS copy and when, versions per device, other folders with the same title ID. Send both outputs to Claude for the Donkey Kong triage (TODO 215).* %%t 16.20c%%
+    - 🤖 🖥️ off screen (no picture):      no Current copy (the folder exists) |   Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it |   up 
 - [ ] **16.21** 14.8.8: Sync all on the Deck with the NAS share not mounted (only if easy to try) → *One message "cannot be written to" or "not reachable", not one error per game.*
 - [ ] **16.22** 14.8.8: `docs\COMMANDS.md` → *Every command with its help text.*
 
@@ -386,5 +408,9 @@ about what they cannot show. To see every result yourself: `python -B -I tools/c
 5. `python -B -I tools/release.py --overlay Testing/<version>` (builds, runs the suite on the files of the package, stops at the
    first failure), then the same line with `--again --install`: Upgrade, compare, suite on the installed files. Only with the
    user's yes. Do not type these steps one by one: that is how 14.8.19 was installed with two failing tests.
+5b. The AutoTester after the install: `python -B AutoTester/offscreen_tester.py` (or `AutoTester\OFFSCREEN_TEST_MINIMISED.bat`).
+   It runs the user's steps of this file on a sandbox copy and marks them `[~] 🤖 ...` through `check_testing.py --auto`; a new
+   feature adds its step to `AutoTester/autotest_project.py` with its id (and the `%%t id%%` tag here). The on-screen steps
+   (`ONSCREEN_TEST.bat`, real mouse and keyboard) only with the user's yes.
 6. Update `CHANGES.txt`, the guide, `docs/*`, `SessionHandoff.md`, this file's step list when a feature changes;
    commit and push (standing permission).

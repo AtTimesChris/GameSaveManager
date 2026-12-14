@@ -69,3 +69,7 @@ Testing/
 # Shared through the NAS, your own lists (untracked 2026-12-14)
 SwitchTitles.json
 Categories.json
+
+# AutoTester: its sandbox and results are made on each run
+AutoTester/sandbox/
+AutoTester/results/

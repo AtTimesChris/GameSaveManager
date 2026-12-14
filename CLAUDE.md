@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.2.2
+# CLAUDE.md — Game Save Manager 15.2.3
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -17,7 +17,12 @@ python -B -I tools/release.py --overlay Testing/<version>        # suite + packa
 python -B -I tools/build_package.py --overlay Testing/<version>  # only build the upgrade zip
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
 python -B -I tools/check_testing.py                             # which of the user's screen tests the logs prove (skill /check-testing)
+python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]  # the user's test steps run on a sandbox copy, marks [~] 🤖 in TESTING.md
 ```
+
+The AutoTester (`AutoTester/`, from `D:\Program Files - Mine\zzz AutoTester`; never change its shared files) runs steps from
+`AutoTester/autotest_project.py` on a copy of the program in `AutoTester/sandbox` (made-up games, NAS and home folders, proven before
+every step). A new feature adds a step there with its TESTING id. On-screen steps take the mouse and keyboard: only with the user's yes.
 
 Tests are in `tests/test_<version>.py`; `run_all.py` copies the program files only (no Games.json, State, Logs, Backups) to a temporary
 folder, and `common.py` refuses to load the live folder.

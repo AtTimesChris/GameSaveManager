@@ -1,4 +1,4 @@
-# To do — Game Save Manager 15.2.2
+# To do — Game Save Manager 15.2.3
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it

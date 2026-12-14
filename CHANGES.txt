@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.2.3
+  FIX     The program log no longer copies lines of the log itself again (shown by 'log'): each 'log' made them one
+          level deeper (SCREEN ... SCREEN ...). Lines already in your log stay as they are.
+  Files changed in 15.2.3: savemanager.py and this file.
+
 15.2.2
   FIX     PC watcher: a watcher set up with 15.1.x stopped a few seconds after its start (the check every minute still took the
           setting PC watcher, never written by 15.1.x, for off). The start and that check now agree.

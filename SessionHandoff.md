@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.2.2
+# Session Handoff — Game Save Manager 15.2.3
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-13: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,13 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.2.2 (installed 2026-12-14 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.2.3 (installed 2026-12-14 15:12; 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
 - **Git:** `main` holds everything up to 15.2.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides: `steam_appid.txt`,
   `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py` = 631 checks, all pass on the installed 15.2.2. `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 634 checks, all pass on the installed 15.2.3. AutoTester: `AutoTester/` (23 off-screen, 3 on-screen steps). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -35,6 +35,49 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-14 15:15 — 15.2.3 (log lines not copied again); the user's on-screen run checked; on-screen steps fixed
+**What was done**
+- 15.2.3: `_ProgramLogTee` skips printed lines that are log lines themselves (`LOG_LINE`, a date at the start). `tests/test_1523.py` (3;
+  check 2 fails on 15.2.2). 634/634 on the build and installed. Lines already nested in a log are left as they are (user data).
+- The user's ONSCREEN_TEST run (15:01-15:04) worked: three pictures, all right (main menu, More tools under headings, "fak" jumps to
+  Fake Game). It looked stuck because `console_run` closed the window with `q` / `exit`, which only go back one level in More tools and
+  a game list: the window waited at a prompt until the user closed it. Fixed: the window is moved onto the main screen (40,40,
+  1300x860) and closed with WM_CLOSE after the picture; 13c.6 runs instep first so the NEEDS YOU line shows.
+
+**Decisions made (and why)**
+- The fixes are in the project's `autotest_project.py` only; the shared AutoTester files stay unchanged.
+
+**Open threads**
+- The user judges the three pictures (13c.6, 13c.7, 13h.3) and marks them; the fixed on-screen run to be tried once more.
+
+**Errors**
+- None.
+
+### 2026-12-14 15:00 — The AutoTester set up for this project: 23 off-screen steps, all ok
+**What was done**
+- `AutoTester/` copied from `D:\Program Files - Mine\zzz AutoTester` (shared files unchanged, no `examples`); `autotest_project.py` written:
+  a sandbox (`AutoTester/sandbox`: a copy of the program, made-up games / NAS / local / home / AppData / temp; `prove()` before every
+  step; `--live` refused), 23 off-screen steps (status --problems, versions compare / pin / extract / export, Details, play status,
+  restore + undo, play time, keep in step NEEDS YOU, the watcher backing up a game closed outside and leaving a launch alone, the L tip,
+  Ocarina by name, space, testrules, folders, log, search, pinned / idle, whereis) and 3 on-screen steps (pictures for the user).
+  The fake game is a renamed copy of Windows' ping.exe. `OFFSCREEN_TEST_MINIMISED.bat` starts it without taking the screen.
+- 19 new ids in `docs/testing_checks.json`, `%%t` tags on 26 lines of TESTING.md. Off-screen run: 23 ok, recorded through
+  `check_testing.py --auto` ([~] 🤖 ✅ with a 🖥️ note); the user's own marks (13g.2) kept. Suite 631/631.
+
+**Decisions made (and why)**
+- Steps check what changed in the sandbox files, not only the exit code. Play time needs a 65-second game (minutes are whole).
+- `AutoTester/sandbox/` and `results/` are git-ignored; the step file uses made-up names only (public repository).
+
+**Open threads**
+- User: run ONSCREEN_TEST.bat (takes the mouse and keyboard; hold Esc to stop) and judge the three pictures (13c.6, 13c.7, 13h.3).
+- Found, not fixed (user's yes first): `_ProgramLogTee` logs printed log lines again as `SCREEN`, nested a level deeper each time
+  `log` prints them (savemanager.py:826). Fix: skip lines that begin with a log date.
+- 302 open lines have no step: Deck, NAS, Steam, RomM and judgement items. They stay for the user.
+
+**Errors**
+- First run: 7.2 passed on a 3-second game that counted 0 minutes (the step was too weak) and 16.3 failed on the step's own wording
+  check; both steps fixed and checked against the real output.
 
 ### 2026-12-14 14:30 — 15.2.1 / 15.2.2: the overnight branch merged, one watcher, installed
 **What was done**

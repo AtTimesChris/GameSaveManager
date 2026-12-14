@@ -57,5 +57,7 @@
 "13g.1": {"result": "pass", "by": "log", "when": "2026-12-14 10:08", "version": "15.1.1"},
 "13g.2": {"result": "pass", "by": "log", "when": "2026-12-14 11:20", "version": "15.1.1"},
 "13g.3": {"result": "pass", "by": "user", "when": "2026-12-14 12:40", "version": "15.1.1", "note": "user 2026-12-14: Longshot save carried on in Lichii, saved, closed; Longshot carried on again"},
-"13g.6": {"result": "pass", "by": "log", "when": "2026-12-14 02:35", "version": "15.1.0"}
+"13g.6": {"result": "pass", "by": "log", "when": "2026-12-14 02:35", "version": "15.1.0"},
+"2.3": {"result": "pass", "by": "log", "when": "2026-12-09 14:19", "version": "14.8.6"},
+"16.2": {"result": "pass", "by": "log", "when": "2026-12-08 03:30", "version": "14.7.3"}
 }

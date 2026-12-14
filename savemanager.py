@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.2.2"
+__version__ = "15.2.3"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -797,6 +797,11 @@ def setup_logging(label, device_name):
     return log_file
 
 
+# 15.2.3: a printed line that is itself a log line (the 'log' command, or a problem shown again at the start) is already in a
+# log: it is not copied again, or each 'log' would nest it one SCREEN deeper.
+LOG_LINE = re.compile(r"\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2}\s")
+
+
 class _ProgramLogTee:
     """
     Stands in for the screen (stdout / stderr). Everything still appears on screen exactly as before; a finished
@@ -822,7 +827,7 @@ class _ProgramLogTee:
                 if "\r" in line:                          # 14.7.6: only what came after the last redraw of a progress line
                     line = line.rsplit("\r", 1)[-1].strip()
 
-                if line and not _ProgramLogTee.paused and PROBLEM_WORDS.search(line):
+                if line and not _ProgramLogTee.paused and PROBLEM_WORDS.search(line) and not LOG_LINE.match(line):
                     plog.warning("SCREEN   %s", line[:500])
         except Exception:
             pass                       # the log must never break the screen
