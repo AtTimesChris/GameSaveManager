@@ -1,6 +1,6 @@
 # Session Handoff — Game Save Manager 14.8.6
 
-Last updated: 2026-12-09 14:30. Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user
+Last updated: 2026-12-09 14:30. Read `CLAUDE.md` first, then this file. **The branch `overnight/2026-12-13` (30 commits, 15.2.0, not merged) waits for the user's choice.** Planned work: `docs/TODO.md`; what the user
 tests by hand: `docs/TESTING.md`; edits to user data: `docs/DATA_CHANGES.md`.
 
 **How this file is kept (user, 2026-12-09):** do not wait for the end of a session. Add a journal entry after every
@@ -10,7 +10,7 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
 
 ## Current state
 
-- **Versions:** PC 15.1.1, the watcher (15.1.0 installed 2026-12-14 02:30, 15.1.1 at 02:49 by Upgrade; not yet started with Windows: TESTING 13g.1; rollback `python savemanager.py upgrade --rollback`).
+- **Versions:** PC 15.1.3, the watcher with its icon (15.1.0-15.1.3 installed 2026-12-14 by Upgrade; started with Windows since 10:08; not yet started with Windows: TESTING 13g.1; rollback `python savemanager.py upgrade --rollback`).
   Deck (now 14.8.19, updated 2026-12-12 03:54); the 15.0.0 package waits in `_GameSaveManager\updates` on the NAS. Until
   the Deck runs 14.8.9 it does not find `_GameSaveManager\layout.json`: no emulator backups on the Deck before that.
 - **Git:** everything up to 15.0.0 committed and pushed (standing permission: commit + push after each tested,
@@ -50,6 +50,46 @@ Errors (what went wrong, how it was handled). Newest entry first. "Current state
   `NasConnect.bat` (TODO 91).
 
 ## Journal
+
+### 2026-12-14 14:05 — 15.1.2 / 15.1.3 (icon, findsaves, restart), tidy-up, rules brought in line with the other projects
+**What was done**
+- 15.1.2: the watcher's icon by the clock (`Tray` in `pcwatch.py`: status in its text, menu open / log / stop / stop for good, notices
+  through its balloon; setting `PcWatchTray`). findsaves: `SynologyDrive` skipped, `os.scandir`; a PC snapshot 224 s -> 14 s. `tests/test_1512.py` (8).
+- 15.1.3: the watcher did not come back after the 15.1.2 Upgrade. Cause: `only_one` left the handle of a refused try open, which kept the
+  mutex alive, so no try could ever win (shown on the old code). Fix: close it, `let_go` before the restart, 30 tries, a log line. `tests/test_1513.py` (4).
+  543/543 on build and installed files. The watcher was started again by hand at 13:47 and runs 15.1.3.
+- Git: `__pycache__`, `SwitchTitles.json`, `Categories.json` no longer tracked (files kept; .gitignore). They remain in the public history.
+- Rules: CLAUDE.md rewritten in the style of Plex Duplicate Manager / SesshKeeper; AGENTS.md -> `docs/AGENTS_ARCHIVE.md` (not in force);
+  "Working overnight" in CLAUDE.md, an overnight queue at the top of docs/TODO.md; memory updated. TESTING 13g.9-13g.13.
+
+**Decisions made (and why)**
+- User 2026-12-14: the strict rules were for untrusted local models; now one short CLAUDE.md like the other projects. No ROLLBACK.txt step.
+- The handoff archive split and the 260-309 ideas wait for the merge of `overnight/2026-12-13`: both files changed there too.
+
+**Open threads**
+- User: merge `overnight/2026-12-13` into main? It holds its own watcher build (607 lines) next to 15.1.x: the merge means one watcher with
+  both sets of fixes, then 15.2.x installed. After it: move old journal entries to `docs/HANDOFF_ARCHIVE.md`.
+- User: TESTING 13g.9-13g.13 (icon, menu, stop, restart after the next Upgrade, findsaves speed).
+
+**Errors**
+- The 15.1.2 Upgrade left the watcher stopped for about 9 minutes (the bug fixed in 15.1.3).
+
+
+### 2026-12-14 12:45 — Watcher confirmed on the PC; findsaves cause found; test, tidy and overnight lists
+**What was done**
+- User ran `pcwatch --install`; Longshot -> Lichii -> Longshot carried on. Log: Lichii closed 11:20:23, in step 11:20:28, both backups done 11:23:07. 13g.3 marked pass.
+- findsaves on the PC timed: AppData\Local 743,135 files / 166 s (572k in `SynologyDrive`), Roaming 169k / 51 s; one snapshot about 3.7 min, two per search.
+
+**Decisions made (and why)**
+- None yet: the findsaves fix (skip `SynologyDrive`, use `os.scandir`) waits for the user's yes (cause agreed first).
+
+**Open threads**
+- The 50 overnight ideas (260-309) are only in `Testing/overnight-temp/ideas.md` (git-ignored): move them into docs/TODO.md.
+- Tidy: `__pycache__/*.pyc`, `SwitchTitles.json`, `Categories.json` still tracked by git; SessionHandoff.md is 960 lines.
+
+**Errors**
+- None.
+
 
 ### 2026-12-14 02:55 — 15.1.1: the watcher runs keep in step only when a linked save changed
 **What was done**

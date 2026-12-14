@@ -2,6 +2,8 @@
 
 **Built and installed 2026-12-14 as 15.1.0** (530/530 tests; idle load 0.3 % of one core). Steps 1-4 and 6 done; step 5 (`--install`, start with
 Windows) waits for the user and is run in their own terminal. The text below is the plan as it was.
+15.1.2 (2026-12-14): an icon by the clock (ctypes, its own thread; menu: open, log, stop, stop for good); notices through its balloon.
+15.1.3 (2026-12-14): it restarts after an Upgrade (a refused try kept the mutex alive; the old one now lets go first).
 15.1.1 (2026-12-14): keep in step runs only when a save folder of the closed program's step groups changed (closing Lichii without playing ran it each time).
 
 Asked for by the user 2026-12-13 as the NEXT thing to build (TODO 255). **Not built into the program: do not install or switch it on until the user says

@@ -310,6 +310,11 @@ Replaces the menu positions named in 13.4 - 13b.7: STATUS, DEVICES and RESTORE D
 | 13g.6 | Restart Windows | It runs again (Status, or `pcwatch --status`). |
 | 13g.7 | Play on the Deck, then leave the PC idle 30 minutes | The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice. |
 | 13g.8 | `python savemanager.py pcwatch --remove` (only if you want it gone) | No shortcut; it ends within a minute. |
+| 13g.9 | 15.1.2: look by the clock (the up arrow) | The Game Save Manager icon; pointing at it shows what the watcher did last. |
+| 13g.10 | Click the icon > Open Game Save Manager, then > Show the program log | The menu opens in a new window; the log opens in your editor. |
+| 13g.11 | Click the icon > Stop the watcher | The icon goes; Status says not running. Restart Windows: it is back. |
+| 13g.12 | 15.1.3: the next Upgrade after this one | Within a minute the watcher runs the new version (Status shows its number), without a restart. |
+| 13g.13 | T More tools > Find saves (findsaves) on the PC: take a snapshot | About 15 seconds (it was almost 4 minutes). |
 
 ## 14. Holiday mode (low priority)
 

@@ -70,5 +70,10 @@
 {"id": "13g.3", "where": "PC", "say": "PC watcher: the recomp carries on after Lichii", "ask": "After saving in Lichii (opened directly) and closing it, did the recomp carry on from that save?", "topic": "PC watcher"},
 {"id": "13g.4", "where": "PC", "say": "PC watcher: an emulator left open is backed up", "see": "PCWATCH +.* is still open, its save has rested", "after": "15.1.0"},
 {"id": "13g.6", "where": "PC", "say": "PC watcher: runs again after a Windows restart", "ask": "After restarting Windows, does Status say PC watcher: running?", "topic": "PC watcher"},
+{"id": "13g.9", "where": "PC", "say": "PC watcher: the icon by the clock", "ask": "Is the Game Save Manager icon by the clock, and does pointing at it show what the watcher did last?", "topic": "PC watcher"},
+{"id": "13g.10", "where": "PC", "say": "PC watcher icon: open the program and the log", "ask": "From the icon's menu, did Open Game Save Manager and Show the program log both open?", "topic": "PC watcher"},
+{"id": "13g.11", "where": "PC", "say": "PC watcher icon: stop", "see": "PCWATCH +stopped from its icon", "after": "15.1.2"},
+{"id": "13g.12", "where": "PC", "say": "PC watcher starts again by itself after an Upgrade", "ask": "After the next Upgrade, did Status show the watcher running the new version within a minute (no restart)?", "topic": "PC watcher"},
+{"id": "13g.13", "where": "PC", "say": "findsaves snapshot on the PC is quick", "ask": "Did a findsaves snapshot on the PC take about 15 seconds?", "topic": "Find saves"},
 {"id": "13g.7", "where": "PC", "say": "PC watcher: fetches the Deck's newer save while idle", "see": "PCWATCH +.*: Fetched", "after": "15.1.0"}
 ]

@@ -1,3 +1,7 @@
+> **Not in force since 2026-12-14 (user).** These rules were written while local LM Studio models also worked on this project and
+> every change needed an approval. They are kept for the record only. The rules in force are in `CLAUDE.md` (project) and the
+> user's global `~/.claude/CLAUDE.md`. The local skills in `.agents/skills/` belong to these old rules too.
+
 # AGENTS.md — Game Save Manager 14.8.5
 
 **Purpose:** Authoritative, tool-independent safety and process rules for every AI coding agent on this project
