@@ -569,7 +569,7 @@ class Watcher:
         if stamp[:2] != self.stamp[:2]:
             self.reload()
 
-        if self.auto and not self.settings.get("PcWatch", False):
+        if self.auto and not watch_on(self.settings):
             self.log("switched off in the settings")
             return False
 
@@ -657,6 +657,12 @@ class Watcher:
 
 
 # ---------------------------------------------------------------- command
+def watch_on(settings):
+    """15.2.2: the setting PcWatch. A shortcut made by 15.1.x has no --auto and its device never wrote the setting: while that
+    shortcut is there and the setting is missing, it counts as on (at the start AND in the check every minute)."""
+    return bool(settings.get("PcWatch", startup_link().is_file()))
+
+
 def startup_link():
     return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / LINK
 
@@ -741,7 +747,7 @@ def run(sm, config, platform, args):
     # --auto and its device no PcWatch setting: while that shortcut is there and the setting was never written, it counts as on.
     auto = getattr(args, "auto", False) or Path(sys.executable).name.lower() == "pythonw.exe"
 
-    if auto and not config.get("Settings", {}).get("PcWatch", startup_link().is_file()):
+    if auto and not watch_on(config.get("Settings", {})):
         sm.plog.info("PCWATCH  not started: switched off in the settings")
         return 0
 

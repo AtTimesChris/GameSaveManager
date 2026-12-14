@@ -37,4 +37,13 @@ report("2 a 15.1.x shortcut (pythonw, no --auto, no PcWatch setting): it starts"
 report("3 PcWatch switched off: Windows' start does not start it", not start({"PcWatch": False}, True, True))
 report("4 no shortcut and no setting: Windows' start does not start it", not start({}, True, False))
 report("5 started by hand in a window: it runs whatever the setting", start({"PcWatch": False}, False, False))
+# 15.2.2: the check every minute agrees with the start
+w2 = pcwatch.Watcher(sm, "Windows", running=lambda: (set(), set()), clock=lambda: 1_700_000_000.0, command=lambda *a: 0, notice=lambda a, b: None, auto=True)
+w2.next_fetch = 10**12
+link.write_text("x"); w2.settings = {}
+report("6 15.1.x shortcut, setting never written: the minute check keeps it running", w2.every_minute(1_700_000_000.0) is True)
+w2.settings = {"PcWatch": False}
+report("7 setting switched off: the minute check ends it", w2.every_minute(1_700_000_100.0) is False)
+link.unlink(); w2.settings = {}
+report("8 no shortcut, no setting: the minute check ends it", w2.every_minute(1_700_000_200.0) is False)
 print("\n".join(res))

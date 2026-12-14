@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.2.2
+  FIX     PC watcher: a watcher set up with 15.1.x stopped a few seconds after its start (the check every minute still took the
+          setting PC watcher, never written by 15.1.x, for off). The start and that check now agree.
+  Files changed in 15.2.2: savemanager.py, pcwatch.py and this file.
+
 15.2.1
   NEW     One PC watcher: the overnight build of 15.1.0 / 15.2.0 and the fixes of 15.1.1-15.1.3 together (the icon by the
           clock, a restart after an Upgrade, keep in step only when a linked save changed, findsaves faster on the PC).
