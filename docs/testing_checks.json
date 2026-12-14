@@ -110,5 +110,8 @@
 {"id": "13i.2", "where": "PC", "say": "Big Picture opens the gaming-mode menu", "see": "STEAMENV .*SteamTenfoot=1", "after": "15.3.0"},
 {"id": "13i.3", "where": "PC", "say": "quiver: the Quiver ports against Games.json", "see": "command: quiver", "after": "15.3.0"},
 {"id": "13i.4", "where": "PC", "say": "quiver --fix asks about each change", "see": "QUIVER +(MISSING|MOVED\\?|NO PROGRAM):", "after": "15.3.0"},
-{"id": "13i.5", "where": "PC", "say": "Sync all links certain RomM matches by itself", "see": "RomM: linked by itself|could be linked by their name", "after": "15.3.0"}
+{"id": "13i.5", "where": "PC", "say": "Sync all links certain RomM matches by itself", "see": "RomM: linked by itself|could be linked by their name", "after": "15.3.0"},
+{"id": "13j.1", "where": "PC", "say": "Big Picture: no flicker, the controller moves the gaming menu", "ask": "In Big Picture, does the gaming menu stay still when you move, and do the D-pad / stick, A and B work?", "topic": "Big Picture"},
+{"id": "13j.2", "where": "PC", "say": "Sync all links the certain RomM matches (Switch, PS2, GameCube)", "see": "RomM: linked by itself", "after": "15.3.1"},
+{"id": "13j.3", "where": "PC", "say": "More tools: RomM link new games and sync", "see": "TOOLS +RomM: link new games", "after": "15.3.1"}
 ]

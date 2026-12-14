@@ -37,20 +37,22 @@ def menu(keys):
 report("1 version 14.8.16 or newer", sm.version_key(sm.__version__) >= sm.version_key("14.8.16"), sm.__version__)
 
 # 2 every screen fits the window it is drawn for
+def split_screens(text):    # 15.3.1: a screen starts with the old wipe or the new draw-over (big_paint); screen codes taken out
+    return [re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", part) for part in re.split(r"\x1b\[2J\x1b\[3J\x1b\[H|\x1b\[\?25l\x1b\[H", text)[1:]]
 real_size = sm.big_screen_size
 sm.big_screen_size = lambda: (sm.GAMING_COLS, sm.GAMING_ROWS)
 sm.note_conflict("PC", "Solo", "changed on both devices")
 keys = ["pick:NEEDS YOU", "back", "pick:GAMES  >", "pick:ALL GAMES", "pick:A", "pick:Aame 0", "back", "back", "back", "pick:CATEGORIES", "back", "back",
         "pick:BACK UP AND", "back", "pick:CHECKS", "back", "pick:ROMM", "back", "pick:SETTINGS", "back", "pick:PROGRAM", "back", "back"]
 code, out = menu(keys)
-screens = out.split("\x1b[2J\x1b[3J\x1b[H")[1:]
+screens = split_screens(out)
 too_tall = [(len(s.rstrip("\n").splitlines()), s.splitlines()[1]) for s in screens if len(s.rstrip("\n").splitlines()) > sm.GAMING_ROWS - 1]
 too_wide = [l for s in screens for l in s.splitlines() if len(l) > sm.GAMING_COLS]
 report("2a no screen is taller than the window", len(screens) >= 20 and not too_tall, (len(screens), too_tall))
 report("2b no line is wider than the window", not too_wide, too_wide[:3])
 report("2c nothing to scroll on any of them", "more below" not in out and "more above" not in out)
 code, out = menu(["pick:CHECKS", "pick:STATUS", "down", "up", "select", "back", "back"])
-screens = out.split("\x1b[2J\x1b[3J\x1b[H")[1:]
+screens = split_screens(out)
 pages = [s for s in screens if "A / B: back" in s]
 report("2d results: the summary fits one page, Down reads the rest", len(pages) == 3 and "Down: read everything" in pages[0] and "Up / down: read" in pages[1]
        and all(len(s.rstrip("\n").splitlines()) < sm.GAMING_ROWS for s in pages), [len(s.splitlines()) for s in pages])

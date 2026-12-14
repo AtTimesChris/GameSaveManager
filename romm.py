@@ -537,16 +537,60 @@ def all_roms(api, slugs):
     return roms
 
 
-def suggest(game, roms):
-    """(rom, score, how) - the best ROM for a game, or (None, 0, why)."""
+def gc_code_of(rom):
+    """15.3.1: a GameCube ROM's game code from RomM's title ID, which RomM may keep as hex text ('47414645' = 'GAFE')."""
+    text = str(rom.get("title_id") or "").strip().upper()
+
+    if re.fullmatch(r"(?:[0-9A-F]{2}){4,6}", text):
+        try:
+            decoded = bytes.fromhex(text).decode("ascii")
+
+            if re.fullmatch(r"[0-9A-Z]{4,6}", decoded):
+                return decoded[:4]
+        except (ValueError, UnicodeDecodeError):
+            pass
+
+    return text[:4]
+
+
+def switch_ids_of(rom):
+    """15.3.1: the Switch title IDs a ROM names: RomM's title ID, else the ones in brackets in its file name ([0100300012F2A000])."""
+    found = {str(rom.get("title_id") or "").upper()} | set(re.findall(r"\[([0-9A-F]{16})\]", str(rom.get("fs_name") or "").upper()))
+    found.discard("")
+    return found | {t[:-3] + "000" for t in found if t.endswith("800")}         # an update's file names its game's ID + 800
+
+
+def disc_serial(text):
+    """15.3.1: 'SLUS-20216' / 'SLUS_202.16' / 'BASLUS-20216dq8' -> 'SLUS20216' (a PS1 / PS2 disc code), or ''."""
+    found = re.search(r"([A-Z]{4})[-_ ]?(\d{3})\.?(\d{2})", str(text or "").upper())
+    return found.group(1) + found.group(2) + found.group(3) if found else ""
+
+
+def card_serial(name):
+    """15.3.1: the disc code a PS2 card folder or a PS1 card is named by: 'PS2 - BASLUS-20216' / 'DuckStation - SLUS-01235_1'."""
+    found = re.match(r"^PS2 - B[A-Z]([A-Z]{4}-\d{5})", name) or re.match(r"^DuckStation - ([A-Z]{4}-\d{5})(?:_\d+)?$", name)
+    return disc_serial(found.group(1)) if found else ""
+
+
+def suggest(game, roms, known=""):
+    """(rom, score, how) - the best ROM for a game, or (None, 0, why). known: 15.3.1, the name of a Switch game called by its ID."""
     name = game["Name"]
     gc_code = re.match(r"^Dolphin GC \w+ - [0-9A-Za-z]{2}-([0-9A-Z]{4})-", name)
+    serial = card_serial(name)
+
+    if serial:                         # 15.3.1: a card named by its disc code: the ROM with that code in RomM
+        for rom in roms:
+            if disc_serial(rom.get("title_id")) == serial or disc_serial(rom.get("fs_name")) == serial:
+                return rom, 1.0, f"disc code {serial[:4]}-{serial[4:]}"
+
+        if name.startswith("PS2 - "):
+            return None, 0.0, f"disc code {serial[:4]}-{serial[4:]}: no ROM with it in RomM"
 
     if gc_code:                        # a GameCube save names its game code (GZLE = Zelda Wind Waker, USA)
         code = gc_code.group(1)
 
         for rom in roms:                   # the ROM's own ID, or the code in brackets in its file name ([GZLE01])
-            if str(rom.get("title_id") or "").upper().startswith(code) or re.search(
+            if gc_code_of(rom) == code or str(rom.get("title_id") or "").upper().startswith(code) or re.search(
                     r"[\[\(]" + code + r"[0-9A-Z]{0,2}[\]\)]", str(rom.get("fs_name") or "").upper()):
                 return rom, 1.0, f"game code {code}"
 
@@ -562,12 +606,16 @@ def suggest(game, roms):
 
     title_id = str(game.get("SwitchTitleID") or "").upper()
 
-    if title_id:
-        for rom in roms:
-            if str(rom.get("title_id") or "").upper() == title_id:
-                return rom, 1.0, "Switch title ID"
+    if title_id:                       # 15.3.1: the game's own file first (not a stray .metadata file, not an update)
+        found = [rom for rom in roms if title_id in switch_ids_of(rom)]
+        best = min(found, key=lambda rom: (".metadata" in str(rom.get("fs_name") or "").lower(),
+                                           title_id not in str(rom.get("fs_name") or "").upper() and
+                                           title_id != str(rom.get("title_id") or "").upper()), default=None)
 
-    words = search_name(name)
+        if best is not None:
+            return best, 1.0, "Switch title ID"
+
+    words = known or search_name(name)
 
     if re.fullmatch(r"[A-Z]{4}-\d{5}", words) or "shared_card" in words.lower():
         return None, 0.0, "the card is named by a disc code, not a title"
@@ -585,6 +633,14 @@ def suggest(game, roms):
         return None, best_score, "no ROM with a close enough name"
 
     return best, best_score, "name"
+
+
+def known_name(sm, game):
+    """15.3.1: the name in brackets of a Switch game called by its title ID (searched in RomM by that name), or ""."""
+    try:
+        return sm.also_known(game) if hasattr(sm, "also_known") else ""
+    except Exception:
+        return ""
 
 
 def link_all(sm, api, data, config, settings, platform, wanted=""):
@@ -626,7 +682,7 @@ def link_all(sm, api, data, config, settings, platform, wanted=""):
         if own is None:                # PC games and other saves: RomM holds ROMs, so they are left out quietly
             continue
 
-        rom, score, how = suggest(game, [r for slug in own for r in by_platform.get(slug, [])])
+        rom, score, how = suggest(game, [r for slug in own for r in by_platform.get(slug, [])], known_name(sm, game))
 
         if rom:
             offers.append((game, path, rom, score, how))
@@ -722,7 +778,7 @@ def sure_links(sm, api, data, games, settings, platform):
     linked, maybe = [], 0
 
     for game, payload in todo:
-        rom, score, how = suggest(game, [r for slug in own(game) for r in by_platform.get(slug, [])])
+        rom, score, how = suggest(game, [r for slug in own(game) for r in by_platform.get(slug, [])], known_name(sm, game))
 
         if rom and score >= 1.0 and how != "name":
             add_link(data, game, payload, rom)
@@ -983,6 +1039,25 @@ def run(sm, config, platform, args):
                     return 0
 
                 term = pick
+
+        if action == "update":           # 15.3.1: link new games (certain ones by themselves, name matches asked), then sync
+            new, maybe = sure_links(sm, api, data, config["Games"], settings, platform)
+
+            if new:
+                sm.plog.info("ROMM     update: linked by itself: %s", ", ".join(new))
+                print(f"Linked by themselves ({len(new)}, the same title ID, game code or disc code):")
+
+                for name in new:
+                    print(f"   {name}  ->  {data['links'][name].get('rom_name')}")
+            else:
+                print("No new certain match (title ID, game code or disc code).")
+
+            if maybe:
+                print(f"\n{maybe} more game(s) match a ROM by name - choose which to link:")
+                link_all(sm, api, data, config, settings, platform)
+
+            action = "sync"
+            print("\nNow the sync of every linked save:")
 
         if action in ("list", "sync"):
             if not data["links"]:

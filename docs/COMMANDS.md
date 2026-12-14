@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.3.0
+# Commands — Game Save Manager 15.3.1
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -322,7 +322,8 @@ options:
 usage: savemanager.py romm [-h] [--yes] [--all] [--gone] [action] [game]
 
 positional arguments:
-  action      pair | status | link | unlink | list | sync
+  action      pair | status | link | unlink | list | sync | update (link new
+              games, then sync)
   game        game name for link / unlink, or a filter for list / sync
 
 options:

@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.3.0
+# Session Handoff — Game Save Manager 15.3.1
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-13: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,20 +9,23 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.3.0 (installed 2026-12-14 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.3.1 (installed 2026-12-14 23:49; 15.3.0 at 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
-- **Git:** `main` holds everything up to 15.2.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+- **Git:** `main` holds everything up to 15.3.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides: `steam_appid.txt`,
   `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py` = 653 checks, all pass on the installed 15.3.0. AutoTester: `AutoTester/` (26 off-screen, 3 on-screen steps, all ok). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 680 checks, all pass on the installed 15.3.1. AutoTester: `AutoTester/` (26 off-screen, 3 on-screen steps, all ok). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
   is for the user to delete by hand.
-- **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is OFF (the user turns it on in TESTING 12.11).
+- **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it). 27 links before 15.3.1; 15.3.1 finds 56
+  more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
+0. TESTING 13j (15.3.1: Big Picture flicker and controller, Sync all linking, More tools RomM item). In RomM: the file
+   `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" (RomM's match is wrong; the link goes by the file).
 1. TESTING 13g (watcher: icon, menu, stop, restart after the next Upgrade, findsaves speed, a fetch from the Deck) and 13h (the 15.2.0 items).
 2. The Deck: update to 15.2.1 (Upgrade, menu U), then TESTING 13d / 13e.
 3. Older open items: TESTING 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there), sections 2-8, 12 (RomM), 15, 16; `repair --fix`
@@ -35,6 +38,56 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-14 23:55 — 15.3.1: Big Picture without flicker, the controller, far more RomM links, More tools RomM item
+
+**What was done**
+- `big_frame` / `big_paint`: big_choose and the results pager draw into memory, then write once over the old screen (home, blank each
+  line's rest, blank below); `big_clear` does nothing while painting. Not a screen = printed as before.
+- `_xinput_reader` (ctypes, xinput1_4/1_3/9_1_0), `xinput_names`; `_pad_reader` uses it on Windows.
+- romm.py: `gc_code_of` (hex title IDs), `switch_ids_of` (IDs in RomM's file names; ...800 -> ...000), `disc_serial` / `card_serial`
+  (PS2 card folders, PS1 cards named by a disc code), `known_name` (bracket name of an ID-named Switch game = a NAME match, asked);
+  the game's own file is preferred over a .metadata file or an update; action `update` (sure_links, link_all, then sync) and the
+  More tools item at the end.
+- Read-only dry run on the user's RomM: 56 certain (43 Switch, 10 PS2, 1 PS1, 2 GameCube), 6 by name, 19 none (13 Switch with no ROM
+  in RomM, PS2 system data, 2 PS2 discs not in RomM, the shared PS1 card).
+- tests/test_1531.py (27 checks); test_14816 and test_1489 now find screens by the new start code too. 680/680 on the build and the
+  installed files; cmp same; package on the NAS for the Deck.
+
+**Decisions made**
+- The user's yes to build 15.3.1 and to commit and push (2026-12-14).
+- A bracket name (from the ROM file name) is never a certain match: it waits for the user like any name match.
+
+**Open threads**
+- 13j.1-13j.3 on the user's screen (a controller in Big Picture cannot be tested here).
+- RomM's wrong title on the Metroid Prime Remastered file: the user fixes it in RomM if they wish.
+
+**Errors**
+- The first suite run used a build folder without the unchanged program files (crashes); copied them in.
+
+### 2026-12-14 23:05 — User's 15.3.0 report: Big Picture faults found, slowness, RomM coverage answered
+
+**What was done**
+- Read the 22:39 / 22:49 runs. Big Picture detection worked (STEAMENV SteamTenfoot=1 SteamGamepadUI=1, gaming menu opened): 13i.2 detection proven.
+- Big Picture faults, causes found (not fixed yet): (1) flicker: `big_clear` wipes the whole screen and scroll-back (`\x1b[2J\x1b[3J`) and
+  each line is printed on its own, so every key press shows a blank frame; (2) controller: on Windows `_key_reader` reads only the keyboard
+  (`_pad_reader` is Linux /dev/input/js* only), and Steam gives a non-Steam shortcut the pad itself, not keys.
+- Slowness: the backup step took 10 min at 22:39 against 2 min at 21:31 for the same 332 games, spread over every game (no one slow
+  item): fits the disk / NAS being busy with Synology Drive uploading ROMs.
+- RomM: 27 links (13 of 15 GameCube saves already linked); "everything in step" = RomM already holds the same saves. Not linked:
+  GZ2E (Twilight Princess), G3LE: no ROM with that code in RomM and not in GAMECUBE_CODES. Only Switch / PS1 / PS2 / GameCube saves
+  can be linked; 27 name matches wait for `romm link --all`.
+- Only Switch games are named by an ID; PSP, 3DS, Wii, PS3 are whole emulator folders.
+
+**Decisions made**
+- None yet: fixes proposed (15.3.1: one-write redraw, XInput controller via ctypes on Windows, a More tools item "RomM: link new games
+  and sync all"), waiting for the user's yes.
+
+**Open threads**
+- The user's answer on 15.3.1. 13i.5 not tried (no new certain match existed).
+
+**Errors**
+- None.
 
 ### 2026-12-14 17:15 — 15.3.0: Switch names in brackets, quiver, Big Picture, RomM links certain matches
 **What was done**

@@ -41,6 +41,7 @@ import argparse    # reads the command line (like param() in PowerShell)
 import difflib     # built-in fuzzy matching (replaces your Levenshtein code)
 import fnmatch     # wildcard matching like *sav*
 import hashlib     # file hashes (like Get-FileHash)
+import io          # 15.3.1: a gaming-mode screen is drawn in memory first
 import json        # reads Games.json
 import logging     # writes the log files
 import os          # environment variables like %USERPROFILE%
@@ -54,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.3.0"
+__version__ = "15.3.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -8385,6 +8386,9 @@ def tools_menu(config, platform):
         items.append(("PC watcher: is it running, does it start with Windows",
                       lambda: run_module("pcwatch", config, platform, argparse.Namespace(status=True, install=False, remove=False))))
 
+    items.append(("RomM: link new games and sync every linked save (asks first)",                 # 15.3.1
+                  lambda: run_module("romm", config, platform, argparse.Namespace(action="update", game=None, yes=False, all=False, gone=False))))
+
     while True:
         print()
         print("=" * 45)
@@ -8591,8 +8595,84 @@ def decode_pad_event(data, state):
     return None
 
 
+XINPUT_BUTTONS = {0x0001: "up", 0x0002: "down", 0x0004: "left", 0x0008: "right", 0x1000: "select", 0x2000: "back"}
+
+
+def xinput_names(buttons, stick_x, stick_y):
+    """
+    15.3.1: what a Windows controller (XInput: Steam's own controller in Big Picture, an Xbox pad ...) is holding now, as
+    the names the gaming menu uses: D-pad or left stick = up / down / left / right, A = select, B = back.
+    """
+    held = {name for bit, name in XINPUT_BUTTONS.items() if buttons & bit}
+
+    if stick_y > 16000:
+        held.add("up")
+    elif stick_y < -16000:
+        held.add("down")
+
+    if stick_x < -16000:
+        held.add("left")
+    elif stick_x > 16000:
+        held.add("right")
+
+    return held
+
+
+def _xinput_reader(queue, stop):
+    """15.3.1: reads up to four Windows controllers into the queue, once per press. Silent when Windows has no XInput."""
+    import ctypes
+
+    class PadState(ctypes.Structure):
+        _fields_ = [("packet", ctypes.c_uint32), ("buttons", ctypes.c_uint16), ("left_trigger", ctypes.c_ubyte),
+                    ("right_trigger", ctypes.c_ubyte), ("lx", ctypes.c_short), ("ly", ctypes.c_short),
+                    ("rx", ctypes.c_short), ("ry", ctypes.c_short)]
+
+    dll = None
+
+    for name in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
+        try:
+            dll = ctypes.WinDLL(name)
+            break
+        except OSError:
+            continue
+
+    if dll is None:
+        return
+
+    held, absent = {}, {}                      # absent: a pad that was not there is looked for again after 2 seconds
+
+    while not stop.is_set():
+        for pad in range(4):
+            if time.time() < absent.get(pad, 0):
+                continue
+
+            state = PadState()
+
+            if dll.XInputGetState(pad, ctypes.byref(state)) != 0:
+                absent[pad], held[pad] = time.time() + 2, set()
+                continue
+
+            now = xinput_names(state.buttons, state.lx, state.ly)
+
+            for name in ("up", "down", "left", "right", "select", "back"):
+                if name in now and name not in held.get(pad, set()):
+                    queue.put(name)
+
+            held[pad] = now
+
+        time.sleep(0.03)
+
+
 def _pad_reader(queue, stop):
-    """Reads every /dev/input/js* (the controller as Steam presents it) into the queue. Linux only; silent if none."""
+    """Reads every /dev/input/js* (the controller as Steam presents it) into the queue. Linux only; silent if none.
+    15.3.1: on Windows the controllers are read through XInput instead (_xinput_reader)."""
+    if sys.platform.startswith("win"):
+        try:
+            _xinput_reader(queue, stop)
+        except Exception:
+            pass                       # no controller support here: the keyboard still works
+        return
+
     import glob
     import select
 
@@ -8790,6 +8870,9 @@ def big_screen_size():
 
 def big_clear():
     """14.8.9: clears the screen so each gaming-mode screen replaces the last instead of piling up below it."""
+    if BIG_STATE.get("painting"):                           # 15.3.1: big_choose draws over the old screen in one go
+        return
+
     if big_screen_size() is None:
         print("\n" * 2)
         return
@@ -8803,6 +8886,39 @@ def big_clear():
 
 
 BIG_STATE = {}
+
+
+def big_frame(draw, size):
+    """15.3.1: runs draw() (which prints one gaming-mode screen) into memory, then shows it in one go (big_paint).
+    Not a screen (size None: a log, a test): printed as before."""
+    if size is None:
+        draw()
+        return
+
+    screen, real_out = io.StringIO(), sys.stdout
+    BIG_STATE["painting"], sys.stdout = True, screen
+
+    try:
+        draw()
+    finally:
+        BIG_STATE["painting"], sys.stdout = False, real_out
+
+    big_paint(screen.getvalue())
+
+
+def big_paint(text):
+    """
+    15.3.1: one gaming-mode screen written in one go over the last one: to the top, each line ends by blanking the rest of
+    its old line, then everything below is blanked. Nothing is wiped first, so the window never shows an empty screen
+    between two key presses (the flicker in Steam's Big Picture mode on Windows).
+    """
+    if os.name == "nt" and not BIG_STATE.get("vt"):
+        os.system("")                                       # switches on screen codes in the Windows console
+        BIG_STATE["vt"] = True
+
+    body = "\x1b[K\n".join(text.rstrip("\n").split("\n"))
+    sys.stdout.write("\x1b[?25l\x1b[H" + body + "\x1b[K\x1b[J\x1b[?25h")
+    sys.stdout.flush()
 
 
 def big_header(title, note=""):
@@ -8838,33 +8954,11 @@ def big_choose(title, lines, next_key, note="", start=0):
         BIG_STATE["drawn"] = size
         width = size[0] - 1 if size else None
         notes = (textwrap.wrap(note, max(20, width - 4))[:3] if size else [note]) if note else []
-        big_header(big_cut(title, width and width - 4))
-
-        for line in notes:
-            print(f"   {line}")
-
-        if notes:
-            print()
+        big_frame(lambda: big_choose_draw(title, lines, notes, size, width, position), size)
 
         room = size[1] - 6 - (len(notes) + 1 if notes else 0) if size else 0
-        gap = 2 if not size or len(lines) * 2 <= room else 1     # no blank lines when they would not fit
+        gap = 2 if not size or len(lines) * 2 <= room else 1
         shown = len(lines) if not size or len(lines) * gap <= room else max(3, room - 2)
-        first = min(max(0, position - shown // 2), max(0, len(lines) - shown))
-
-        if first > 0:
-            print("   ... more above ...")
-
-        for number in range(first, min(len(lines), first + shown)):
-            print(f"   {'>>>' if number == position else '   '}  {big_cut(lines[number], width and width - 9)}")
-
-            if gap == 2:
-                print()
-
-        if first + shown < len(lines):
-            print(f"   ... more below ({position + 1} of {len(lines)}) ...")
-
-        more = "   Left / right: a page" if shown < len(lines) else ""
-        print(big_cut(f"   D-pad / arrows: move      A / Enter: choose      B / Esc: back{more}", width))
         key = next_key()
 
         if key == "up":
@@ -8887,6 +8981,37 @@ def big_choose(title, lines, next_key, note="", start=0):
                 raise LookupError(f"no line with '{key[5:]}' on the screen '{title}': {lines}")
 
             return found
+
+
+def big_choose_draw(title, lines, notes, size, width, position):
+    """15.3.1: prints one big_choose screen (split out so it can be drawn into a buffer first)."""
+    big_header(big_cut(title, width and width - 4))
+
+    for line in notes:
+        print(f"   {line}")
+
+    if notes:
+        print()
+
+    room = size[1] - 6 - (len(notes) + 1 if notes else 0) if size else 0
+    gap = 2 if not size or len(lines) * 2 <= room else 1     # no blank lines when they would not fit
+    shown = len(lines) if not size or len(lines) * gap <= room else max(3, room - 2)
+    first = min(max(0, position - shown // 2), max(0, len(lines) - shown))
+
+    if first > 0:
+        print("   ... more above ...")
+
+    for number in range(first, min(len(lines), first + shown)):
+        print(f"   {'>>>' if number == position else '   '}  {big_cut(lines[number], width and width - 9)}")
+
+        if gap == 2:
+            print()
+
+    if first + shown < len(lines):
+        print(f"   ... more below ({position + 1} of {len(lines)}) ...")
+
+    more = "   Left / right: a page" if shown < len(lines) else ""
+    print(big_cut(f"   D-pad / arrows: move      A / Enter: choose      B / Esc: back{more}", width))
 
 
 def letter_groups(games, most=18):
@@ -9093,14 +9218,18 @@ def big_menu(config, platform, keys=None):
 
                 last = max(0, len(lines) - height)
                 top = min(top, last)
-                big_header(big_cut(title, width))
 
-                for line in lines[top:top + height]:
-                    print("   " + line)
+                def draw():
+                    big_header(big_cut(title, width))
 
-                foot = (f"Up / down: read ({min(len(lines), top + height)} of {len(lines)})   A / B: back" if reading
-                        else "A / B: back      Down: read everything")
-                print(big_cut(f"   {foot}", width))
+                    for line in lines[top:top + height]:
+                        print("   " + line)
+
+                    foot = (f"Up / down: read ({min(len(lines), top + height)} of {len(lines)})   A / B: back" if reading
+                            else "A / B: back      Down: read everything")
+                    print(big_cut(f"   {foot}", width))
+
+                big_frame(draw, size)                       # 15.3.1: in one go, no flicker
                 key = next_key()
 
                 if key in ("down", "right"):
@@ -12147,7 +12276,7 @@ def run():
     p_space.add_argument("--versions", action="store_true", help="also list the biggest single versions")
     p_space.set_defaults(func=cmd_space)
     p_romm = sub.add_parser("romm", help="RomM link: pair, status, link <game>, unlink <game>, list, sync (see romm.py)")
-    p_romm.add_argument("action", nargs="?", default="status", help="pair | status | link | unlink | list | sync")
+    p_romm.add_argument("action", nargs="?", default="status", help="pair | status | link | unlink | list | sync | update (link new games, then sync)")
     p_romm.add_argument("game", nargs="?", help="game name for link / unlink, or a filter for list / sync")
     p_romm.add_argument("--yes", action="store_true", help="sync without asking; a save changed on both sides is only listed")
     p_romm.add_argument("--all", action="store_true", help="with link: suggest a ROM for every game that can be linked, confirm in one go")

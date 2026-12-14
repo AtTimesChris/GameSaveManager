@@ -1,5 +1,17 @@
 GAME SAVE MANAGER - CHANGES
 
+15.3.1
+  FIX     Gaming-mode menu in Steam's Big Picture mode on Windows: the screen no longer flickers at every key press (each screen is
+          now written in one go over the last, never wiped first), and the controller works (A = choose, B = back, D-pad or left
+          stick = move). Before, only the keyboard was read on Windows.
+  NEW     RomM: many more games are linked by themselves at Sync all, because the match is certain: a Switch game's title ID in
+          RomM's file name ([0100...]), a GameCube game code that RomM keeps as hex, and the disc code of a PS2 card folder or a
+          PS1 card named by it (SLUS-21207). The game's own file is chosen, not a stray .metadata file or an update.
+  NEW     RomM: a Switch game called by its number is matched by its name in brackets (you confirm it in romm link --all).
+  NEW     More tools: "RomM: link new games and sync every linked save" (romm update): links the certain ones, lets you choose
+          the matches by name, then syncs everything linked (asks first).
+  Files changed in 15.3.1: savemanager.py, romm.py and this file.
+
 15.3.0
   NEW     Switch games still called by their number show their name in brackets: "Switch - 01004D300C5AE000  (Kirby and the
           Forgotten Land)", in every game list, the game menu, gaming mode and  list . The name comes from your ROM files' names

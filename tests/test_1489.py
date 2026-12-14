@@ -99,7 +99,7 @@ real_size = sm.big_screen_size
 sm.big_screen_size = lambda: (80, 16)
 lines = [f"Game {n}" for n in range(30)]
 picked, out = capture(sm.big_choose, "LIST", lines, iter(["down", "down", "select"]).__next__)
-report("8a long list shows a window", picked == 2 and "more below (3 of 30)" in out and "Game 29" not in out and "\x1b[2J" in out, out[-300:])
+report("8a long list shows a window", picked == 2 and "more below (3 of 30)" in out and "Game 29" not in out and ("\x1b[2J" in out or "\x1b[H" in out), out[-300:])   # 15.3.1: drawn over, not wiped
 code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "down", "select", "back", "back"])
 report("8b pager after an action", "SUMMARY:" in out and "Up / down: read" in out, out[-400:])
 sm.big_screen_size = real_size
