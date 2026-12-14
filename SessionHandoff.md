@@ -36,6 +36,28 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Journal
 
+### 2026-12-14 16:20 — Tests marked; test screen = the 1440p monitor; Quiver recomps; names, Big Picture, sync answered
+**What was done**
+- User marked 13c.6, 13c.7, 13h.3 passed (pictures right).
+- AutoTester: test windows open on the monitor of `TEST_SCREEN` (default "2560x1440", the user's Gigabyte; env `GSM_TEST_SCREEN`),
+  else the biggest other monitor. Windows names both monitors "Generic PnP Monitor", so the size decides. Not yet run on screen.
+- Quiver (`D:\Quiver Launcher`): 45 ports checked against Games.json and StepGroups; Quiver's own backups (`Saves\<app>\*.zip`,
+  `quiver-save.json` "places") name each app's save folder. Added (user's permission): Astro Bot (AstroHybrid) and Asura's Wrath (Vajra),
+  `docs/DATA_CHANGES.md`. Not added: ports with no save found (never played, or saves elsewhere), OpenRAC (only launcher data), MW2 (a .env).
+- Real Status: no NEEDS YOU on the PC; Deck 14.8.21; Blue Dragon Recomp upload unfinished; RomM automatic sync is ON (last 13/12 23:22).
+
+**Decisions made (and why)**
+- Switch games named by their ID (about 55): NOT renamed. The name is the NAS folder and the sync base on both devices; a rename needs
+  a tool that moves the NAS folder, the base and the Deck's record together. Proposed, waits for the user.
+- Big Picture on Windows: `big_menu` already reads arrow keys on Windows; only detection is missing. Proposed, waits for the user.
+
+**Open threads**
+- User: Sync all on the PC, then the Deck: U (15.2.3), then SYNC ALL. RomM: only linked games sync; `romm link --all` for new ones.
+- Proposals: Switch rename tool (names from SwitchTitles / ROM file names), Big Picture detection, more Quiver ports when played.
+
+**Errors**
+- None.
+
 ### 2026-12-14 15:15 — 15.2.3 (log lines not copied again); the user's on-screen run checked; on-screen steps fixed
 **What was done**
 - 15.2.3: `_ProgramLogTee` skips printed lines that are log lines themselves (`LOG_LINE`, a date at the start). `tests/test_1523.py` (3;

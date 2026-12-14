@@ -40,6 +40,7 @@
 "13c.17b": {"result": "pass", "by": "user", "when": "2026-12-12 02:04", "version": "14.8.17", "note": "pictures and icon show"},
 "13c.3": {"result": "pass", "by": "user", "when": "2026-12-12 02:41", "version": "14.8.18", "note": "worked on the PC in Ryujinx"},
 "13c.5": {"result": "pass", "by": "user", "when": "2026-12-12 03:40", "version": "14.8.19", "note": "the PC's (June 2026), all seven saves kept"},
+"13c.6": {"result": "pass", "by": "user", "when": "2026-12-14 16:08", "version": "15.2.3", "note": "user 2026-12-14: AutoTester pictures look right"},
 "13e.1": {"result": "pass", "by": "log", "when": "2026-12-12 19:01", "version": "14.8.19"},
 "13e.2": {"result": "pass", "by": "log", "when": "2026-12-12 22:46", "version": "14.8.21"},
 "13e.3": {"result": "pass", "by": "log", "when": "2026-12-12 18:59", "version": "14.8.21"},
@@ -58,6 +59,8 @@
 "13g.2": {"result": "pass", "by": "log", "when": "2026-12-14 11:20", "version": "15.1.1"},
 "13g.3": {"result": "pass", "by": "user", "when": "2026-12-14 12:40", "version": "15.1.1", "note": "user 2026-12-14: Longshot save carried on in Lichii, saved, closed; Longshot carried on again"},
 "13g.6": {"result": "pass", "by": "log", "when": "2026-12-14 02:35", "version": "15.1.0"},
+"13h.3": {"result": "pass", "by": "user", "when": "2026-12-14 16:08", "version": "15.2.3", "note": "user 2026-12-14: AutoTester pictures look right"},
 "2.3": {"result": "pass", "by": "log", "when": "2026-12-09 14:19", "version": "14.8.6"},
+"13c.7": {"result": "pass", "by": "user", "when": "2026-12-14 16:08", "version": "15.2.3", "note": "user 2026-12-14: AutoTester pictures look right"},
 "16.2": {"result": "pass", "by": "log", "when": "2026-12-08 03:30", "version": "14.7.3"}
 }

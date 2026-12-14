@@ -165,3 +165,10 @@ Copy from before: `Backups\Games.json\Games.json.bak-20261208-031039`.
 ## 2026-12-07 03:22 — Games.json: changed by the program's shared-settings merge (not by hand)
 Copy from before: `Backups\Games.json\Games.json.bak-20261207-032231`. Nothing was removed: 2 games and 24 keys were
 added from the Deck's copy (see the entry above for the 16 that were duplicates).
+
+## 2026-12-14 16:12 — Games.json: two Quiver recomps added (user's permission, this session)
+Copy from before: `Backups\Games.json\Games.json.bak-20261214-161237` (made by `edit_games_json`). Nothing removed or changed.
+Added, with the save folder Quiver's own backups name (`D:\Quiver Launcher\Saves\<app>\*.zip`, `quiver-save.json` places) and
+saves found there: `yRecomp_AstroHybrid - Astro Bot` (`...\Ports\PS5\AstroBot-AstroBotPCPortAstroHybrid\Build\RunHybrid\_sd_mem`,
+Process `AstroHybrid`) and `yRecomp_Vajra - Asura's Wrath` (`...\Ports\PS3\AsurasWrath-Vajra\user\dev_hdd0\home\00000001\savedata`,
+Process `Vajra`). Shared with the Deck through the NAS settings like any Games.json change (no path there: skipped on the Deck).

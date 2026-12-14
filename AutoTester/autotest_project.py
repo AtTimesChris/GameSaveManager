@@ -431,13 +431,50 @@ def whereis(ctx):
 
 
 # ================================================================ on screen: real console window, real keys, a picture
+TEST_SCREEN = os.environ.get("GSM_TEST_SCREEN", "2560x1440")    # the monitor the test windows open on (the user's Gigabyte 1440p)
+
+
+def monitors():
+    """[(left, top, width, height, primary)] of every monitor, in real pixels."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+    user, found = ctypes.WinDLL("user32"), []
+
+    def each(handle, dc, rect, data):
+        info = Info(); info.cbSize = ctypes.sizeof(Info)
+        user.GetMonitorInfoW(handle, ctypes.byref(info))
+        r = info.rcWork
+        found.append((r.left, r.top, r.right - r.left, r.bottom - r.top, bool(info.dwFlags & 1)))
+        return True
+
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)(each)
+    user.EnumDisplayMonitors(None, None, proc, 0)
+    return found
+
+
+def test_screen():
+    """The monitor of TEST_SCREEN ("2560x1440"), else the biggest one that is not the main screen, else the main screen."""
+    every = monitors()
+    want = TEST_SCREEN.lower().split("x")
+    for m in every:                       # the work area is a little lower than the screen (taskbar): match the width, height near
+        if len(want) == 2 and str(m[2]) == want[0] and abs(m[3] - int(want[1])) <= 120:
+            return m
+    others = sorted((m for m in every if not m[4]), key=lambda m: m[2] * m[3], reverse=True)
+    return others[0] if others else next((m for m in every if m[4]), (0, 0, 1300, 860, True))
+
+
 def place(hwnd, width=1300, height=860):
-    """On the main screen (top left of the primary monitor), big enough for the whole menu, in front."""
+    """On the test screen (the Gigabyte 1440p), big enough for the whole menu, in front."""
     import ctypes
     from ctypes import wintypes
     user = ctypes.WinDLL("user32")
+    left, top, w, h, _ = test_screen()
     user.MoveWindow.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.BOOL]
-    user.MoveWindow(hwnd, 40, 40, width, height, True)
+    user.MoveWindow(hwnd, left + 40, top + 40, min(width, w - 80), min(height, h - 80), True)
     user.SetForegroundWindow.argtypes = [wintypes.HWND]
     user.SetForegroundWindow(hwnd)
 

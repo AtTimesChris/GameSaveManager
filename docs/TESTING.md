@@ -232,8 +232,8 @@ Each step: what to do → *what you should see*.
 - [x] **13c.3** PC: Y Sync all (or game menu 14) for Donkey Kong → *It fetches the Deck's save (yours goes to Versions first).* %%t 13c.3%%
 - [x] **13c.4** Deck: Backup all → *Zelda Echoes of Wisdom no longer fails: one line "laid out differently", and the Deck's save is kept on the NAS as `Versions\<date>__Deck__ConflictCopy` (pinned). The shared copy is not changed.* %%t 13c.4%%
 - [x] **13c.5** Compare the two Zelda saves (game menu 11 on the PC lists both; the Deck's is the ConflictCopy) and decide which is the real, newest save → *Then, on the device whose save should win: X (desktop) or SAVES CHANGED ON BOTH DEVICES (gaming mode) > Zelda > keep mine; Backup. On the other device: X > use the other device's save.* %%t 13c.5%%
-- [ ] **13c.6** Desktop main menu → *A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`.* %%t 13c.6%%
-- [ ] **13c.7** T (More tools) → *The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup).* %%t 13c.7%%
+- [x] **13c.6** Desktop main menu → *A "NEEDS YOU" line while anything waits for a choice; letters grouped under Every day / Find / Set up / Checks; `M My IDs` no longer shows `{placeholders}`.* %%t 13c.6%%
+- [x] **13c.7** T (More tools) → *The same numbers as before, under headings (Every day, Restore and history, RomM, Checks and space, Setup).* %%t 13c.7%%
 - [ ] **13c.8** Deck: make Steam start Donkey Kong (and other emulator games) through the save manager: desktop mode `python3 savemanager.py steamsetup` (it closes and reopens Steam) → *Afterwards closing the game in gaming mode backs it up (a `Launch-...` log appears in `_GameSaveManager\logs\Deck`).*
 - [ ] **13c.9** 14.8.13, PC (Steam may be open: it is closed and reopened): menu `O` (Steam setup), answer `G` → *A numbered list of groups with counts: Platform (Cracked, Recomp, Emulators, Steam ...), Emulator (Ryujinx, DuckStation ...), Category. Pick one: only those shortcuts are listed; Enter keeps all of them, `n` at "Go ahead?" changes nothing.*
 - [ ] **13c.10** 14.8.13: menu `O`, answer `S`, type part of a game's name → *Only that game's shortcut is set up.*
@@ -318,7 +318,7 @@ Each step: what to do → *what you should see*.
 
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13h.2** `python savemanager.py doctor` on the PC → *The health check; "Program files: all there", "RomM answers (N linked games)".* %%t 13h.2%%
-- [~] 🤖 ✅ **13h.3** Desktop menu > a game list (All games), type `zel` → *The list jumps to the page with the first Zelda game.* %%t 13h.3%%
+- [x] **13h.3** Desktop menu > a game list (All games), type `zel` → *The list jumps to the page with the first Zelda game.* %%t 13h.3%%
 - [~] 🤖 ✅ **13h.4** `python savemanager.py status --json` → *One block of JSON with version, NAS, waiting uploads and `problems`; nothing else printed.* %%t 13h.4%%
 - [~] 🤖 ✅ **13h.5** Desktop main menu, type `?` → *One line for each letter on the screen. Is any of them unclear?* %%t 13h.5%%
 - [~] 🤖 ✅ **13h.6** Start the PC's menu while the Deck still runs an older version (two releases behind) → *A line: "Deck still runs ..., N versions behind".* %%t 13h.6%%
