@@ -1,5 +1,19 @@
 GAME SAVE MANAGER - CHANGES
 
+15.3.0
+  NEW     Switch games still called by their number show their name in brackets: "Switch - 01004D300C5AE000  (Kirby and the
+          Forgotten Land)", in every game list, the game menu, gaming mode and  list . The name comes from your ROM files' names
+          in the emulators' game folders (E:\Switch ...). Nothing is renamed: the backup folders keep their names. Search finds them.
+  NEW     quiver: checks Quiver Launcher's recomps and ports against Games.json. Says which are missing, which have no program
+          name (the PC watcher cannot see those) and which point at an old save folder after you moved to a better port.
+          quiver --fix asks about each change; also in More tools. The save places come from the ports themselves
+          (recomplauncher.json) and Quiver's own save backups. It changes only Games.json, never a save.
+  NEW     Started from Steam's Big Picture mode on Windows, the menu is the gaming-mode menu (arrow keys / controller), as on the
+          Deck. A Steam shortcut with the launch option  bigmenu  does it too.
+  NEW     RomM: Sync all links games by itself when RomM has their ROM for certain (the same Switch title ID or GameCube game
+          code), then keeps them in step. Matches by name only are still yours to confirm: the log says how many (romm link --all).
+  Files changed in 15.3.0: savemanager.py, romm.py, quiver.py (new) and this file.
+
 15.2.3
   FIX     The program log no longer copies lines of the log itself again (shown by 'log'): each 'log' made them one
           level deeper (SCREEN ... SCREEN ...). Lines already in your log stay as they are.

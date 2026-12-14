@@ -10,9 +10,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
 
 def main():
+    os.environ["GSM_SWITCH_GAMES"] = ""                       # 15.3.0: the tests never read the real ROM folders
     temp = Path(tempfile.mkdtemp(prefix="gsm-tests-"))
     master = temp / "program"
     master.mkdir()

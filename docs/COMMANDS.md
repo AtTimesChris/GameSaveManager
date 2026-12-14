@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.2.1
+# Commands — Game Save Manager 15.3.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -14,6 +14,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
 | `pcwatch` | PC: notice games that were opened outside this program, back them up when they close |
+| `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
@@ -163,6 +164,19 @@ options:
   --status    is it running?
   --auto      how Windows starts it: no window, and only while the setting
               PcWatch is on
+```
+
+## quiver
+
+```text
+usage: savemanager.py quiver [-h] [--fix] [--folder FOLDER]
+
+options:
+  -h, --help       show this help message and exit
+  --fix            ask about each change (add a game, set its program, use the
+                   new save folder)
+  --folder FOLDER  the Quiver Launcher folder (else the setting QuiverFolder,
+                   else found by itself)
 ```
 
 ## instep

@@ -54,7 +54,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.2.3"
+__version__ = "15.3.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -861,6 +861,10 @@ def start_program_log(device_name, command):
             sys.stderr = _ProgramLogTee(sys.stderr)
 
         plog.info("%-8s v%s  %s  pid %s  command: %s  args: %s", "WATCHER" if command == "launchwatch" else "START", __version__, device_name, os.getpid(), command, " ".join(sys.argv[1:]))
+        steam = {k: os.environ[k] for k in ("SteamTenfoot", "SteamGamepadUI", "SteamDeck", "SteamAppId", "SteamGameId") if k in os.environ}
+
+        if steam:                                           # 15.3.0: how Steam started it (Big Picture or not)
+            plog.info("STEAMENV %s", " ".join(f"{k}={v}" for k, v in steam.items()))
         return path
     except Exception:
         return None
@@ -2092,10 +2096,105 @@ SWITCH_ALSO = {
     "01003D200BAA2000": "Pokemon Mystery Dungeon Rescue Team DX"}
 
 
+SWITCH_ID = re.compile(r"(?<![0-9A-Fa-f])(0[14][0-9A-Fa-f]{14})(?![0-9A-Fa-f])")
+_SWITCH_NAMES = None
+
+
+def switch_game_folders():
+    """15.3.0: the game folders the Switch emulators of this device list (their qt-config.ini, Paths\\gamedirs).
+    GSM_SWITCH_GAMES (folders split by the path separator) replaces them; empty = none (the tests)."""
+    if os.environ.get("GSM_SWITCH_GAMES") is not None:
+        return [Path(p) for p in os.environ["GSM_SWITCH_GAMES"].split(os.pathsep) if p]
+
+    homes = [Path(os.environ["APPDATA"])] if os.environ.get("APPDATA") else []
+    homes += [Path.home() / ".config", Path.home() / ".local" / "share"]
+    folders = []
+
+    for home in homes:
+        for ini in list(home.glob("*/config/qt-config.ini")) + list(home.glob("*/qt-config.ini")):
+            try:
+                text = ini.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+
+            for match in re.finditer(r"^Paths\\gamedirs\\\d+\\path=(.+)$", text, re.M):
+                path = Path(match.group(1).strip())
+
+                if path.is_absolute() and path not in folders and path.is_dir():
+                    folders.append(path)
+
+    return folders
+
+
+def rom_title(text):
+    """'Kirby and the Forgotten Land [01004D300C5AE000].xci' -> 'Kirby and the Forgotten Land'."""
+    name = re.split(r"[\[\(]", str(text), maxsplit=1)[0]
+    name = re.sub(r"\.(nsp|xci|nsz|xcz|nup|nca|zip|rar|7z)$", "", name, flags=re.I)
+    name = re.sub(r"\b(ver\s*[\d.]+|v\d+(\.\d+)*)\b", "", name, flags=re.I)
+    return re.sub(r"\s+", " ", name).strip(" -_.")
+
+
+def switch_names():
+    """15.3.0: {title ID: name} read from the ROM files' names in the emulators' game folders (an update's file names its game too).
+    Kept a day in State/switch-names.json; only shown and searched, never used as a folder name."""
+    global _SWITCH_NAMES
+
+    if _SWITCH_NAMES is not None:
+        return _SWITCH_NAMES
+
+    cache = SCRIPT_DIR / "State" / "switch-names.json"
+
+    try:
+        data = json.loads(cache.read_text(encoding="utf-8"))
+
+        if time.time() - float(data.get("made", 0)) < 86400:
+            _SWITCH_NAMES = data.get("names", {})
+            return _SWITCH_NAMES
+    except (OSError, ValueError):
+        pass
+
+    names, updates, started = {}, {}, time.time()
+
+    for folder in switch_game_folders():
+        depth = len(folder.parts)
+
+        for here, dirs, files in os.walk(folder):
+            if len(Path(here).parts) - depth >= 3 or time.time() - started > 10:
+                dirs[:] = []
+
+            for entry in files + dirs:
+                for match in SWITCH_ID.finditer(entry):
+                    title_id, title = match.group(1).upper(), rom_title(entry)
+
+                    if title and title_id.endswith("800"):
+                        updates.setdefault(title_id[:-3] + "000", title)
+                    elif title:
+                        names.setdefault(title_id, title)
+
+    for title_id, title in updates.items():
+        names.setdefault(title_id, title)
+
+    _SWITCH_NAMES = names
+
+    try:
+        write_json_atomic(cache, {"made": time.time(), "names": names})
+    except Exception:
+        pass
+
+    return names
+
+
 def also_known(game):
-    """The search name of a game that is still called by its title ID, or ""."""
+    """The name of a Switch game that is still called by its title ID (15.3.0: from the ROM files too), or ""."""
     title = str(game.get("SwitchTitleID", "")).upper()
-    return SWITCH_ALSO.get(title, "") if title and title in game["Name"].upper() else ""
+
+    if not title or title not in game["Name"].upper():
+        return ""
+
+    try:
+        return SWITCH_ALSO.get(title) or switch_names().get(title, "")
+    except Exception:
+        return SWITCH_ALSO.get(title, "")
 
 
 def find_games(games, query):
@@ -2648,7 +2747,8 @@ def cmd_list(args, config, platform):
     for number, game in enumerate(config["Games"], start=1):
         source = resolve_source(game, settings, platform)
         where = source if source else "(no path for this device)"
-        print(f"{number:>3}. {game['Name']}  [{game.get('Platform', '')}]  {where}")
+        known = also_known(game)                            # 15.3.0
+        print(f"{number:>3}. {game['Name']}{f'  ({known})' if known else ''}  [{game.get('Platform', '')}]  {where}")
 
     return 0
 
@@ -4951,7 +5051,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -6681,7 +6781,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "PcWatchTray", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -8278,6 +8378,9 @@ def tools_menu(config, platform):
     items.append(("Keep emulators and recomps in step (do it now, choose what waits)",                   # 15.0.0
                   lambda: run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))))
 
+    items.append(("Quiver recomps: check Games.json against your Quiver Launcher library (asks before each change)",   # 15.3.0
+                  lambda: run_module("quiver", config, platform, argparse.Namespace(fix=True, folder=None))))
+
     if platform == "Windows":                               # 15.1.0
         items.append(("PC watcher: is it running, does it start with Windows",
                       lambda: run_module("pcwatch", config, platform, argparse.Namespace(status=True, install=False, remove=False))))
@@ -8441,6 +8544,9 @@ def gaming_mode():
 
     if forced in ("0", "1"):
         return forced == "1"
+
+    if sys.platform.startswith("win") and "1" in (os.environ.get("SteamTenfoot"), os.environ.get("SteamGamepadUI")):
+        return True                                         # 15.3.0: started from Steam's Big Picture mode on Windows
 
     return bool(os.environ.get("GAMESCOPE_WAYLAND_DISPLAY")) or os.environ.get("XDG_CURRENT_DESKTOP", "").lower() == "gamescope"
 
@@ -9166,7 +9272,8 @@ def big_menu(config, platform, keys=None):
 
     # ---------------------------------------------------------------- lists of games
     def short_list(title, games):
-        folder(title, lambda: [(g["Name"], "open", (lambda game=g: game_screen(game))) for g in games])
+        folder(title, lambda: [(g["Name"] + (f"  ({also_known(g)})" if also_known(g) else ""), "open", (lambda game=g: game_screen(game)))
+                               for g in games])
 
     def game_list(title, games):
         if not games:
@@ -10614,7 +10721,8 @@ MENU_NEEDS = set()                                          # 15.2.0 (TODO 202):
 
 
 def marks(state, game):
-    text = " [NEEDS YOU]" if game["Name"] in MENU_NEEDS else ""
+    known = also_known(game)                                # 15.3.0: "Switch - 0100...  (Kirby and the Forgotten Land)"
+    text = (f"  ({known})" if known else "") + (" [NEEDS YOU]" if game["Name"] in MENU_NEEDS else "")
 
     if game_flag(state, game, "Pinned"):
         text += " [P]"
@@ -11986,6 +12094,11 @@ def run():
     p_pc.add_argument("--status", action="store_true", help="is it running?")
     p_pc.add_argument("--auto", action="store_true", help="how Windows starts it: no window, and only while the setting PcWatch is on")
     p_pc.set_defaults(func=lambda a, c, p: run_module("pcwatch", c, p, a) or 0)
+
+    p_qv = sub.add_parser("quiver", help="Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder")
+    p_qv.add_argument("--fix", action="store_true", help="ask about each change (add a game, set its program, use the new save folder)")
+    p_qv.add_argument("--folder", help="the Quiver Launcher folder (else the setting QuiverFolder, else found by itself)")
+    p_qv.set_defaults(func=lambda a, c, p: run_module("quiver", c, p, a) or 0)
 
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")

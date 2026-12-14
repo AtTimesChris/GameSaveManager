@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.2.3
+# Session Handoff — Game Save Manager 15.3.0
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-13: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,13 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.2.3 (installed 2026-12-14 15:12; 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.3.0 (installed 2026-12-14 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
 - **Git:** `main` holds everything up to 15.2.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides: `steam_appid.txt`,
   `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py` = 634 checks, all pass on the installed 15.2.3. AutoTester: `AutoTester/` (23 off-screen, 3 on-screen steps). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 653 checks, all pass on the installed 15.3.0. AutoTester: `AutoTester/` (26 off-screen, 3 on-screen steps, all ok). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -35,6 +35,34 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-14 17:15 — 15.3.0: Switch names in brackets, quiver, Big Picture, RomM links certain matches
+**What was done**
+- Switch games called by a number: `also_known` also reads names from the ROM files in the emulators' game folders (qt-config.ini
+  gamedirs; an update's ...800 file names its ...000 game), shown as `Switch - <ID>  (<name>)` in lists, game menu, gaming mode, `list`;
+  searchable. Nothing renamed. Real PC: 27 of 53 named (the rest have no ROM file on E:). `GSM_SWITCH_GAMES` isolates the tests.
+- `quiver.py` / `quiver [--fix] [--folder]` / More tools: Quiver ports against Games.json (recomplauncher.json "saves" + "start",
+  Quiver's save backups). First real run found three faults before release (a {data}/quicksave_* pattern widened to all of AppData;
+  "same game" too loose, MW2 = MW4; generic Quiver backup folders etc/home/Electron); fixed and shown on the real folder: 6 OK,
+  2 linked, 1 offer (Fortune's Weave Recomp: program fefw), 35 not played.
+- Big Picture on Windows: `gaming_mode()` also true for SteamTenfoot=1 / SteamGamepadUI=1; a STEAMENV log line shows what Steam passed.
+- RomM: `sure_links` links by itself, after Sync all only, games whose ROM has the same Switch title ID / GameCube code; name matches
+  are counted for `romm link --all`. `add_link` shared with `link_all`.
+- Tests: `tests/test_1530.py` (19); 653/653 build and installed. AutoTester: 13i.1, 13i.3, 13i.4 (sandbox ROM file and Quiver
+  folder; the sandbox now copies PROGRAM_FILES itself), 26/26 ok. COMMANDS.md made again.
+
+**Decisions made (and why)**
+- User: no rename tool; show the name in brackets only. Monitor for on-screen tests by size (Windows' own API calls both "Generic
+  PnP Monitor"; WMI knows GBT M27Q and DELL U2421HE).
+- RomM never links by name by itself: a wrong link would put a save on the wrong game.
+
+**Open threads**
+- User: TESTING 13i (13i.2 Big Picture: is SteamTenfoot really passed? read the STEAMENV line), 13i.5 after a Sync all.
+- `tools/test_marks.py` keeps an old note when a result changes (two stale notes removed by hand); the file is shared with two
+  other projects, so not changed here.
+
+**Errors**
+- The first AutoTester run of 13i.3 / 13i.4 failed because the sandbox did not copy quiver.py; the fixed run replaced the marks.
 
 ### 2026-12-14 16:20 — Tests marked; test screen = the 1440p monitor; Quiver recomps; names, Big Picture, sync answered
 **What was done**

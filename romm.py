@@ -670,18 +670,70 @@ def link_all(sm, api, data, config, settings, platform, wanted=""):
         used.setdefault(rom["id"], []).append(game["Name"])
 
     for game, path, rom, score, how in chosen:
-        link = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
-                "platform": rom.get("platform_display_name") or rom.get("platform_slug"), "kind": path["kind"]}
-
-        if len(used[rom["id"]]) > 1:   # several cards for one game: each keeps its own save in RomM
-            link["slot"] = f"{SLOT} - {path['stem']}"
-
-        data["links"][game["Name"]] = link
+        add_link(data, game, path, rom, len(used[rom["id"]]) > 1)
 
     save(sm, data)
     sm.plog.info("ROMM     link --all: %d game(s) linked", len(chosen))
     print(f"Linked {len(chosen)} game(s). Nothing was sent yet:  romm list  (changes nothing), then  romm sync")
     return 0
+
+
+def add_link(data, game, path, rom, shared=None):
+    """Links a game to a ROM. Several saves for one ROM (cards): each keeps its own save slot in RomM."""
+    if shared is None:
+        shared = any(link["rom_id"] == rom["id"] for name, link in data["links"].items() if name != game["Name"])
+
+    link = {"rom_id": rom["id"], "rom_name": rom.get("name") or rom.get("fs_name"),
+            "platform": rom.get("platform_display_name") or rom.get("platform_slug"), "kind": path["kind"]}
+
+    if shared:
+        link["slot"] = f"{SLOT} - {path['stem']}"
+
+    data["links"][game["Name"]] = link
+
+
+def sure_links(sm, api, data, games, settings, platform):
+    """
+    15.3.0: links by itself the games whose ROM in RomM is certain: the same Switch title ID or GameCube game code. A match by
+    name only is never linked by itself (a wrong link would put a save on the wrong game): those are counted for 'romm link --all'.
+    Returns (names linked now, how many more a name suggests).
+    """
+    todo = []
+
+    for game in sm.available_games(games, settings, platform):
+        if game["Name"] in data["links"] or not any(game["Name"].startswith(prefix) for prefix, _ in PLATFORM_OF_PREFIX):
+            continue
+
+        payload, _ = save_payload(sm, game, settings, platform)
+
+        if payload is not None:
+            todo.append((game, payload))
+
+    if not todo:
+        return [], 0
+
+    own = lambda game: next((s for prefix, s in PLATFORM_OF_PREFIX if game["Name"].startswith(prefix)), set())
+    slugs = set().union(*(own(game) for game, _ in todo))
+    by_platform = {}
+
+    for rom in (all_roms(api, slugs) if slugs else []):
+        by_platform.setdefault(rom.get("platform_slug"), []).append(rom)
+
+    linked, maybe = [], 0
+
+    for game, payload in todo:
+        rom, score, how = suggest(game, [r for slug in own(game) for r in by_platform.get(slug, [])])
+
+        if rom and score >= 1.0 and how != "name":
+            add_link(data, game, payload, rom)
+            linked.append(game["Name"])
+        elif rom:
+            maybe += 1
+
+    if linked:
+        save(sm, data)
+
+    return linked, maybe
 
 
 def auto_sync(sm, settings, platform, games, when=""):
@@ -691,13 +743,12 @@ def auto_sync(sm, settings, platform, games, when=""):
     sides is only written to the log (choose with  romm sync). Never asks anything. Returns a short summary or None.
     """
     data = load(sm)
+    after_sync_all = when == "after Sync all"               # 15.3.0: only then are new games linked (it reads RomM's ROM lists)
 
-    if not (data["address"] and data["token"] and data["links"]):
+    if not (data["address"] and data["token"] and (data["links"] or after_sync_all)):
         return None
 
-    linked = [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"]]
-
-    if not linked:
+    if not after_sync_all and not [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"]]:
         return None
 
     log = getattr(sm, "log", None) or sm.plog
@@ -710,7 +761,26 @@ def auto_sync(sm, settings, platform, games, when=""):
         log.warning("RomM auto sync%s skipped: %s", f" ({when})" if when else "", error)
         return "RomM not reachable"
 
-    counts = {"sent": 0, "fetched": 0, "both changed": 0, "gone here": 0, "failed": 0}
+    new, maybe = [], 0
+
+    if after_sync_all:
+        try:
+            new, maybe = sure_links(sm, api, data, games, settings, platform)
+
+            if new:
+                log.info("RomM: linked by itself (the same title ID or game code): %s", ", ".join(new))
+
+            if maybe:
+                log.info("RomM: %d more game(s) could be linked by their name: romm link --all (asks first)", maybe)
+        except Exception as error:                     # linking never stops the sync of the games already linked
+            log.warning("RomM: new links skipped (%s)", error)
+
+    linked = [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"]]
+
+    if not linked:
+        return f"{maybe} could be linked by name (romm link --all)" if maybe else "nothing linked yet"
+
+    counts = {"linked": len(new), "sent": 0, "fetched": 0, "both changed": 0, "gone here": 0, "failed": 0}
 
     for game in linked:
         name = game["Name"]

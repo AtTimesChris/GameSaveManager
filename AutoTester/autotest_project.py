@@ -21,10 +21,18 @@ HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 BOX = HERE / "sandbox"
 PROG = BOX / "program"
-FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py", "switchunify.py",
-         "romm.py", "artwork.py", "instep.py", "pcwatch.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+def program_files():
+    """The program's own list (PROGRAM_FILES in savemanager.py), so a new program file is never left out of the sandbox."""
+    import re
+    text = (PROJECT / "savemanager.py").read_text(encoding="utf-8")
+    names = re.findall(r'"([^"]+)"', re.search(r"PROGRAM_FILES\s*=\s*\[(.*?)\]", text, re.S).group(1))
+    return [n for n in names if (PROJECT / n).is_file() and not n.endswith((".sh", "V14-GUIDE.txt")) or n == "GameSaveManager.sh"]
+
+
+FILES = program_files()
 TITLE = "0400486024DEC000"          # a real-looking Switch title id (the program knows it as Ocarina); the save itself is made up
-FAKE = "gsmfakegame"                # a copy of Windows' ping.exe under this name: a "game" that runs a few seconds
+FAKE = "gsmfakegame"
+KIRBY = "01004D300C5AE000"          # a Switch title the sandbox only knows by number; its made-up ROM file names it                # a copy of Windows' ping.exe under this name: a "game" that runs a few seconds
 
 
 def fwd(path):
@@ -65,6 +73,11 @@ def build():
     put(s / "Fake Game", {"slot.sav": "fake start"}, old)
     put(s / "lichii" / TITLE, {"slot0": "zelda in the emulator"}, old)        # a Switch save in an emulator ...
     put(s / "recomp" / "save", {"slot0": "zelda in the recomp, different"}, old)  # ... and its recomp, never in step before
+    put(s / "lichii" / KIRBY, {"slot0": "kirby"}, old)                         # a Switch game known only by its number ...
+    put(BOX / "roms", {f"Kirby and the Forgotten Land [{KIRBY}].xci": "rom"})  # ... and its ROM file, which names it
+    q = BOX / "quiver"                                                         # a made-up Quiver Launcher with one played port
+    put(q / "Ports" / "PS3" / "DeltaGame-DeltaPort", {"recomplauncher.json": json.dumps({"name": "Delta Port", "saves": ["{install}/save"],
+        "start": {"program": ["delta.exe"]}}), "save/slot.sav": "delta", "delta.exe": ""})
     settings = {
         "BackupRoots": {"Windows": fwd(BOX / "nas")}, "FallbackRoots": {"Windows": fwd(BOX / "local")},
         "DeviceNames": {"Windows": "PC", "SteamDeck": "Deck"}, "SharedConfig": False, "RommAutoSync": False,
@@ -101,7 +114,7 @@ def environment():
     home = BOX / "home"
     os.environ.update(USERPROFILE=str(home), HOME=str(home), APPDATA=str(home / "AppData" / "Roaming"),
                       LOCALAPPDATA=str(home / "AppData" / "Local"), TEMP=str(BOX / "temp"), TMP=str(BOX / "temp"),
-                      PYTHONIOENCODING="utf-8", NO_COLOR="1")
+                      PYTHONIOENCODING="utf-8", NO_COLOR="1", GSM_SWITCH_GAMES=str(BOX / "roms"))
     os.environ.pop("SteamGameId", None); os.environ.pop("SteamAppId", None)
 
 
@@ -428,6 +441,32 @@ def whereis(ctx):
     code, out = gsm(ctx, "whereis", "Alpha")
     ok = code == 0 and "versions by PC" in out and "Nothing was changed" in out
     return ("ok" if ok else "fail"), tail(out, 3), []
+
+
+@step("13i.1", "A Switch game called by its number shows its name in brackets (from its ROM file)", area="15.3.0", where="offscreen")
+def switch_name(ctx):
+    code, out = gsm(ctx, "list")
+    line = next((l for l in out.splitlines() if KIRBY in l), "")
+    ok = "(Kirby and the Forgotten Land)" in line and f"Switch - {KIRBY}" in line
+    return ("ok" if ok else "fail"), (line.strip()[:200] or f"No line with {KIRBY}."), []
+
+
+@step("13i.3", "quiver: a played port that is not in Games.json is reported, nothing changed", area="15.3.0", where="offscreen")
+def quiver_report(ctx):
+    before = (PROG / "Games.json").read_text(encoding="utf-8")
+    code, out = gsm(ctx, "quiver", "--folder", str(BOX / "quiver"))
+    ok = code == 0 and "MISSING" in out and "Delta Port" in out and (PROG / "Games.json").read_text(encoding="utf-8") == before
+    return ("ok" if ok else "fail"), f"MISSING Delta Port reported: {'yes' if 'MISSING' in out else 'no'}; Games.json unchanged: " \
+        f"{'yes' if (PROG / 'Games.json').read_text(encoding='utf-8') == before else 'NO'}.", []
+
+
+@step("13i.4", "quiver --fix: y adds the port with its save folder and program", area="15.3.0", where="offscreen")
+def quiver_fix(ctx):
+    code, out = gsm(ctx, "quiver", "--fix", "--folder", str(BOX / "quiver"), keys="y\n")
+    games = {g["Name"]: g for g in json.loads((PROG / "Games.json").read_text(encoding="utf-8"))["Games"]}
+    entry = games.get("yRecomp_Delta Port", {})
+    ok = entry.get("Process") == "delta" and entry.get("Source", "").endswith("save")
+    return ("ok" if ok else "fail"), f"Added: {json.dumps(entry)[:200] if entry else 'nothing'}.", []
 
 
 # ================================================================ on screen: real console window, real keys, a picture

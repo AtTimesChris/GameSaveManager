@@ -104,10 +104,13 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): 2 versions; the comparison printed: Added, Removed, Changed, The same.
 - [~] 🤖 ✅ **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.* %%t 4.4%%
     - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__14-47-06__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
+    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__17-08-00__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
 - [~] 🤖 ✅ **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.* %%t 4.5%%
     - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__14-47-06__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
+    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__17-08-00__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
 - [~] 🤖 ✅ **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.* %%t 4.6%%
     - 🤖 🖥️ off screen (no picture): Alpha-20261214-144708.zip: 3 file(s), the save is in it.
+    - 🤖 🖥️ off screen (no picture): Alpha-20261214-170802.zip: 3 file(s), the save is in it.
 - [~] 🤖 ✅ **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.* %%t 4.7%%
     - 🤖 🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
 - [~] 🤖 ✅ **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.* %%t 4.8%%
@@ -129,6 +132,7 @@ Each step: what to do → *what you should see*.
 - [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
 - [~] 🤖 ✅ **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797259625-2'; after undo: 'alpha before the restore'.
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797268080-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
@@ -136,6 +140,7 @@ Each step: what to do → *what you should see*.
 - [x] **7.1** Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit → *The game starts normally; after it closes the save is backed up (Windows notification).* %%t 7.1%%
 - [~] 🤖 ✅ **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".* %%t 7.2%%
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing' (minutes counted: yes; 'Playing': yes).
+    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 17:09   Playing' (minutes counted: yes; 'Playing': yes).
 - [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC <-> Deck (after the Deck is upgraded, section 13)
@@ -314,6 +319,18 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13g.16** Find "Ocarina" in the game list → *The game called `Switch - 0400486024DEC000` is found.* %%t 13g.16%%
     - 🤖 🖥️ off screen (no picture): whereis ocarina found 'Switch - 0400486024DEC000': yes.
 
+### 13i. 15.3.0: Switch names, Quiver check, Big Picture, RomM links (PC)
+
+Each step: what to do → *what you should see*.
+- [~] 🤖 ✅ **13i.1** `A` All games (or `python savemanager.py list`) → *Switch games called by a number show their name in brackets, e.g. `Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)`. Their backups did not move.* %%t 13i.1%%
+    - 🤖 🖥️ off screen (no picture): 5. Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)  [Emulator]  D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\saves\lichii\01004D300C5AE0
+- [ ] **13i.2** Steam Big Picture: start the Game Save Manager shortcut → *The gaming-mode menu (big lines, arrow keys / controller). If the normal menu opens instead: tell Claude (the log has a STEAMENV line) and use the launch option `bigmenu`.* %%t 13i.2%%
+- [~] 🤖 ✅ **13i.3** `python savemanager.py quiver` → *Your Quiver ports: OK, LINKED, NO PROGRAM (Fortune's Weave Recomp), NOT PLAYED. Nothing changed.* %%t 13i.3%%
+    - 🤖 🖥️ off screen (no picture): MISSING Delta Port reported: yes; Games.json unchanged: yes.
+- [~] 🤖 ✅ **13i.4** `python savemanager.py quiver --fix` (or More tools > Quiver recomps), answer y or n to each → *Only what you said y to changes in Games.json.* %%t 13i.4%%
+    - 🤖 🖥️ off screen (no picture): Added: {"Name": "yRecomp_Delta Port", "Source": "D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandbox\\quiver\\Ports\\PS3\\DeltaGame-DeltaPort\\save",
+- [ ] **13i.5** `Y` Sync all, then `python savemanager.py log --all --count 30` → *"RomM: linked by itself ..." for games RomM has with the same title ID / game code, and how many more could be linked by name (`romm link --all`).* %%t 13i.5%%
+
 ### 13h. Small things of 15.2.0 (after the install)
 
 Each step: what to do → *what you should see*.
@@ -363,6 +380,7 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): Counted / left out shown, the log file named as one to leave out, nothing changed: yes.
 - [~] 🤖 ✅ **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.* %%t 16.3%%
     - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing |        2026-12-14 14:47  PC       1 min
+    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 17:09   Playing |        2026-12-14 17:08  PC       1 min
 - [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
 - [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
 - [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*
