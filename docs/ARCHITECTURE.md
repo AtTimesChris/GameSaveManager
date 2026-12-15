@@ -140,7 +140,7 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   `local_backup_waiting` (Status, preview) decides "waiting" by digest, not by date.
 - Gaming mode (14.7.7): `gaming_mode()` (gamescope env, `SAVEMANAGER_BIG`) makes the start with no command open `big_menu`
   instead of `service_menu`. Input comes from `_key_reader` (termios / msvcrt) and `_pad_reader` (`/dev/input/js*`,
-  `decode_pad_event`) through a queue; nothing calls `ask`. `relaunch_in_terminal` adds `--fullscreen` to Konsole there.
+  `decode_pad_event`) through a queue. 15.4.0: the normal menus run there too, `ask` goes to `big_ask` (docs/GAMING_MODE.md). `relaunch_in_terminal` adds `--fullscreen` to Konsole there.
   Not yet run on a Deck.
 - One game from the NAS (14.8.1): `pull_now(game, config, platform, choose)` = `analyze_for_pull` + `do_pull` for one game
   (game menu 14, `pullnow`, gaming mode); `choose` is only called for a conflict and answers nas / mine / None.

@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.3.1
+# Commands — Game Save Manager 15.4.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -30,6 +30,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `pullnow` | get the other device's save for one game now (yours is kept in Versions) |
 | `layout` | group the backup folders (Emu/Switch/...); shows what would move unless --apply |
 | `repair` | list NAS copies that do not hold what their record says (--fix mends the safe ones) |
+| `gameid` | names for games called by their ID (Switch, PS2, PS1, GameCube): list them, look one up, give one a name |
 | `bigmenu` | the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode |
 | `playtime` | time played per game and device (counted by the launch option) |
 | `search` | find a game by part of its name, a title ID or code (read only) |
@@ -369,6 +370,19 @@ options:
               device's save
   --deep      read and check every NAS copy, not only empty ones and old
               markers (slow)
+```
+
+## gameid
+
+```text
+usage: savemanager.py gameid [-h] [id] [name]
+
+positional arguments:
+  id          e.g. 0100646009FBE000, SLUS-21191, GZLE
+  name        the name to give it
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ## bigmenu

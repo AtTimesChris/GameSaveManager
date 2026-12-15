@@ -119,6 +119,7 @@ class Tray:
     def __init__(self, sm, device, icon_file=None):
         self.sm, self.device, self.icon_file = sm, device, icon_file
         self.stop, self.hwnd, self.tip, self.ready, self.added = False, None, "Game Save Manager watcher", None, False
+        self.games = {}                                     # 15.4.0: name -> game, for the names of games called by their ID
 
     # ---- what a menu line does (tested without Windows)
     def choose(self, number):
@@ -142,7 +143,21 @@ class Tray:
             self.stop = True
 
     def menu_lines(self, last):
-        return [(0, f"Watcher running - {last}"[:120])] + list(self.ITEMS.items())
+        """The watcher's state, the last save changes (15.4.0: which game, when, on which device), then what can be chosen."""
+        return [(0, f"Watcher running - {last}"[:120])] + [(0, line) for line in self.recent()] + list(self.ITEMS.items())
+
+    def recent(self, count=3):
+        """Reads one small file on this PC (load_recent), so the menu opens at once even when the NAS is off."""
+        try:
+            lines = []
+
+            for when, name, device in self.sm.load_recent(self.device)[:count]:
+                shown = self.sm.shown_name(self.games.get(name) or {"Name": name})
+                lines.append(f"    {self.sm.short_stamp(when)}   {shown}   ({'this PC' if device == self.device else device})"[:120].replace("&", "&&"))
+
+            return ["Last save changes:"] + lines if lines else []
+        except Exception:
+            return []
 
     # ---- Windows
     def start(self):
@@ -226,10 +241,12 @@ class Tray:
         u, last = self.u, self.tip.replace("GSM watcher: ", "")
         menu = u.CreatePopupMenu()
 
-        for number, text in self.menu_lines(last):
-            u.AppendMenuW(menu, 1 if number == 0 else 0, number, text)          # MF_GRAYED for the status line
+        lines = self.menu_lines(last)
 
-            if number == 0 or number == 2:
+        for place, (number, text) in enumerate(lines):
+            u.AppendMenuW(menu, 1 if number == 0 else 0, number, text)          # MF_GRAYED for the lines that only tell something
+
+            if number == 2 or number == 0 and (place == 0 or lines[place + 1][0] != 0):
                 u.AppendMenuW(menu, 0x800, 0, None)        # MF_SEPARATOR
 
         point = self.wt.POINT()
@@ -615,6 +632,9 @@ class Watcher:
         if sm.holiday_mode(self.settings, self.platform) or not primary or not sm.reachable(primary):
             return
 
+        if not sm.load_recent(self.device):                 # 15.4.0: the first time: what the NAS knows (later saves are noted as they come)
+            sm.recent_saves(self.config, self.platform)
+
         fetched = 0
         seen = set().union(*self.programs.values()) if self.programs else set()
 
@@ -804,6 +824,7 @@ def run(sm, config, platform, args):
                 break
 
             if tray:
+                tray.games = watcher.games
                 tray.update(watcher.last[6:] if watcher.last[:2].isdigit() else watcher.last)
 
             faults = 0

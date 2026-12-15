@@ -469,6 +469,15 @@ def quiver_fix(ctx):
     return ("ok" if ok else "fail"), f"Added: {json.dumps(entry)[:200] if entry else 'nothing'}.", []
 
 
+@step("13k.6", "gameid: names a PS2 disc code, keeps a name of your own and shows it in the list", area="15.4.0", where="offscreen")
+def game_names(ctx):
+    _, known = gsm(ctx, "gameid", "SLUS-21361")
+    _, saved = gsm(ctx, "gameid", TITLE, "My Ocarina")
+    _, out = gsm(ctx, "gameid")
+    ok = "Devil May Cry 3" in known and "Saved" in saved and (PROG / "GameIDs.json").is_file() and KIRBY in out
+    return ("ok" if ok else "fail"), tail(known + saved, 2), []
+
+
 # ================================================================ on screen: real console window, real keys, a picture
 TEST_SCREEN = os.environ.get("GSM_TEST_SCREEN", "2560x1440")    # the monitor the test windows open on (the user's Gigabyte 1440p)
 
@@ -527,9 +536,9 @@ def close(hwnd):
     user.PostMessageW(hwnd, 0x0010, 0, 0)                   # WM_CLOSE
 
 
-def console_run(ctx, keys, name, settle=2500):
+def console_run(ctx, keys, name, settle=2500, command=""):
     import win_input
-    hwnd = ctx.console(f'"{sys.executable}" -B "{PROG / "savemanager.py"}"', "GSM AutoTester", cwd=PROG)
+    hwnd = ctx.console(f'"{sys.executable}" -B "{PROG / "savemanager.py"}"{command}', "GSM AutoTester", cwd=PROG)
     try:
         place(hwnd)
         ctx.wait(3000)
@@ -559,3 +568,15 @@ def tools_picture(ctx):
 def jump_picture(ctx):
     pic = console_run(ctx, ["a\n", "fak\n"], "13h.3_jump")
     return "needs you", "Look at the picture: the list should be at Fake Game.", [pic]
+
+
+@step("13k.1", "Gaming mode: FULL MENU as lines to choose (picture for you)", area="gaming mode", where="onscreen")
+def full_menu_picture(ctx):
+    pic = console_run(ctx, ["w", "w", "a"], "13k.1_full_menu", command=" bigmenu")
+    return "needs you", "Look at the picture: the normal menu as lines (Sync all, Backup all now, Restore ...), nothing cut off.", [pic]
+
+
+@step("13k.2", "Gaming mode: the on-screen keyboard (picture for you)", area="gaming mode", where="onscreen")
+def keyboard_picture(ctx):
+    pic = console_run(ctx, ["w", "w", "a", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
+    return "needs you", "Look at the picture: the letters in rows, [ ] around one of them, and 'fake' typed behind the >.", [pic]

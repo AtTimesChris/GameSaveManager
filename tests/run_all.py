@@ -10,10 +10,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
 
 def main():
-    os.environ["GSM_SWITCH_GAMES"] = ""                       # 15.3.0: the tests never read the real ROM folders
+    # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
+    os.environ["GSM_SWITCH_GAMES"] = os.pathsep                     # 15.3.0: the tests never read the real ROM folders
+    os.environ["GSM_GAME_LISTS"] = os.pathsep                       # 15.4.0: nor the emulators' own game lists
     temp = Path(tempfile.mkdtemp(prefix="gsm-tests-"))
     master = temp / "program"
     master.mkdir()

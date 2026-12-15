@@ -64,7 +64,13 @@ def human(size):
         size /= 1024
 
 
+ASK = None                             # 15.4.0: set by the gaming-mode menu: questions are answered with the controller
+
+
 def ask(prompt):
+    if ASK is not None:
+        return ASK(prompt)
+
     try:
         return input(prompt)
     except EOFError:

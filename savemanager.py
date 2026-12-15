@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.3.1"
+__version__ = "15.4.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -724,18 +724,23 @@ def safe_name(name):
 # ----------------------------------------------------------------------
 def launched_by_steam():
     """True when Steam started this program (a game launch). Nobody can answer a text prompt then."""
+    if BIG_STATE.get("ask"):                                # 15.4.0: gaming mode answers with the controller
+        return False
+
     return any(name in os.environ for name in ("SteamGameId", "SteamAppId", "SteamOverlayGameId"))
 
 
 def ask(prompt):
     """input() that doesn't crash or hang if there is no keyboard (EOF, or started by Steam)."""
-    if launched_by_steam():
+    if BIG_STATE.get("ask"):                                # 15.4.0: the gaming-mode menu shows the question as a screen of lines
+        answer = BIG_STATE["ask"](prompt)
+    elif launched_by_steam():
         return ""
-
-    try:
-        answer = input(prompt)
-    except EOFError:
-        return ""
+    else:
+        try:
+            answer = input(prompt)
+        except EOFError:
+            return ""
 
     secret = any(word in str(prompt).lower() for word in ("code", "token", "password", "key"))     # 14.8.10
     plog.info("ANSWER   %s -> %r", " ".join(str(prompt).split())[-90:], "(hidden)" if secret and answer else answer)
@@ -1579,6 +1584,9 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
     game = newest_switch_copy(game, platform)
     result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet)
 
+    if result == "backed_up" and not dry_run:
+        note_recent(device_name, game["Name"], device_name)                                 # 15.4.0
+
     if not dry_run and result in ("backed_up", "unchanged") and game.get("SwitchCopies"):
         try:
             keep_copies_in_step(game, settings, platform, device_name, backup_root)
@@ -2087,16 +2095,6 @@ def write_info(game, source, current, differences, game_folder, device_name):
 # ----------------------------------------------------------------------
 # Finding / choosing games
 # ----------------------------------------------------------------------
-# 15.1.0: names to FIND a Switch game by while its backups still carry the title ID. Renaming the game itself would leave its
-# backups (and the other device) behind, so the name is only shown and searched.
-SWITCH_ALSO = {
-    "0400486024DEC000": "Zelda Ocarina of Time (Switch 2)", "04007EF01F8AE000": "Fire Emblem Fortune's Weave",
-    "0400A3A01EE4C000": "Pokemon Pokopia", "01004D300C5AE000": "Kirby and the Forgotten Land",
-    "01001F5010DFA000": "Pokemon Legends Arceus", "01004AD014BF0000": "Sonic Frontiers", "0100646009FBE000": "Dead Cells",
-    "01004A4010FEA000": "Bayonetta 3", "0100052004384000": "Axiom Verge", "01006FE013472000": "Mario Party Superstars",
-    "01003D200BAA2000": "Pokemon Mystery Dungeon Rescue Team DX"}
-
-
 SWITCH_ID = re.compile(r"(?<![0-9A-Fa-f])(0[14][0-9A-Fa-f]{14})(?![0-9A-Fa-f])")
 _SWITCH_NAMES = None
 
@@ -2185,17 +2183,33 @@ def switch_names():
     return names
 
 
-def also_known(game):
-    """The name of a Switch game that is still called by its title ID (15.3.0: from the ROM files too), or ""."""
-    title = str(game.get("SwitchTitleID", "")).upper()
+def game_ids():
+    """15.4.0: gameids.py (which game an ID is, every system in one place)."""
+    if str(SCRIPT_DIR) not in sys.path:
+        sys.path.insert(0, str(SCRIPT_DIR))
 
-    if not title or title not in game["Name"].upper():
+    import gameids
+    return gameids
+
+
+def also_known(game):
+    """The name of a game that is still called by its ID, or "". Only shown and searched: renaming the game itself would leave its
+    backups (and the other device) behind. 15.3.0: from the ROM files too; 15.4.0: PS2, PS1 and GameCube saves too (gameids.py)."""
+    try:
+        ids = game_ids()
+        system, code = ids.id_of(game)
+
+        if not code:
+            return ""
+
+        return ids.name_of(sys.modules[__name__], code)[0] or (switch_names().get(code, "") if system == "switch" else "")
+    except Exception:
         return ""
 
-    try:
-        return SWITCH_ALSO.get(title) or switch_names().get(title, "")
-    except Exception:
-        return SWITCH_ALSO.get(title, "")
+
+def shown_name(game):
+    """15.4.0: 'Dead Cells' for 'Switch - 0100646009FBE000', else the game's own name (short lists: the watcher's icon)."""
+    return also_known(game) or game["Name"]
 
 
 def find_games(games, query):
@@ -3242,7 +3256,7 @@ def prompt_choice(title, message, labels):
     there was no way to ask. Uses the terminal if there is one, otherwise a
     pop-up (kdialog / zenity on the Deck, a Windows message box on the PC).
     """
-    if sys.stdin is not None and sys.stdin.isatty() and not launched_by_steam():
+    if BIG_STATE.get("ask") or (sys.stdin is not None and sys.stdin.isatty() and not launched_by_steam()):
         print()
         print(message)
         print()
@@ -4932,7 +4946,13 @@ def add_game_menu(config, platform):
                 print(f"Could not load findsaves.py from the same folder ({error}).")
                 continue
 
-            findsaves.add_game_wizard()
+            findsaves.ASK = ask if BIG_STATE.get("ask") else None                            # 15.4.0: with the controller
+
+            try:
+                findsaves.add_game_wizard()
+            finally:
+                findsaves.ASK = None
+
             reload_config(config, platform)
         elif choice == "3":
             add_typed_game(config, platform)
@@ -5052,9 +5072,9 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
-                  "categories.py", "switchunify.py"]     # Upgrade warns when a package is missing one of these
+                  "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
 REPLACE_FILES = ["Games.catalogue.json"]
 UPGRADE_BACKUPS = BACKUP_UPGRADES
@@ -5853,6 +5873,8 @@ def do_pull(game, settings, platform, device_name, details):
         return False
 
     set_base(device_name, game["Name"], details["remote_digest"])
+    note_recent(device_name, game["Name"], details.get("device") or "another device",      # 15.4.0
+                read_meta(details["game_folder"]).get("last_backup"))
     return True
 
 
@@ -8194,8 +8216,49 @@ def cmd_log(args, config, platform):
     return 0
 
 
-def cmd_recent(args, config, platform):
-    """Recently backed-up games, read from each game's meta.json (newest first)."""
+RECENT_KEEP = 40
+
+
+def recent_file(device_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-recent.json"
+
+
+def load_recent(device_name):
+    """15.4.0: the last save changes this device knows of, newest first: [(when, game, device that made it)]. Reads one small file
+    here, so the watcher's icon menu never waits for the NAS."""
+    try:
+        data = json.loads(recent_file(device_name).read_text(encoding="utf-8"))
+        return sorted(((str(e["when"]), name, str(e["device"])) for name, e in data.items()), reverse=True)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def short_stamp(when):
+    """'2026-12-15T11:20:05' -> '15/12 11:20'."""
+    try:
+        return datetime.fromisoformat(str(when)).strftime("%d/%m %H:%M")
+    except ValueError:
+        return str(when)[:16]
+
+
+def note_recent(device_name, game_name, by, when=None, rows=None):
+    """15.4.0: remembers a new save (or several: rows of load_recent's kind). Never stops the caller."""
+    try:
+        known = {name: (stamp, device) for stamp, name, device in load_recent(device_name)}
+
+        for stamp, name, device in rows if rows is not None else [(when or datetime.now().isoformat(timespec="seconds"), game_name, by)]:
+            if stamp >= known.get(name, ("",))[0]:
+                known[name] = (stamp, device)
+
+        newest = sorted(known.items(), key=lambda item: item[1][0], reverse=True)[:RECENT_KEEP]
+        write_json_atomic(recent_file(device_name), {name: {"when": stamp, "device": device} for name, (stamp, device) in newest},
+                          ensure_ascii=False)
+    except Exception:
+        plog.debug("recent saves not written", exc_info=True)
+
+
+def recent_saves(config, platform):
+    """Every backed-up game, read from its meta.json: [(name, (when, device, "Main" / "Local"))], newest first."""
     settings = config.get("Settings", {})
     primary, fallback = get_roots(settings, platform)
     found = {}
@@ -8216,7 +8279,17 @@ def cmd_recent(args, config, platform):
             if name not in found or when > found[name][0]:
                 found[name] = (when, meta.get("last_device") or "unknown", where)
 
-    rows = sorted(found.items(), key=lambda item: item[1][0], reverse=True)[:args.count]
+    rows = sorted(found.items(), key=lambda item: item[1][0], reverse=True)
+
+    if rows:
+        note_recent(get_device_name(settings, platform), "", "", rows=[(when, name, device) for name, (when, device, _) in rows[:RECENT_KEEP]])
+
+    return rows
+
+
+def cmd_recent(args, config, platform):
+    """Recently backed-up games, read from each game's meta.json (newest first)."""
+    rows = recent_saves(config, platform)[:args.count]
 
     if not rows:
         print("No backups with a record of when they were made yet.")
@@ -8314,10 +8387,9 @@ TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all
                   ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
 
 
-def tools_menu(config, platform):
-    settings = config.get("Settings", {})
-    device = get_device_name(settings, platform)
-    primary, fallback = get_roots(settings, platform)
+def tools_items(config, platform):
+    """The lines of More tools: [(label, action)]. 15.4.0: a function of its own, because gaming mode shows the same list."""
+    primary, fallback = get_roots(config.get("Settings", {}), platform)
     blank = dict(game=None, skip=[], platform=None, dry_run=False, force_nas=False)
 
     def backup_one():
@@ -8388,6 +8460,14 @@ def tools_menu(config, platform):
 
     items.append(("RomM: link new games and sync every linked save (asks first)",                 # 15.3.1
                   lambda: run_module("romm", config, platform, argparse.Namespace(action="update", game=None, yes=False, all=False, gone=False))))
+    items.append(("Game names by ID (Switch, PS2, PS1, GameCube): list them, give one a name",                   # 15.4.0
+                  lambda: run_module("gameids", config, platform, argparse.Namespace(id=None, name=None, ask=True))))
+    return items
+
+
+def tools_menu(config, platform):
+    device = get_device_name(config.get("Settings", {}), platform)
+    items = tools_items(config, platform)
 
     while True:
         print()
@@ -8704,6 +8784,12 @@ def _pad_reader(queue, stop):
             handle.close()
 
 
+def typed_key(char):
+    """15.4.0: a key of a real keyboard while the on-screen keyboard is open."""
+    special = {"\r": "enter", "\n": "enter", "\x08": "erase", "\x7f": "erase", "\x1b": "escape"}
+    return special.get(char) or (f"char:{char}" if len(char) == 1 and char.isprintable() else None)
+
+
 def _key_reader(queue, stop):
     """Reads the keyboard one key at a time (arrows, Enter, Esc, W/S ...) into the queue."""
     try:
@@ -8719,6 +8805,8 @@ def _key_reader(queue, stop):
 
                 if char in ("\x00", "\xe0"):
                     name = {"H": "up", "P": "down", "K": "left", "M": "right"}.get(msvcrt.getwch())
+                elif BIG_STATE.get("typing"):               # 15.4.0: the on-screen keyboard is open: letters are letters
+                    name = typed_key(char)
                 else:
                     name = KEY_NAMES.get(char.lower() if len(char) == 1 else char)
 
@@ -8745,6 +8833,9 @@ def _key_reader(queue, stop):
                         char += os.read(fd, 2).decode("utf-8", "ignore")
 
                     name = KEY_NAMES.get(char) or KEY_NAMES.get(char.lower())
+
+                    if BIG_STATE.get("typing") and len(char) == 1:
+                        name = typed_key(char)
 
                     if name:
                         queue.put(name)
@@ -8953,7 +9044,13 @@ def big_choose(title, lines, next_key, note="", start=0):
         size = big_screen_size()
         BIG_STATE["drawn"] = size
         width = size[0] - 1 if size else None
-        notes = (textwrap.wrap(note, max(20, width - 4))[:3] if size else [note]) if note else []
+
+        if isinstance(note, list):                          # 15.4.0: printed lines as they are, then the question, whole
+            asked = textwrap.wrap(note[-1], max(20, width - 4))[:4] if size else note[-1:]
+            notes = ([big_cut(line, width - 4) for line in note[:-1]][-max(1, size[1] - 18):] if size else note[:-1]) + asked
+        else:
+            notes = (textwrap.wrap(note, max(20, width - 4))[:3] if size else [note]) if note else []
+
         big_frame(lambda: big_choose_draw(title, lines, notes, size, width, position), size)
 
         room = size[1] - 6 - (len(notes) + 1 if notes else 0) if size else 0
@@ -9083,8 +9180,59 @@ class _BigCapture:
     def text(self):
         return "".join(self.parts).replace("\r", "\n")
 
+    def fresh(self):
+        """15.4.0: what was printed since the last call."""
+        new, self.parts = "".join(self.parts), []
+        return new
+
     def __getattr__(self, name):
         return getattr(self.stream, name)
+
+
+class _BigHold(_BigCapture):
+    """
+    15.4.0: the screen while a normal menu runs in gaming mode. What it prints is held back for half a second: a menu asks its
+    question long before that and is then drawn as lines, so its text never flashes by. Real work that takes longer is shown.
+    """
+    WAIT = 0.5
+
+    def __init__(self, stream, label):
+        super().__init__(stream)
+        self.label, self.held, self.timer, self.lock = label, None, None, threading.Lock()
+
+    def hold(self):
+        self.drop()
+
+        if big_screen_size():
+            self.held, self.timer = [], threading.Timer(self.WAIT, self.release)
+            self.timer.daemon = True
+            self.timer.start()
+
+    def release(self):
+        with self.lock:
+            if self.held is not None:
+                bar = "  " + "=" * 56
+                self.stream.write(f"\x1b[2J\x1b[H{bar}\n   {self.label} ...\n{bar}\n\n" + "".join(self.held))
+                self.stream.flush()
+                self.held = None
+
+    def drop(self):
+        with self.lock:
+            self.held = None
+
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+
+    def write(self, text):
+        with self.lock:
+            self.parts.append(text)
+
+            if self.held is None:
+                return self.stream.write(text)
+
+            self.held.append(text)
+            return len(text)
 
 
 BIG_SUMMARY_WORDS = ("SUMMARY", "Problems", "WARNING", "ERROR", "FAILED", "CONFLICT", "BOTH CHANGED", "GONE HERE",
@@ -9151,12 +9299,372 @@ def restore_version(game, version_path, config, platform):
             f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back).")
 
 
+class BigLeave(KeyboardInterrupt):
+    """15.4.0: B on a question where Enter would DO something: leaves the whole action, as Ctrl+C does in the normal menu."""
+
+
+def big_pager(title, summary, text, next_key):
+    """A page to read. summary: shown first, D-pad down reads everything; None = the text at once (15.4.0). A / B goes on."""
+    import textwrap
+
+    if big_screen_size() is None:                           # not a screen: print it once (tests, logs)
+        print("\n   " + "\n   ".join(["SUMMARY:"] + ["  " + line for line in summary] if summary is not None else text.splitlines()))
+        print("\n   Done.\n\n   A / Enter: back to the menu")
+
+        while next_key() not in ("select", "back"):
+            pass
+
+        return
+
+    top, reading, paused = 0, summary is None, _ProgramLogTee.paused
+    _ProgramLogTee.paused = True                            # 14.8.16: reading a page again is not a new problem
+
+    try:
+        while True:
+            size = big_screen_size() or (80, 24)
+            BIG_STATE["drawn"] = size
+            width, height = max(20, size[0] - 5), max(5, size[1] - 6)
+            lines = []
+
+            for line in (text.splitlines() if reading else ["SUMMARY:", ""] + list(summary)):
+                lines += textwrap.wrap(line, width, replace_whitespace=False, drop_whitespace=False) or [""]
+
+            last = max(0, len(lines) - height)
+            top = min(top, last)
+
+            def draw():
+                big_header(big_cut(title, width))
+
+                for line in lines[top:top + height]:
+                    print("   " + line)
+
+                foot = (f"Up / down: read ({min(len(lines), top + height)} of {len(lines)})   A / B: back" if reading
+                        else "A / B: back      Down: read everything")
+                print(big_cut(f"   {foot}", width))
+
+            big_frame(draw, size)                           # 15.3.1: in one go, no flicker
+            key = next_key()
+
+            if key in ("down", "right"):
+                top = 0 if not reading else min(last, top + height - 1)
+                reading = True
+            elif key in ("up", "left"):
+                reading = summary is None or (reading and top > 0)
+                top = max(0, top - height + 1)
+            elif key in ("select", "back"):
+                return
+    finally:
+        _ProgramLogTee.paused = paused
+
+
+BIG_KEYS = [list("1234567890"), list("qwertyuiop"), list("asdfghjkl'"), list("zxcvbnm,.-"), list(":/\\_@&!()+"),
+            ["SHIFT", "SPACE", "DELETE", "CLEAR", "DONE", "CANCEL"]]
+
+
+def big_type(title, question, next_key, start="", above=()):
+    """
+    15.4.0: an on-screen keyboard: D-pad to move, A types the letter, B deletes the last one (nothing typed = cancel). A real
+    keyboard types too (Enter = done, Esc = cancel). Returns the text, or None when cancelled. Tests may send "type:<text>".
+    """
+    import textwrap
+    text, shift, row, col = str(start or ""), False, 1, 0
+    BIG_STATE["typing"] = True                              # _key_reader then sends letters instead of menu moves
+
+    try:
+        while True:
+            size = big_screen_size()
+            BIG_STATE["drawn"] = size
+            width = (size[0] - 1) if size else None
+
+            def draw():
+                big_header(big_cut(title, width and width - 4))
+                asked = textwrap.wrap(question, max(20, width - 4))[:4] if size else [question]
+
+                for line in [l for l in above if l.strip()][-max(1, size[1] - 22):] if size else above:
+                    print(big_cut(f"   {line}", width))
+
+                for line in asked:
+                    print(f"   {line}")
+
+                shown = text if not width or len(text) <= width - 8 else "..." + text[-(width - 12):]
+                print(f"\n   > {shown}_\n")
+
+                for r, keys in enumerate(BIG_KEYS):
+                    cells = [(k.upper() if shift and len(k) == 1 else k) for k in keys]
+                    print("   " + "".join(f"[{c}]" if (r, n) == (row, col) else f" {c} " for n, c in enumerate(cells)))
+
+                print()
+                print(big_cut("   D-pad: move    A: type it    B: delete (empty: cancel)    a real keyboard works too", width))
+
+            big_frame(draw, size)
+            key = str(next_key())
+
+            if key.startswith("type:"):
+                return key[5:]
+
+            if key.startswith("char:"):
+                text += key[5:]
+            elif key == "enter":
+                return text
+            elif key == "escape":
+                return None
+            elif key in ("erase", "back"):
+                if not text:
+                    return None
+
+                text = text[:-1]
+            elif key in ("up", "down"):
+                old, row = len(BIG_KEYS[row]), (row + (1 if key == "down" else -1)) % len(BIG_KEYS)
+                col = min(len(BIG_KEYS[row]) - 1, col * len(BIG_KEYS[row]) // old)
+            elif key in ("left", "right"):
+                col = (col + (1 if key == "right" else -1)) % len(BIG_KEYS[row])
+            elif key == "select" or key.startswith("pick:"):
+                pressed = key[5:] if key.startswith("pick:") else BIG_KEYS[row][col]
+
+                if pressed == "DONE":
+                    return text
+
+                if pressed == "CANCEL":
+                    return None
+
+                if pressed == "SHIFT":
+                    shift = not shift
+                elif pressed == "SPACE":
+                    text += " "
+                elif pressed == "DELETE":
+                    text = text[:-1]
+                elif pressed == "CLEAR":
+                    text = ""
+                else:
+                    text += pressed.upper() if shift else pressed
+    finally:
+        BIG_STATE["typing"] = False
+
+
+def big_plain(raw):
+    """15.4.0: printed text without screen codes; of a progress line only what stood there last."""
+    raw = re.sub(r"\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[A-Za-z]", "", raw).replace("\r\n", "\n")
+    return re.sub(r"[^\n]*\r", "", raw)
+
+
+SAFE_ENTER = re.compile(r"cancel|skip|back|later|finish|leave|none|nothing|decide|as they are|as it is|\bno\b", re.I)
+BACK_WORDS = re.compile(r"^\W*(cancel|back|quit|none|no\b|nothing|leave|decide later)", re.I)
+TEXT_QUESTIONS = re.compile(r"^(game name|name of|category|label|folder|save folder|part of|program name|path of|new value|type part"
+                            r"|romm address|pairing|watch for|check only)", re.I)
+
+
+def read_question(prompt, text):
+    """
+    15.4.0: makes a typed question answerable with a controller. prompt: what ask() shows; text: what was printed since the last
+    question. Returns {"read": only Enter is wanted, "title", "lines": the printed text without its choices, "options": [(what to
+    answer, line)], "many": several numbers may be chosen, "typing": other text is possible too, "direct": only text is wanted,
+    "start": the line to start on, "back": what B answers, or None = leave the action (Enter would do something and there is no
+    "cancel")}. Anything it does not understand can still be typed.
+    """
+    prompt = " ".join(str(prompt).split())
+    low, printed = prompt.lower(), text.splitlines()
+    lines, options, letters, headed, typable = [], {}, [], "", False
+
+    for number, line in enumerate(printed):
+        bare = line.strip()
+
+        if len(bare) > 3 and not bare.strip("=-"):          # a ruler; the line between two of ==== is the title
+            if bare[0] == "=" and number >= 2 and printed[number - 2].strip().startswith("==="):
+                headed = printed[number - 1].strip()
+                lines = [l for l in lines if l.strip() != headed]
+
+            continue
+
+        choice = re.match(r"^\s{0,6}(\d{1,3})(?:[.)]\s+|\s{2,})(\S.*)$", line)
+        head = re.match(r"^\s*[A-Z][A-Za-z ]+?\s*:\s+(?=[A-Z?]\s)(.*)$", line)      # "Checks    : D Dashboard   K Health check"
+
+        if (choice or re.match(r"^\s{1,4}[A-Z?]\s{2,}\S", line)) and lines and re.fullmatch(r"[A-Z][A-Za-z0-9 ]{1,24}", lines[-1].strip()):
+            lines.pop()                                     # the heading of a group of choices ("Every day", "Pinned")
+
+        if choice:
+            if choice.group(1) == "1" and "1" in options:   # a new list: the one before it was only to read
+                options = {}
+
+            what, *more = re.split(r"\s{4,}(?=[a-z]  \S)", choice.group(2))
+            options[choice.group(1)] = " ".join(what.split())
+            letters += [(extra[0], extra[3:]) for extra in more]                     # "0  no, leave it alone      s  search"
+        elif head and all(re.match(r"^[A-Z?]\s+\S", piece) for piece in re.split(r"\s{3,}", head.group(1).strip())):
+            letters += [(piece[0].lower(), piece[1:].strip()) for piece in re.split(r"\s{3,}", head.group(1).strip())]
+        elif re.match(r"^\s{1,4}[A-Z?]\s{2,}\S", line):     # "  Q  Quit"
+            letters.append((bare[0].lower(), bare[1:].strip()))
+        elif re.match(r"^\s*n next page", line):            # the pages of a game list
+            pieces = re.split(r"\s{3,}", bare)
+            letters += [(piece[0], piece[2:]) for piece in pieces if re.match(r"^\w \w", piece)]
+            typable = True
+        elif options and re.match(r"^\s{6,}\S", line) and not bare.startswith("("):
+            options[list(options)[-1]] += "   " + " ".join(bare.split())             # the second line of a choice
+        else:
+            lines.append(line.rstrip())
+
+    while lines and not lines[-1].strip():
+        lines.pop()
+
+    while lines and not lines[0].strip():
+        lines.pop(0)
+
+    found = {"read": False, "title": headed, "lines": lines, "options": [], "many": False, "typing": False, "direct": False, "start": 0, "back": ""}
+    everything = [line.rstrip() for line in printed if line.strip().strip("=-")]
+    yes_no = re.search(r"\[(y)/(n)\]", prompt, re.I)
+
+    if yes_no:
+        return dict(found, options=[("y", "YES"), ("n", "NO")], start=0 if yes_no.group(1) == "Y" else 1, back="n", lines=everything)
+
+    if "type yes" in low:
+        return dict(found, options=[("YES", "YES, DO IT"), ("", "NO, CANCEL")], start=1, lines=everything)
+
+    said = {}                                               # "N = use the other one   M = keep mine   Enter = decide later"
+
+    for key, what in re.findall(r"(?<![\w'])(Enter|[A-Z]|\d) = (.+?)(?=\s(?:Enter|numbers|[A-Z]|\d) = |\)|:$|$)", prompt):
+        said["" if key == "Enter" else key if key.isdigit() else key.lower()] = what.strip(" ,.(:")
+
+    for match in re.finditer(r"press enter to ([^:,]+)", prompt, re.I):
+        said.setdefault("", match.group(1).strip(" ."))
+
+    for match in re.finditer(r"type ([A-Z]) to ([^:]+)", prompt):
+        said.setdefault(match.group(1).lower(), match.group(2).strip())
+
+    if "press enter" in low and not (set(said) - {""}) and "type" not in low:
+        return dict(found, read=True, lines=printed)
+
+    text_wanted = bool(TEXT_QUESTIONS.search(prompt))
+    rows = [] if text_wanted else list(options.items()) + [(k, w) for k, w in letters if k not in options]
+    rows += [(key, what) for key, what in said.items() if key and key not in dict(rows)]
+
+    if len(letters) > 8:                                    # the main menu: what it can do first, then its pinned and recent games
+        rows.sort(key=lambda row: row[0].isdigit())
+
+    found["many"] = not text_wanted and bool(options) and bool(re.search(r"numbers|comma", low))
+    found["typing"] = not rows or text_wanted or typable or bool(re.search(r"\btype|words|path", low))
+    found["direct"] = found["typing"] and not rows
+
+    if "" in said:
+        rows.append(("", said[""]))
+
+    leave = next((key for key, what in rows if key in ("0", "q", "") and BACK_WORDS.search(what)), None)
+    found["back"] = leave if leave is not None else "" if "" not in said or SAFE_ENTER.search(said[""]) else None
+    found["options"] = rows
+    return found
+
+
+def big_ask(prompt, text, next_key, label):
+    """15.4.0: answers one ask() of the normal menus with the controller: lines to choose, a page to read, or the keyboard."""
+    text = big_plain(text)
+    question = read_question(prompt, text)
+    title, short = (question["title"] or label).upper(), " ".join(str(prompt).split())
+
+    if question["read"]:
+        if text.strip():
+            big_pager(title, None, text.strip("\n"), next_key)
+
+        return ""
+
+    def leave():
+        if question["back"] is None:
+            raise BigLeave()
+
+        return question["back"]
+
+    if question["direct"]:
+        answer = big_type(title, short, next_key, above=question["lines"])
+        return answer if answer is not None else leave()
+
+    places = BIG_STATE.setdefault("places", {})             # a menu that comes back stands where you left it
+    marked, place = [], question["start"]
+
+    if len(question["options"]) > 3 and not question["many"]:
+        place = next((n for n, (_, what) in enumerate(question["options"]) if what == places.get(title)), place)
+
+
+    while True:
+        rows = question["options"]
+        lines, answers = [], []
+
+        if question["many"]:                                # [x] in front of each chosen number; the first line goes on
+            enter = dict(rows).get("", "none")
+            lines.append(f"GO ON with {len(marked)} chosen" if marked else f"GO ON, none chosen  ({enter})")
+            answers.append(("go", None))
+
+            for key, what in rows:
+                if key.isdigit():
+                    lines.append(f"[{'x' if key in marked else ' '}] {what}")
+                    answers.append(("mark", key))
+
+            rows = [(key, what) for key, what in rows if key and not key.isdigit()]
+
+        for key, what in rows:
+            lines.append(what[:1].upper() + what[1:])
+            answers.append(("answer", key))
+
+        if question["typing"]:
+            lines.append("TYPE IT ...")
+            answers.append(("type", None))
+
+        shown = [line for line in question["lines"] if line.strip()]
+
+        if len(shown) > 8:
+            lines.append(f"READ EVERYTHING ABOVE  ({len(shown)} lines)")
+            answers.append(("read", None))
+
+        picked = big_choose(title, lines, next_key, shown[-8:] + [short], place)
+
+        if picked is None:
+            return leave()
+
+        place, (what, key) = picked, answers[picked]
+
+        if what == "answer":
+            places[title] = dict(question["options"])[key]
+
+        if what == "go":
+            return ("," if "comma" in short.lower() else " ").join(marked)
+
+        if what == "answer":
+            return key
+
+        if what == "mark":
+            marked.remove(key) if key in marked else marked.append(key)
+        elif what == "read":
+            big_pager(title, None, "\n".join(question["lines"]), next_key)
+        else:
+            answer = big_type(title, short, next_key)
+
+            if answer is not None:
+                return answer
+
+
+def big_pause(seconds):
+    """15.4.0: time.sleep, but in gaming mode three quick presses of B stop the waiting, as Ctrl+C does in the normal menu (three:
+    a single B may belong to Steam or to the game, which the controller reader cannot tell apart)."""
+    pressed, until, backs = BIG_STATE.get("pressed"), time.time() + seconds, []
+
+    if not pressed:
+        time.sleep(seconds)
+        return
+
+    while time.time() < until:
+        if pressed() == "back":
+            backs = [t for t in backs if time.time() - t < 3] + [time.time()]
+
+            if len(backs) >= 3:
+                raise KeyboardInterrupt
+
+            continue
+
+        time.sleep(0.1)
+
+
 def big_menu(config, platform, keys=None):
     """
     The gaming-mode menu: big lines, moved with the D-pad (or arrows / W S), A or Enter to choose, B or Esc to go
     back. 14.8.16: a short first screen with folders (GAMES, BACK UP AND RESTORE, CHECKS, ROMM, SETTINGS, PROGRAM),
-    so every screen fits the window. Nothing here asks for typed text. keys: an iterator of "up" / "down" / "left" /
-    "right" / "select" / "back" / "pick:<text>" (tests).
+    so every screen fits the window. 15.4.0: MORE TOOLS, SET UP and FULL MENU run the normal menus: their questions become lines to
+    choose (big_ask), and only what needs text opens the on-screen keyboard (big_type). keys: an iterator of "up" / "down" /
+    "left" / "right" / "select" / "back" / "pick:<text>" / "type:<text>" (tests).
     """
     import queue as queue_module
     import textwrap
@@ -9177,71 +9685,81 @@ def big_menu(config, platform, keys=None):
                 except queue_module.Empty:
                     if big_screen_size() != BIG_STATE.get("drawn"):       # 14.8.16: the window changed size
                         return "redraw"
+
+        def pressed():
+            """15.4.0: a key that was pressed while something runs, or None."""
+            try:
+                return events.get_nowait()
+            except queue_module.Empty:
+                return None
+
+        def flush():
+            """15.4.0: forgets the keys pressed while something ran (a game was played meanwhile ...)."""
+            while pressed() is not None:
+                pass
     else:
         keys = iter(keys)
 
         def next_key():
             return next(keys, "back")
 
+        pressed, flush = next_key, lambda: None
+
     blank = dict(game=None, skip=[], platform=None, dry_run=False, force_nas=False)
     NS = argparse.Namespace
-
-    def wait():
-        print("\n   A / Enter: back to the menu")
-
-        while next_key() not in ("select", "back"):
-            pass
 
     def confirm(question):
         return big_choose(question, ["YES", "NO"], next_key, start=1) == 0
 
     def pager(title, summary, text):
-        """The summary on one page; D-pad down reads everything the action printed, A / B goes back."""
-        if big_screen_size() is None:                       # not a screen: print it once (tests, logs)
-            print("\n   " + "\n   ".join(["SUMMARY:"] + ["  " + line for line in summary]))
-            print("\n   Done.")
-            wait()
-            return
+        big_pager(title, summary, text, next_key)
 
-        top, reading, paused = 0, False, _ProgramLogTee.paused
-        _ProgramLogTee.paused = True                        # 14.8.16: reading a page again is not a new problem
+    def pad(label, action):
+        """15.4.0: runs something of the normal menus here: every question it asks is answered with the controller (big_ask)."""
+        plog.info("BIGMENU  %s", label)
+        catch, state = _BigHold(sys.stdout, label), "ok"
+        BIG_STATE["places"] = {}
+        catch.hold()
+        sys.stdout = catch
+
+        def answer(prompt):
+            paused, _ProgramLogTee.paused = _ProgramLogTee.paused, True
+            catch.drop()
+            sys.stdout = catch.stream
+
+            try:
+                flush()
+                return big_ask(prompt, catch.fresh(), next_key, label)
+            finally:
+                catch.hold()
+                sys.stdout, _ProgramLogTee.paused = catch, paused
+
+        BIG_STATE["ask"], BIG_STATE["pressed"] = answer, pressed
 
         try:
-            while True:
-                size = big_screen_size() or (80, 24)
-                BIG_STATE["drawn"] = size
-                width, height = max(20, size[0] - 5), max(5, size[1] - 6)
-                lines = []
+            result = action()
 
-                for line in (text.splitlines() if reading else ["SUMMARY:", ""] + list(summary)):
-                    lines += textwrap.wrap(line, width, replace_whitespace=False, drop_whitespace=False) or [""]
-
-                last = max(0, len(lines) - height)
-                top = min(top, last)
-
-                def draw():
-                    big_header(big_cut(title, width))
-
-                    for line in lines[top:top + height]:
-                        print("   " + line)
-
-                    foot = (f"Up / down: read ({min(len(lines), top + height)} of {len(lines)})   A / B: back" if reading
-                            else "A / B: back      Down: read everything")
-                    print(big_cut(f"   {foot}", width))
-
-                big_frame(draw, size)                       # 15.3.1: in one go, no flicker
-                key = next_key()
-
-                if key in ("down", "right"):
-                    top = 0 if not reading else min(last, top + height - 1)
-                    reading = True
-                elif key in ("up", "left"):
-                    reading = reading and top > 0
-                    top = max(0, top - height + 1)
-                elif key in ("select", "back"):
-                    return
+            if isinstance(result, str):
+                print(f"\n   {result}")
+        except KeyboardInterrupt:                           # BigLeave too
+            state = "left"
+            print("\n   Left: nothing more was done.")
+        except Exception as error:
+            state = "error"
+            plog.exception("BIGMENU  '%s' stopped with an error", label)
+            print(f"\n   That stopped with an error: {error}")
         finally:
-            _ProgramLogTee.paused = paused
+            BIG_STATE["ask"] = BIG_STATE["pressed"] = None
+            catch.drop()
+            sys.stdout = catch.stream
+
+        plog.info("BIGDONE  %s: %s", label, state)
+        rest = big_plain(catch.fresh()).strip("\n")
+        flush()
+
+        if rest.strip():
+            keep_result(label, big_summary(rest), rest)
+            pager(label.upper(), None, rest)
 
     def done(label, action):
         """Runs an action on its own page, keeps what it printed, then shows the summary."""
@@ -9280,7 +9798,11 @@ def big_menu(config, platform, keys=None):
             pass
 
     def act(label, kind, action):
-        """kind "open" = a screen of its own; "do" = run it and show the result."""
+        """kind "open" = a screen of its own; "do" = run it and show the result; "pad" = it may ask things (15.4.0)."""
+        if kind == "pad":
+            pad(label, action)
+            return
+
         if kind == "open":
             plog.info("BIGMENU  %s", label)
             action()
@@ -9370,6 +9892,34 @@ def big_menu(config, platform, keys=None):
         if picked in (0, 1, 2, 3):
             set_flag(device_name, game, "Status", ["Playing", "Finished", "Dropped", ""][picked])
 
+    def compare_versions(game):                             # 15.4.0: game menu 11
+        cmd_versions(NS(game=game["Name"]), config, platform)
+        pair = ask("\nCompare two? Choose two numbers (Enter = back): ").split()
+
+        if len(pair) == 2:
+            cmd_versions(NS(game=game["Name"], compare=pair), config, platform)
+
+    def watch_now(game):                                    # 15.4.0: game menu 1
+        if not process_names(game):
+            return "The program name of this game is not known, so its end cannot be noticed. Use its Steam launch line instead."
+
+        print("Start the game now. Its save is backed up while it runs and once more when it closes.")
+        monitor_game(game, config, platform)
+
+    def category_screen(game):                              # 15.4.0: game menu 8
+        state, title = load_menu_state(device_name), "CATEGORY OF " + game["Name"].upper()
+        known = sorted({c for g in config["Games"] for c in game_categories(g, state)}, key=str.lower)
+        picked = big_choose(title, known + ["A NEW ONE ...", "NONE  (use the platform)", "BACK"], next_key)
+
+        if picked is None or picked == len(known) + 2:
+            return
+
+        text = known[picked] if picked < len(known) else "" if picked == len(known) + 1 else big_type(
+            title, "Category (comma separated):", next_key)
+
+        if text is not None:
+            set_category(device_name, game, text.strip())
+
     def game_screen(game):
         def build():
             state = load_menu_state(device_name)
@@ -9384,8 +9934,14 @@ def big_menu(config, platform, keys=None):
             if game["Name"] in romm_links():
                 items.append(("SYNC WITH ROMM", "do", lambda: run_module("romm", config, platform, NS(
                     action="sync", game=game["Name"], yes=True, all=False, gone=False))))
+            elif romm_links():
+                items.append(("LINK TO A ROM IN ROMM", "pad", lambda: run_module("romm", config, platform, NS(
+                    action="link", game=game["Name"], yes=False, all=False, gone=False))))
 
             return items + [
+                ("LIST THE VERSIONS, COMPARE TWO", "pad", lambda: compare_versions(game)),
+                ("WATCH IT NOW  (backs up while you play)", "pad", lambda: watch_now(game)),
+                (f"CATEGORY: {', '.join(game_categories(game, state)) or '-'}", "open", lambda: category_screen(game)),
                 ("WHERE IS THIS SAVE?  (here, NAS, who wrote it)", "do", lambda: cmd_whereis(NS(game=game["Name"]), config, platform)),
                 ("DETAILS", "do", lambda: show_details(game, settings, platform, device_name, load_menu_state(device_name))),
                 ("PIN OR UNPIN A VERSION  (pinned = never deleted)", "open", lambda: pin_screen(game)),
@@ -9449,10 +10005,47 @@ def big_menu(config, platform, keys=None):
 
         short_list("RECENT GAMES", recent)
 
+    def latest_saves():
+        """15.4.0: which saves changed last, when and on which device (the NAS's records)."""
+        big_header("LATEST SAVE CHANGES ...")
+        by_name = {g["Name"]: g for g in config["Games"]}
+        rows = [(name, when, device) for name, (when, device, _) in recent_saves(config, platform) if name in by_name][:20]
+
+        if not rows:
+            done("LATEST SAVE CHANGES", lambda: "No backups with a record of when they were made yet.")
+            return
+
+        folder("LATEST SAVE CHANGES", lambda: [(f"{short_stamp(when)}  {shown_name(by_name[name])}   (by {device})", "open",
+                                                (lambda g=by_name[name]: game_screen(g))) for name, when, device in rows])
+
+    def marked_games():
+        """15.4.0: pinned games and favourites on one screen."""
+        state, visible, _ = sorted_games()
+        mine = [g for g in visible if game_flag(state, g, "Pinned")]
+        mine += [g for g in visible if game_flag(state, g, "Favourite") and g not in mine]
+
+        if not mine:
+            done("FAVOURITES AND PINNED", lambda: "None yet: open a game and choose ADD TO FAVOURITES or ADD TO PINNED GAMES.")
+            return
+
+        short_list("FAVOURITES AND PINNED", mine)
+
+    def search_games():                                     # 15.4.0: main menu S
+        text = big_type("SEARCH", "Part of the game's name:", next_key)
+
+        if text and text.strip():
+            found = find_games(sorted_games()[1], text)[:40]
+
+            if found:
+                short_list(f"SEARCH: {text.strip().upper()}", found)
+            else:
+                done("SEARCH", lambda: f"No game matched: {text.strip()}")
+
     def games_folder():
         state, visible, hidden = sorted_games()
         marked = lambda key: [g for g in visible if game_flag(state, g, key)]
         return [
+            ("SEARCH BY NAME", "open", search_games),
             (f"ALL GAMES A-Z   ({len(visible)})", "open", lambda: game_list("ALL GAMES", visible)),
             (f"FAVOURITES   ({len(marked('Favourite'))})", "open", lambda: game_list("FAVOURITES", marked("Favourite"))),
             (f"PINNED GAMES   ({len(marked('Pinned'))})", "open", lambda: game_list("PINNED GAMES", marked("Pinned"))),
@@ -9522,17 +10115,44 @@ def big_menu(config, platform, keys=None):
         title, section, key, kind, note = item
         now = settings.get(key, setting_default(note))
 
-        if section or kind == "text" or isinstance(now, dict):
-            return lambda: f"{title}: change this one in desktop mode (menu G) - it needs typing."
+        if section:                                         # 15.4.0: typed with the on-screen keyboard; this device's value only
+            before = str(settings.get(section, {}).get(platform, ""))
+            text = big_type(title.upper(), f"{note}. Now: {before or '-'}", next_key, start=before)
+            value = (text or "").strip().strip('"')
+
+            if not value or value == before:
+                return lambda: f"{title}: not changed."
+
+            def change():
+                if not edit_games_json(lambda data: data.setdefault("Settings", {}).setdefault(section, {}).__setitem__(platform, value)):
+                    return f"{title}: not changed."
+
+                plog.info("BIGMENU  %s set for this device", section)
+                return f"{title} is now {value}. Start the program again for it to take effect."
+
+            return change
+
+        if kind == "text" or isinstance(now, dict):
+            return lambda: f"{title}: it differs per device. FULL MENU > Settings changes it."
 
         if kind == "bool":
             return lambda: save_setting(key, not bool(now), title)
 
         options = list(kind) if isinstance(kind, tuple) else sorted(set(SETTING_STEPS.get(key, [])) | ({now} if isinstance(now, (int, float)) else set()))
-        picked = big_choose(title, [f"{option}{'   (now)' if option == now else ''}" for option in options] + ["BACK"], next_key,
-                            note, options.index(now) if now in options else 0)
+        typed = kind in ("int", "float")                    # 15.4.0: any other number too
+        picked = big_choose(title, [f"{option}{'   (now)' if option == now else ''}" for option in options]
+                            + (["ANOTHER NUMBER ..."] if typed else []) + ["BACK"], next_key, note, options.index(now) if now in options else 0)
 
-        if picked is None or picked == len(options):
+        if typed and picked == len(options):
+            text = (big_type(title.upper(), f"A number, 0 or more ({note}):", next_key) or "").strip()
+
+            if not re.fullmatch(r"\d+" if kind == "int" else r"\d+(\.\d+)?", text):
+                return lambda: f"{title}: not changed."
+
+            value = float(text) if "." in text else int(text)
+            return lambda: save_setting(key, value, title)
+
+        if picked is None or picked >= len(options):
             return None
 
         return lambda: save_setting(key, options[picked], title)
@@ -9621,6 +10241,7 @@ def big_menu(config, platform, keys=None):
             ("DEVICES  (versions and last backups)", "do", lambda: cmd_devices(NS(), config, platform)),
             ("RESTORE DRILL  (check 3 random backups)", "do", lambda: cmd_drill(NS(game=None, count=3), config, platform)),
             ("CHECK THE NAS COPIES  (lists only)", "do", lambda: cmd_repair(NS(fix=False, deep=False), config, platform)),
+            ("KEEP EMULATORS AND RECOMPS IN STEP NOW", "pad", lambda: run_module("instep", config, platform, NS(preview=False, yes=False))),
             ("SPACE USED BY THE BACKUPS", "do", lambda: cmd_space(NS(local=False, top=15, versions=False), config, platform)),
             ("FOLDERS NO GAME USES", "do", lambda: cmd_folders(NS(), config, platform)),
             ("GAMES WITH NO BACKUP FOR A YEAR", "do", lambda: cmd_idle(NS(days=365), config, platform)),
@@ -9634,7 +10255,49 @@ def big_menu(config, platform, keys=None):
             ("WHAT WOULD ROMM SYNC DO?  (changes nothing)", "do", lambda: run("list")),
             ("IS ROMM REACHABLE?", "do", lambda: run("status")),
             switch("RommAutoSync", "RomM sync by itself"),
+            ("LINK NEW GAMES, THEN SYNC  (you confirm matches by name)", "pad", lambda: run_module("romm", config, platform, NS(       # 15.4.0
+                action="update", game=None, yes=False, all=False, gone=False))),
+            ("LINKS WHOSE SAVE IS GONE HERE", "pad", lambda: run_module("romm", config, platform, NS(
+                action="unlink", game=None, yes=False, all=False, gone=True))),
+            ("PAIR WITH ROMM  (address and code)", "pad", lambda: run_module("romm", config, platform, NS(
+                action="pair", game=None, yes=False, all=False, gone=False))),
         ]
+
+    def tools_folder():
+        """15.4.0: More tools, the same list as the normal menu's T, by heading."""
+        items, shown, sections = tools_items(config, platform), set(), []
+
+        for heading, starts in TOOLS_SECTIONS:
+            mine = [(label, action) for label, action in items if label not in shown and any(label.startswith(s) for s in starts)]
+            shown |= {label for label, _ in mine}
+
+            if mine:
+                sections.append((f"{heading.upper()}   ({len(mine)})", "open", (lambda h=heading, m=mine: folder(
+                    "MORE TOOLS: " + h.upper(), lambda: [(label, "pad", action) for label, action in m]))))
+
+        return sections
+
+    def setup_folder():
+        """15.4.0: the 'Set up' letters of the normal menu."""
+        return [
+            ("ADD A GAME", "pad", lambda: add_game_menu(config, platform)),
+            ("GAME NAMES BY ID", "pad", lambda: run_module("gameids", config, platform, NS(id=None, name=None, ask=True))),
+            ("MY IDS  (Steam and others that save paths need)", "pad", lambda: cmd_ids(NS(), config, platform)),
+            ("STEAM LAUNCH LINE OF A GAME", "pad", lambda: cmd_launchoption(NS(game=None), config, platform)),
+            ("NAME EMULATOR FOLDERS", "pad", lambda: cmd_library(NS(), config, platform)),
+        ]
+
+    def full_menu():
+        """15.4.0: the whole normal menu, moved with the controller. B goes back one step; on its first screen it comes back here."""
+        def whole():
+            while True:
+                try:
+                    service_menu(config, platform)
+                    return
+                except BigLeave:
+                    print("Left: nothing more was done.")
+
+        pad("FULL MENU", whole)
 
     def program_folder():
         return [
@@ -9652,10 +10315,13 @@ def big_menu(config, platform, keys=None):
         while True:
             need = needs_you()
             items = [(f"NEEDS YOU   ({len(need)})", "open", lambda: folder("NEEDS YOU", needs_you))] if need else []
-            items += [sync_item, ("RECENT GAMES", "open", recent_games)]
+            items += [sync_item, ("RECENT GAMES", "open", recent_games), ("LATEST SAVE CHANGES", "open", latest_saves),
+                      ("FAVOURITES AND PINNED", "open", marked_games)]
             items += [(name, "open", (lambda n=name, b=build: folder(n.rstrip(" >"), b))) for name, build in (
                 ("GAMES  >", games_folder), ("BACK UP AND RESTORE  >", backup_folder), ("CHECKS  >", checks_folder),
-                ("ROMM  >", romm_folder), ("SETTINGS  >", settings_folder), ("PROGRAM  >", program_folder))]
+                ("ROMM  >", romm_folder), ("MORE TOOLS  >", tools_folder), ("SET UP  >", setup_folder),
+                ("SETTINGS  >", settings_folder), ("PROGRAM  >", program_folder))]
+            items += [("FULL MENU  (everything, with the controller)", "open", full_menu)]
             items += [update_item] if update else []
             notes = []
 
@@ -11078,9 +11744,17 @@ def monitor_game(game, config, platform):
             remaining = max(0, int(next_backup - time.time())) if next_backup else 0
             state_text = "running" if (running and names) else ("waiting for the game to start" if names else "monitoring")
             line = f"{name} | {state_text}" + (f" | next backup in {remaining // 60:02d}:{remaining % 60:02d}" if next_backup else "")
+
+            if BIG_STATE.get("pressed") and not (running and names):                         # 15.4.0
+                line += " | B three times: stop"
+
             sys.stdout.write("\033]0;" + line + "\007\r" + line + "   ")
             sys.stdout.flush()
-            time.sleep(5)
+
+            if running and names:                           # while you play, the buttons belong to the game
+                time.sleep(5)
+            else:
+                big_pause(5)
     except KeyboardInterrupt:
         print()
         log.info("Stopped by the user - taking a final backup.")
@@ -11239,7 +11913,11 @@ def service_menu(config, platform):
                 if choice == "o":
                     import steamsetup
                     action = ask("Steam setup:  1 = set up shortcuts   2 = put a backup file back   "
-                                 "3 = RESET (remove the manager's lines)   4 = RELINK (program was moved)   (Enter = 1): ").strip()
+                                 "3 = RESET (remove the manager's lines)   4 = RELINK (program was moved)   0 = back   (Enter = 1): ").strip()
+
+                    if action == "0":
+                        continue
+
                     steamsetup.run(sys.modules[__name__], config, platform, undo=(action == "2"),
                                    reset=(action == "3"), relink=(action == "4"))
                 else:
@@ -11493,7 +12171,7 @@ def tidy_old_logs(settings, device_name):
 # setting, this device's value is kept and the difference is listed (and logged). Different games, different
 # settings and different IDs changed on each device are all kept - nothing is thrown away.
 SHARED_FOLDER = "_GameSaveManager shared"
-SHARED_FILES = ["Games.json", "MyIDs.json", "Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]
+SHARED_FILES = ["Games.json", "MyIDs.json", "Categories.json", "SwitchTitles.json", "EmulatorTitles.json", "GameIDs.json"]
 LOCAL_ONLY_SETTINGS = {"SharedConfig", "DeviceName", "HolidayMode"}        # Settings keys that never leave this device
 SHARED_BASE = SCRIPT_DIR / "State" / "shared-base"
 SHARED_HISTORY_KEEP = 20                                     # dated NAS copies kept in <shared>/history
@@ -11896,7 +12574,7 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
             elif pick != "t":
                 return ""
 
-        extras = one_sided(mine, nas) if isinstance(mine, dict) else []          # 14.7.6
+        extras = one_sided(mine, nas) if isinstance(mine, dict) and name != "GameIDs.json" else []      # 14.7.6; 15.4.0: names are just joined
 
         if extras:
             if not interactive:
@@ -12046,7 +12724,7 @@ def cmd_share(args, config, platform):
 
 
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
-SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json"]
+SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
 
 
@@ -12294,6 +12972,10 @@ def run():
     p_repair.add_argument("--fix", action="store_true", help="copy the missing files in again where the record matches this device's save")
     p_repair.add_argument("--deep", action="store_true", help="read and check every NAS copy, not only empty ones and old markers (slow)")
     p_repair.set_defaults(func=cmd_repair)
+    p_ids = sub.add_parser("gameid", help="names for games called by their ID (Switch, PS2, PS1, GameCube): list them, look one up, give one a name")
+    p_ids.add_argument("id", nargs="?", help="e.g. 0100646009FBE000, SLUS-21191, GZLE")
+    p_ids.add_argument("name", nargs="?", help="the name to give it")
+    p_ids.set_defaults(func=lambda a, c, p: run_module("gameids", c, p, a))
     sub.add_parser("bigmenu", help="the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode").set_defaults(
         func=lambda a, c, p: big_menu(c, p))
     p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")

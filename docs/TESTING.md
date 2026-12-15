@@ -106,14 +106,17 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__14-47-06__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
     - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__17-08-00__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
     - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-14__23-55-33__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
+    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-15__12-27-18__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
 - [~] 🤖 ✅ **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.* %%t 4.5%%
     - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__14-47-06__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
     - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__17-08-00__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
     - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-14__23-55-33__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
+    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-15__12-27-18__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
 - [~] 🤖 ✅ **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.* %%t 4.6%%
     - 🤖 🖥️ off screen (no picture): Alpha-20261214-144708.zip: 3 file(s), the save is in it.
     - 🤖 🖥️ off screen (no picture): Alpha-20261214-170802.zip: 3 file(s), the save is in it.
     - 🤖 🖥️ off screen (no picture): Alpha-20261214-235538.zip: 3 file(s), the save is in it.
+    - 🤖 🖥️ off screen (no picture): Alpha-20261215-122720.zip: 3 file(s), the save is in it.
 - [~] 🤖 ✅ **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.* %%t 4.7%%
     - 🤖 🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
 - [~] 🤖 ✅ **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.* %%t 4.8%%
@@ -137,6 +140,7 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797259625-2'; after undo: 'alpha before the restore'.
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797268080-2'; after undo: 'alpha before the restore'.
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797292533-2'; after undo: 'alpha before the restore'.
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797337638-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
@@ -146,6 +150,7 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing' (minutes counted: yes; 'Playing': yes).
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 17:09   Playing' (minutes counted: yes; 'Playing': yes).
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-14 23:56   Playing' (minutes counted: yes; 'Playing': yes).
+    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-15 12:28   Playing' (minutes counted: yes; 'Playing': yes).
 - [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC <-> Deck (after the Deck is upgraded, section 13)
@@ -344,6 +349,17 @@ Each step: what to do → *what you should see*.
 - [ ] **13j.2** `Y` Sync all, then `python savemanager.py log --all --count 30` → *"RomM: linked by itself ..." lists many Switch games, PS2 cards (Devil May Cry, Dragon Quest VIII ...) and Twilight Princess; then "RomM auto sync ... sent" for the ones RomM did not have yet.* %%t 13j.2%%
 - [ ] **13j.3** More tools > `RomM: link new games and sync every linked save` → *Says what was linked by itself, lists the name matches (Crash Bandicoot 2, Suikoden II, Vagrant Story ...) for Enter / numbers / Q, then the sync list and asks before sending.* %%t 13j.3%%
 
+### 13k. 15.4.0: the full menu with the controller, names for IDs, the watcher's last saves
+
+Each step: what to do → *what you should see*.
+- [ ] **13k.1** Big Picture or the Deck's gaming mode: FULL MENU, move with the controller, open More tools, then B until you are back → *Every choice is a line, nothing flashes by, B goes back one step.* %%t 13k.1%%
+- [ ] **13k.2** Gaming mode: GAMES > SEARCH BY NAME, type `bal` with the controller, DONE → *The on-screen keyboard types; Balatro is found under its number.* %%t 13k.2%%
+- [ ] **13k.3** Gaming mode: LATEST SAVE CHANGES, then FAVOURITES AND PINNED → *The newest saves with time and device; A opens the game.* %%t 13k.3%%
+- [ ] **13k.4** Gaming mode: ROMM > LINK NEW GAMES, THEN SYNC (or More tools > RomM: link new games) → *It offers Mario Kart World, FEFW ROM for Fire Emblem Fortune's Weave and Crash Tag Team Racing; the rest is listed as not found in RomM.* %%t 13k.4%%
+- [ ] **13k.5** Click the watcher's icon by the clock → *Under the first line: "Last save changes:" and three lines with time, game and device.* %%t 13k.5%%
+- [~] 🤖 ✅ **13k.6** `python savemanager.py gameid SLUS-21361` → *Devil May Cry 3 - Dante's Awakening [Special Edition].* %%t 13k.6%%
+    - 🤖 🖥️ off screen (no picture): SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition]   (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brack
+
 ### 13h. Small things of 15.2.0 (after the install)
 
 Each step: what to do → *what you should see*.
@@ -395,6 +411,7 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 14:48   Playing |        2026-12-14 14:47  PC       1 min
     - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 17:09   Playing |        2026-12-14 17:08  PC       1 min
     - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-14 23:56   Playing |        2026-12-14 23:55  PC       1 min
+    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-15 12:28   Playing |        2026-12-15 12:27  PC       1 min
 - [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
 - [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
 - [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*

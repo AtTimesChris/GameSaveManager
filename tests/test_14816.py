@@ -104,10 +104,10 @@ report("4c the window is opened again once with the better size", started and ca
 code, out = menu(["pick:GAMES  >", "pick:ALL GAMES", "pick:S", "pick:Solo", "pick:ADD TO FAVOURITES", "pick:WHERE IS", "select", "pick:DETAILS", "select", "pick:EXPORT", "select", "back", "back", "back", "back", "back"])
 report("5a favourites, where is this save, details, export", sm.game_flag(sm.load_menu_state("PC"), {"Name": "Solo"}, "Favourite")
        and "Nothing was changed." in out and "Categories" in out and any((d / "Backups").rglob("*.zip")), out[-300:])
-code, out = menu(["pick:SETTINGS", "pick:Versions to keep", "pick:50", "select", "pick:Warn if the other", "select", "pick:This device's name", "select", "back", "back"])
+code, out = menu(["pick:SETTINGS", "pick:Versions to keep", "pick:50", "select", "pick:Warn if the other", "select", "pick:This device's name", "type:PC", "select", "back", "back"])
 now = json.loads((d / "Games.json").read_text())["Settings"]
-report("5b settings: a number, a switch (default on -> off), typing ones point to desktop mode", now.get("VersionCount") == 50 and now.get("PlayingWarning") is False
-       and "needs typing" in out, (now, out[-200:]))
+report("5b settings: a number, a switch (default on -> off), a text one is typed (15.4.0; the same name = not changed)", now.get("VersionCount") == 50 and now.get("PlayingWarning") is False
+       and "not changed" in out, (now, out[-200:]))
 code, out = menu(["pick:CHECKS", "pick:HEALTH", "select", "pick:DASHBOARD", "select", "pick:DEVICES", "select", "pick:FOLDERS", "select", "pick:SPACE", "select", "pick:NO BACKUP FOR", "select",
                   "pick:PROBLEM LINES", "select", "pick:CHECK THE NAS", "select", "back", "pick:PROGRAM", "pick:WHAT'S NEW", "select", "pick:SUPPORT", "select", "back",
                   "pick:BACK UP AND", "pick:RECENT BACKUPS", "select", "pick:PINNED VERSIONS", "select", "pick:SEND WAITING", "select", "back", "back"])

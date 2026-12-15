@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.3.1
+# CLAUDE.md — Game Save Manager 15.4.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -92,6 +92,12 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   (`<Quiver>/Saves/*/quiver-save.json`); a whole AppData / home / Quiver folder is never a save place; changes only via `edit_games_json`.
 - RomM: Sync all links by itself only certain matches (`romm.sure_links`: a Switch title ID, also in RomM's file name; a GameCube code,
   which RomM may keep as hex; a PS2 / PS1 disc code); name matches wait for `romm link --all` or `romm update` (More tools).
+- Gaming mode runs the normal menus too (FULL MENU, MORE TOOLS, SET UP; 15.4.0): every question must go through `ask()` (a module that
+  asks itself needs a hook like `findsaves.ASK`). `read_question` turns the printed choices into lines, so print them as ` 1  text` /
+  ` Q  Quit` and name Enter in the prompt ("Enter = cancel"): B must never start anything. Comparison: `docs/GAMING_MODE.md`.
+- Game IDs (`gameids.py`, 15.4.0): one table for all systems; your names and found ones in `GameIDs.json` (shared, not tracked). Order:
+  yours, built in, the emulators' lists (PCSX2, DuckStation, Dolphin), ROM file names (Switch). Tests set `GSM_GAME_LISTS=""`.
+- The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).
 - Gaming mode draws each screen in one go over the last (`big_frame` / `big_paint`, never a wipe: Big Picture flickered); Windows
   controllers are read through XInput (`_xinput_reader`, ctypes), the Deck's through /dev/input/js*.
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up or commit it.
@@ -106,6 +112,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 | The user's screen tests (a new feature adds its steps here and in `docs/testing_checks.json`) | `docs/TESTING.md` |
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
+| Gaming mode against the normal menu, item by item | `docs/GAMING_MODE.md` |
 | Data flow, backup layout, expansion, upgrade | `docs/ARCHITECTURE.md` |
 | Design evidence; save formats; RomM; the watcher | `docs/DESIGN_NOTES.md`, `docs/SAVE_FORMATS.md`, `docs/ROMM_PLAN.md`, `docs/WATCHER_PLAN.md` |
 | Every save folder on this PC (git-ignored) | `Save folders.md` |

@@ -1,5 +1,27 @@
 GAME SAVE MANAGER - CHANGES
 
+15.4.0
+  NEW     Gaming mode / Big Picture reaches everything the normal menu has, with the controller. FULL MENU runs the normal menu:
+          its numbers and letters become lines to choose, and an on-screen keyboard opens only where text is needed (a real
+          keyboard works too). B never starts anything.
+  NEW     Gaming mode, first screen: LATEST SAVE CHANGES (which game, when, on which device), FAVOURITES AND PINNED, MORE TOOLS
+          (the whole list), SET UP (add a game, names by ID, My IDs, Steam launch line). GAMES: search by name. A game's screen:
+          list and compare versions, watch it now, category, link to a ROM in RomM. ROMM: link new games, pair. SETTINGS: names,
+          folders and any number can be typed.
+  NEW     One table of game IDs for every system (gameids.py): Switch, Switch 2, PS2, PS1 and GameCube saves that are called by
+          their code show the game's name in brackets. PS2, PS1 and GameCube names come from the lists your emulators bring
+          (PCSX2, DuckStation, Dolphin: some 25,000 names), without the internet. Your own names:
+              python savemanager.py gameid 0100646009FBE000 "Dead Cells"      (or More tools > Game names by ID)
+          They are kept in GameIDs.json and shared with your other device. Nothing is renamed.
+  NEW     RomM: a PS2, Switch, Switch 2 or GameCube save whose code RomM does not know is matched by the game's name, and a ROM
+          kept under its initials ("FEFW ROM") too. You confirm these; only a code in RomM links by itself. Saves that cannot be
+          linked are listed by why: not in RomM, no name known, or not one game's save.
+  FIX     RomM: no more weak matches without a word in common ("Sonic Origins" was close to "Ys Origin"), and never one part of a
+          packed ROM (.part1.rar) when the whole game is there.
+  NEW     PC watcher: its icon's menu shows the last three save changes: when, which game, on which device.
+  FIX     Steam setup never closes Steam when the program was started from Big Picture on Windows (as in the Deck's gaming mode).
+  Files changed in 15.4.0: savemanager.py, romm.py, pcwatch.py, findsaves.py, steamsetup.py, gameids.py (new) and this file.
+
 15.3.1
   FIX     Gaming-mode menu in Steam's Big Picture mode on Windows: the screen no longer flickers at every key press (each screen is
           now written in one go over the last, never wiped first), and the controller works (A = choose, B = back, D-pad or left

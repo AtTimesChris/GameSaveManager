@@ -35,6 +35,8 @@ import uuid
 import zipfile
 from pathlib import Path
 
+import gameids
+
 FILE = "RomM.json"
 SLOT = "GameSaveManager"               # the slot name this program's saves use in RomM
 TIMEOUT = 20
@@ -464,17 +466,7 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
 # ---------------------------------------------------------------------------------------------------------------
 PLATFORM_OF_PREFIX = [("DuckStation - ", {"psx"}), ("Dolphin GC", {"ngc"}), ("PS2 - ", {"ps2"}), ("Switch - ", {"switch", "switch-2"})]
 GOOD_MATCH = 0.72                      # below this a suggestion is not offered (link those by hand)
-# GameCube game codes (the four letters after the maker code in a .gci name) of common games. Used only to SUGGEST a ROM,
-# which you confirm in the list. A code not listed here is matched by the ROM's own title ID, or not at all.
-GAMECUBE_CODES = {"GZLE": "The Legend of Zelda: The Wind Waker", "GZLP": "The Legend of Zelda: The Wind Waker",
-                  "GALE": "Super Smash Bros. Melee", "GALP": "Super Smash Bros. Melee", "GM4E": "Mario Kart: Double Dash!!",
-                  "GM4P": "Mario Kart: Double Dash!!", "G4QE": "Super Mario Strikers", "G8ME": "Paper Mario: The Thousand-Year Door",
-                  "GFEE": "Fire Emblem: Path of Radiance", "GMPE": "Mario Party 4", "GSOE": "Sonic Mega Collection",
-                  "GRSE": "Soulcalibur II", "GM2P": "Super Monkey Ball 2", "GM2E": "Super Monkey Ball 2",
-                  "G4SE": "The Legend of Zelda: Four Swords Adventures", "GMSE": "Super Mario Sunshine", "GMSP": "Super Mario Sunshine",
-                  "GM8E": "Metroid Prime", "G2ME": "Metroid Prime 2: Echoes", "GPIE": "Pikmin", "GLME": "Luigi's Mansion",
-                  "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle",
-                  "GKLE": "The Lord of the Rings: The Return of the King"}      # 14.8.6: GKLE is not Pokemon XD (GXXE)
+GAMECUBE_CODES = {code: name for code, name in gameids.NAMES.items() if len(code) == 4}        # 15.4.0: every name is in gameids.py
 
 
 def slot_of(link):
@@ -509,6 +501,9 @@ def title_score(a, b):
 
     def numbers(text):
         return set(re.findall(r"\b(?:\d+|ii|iii|iv|v|vi|vii|viii|ix|x|remastered|remake|hd|zero|beyond)\b", text))
+
+    if ratio < 0.85 and not {x for x in a.split() if len(x) > 2} & set(b.split()):
+        ratio = min(ratio, 0.6)        # 15.4.0: no word in common: "Sonic Origins" is not "Ys Origin"
 
     if numbers(a) != numbers(b):
         ratio = min(ratio, 0.6)        # a sequel, a remake or a numbered entry is a different game
@@ -572,8 +567,41 @@ def card_serial(name):
     return disc_serial(found.group(1)) if found else ""
 
 
+def is_part(rom):
+    """15.4.0: one piece of a packed ROM (...part2.rar) or a stray .metadata file: the whole game is the better choice."""
+    return bool(re.search(r"\.part\d+(\.\w+)?$|\.metadata", str(rom.get("fs_name") or ""), re.I))
+
+
+def initials_of(text):
+    """15.4.0: "Fire Emblem Fortune's Weave" -> 'FEFW' (a ROM may be kept as 'FEFW ROM')."""
+    return "".join(word[0] for word in re.sub(r"[\(\[].*?[\)\]]", " ", str(text or "")).split() if word[0].isalnum()).upper()
+
+
+def best_by_name(words, roms):
+    """15.4.0: (rom, score, by) - the ROM whose title is most like `words`; by "initials" when only those fit."""
+    best, best_key, by = None, (0.0, False), "name"
+
+    for rom in roms:
+        score = max((title_score(words, title) for title in [rom.get("name"), rom.get("fs_name_no_tags"), rom.get("fs_name")]
+                     + list(rom.get("alternative_names") or [])), default=0.0)
+
+        if (score, not is_part(rom)) > best_key:
+            best, best_key = rom, (score, not is_part(rom))
+
+    if best_key[0] < GOOD_MATCH and len(initials_of(words)) >= 3:
+        for rom in sorted(roms, key=is_part):
+            short = re.sub(r"\.part\d+(\.\w+)?$|\.\w{2,4}$", "", str(rom.get("fs_name") or ""))
+            short = re.sub(r"\b(rom|game|switch)\b", "", short, flags=re.I).strip(" -_")
+
+            if short == initials_of(words):
+                return rom, 0.8, "initials"
+
+    return best, best_key[0], by
+
+
 def suggest(game, roms, known=""):
-    """(rom, score, how) - the best ROM for a game, or (None, 0, why). known: 15.3.1, the name of a Switch game called by its ID."""
+    """(rom, score, how) - the best ROM for a game, or (None, 0, why). known: 15.3.1, the name of a Switch game called by its ID
+    (15.4.0: of a PS2 / PS1 card or a GameCube save called by its code too)."""
     name = game["Name"]
     gc_code = re.match(r"^Dolphin GC \w+ - [0-9A-Za-z]{2}-([0-9A-Z]{4})-", name)
     serial = card_serial(name)
@@ -583,8 +611,18 @@ def suggest(game, roms, known=""):
             if disc_serial(rom.get("title_id")) == serial or disc_serial(rom.get("fs_name")) == serial:
                 return rom, 1.0, f"disc code {serial[:4]}-{serial[4:]}"
 
+        code = f"{serial[:4]}-{serial[4:]}"
+
+        if known:                      # 15.4.0: RomM does not know the code of every file: look for the game's name (you confirm it)
+            best, score, _ = best_by_name(known, roms)
+
+            if best is not None and score >= GOOD_MATCH:
+                return best, min(score, 0.99), f"disc code {code} = {known}"
+
+            return None, score, f"disc code {code} = {known}: no ROM with this code or name in RomM"
+
         if name.startswith("PS2 - "):
-            return None, 0.0, f"disc code {serial[:4]}-{serial[4:]}: no ROM with it in RomM"
+            return None, 0.0, f"disc code {code}: no ROM with it in RomM"
 
     if gc_code:                        # a GameCube save names its game code (GZLE = Zelda Wind Waker, USA)
         code = gc_code.group(1)
@@ -594,15 +632,16 @@ def suggest(game, roms, known=""):
                     r"[\[\(]" + code + r"[0-9A-Z]{0,2}[\]\)]", str(rom.get("fs_name") or "").upper()):
                 return rom, 1.0, f"game code {code}"
 
-        title = GAMECUBE_CODES.get(code)
+        title = known or GAMECUBE_CODES.get(code)
 
         if title:
-            best = max(roms, key=lambda rom: title_score(title, rom.get("name")), default=None)
+            best, score, _ = best_by_name(title, roms)
 
-            if best is not None and title_score(title, best.get("name")) >= GOOD_MATCH:
-                return best, title_score(title, best.get("name")), f"game code {code} = {title}"
+            if best is not None and score >= GOOD_MATCH:
+                other = re.fullmatch(r"[0-9A-Z]{4}", gc_code_of(best)) and gc_code_of(best) != code       # 15.4.0: another region's
+                return best, min(score, 0.99) if other else score, f"game code {code} = {title}"
 
-        return None, 0.0, f"game code {code}: no matching ROM found"
+        return None, 0.0, f"game code {code}{f' = {title}' if title else ''}: no matching ROM found"
 
     title_id = str(game.get("SwitchTitleID") or "").upper()
 
@@ -620,27 +659,41 @@ def suggest(game, roms, known=""):
     if re.fullmatch(r"[A-Z]{4}-\d{5}", words) or "shared_card" in words.lower():
         return None, 0.0, "the card is named by a disc code, not a title"
 
-    best, best_score = None, 0.0
+    best, best_score, by = best_by_name(words, roms)
 
-    for rom in roms:
-        for title in [rom.get("name"), rom.get("fs_name_no_tags"), rom.get("fs_name")] + list(rom.get("alternative_names") or []):
-            score = title_score(words, title)
-
-            if score > best_score:
-                best, best_score = rom, score
+    if by == "initials":
+        return best, best_score, f"initials of {words}"
 
     if best is None or best_score < GOOD_MATCH:
-        return None, best_score, "no ROM with a close enough name"
+        if title_id and not known and title_id in name.upper():
+            return None, best_score, f'no name known for this ID. Give it one:  python savemanager.py gameid {title_id} "<name>"'
+
+        return None, best_score, f"{known}: no ROM with this ID or name in RomM" if known else "no ROM with a close enough name"
 
     return best, best_score, "name"
 
 
 def known_name(sm, game):
-    """15.3.1: the name in brackets of a Switch game called by its title ID (searched in RomM by that name), or ""."""
+    """15.3.1: the name in brackets of a game called by its ID (searched in RomM by that name), or ""."""
     try:
         return sm.also_known(game) if hasattr(sm, "also_known") else ""
     except Exception:
         return ""
+
+
+def print_missed(missed):
+    """15.4.0: the saves without a suggestion, by what the matter is: not in RomM, no name known, or not one game's save."""
+    shared = [m for m in missed if re.search(r"shared_card|DATA-SYSTEM|other saves", m[0], re.I)]
+    nameless = [m for m in missed if m not in shared and "no name known" in m[1]]
+    absent = [m for m in missed if m not in shared and m not in nameless]
+
+    for rows, text in ((absent, "not found in RomM (add the ROM there, or link by hand with  romm link \"<game>\")"),
+                       (nameless, "called by an ID no name is known for"), (shared, "not the save of one game, so never linked")):
+        if rows:
+            print(f"\n{len(rows)} save(s) {text}:")
+
+            for name, why in rows:
+                print(f"      {name}" + ("" if rows is shared else f"  ({why})"))
 
 
 def link_all(sm, api, data, config, settings, platform, wanted=""):
@@ -690,24 +743,18 @@ def link_all(sm, api, data, config, settings, platform, wanted=""):
             missed.append((game["Name"], how))
 
     if not offers:
-        print("No good suggestion was found." + ("" if not missed else " Link these by hand (romm link):"))
-
-        for name, why in missed:
-            print(f"   {name}  ({why})")
-
+        print("No good suggestion was found.")
+        print_missed(missed)
         return 0
 
     print("\nSuggested links (game on this device  ->  ROM in RomM):")
 
     for number, (game, path, rom, score, how) in enumerate(offers, start=1):
-        print(f" {number:>3}  {game['Name']}\n        ->  {rom.get('name')}   [{rom.get('platform_display_name') or rom.get('platform_slug')}]"
+        called = known_name(sm, game)
+        print(f" {number:>3}  {game['Name']}{f'  ({called})' if called else ''}\n        ->  {rom.get('name')}   [{rom.get('platform_display_name') or rom.get('platform_slug')}]"
               f"   ({how}{'' if how != 'name' else f', {int(score * 100)}% alike'})")
 
-    if missed:
-        print(f"\nNo good suggestion for {len(missed)} game(s) (link them by hand with  romm link \"<game>\"):")
-
-        for name, why in missed:
-            print(f"      {name}  ({why})")
+    print_missed(missed)
 
     answer = sm.ask(f"\nEnter = link all {len(offers)}   numbers = leave those out (e.g. 3 7)   Q = cancel: ").strip().lower()
 

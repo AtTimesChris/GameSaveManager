@@ -85,7 +85,7 @@ try:
            "->  Parasite Eve   [" in text and "Parasite Eve II" not in text and "Metal Gear Solid: VR Missions" in text
            and "game code GALE = Super Smash Bros. Melee" in text and "Gale of Darkness" not in text and text.count("The Legend of Zelda: The Wind Waker") >= 2, text)
     report("3b not offered (listed to link by hand): disc-code card, unknown code, Metroid Prime Remastered; PC games left out quietly",
-           "SLUS-01235_1  (the card is named by a disc code" in text and "GKLE: no matching ROM" in text and "Switch - Metroid Prime Remastered  (no ROM" in text
+           "SLUS-01235_1  (the card is named by a disc code" in text and "GKLE = The Lord of the Rings: The Return of the King: no matching ROM" in text and "Switch - Metroid Prime Remastered  (no ROM" in text
            and "Far Cry" not in text and "Castlevania" not in text, text)
     offered = [l for l in text.splitlines() if l.strip()[:3].strip().isdigit()]
     leave = next(i for i, l in enumerate(offered, start=1) if "99-GZLE" in l)

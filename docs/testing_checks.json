@@ -113,5 +113,11 @@
 {"id": "13i.5", "where": "PC", "say": "Sync all links certain RomM matches by itself", "see": "RomM: linked by itself|could be linked by their name", "after": "15.3.0"},
 {"id": "13j.1", "where": "PC", "say": "Big Picture: no flicker, the controller moves the gaming menu", "ask": "In Big Picture, does the gaming menu stay still when you move, and do the D-pad / stick, A and B work?", "topic": "Big Picture"},
 {"id": "13j.2", "where": "PC", "say": "Sync all links the certain RomM matches (Switch, PS2, GameCube)", "see": "RomM: linked by itself", "after": "15.3.1"},
-{"id": "13j.3", "where": "PC", "say": "More tools: RomM link new games and sync", "see": "TOOLS +RomM: link new games", "after": "15.3.1"}
+{"id": "13j.3", "where": "PC", "say": "More tools: RomM link new games and sync", "see": "TOOLS +RomM: link new games", "after": "15.3.1"},
+{"id": "13k.1", "where": "PC", "say": "Gaming mode: FULL MENU with the controller", "ask": "In FULL MENU, is every choice a line, does nothing flash by, and does B go back one step?", "topic": "Big Picture"},
+{"id": "13k.2", "where": "PC", "say": "Gaming mode: search with the on-screen keyboard", "ask": "Does the on-screen keyboard type with the controller, and is the game found?", "topic": "Big Picture"},
+{"id": "13k.3", "where": "PC", "say": "Gaming mode: latest save changes, favourites and pinned", "see": "BIGMENU +LATEST SAVE CHANGES", "after": "15.4.0"},
+{"id": "13k.4", "where": "PC", "say": "RomM: Mario Kart World, FEFW ROM and Crash Tag Team Racing are offered", "ask": "Did RomM offer Mario Kart World, FEFW ROM and Crash Tag Team Racing for the right saves?", "topic": "RomM"},
+{"id": "13k.5", "where": "PC", "say": "The watcher's icon shows the last three saves", "ask": "Does the watcher's icon menu show the last three save changes with time, game and device?", "topic": "Watcher"},
+{"id": "13k.6", "where": "PC", "say": "gameid names a PS2 disc code", "see": "command: gameid", "after": "15.4.0"}
 ]

@@ -198,9 +198,10 @@ def logged_in_account(paths):
 
 
 def in_gaming_mode(platform):
-    """Linux: gaming mode runs Steam with -gamepadui. Closing Steam there would end the session."""
+    """Linux: gaming mode runs Steam with -gamepadui. Closing Steam there would end the session. 15.4.0: the same when this program
+    was started from Big Picture on Windows."""
     if platform == "Windows":
-        return False
+        return "1" in (os.environ.get("SteamTenfoot"), os.environ.get("SteamGamepadUI"))
 
     try:
         out = subprocess.run(["pgrep", "-af", "steam"], capture_output=True, text=True, timeout=10).stdout
