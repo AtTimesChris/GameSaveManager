@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.4.3
+# CLAUDE.md — Game Save Manager 15.5.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -63,7 +63,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - `savemanager.py` (~12,000 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam launch wrapper,
   upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py` receive the
   main module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
-- Program files are flat (no sub folders): the installer copies them and cannot make folders. A new program file goes in
+- Program files are flat (no sub folders; the Deck's older installer would skip them, and the Steam shortcuts and the watcher point at the root): the installer copies them and cannot make folders. A new program file goes in
   `PROGRAM_FILES` and in `FILES` in `tests/run_all.py`. Pictures live base64-encoded in `artwork.py`, unpacked into `art/`.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
@@ -100,6 +100,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   ` Q  Quit` and name Enter in the prompt ("Enter = cancel"): B must never start anything. Comparison: `docs/GAMING_MODE.md`.
 - Game IDs (`gameids.py`, 15.4.0): one table for all systems; your names and found ones in `GameIDs.json` (shared, not tracked). Order:
   yours, built in, the emulators' lists (PCSX2, DuckStation, Dolphin), ROM file names (Switch). Tests set `GSM_GAME_LISTS=""`.
+- Furthest save (`saveread.py`, 15.5.0): readers get {relative name: Path} and return facts; `judge` calls a copy furthest only when nothing in it is
+  lower than elsewhere (never a date or size); general rules are `guess` ("probably"); `odd` names copies of another game. Comparing only reads;
+  `use_copy` goes through `restore_version` / `instep.choose`. Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
+- RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).
 - Gaming mode draws each screen in one go over the last (`big_frame` / `big_paint`, never a wipe: Big Picture flickered); Windows
   controllers are read through XInput (`_xinput_reader`, ctypes), the Deck's through /dev/input/js*.

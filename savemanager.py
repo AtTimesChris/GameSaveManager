@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.4.3"
+__version__ = "15.5.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1947,6 +1947,16 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         return "unchanged"
 
     log.info("Changes detected: %d file(s)", len(differences))
+
+    try:                                                    # 15.5.0: a backup that does not fit is not started (a half one helps nobody)
+        needed, free = sum(p.stat().st_size for p in source_files.values()), shutil.disk_usage(backup_root).free
+    except OSError:
+        needed, free = 0, 1
+
+    if needed and needed + BACKUP_SPARE_BYTES > free:
+        log.error("NOT ENOUGH ROOM for the backup of %s: %s needed, %s free on %s. Nothing was changed there.", name, human_size(needed),
+                  human_size(free), backup_root)
+        return "refused"
     log.info("  Game save (this device): %s", source)
     log.info("  Backup (Current)       : %s", current)
 
@@ -2399,13 +2409,50 @@ def collect_restore_points(game, roots):
     return found
 
 
-def print_points(points):
+def compare_lines(game, left, right, titles):
+    """15.5.0: two copies of a save next to each other (saveread.side_by_side), as lines. [] when that cannot be done: it only helps
+    you choose and never stops a restore or a choice."""
+    try:
+        import saveread
+        return saveread.side_by_side(sys.modules[__name__], left, right, titles, game)
+    except Exception as error:
+        plog.info("COMPARE  %s: not shown (%s: %s)", game.get("Name"), error.__class__.__name__, error)
+        return []
+
+
+def how_far(game, points, seconds=6):
+    """15.5.0: {number of the restore point: 'Hearts 11, Place ...'} for what can be read within a few seconds."""
+    found, until = {}, time.time() + seconds
+
+    try:
+        import saveread
+
+        for number, point in enumerate(points):
+            if time.time() > until:
+                break
+
+            reading = saveread.read_game(sys.modules[__name__], game, list_files(Path(point["path"]), [], []))
+
+            if reading:
+                found[number] = saveread.short(reading, 70)
+            elif not found and number >= 2:                 # this game cannot be read
+                break
+    except Exception as error:
+        plog.info("COMPARE  %s: progress not read (%s)", game.get("Name"), error.__class__.__name__)
+
+    return found
+
+
+def print_points(points, far=None):
     print()
     print(f"{'#':>3}  {'Device':<12} {'Type':<12} {'Newest save file':<17} {'Backed up':<17} {'Files':>5} {'Size':>9}  Where")
 
     for number, p in enumerate(points, start=1):
         print(f"{number:>3}  {p['device']:<12} {p['kind']:<12} {format_time(p['saved']):<17} "
               f"{format_time(p['taken']):<17} {p['count']:>5} {human_size(p['size']):>9}  {p['where']}")
+
+        if far and number - 1 in far:                       # 15.5.0: what the save itself says
+            print(f"       how far: {far[number - 1]}")
 
 
 def describe_restore(restore_files, dest_files):
@@ -2444,6 +2491,7 @@ def describe_restore(restore_files, dest_files):
     return changes
 
 
+BACKUP_SPARE_BYTES = 20 * 1024 * 1024      # 15.5.0: and after a backup
 RESTORE_SPARE_BYTES = 50 * 1024 * 1024     # 14.8.8: room left over after a restore
 
 
@@ -2681,7 +2729,7 @@ def cmd_restore(args, config, platform):
     print()
     print(f"Restore: {game['Name']}")
     print(f"Original save location on this device: {source}")
-    print_points(points)
+    print_points(points, how_far(game, points))
     print()
     choice = ask("Choose restore point (0 = cancel): ").strip()
 
@@ -2704,31 +2752,25 @@ def cmd_restore(args, config, platform):
         return 0
 
     print()
-    print("=" * 60)
-    print(" What would change: FROM the backup you picked  ->  TO the game save on this device")
-    print("=" * 60)
+
+    for line in compare_lines(game, restore_files, dest_files, (f"Backup from {point['device']}", "Your save here now")):      # 15.5.0
+        print(line)
+
+    print("\n  What a restore does to your save (backup -> this device):")
 
     shown = 0
 
     for change in changes:
         flog.info("%s %s", change["action"], change["file"])
 
-        if shown >= 40:
+        if shown >= 20:
             continue
 
-        shown += 1
-        label = {"ADD": "COPY INTO GAME SAVE (new file)", "REPLACE": "REPLACE IN GAME SAVE",
-                 "REMOVE": "DELETE FROM GAME SAVE (only in game save)"}[change["action"]]
-        print(f"\n{label}\n    {change['file']}")
-
-        if change["restore"]:
-            print(f"    from backup   : {human_size(change['restore'].st_size):>9}   "
-                  f"modified {format_time(change['restore'].st_mtime)}")
-
-        if change["current"]:
-            print(f"    in game save  : {human_size(change['current'].st_size):>9}   "
-                  f"modified {format_time(change['current'].st_mtime)}"
-                  + (f"   <- {change['note']}" if change["note"] else ""))
+        shown += 1                                          # 15.5.0: one line for each file (the rest is in the log)
+        label = {"ADD": "add", "REPLACE": "replace", "REMOVE": "only here"}[change["action"]]
+        name = change["file"] if len(change["file"]) <= 38 else "..." + change["file"][-35:]
+        sizes = [f"{format_time(side.st_mtime)}" if side else "-" for side in (change["restore"], change["current"])]
+        print(f"    {label:<10}{name:<39}{sizes[0]} -> {sizes[1]}" + ("  <- yours is NEWER" if change["note"] == "game save is NEWER" else ""))
 
     if len(changes) > shown:
         print(f"\n...and {len(changes) - shown} more (full list in the log: {log_file})")
@@ -5096,12 +5138,41 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
 REPLACE_FILES = ["Games.catalogue.json"]
 UPGRADE_BACKUPS = BACKUP_UPGRADES
+
+
+def package_code(path):
+    """15.5.0: a short code of a package. The NAS copy of an upgrade is only the real one when both devices show the same code."""
+    try:
+        text = file_sha(path).upper()
+        return "-".join(text[i:i + 4] for i in (0, 4, 8))
+    except OSError:
+        return "?"
+
+
+def file_sha(path):
+    sha = hashlib.sha256()
+
+    with open(path, "rb") as f:
+        for part in iter(lambda: f.read(1024 * 1024), b""):
+            sha.update(part)
+
+    return sha.hexdigest()
+
+
+def cmd_version(args, config, platform):
+    print("Game Save Manager", __version__)
+    package = BACKUP_DIR / "Packages" / f"GameSaveManager-v{__version__}.zip"
+
+    if package.is_file():                                   # 15.5.0
+        print(f"Package code: {package_code(package)}   (Upgrade shows the same code on your other device when its package is this one)")
+
+    return 0
 
 
 def package_program_files(new_dir):
@@ -5606,6 +5677,10 @@ def cmd_upgrade(args, config, platform):
         return 1
 
     source = Path(source)
+
+    if source.is_file():                                    # 15.5.0: to compare with the device that made the package
+        print(f"Package code: {package_code(source)}   (on the PC that made it:  python savemanager.py version  shows the same code)")
+
     work = Path(tempfile.mkdtemp(prefix="gsm-upgrade-"))
     import atexit
     atexit.register(shutil.rmtree, work, True)              # 14.8.10: was left in the temp folder after every upgrade
@@ -6531,6 +6606,8 @@ def choose_conflicts(config, platform, names=None, choose=None):
 
     def ask_letters(game, details):
         print("\n  " + conflict_text(game, details, device_name))
+        print("\n" + "\n".join(compare_lines(game, details.get("remote_files", {}), details.get("local_files", {}),      # 15.5.0
+                                             (f"N: from {details.get('device')}", "M: mine, this device"))) + "\n")
         pick = ask(f"  N = use the save from {details.get('device')} (yours goes to Versions)   M = keep mine   "
                    f"Enter = later: ").strip().lower()
         return {"n": "nas", "m": "mine"}.get(pick)
@@ -7545,6 +7622,9 @@ def cmd_bundle(args, config, platform):
         if user and len(user) > 2:
             text = re.sub(re.escape(user), "<user>", text, flags=re.IGNORECASE)
 
+        text = re.sub(r"(?i)(https?://)[^/\s\"']+", r"\1<server>", text)                   # 15.5.0: host names (RomM) and Steam ids too
+        text = re.sub(r"\b7656119\d{10}\b|(?<=userdata/)\d{4,12}|(?<=userdata\\)\d{4,12}", "<steam id>", text)
+        text = re.sub(r"(?<=userdata\\\\)\d{4,12}", "<steam id>", text)
         text = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>", text)
         return re.sub(r"(\\\\\\\\|//)[A-Za-z0-9_.-]+(?=[\\\\/])", r"\1<server>", text)
 
@@ -8405,7 +8485,7 @@ def run_module(module_name, config, platform, args):
 
 
 TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher")),
-                  ("Restore and history", ("Restore", "Recently", "List games")),
+                  ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
                   ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
@@ -8486,6 +8566,10 @@ def tools_items(config, platform):
                   lambda: run_module("romm", config, platform, argparse.Namespace(action="update", game=None, yes=False, all=False, gone=False))))
     items.append(("Game names by ID (Switch, PS2, PS1, GameCube): list them, give one a name",                   # 15.4.0
                   lambda: run_module("gameids", config, platform, argparse.Namespace(id=None, name=None, ask=True))))
+    items.append(("Furthest save: compare all copies of every game (changes nothing)",                            # 15.5.0
+                  lambda: run_module("saveread", config, platform, argparse.Namespace(game=None))))
+    items.append(("Furthest save of one game: compare all its copies, choose one",
+                  lambda: run_module("saveread", config, platform, argparse.Namespace(game=None, ask=True))))
     return items
 
 
@@ -9868,7 +9952,8 @@ def big_menu(config, platform, keys=None):
     def pick_side(game, details):
         picked = big_choose("CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
                                                          "KEEP THIS DEVICE'S SAVE  (it is sent at the next sync)", "DECIDE LATER"],
-                            next_key, conflict_text(game, details, device_name))
+                            next_key, compare_lines(game, details.get("remote_files", {}), details.get("local_files", {}),
+                                                    (f"From {details.get('device')}", "This device")) or conflict_text(game, details, device_name))
         return {0: "nas", 1: "mine"}.get(picked)
 
     def pick_version(game, title):
@@ -9888,7 +9973,16 @@ def big_menu(config, platform, keys=None):
         """14.8.9: pick one kept version and restore it (the save you have is kept first as a Pre-restore snapshot)."""
         found = pick_version(game, "RESTORE")
 
-        if found and confirm(f"RESTORE THE VERSION FROM {format_time(version_time(found[1]['path']))}? (your save is kept first)"):
+        if not found:
+            return
+
+        save_set = get_save_set(game, settings, platform)   # 15.5.0: both saves next to each other before you say yes
+        mine = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+        kept = {k: v for k, v in list_files(Path(found[1]["path"]), [], []).items() if Path(k).name != PIN_FILE}
+        lines = compare_lines(game, kept, mine, ("The old version", "Your save now"))
+
+        if big_choose(f"RESTORE THE VERSION FROM {format_time(version_time(found[1]['path']))}? (your save is kept first)",
+                      ["YES", "NO"], next_key, lines, start=1) == 0:
             done("RESTORE A VERSION", lambda: restore_version(game, found[1]["path"], config, platform))
 
     def pin_screen(game):
@@ -10094,7 +10188,8 @@ def big_menu(config, platform, keys=None):
     def pick_step(name, entry):
         import instep
         copies = list(entry.get("copies") or {})
-        picked = big_choose(name.upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key)
+        lines = instep.comparison(sys.modules[__name__], settings, platform, name)
+        picked = big_choose(name.upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
         return ("Left for later." if picked is None or picked >= len(copies)
                 else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
 
@@ -13000,6 +13095,10 @@ def run():
     p_ids.add_argument("id", nargs="?", help="e.g. 0100646009FBE000, SLUS-21191, GZLE")
     p_ids.add_argument("name", nargs="?", help="the name to give it")
     p_ids.set_defaults(func=lambda a, c, p: run_module("gameids", c, p, a))
+    p_far = sub.add_parser("furthest", help="which copy of a save is furthest: all games (changes nothing), or one game and choose")
+    p_far.add_argument("game", nargs="?")
+    p_far.add_argument("--look", action="store_true", help="only show, do not ask")
+    p_far.set_defaults(func=lambda a, c, p: run_module("saveread", c, p, a))
     sub.add_parser("bigmenu", help="the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode").set_defaults(
         func=lambda a, c, p: big_menu(c, p))
     p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
@@ -13061,7 +13160,7 @@ def run():
 
     sub.add_parser("settings", help="change settings from a menu").set_defaults(func=cmd_settings)
     sub.add_parser("library", help="name the games found in per-game emulator folders").set_defaults(func=cmd_library)
-    sub.add_parser("version", help="show the version").set_defaults(func=lambda a, c, p: print("Game Save Manager", __version__) or 0)
+    sub.add_parser("version", help="show the version").set_defaults(func=cmd_version)
 
     p_steam = sub.add_parser("steamsetup", help="put the launch options into your non-Steam shortcuts (closes and reopens Steam)")
     p_steam.add_argument("--yes", action="store_true", help="do not ask for confirmation")

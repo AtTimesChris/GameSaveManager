@@ -10,7 +10,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Scripts and the Deck use the exit code to know if something needs you; a wrong code hides a problem.
 - **Should happen:** A line 'Problems: N', and exit code 1 when N is above 0, else 0.
 - **Happened:** Problems: 6, exit code 1 (as it should).
-- **How and when:** off screen, 0.4 s; 2026-12-15 12:27
+- **How and when:** off screen, 0.4 s; 2026-12-16 01:38
 
 ## 4.3 - PASSED
 
@@ -18,31 +18,31 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Before a restore you must be able to see what differs, or you may restore the wrong one.
 - **Should happen:** Both versions are read and the differences are listed under Added / Removed / Changed / The same.
 - **Happened:** 2 versions; the comparison printed: Added, Removed, Changed, The same.
-- **How and when:** off screen, 2.2 s; 2026-12-15 12:27
+- **How and when:** off screen, 2.3 s; 2026-12-16 01:38
 
 ## 4.4 - PASSED
 
 - **Tested:** Game menu 10: pin a version with a label, then pick it again.
 - **Why:** A pinned version is never tidied away; pinning that does not stick would lose a save you meant to keep.
 - **Should happen:** The version shows its label after pinning, and no pin after picking it again.
-- **Happened:** Pinned with its label: yes; picked again: unpinned. NAS Alpha / 2026-12-15__12-27-18__PC [test pin] | 1 pinned version(s). Pin or unpin one: game menu, Versions.
-- **How and when:** off screen, 1.1 s; 2026-12-15 12:27
+- **Happened:** Pinned with its label: yes; picked again: unpinned. NAS Alpha / 2026-12-16__01-38-40__PC [test pin] | 1 pinned version(s). Pin or unpin one: game menu, Versions.
+- **How and when:** off screen, 1.1 s; 2026-12-16 01:38
 
 ## 4.5 - PASSED
 
 - **Tested:** `versions --extract`: copy one old version into an empty folder.
 - **Why:** Looking into an old save must not touch the save you play with.
 - **Should happen:** The files arrive in the empty folder; the real save is the same as before.
-- **Happened:** Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-15__12-27-18__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\temp\extract. Your save and the backups were not touched.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:27
+- **Happened:** Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-16__01-38-40__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\temp\extract. Your save and the backups were not touched.
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:38
 
 ## 4.6 - PASSED
 
 - **Tested:** Game menu 12: export a save to a zip.
 - **Why:** The zip is for moving or keeping a save elsewhere, so the save must really be in it.
 - **Should happen:** One new zip in Backups\Exports with the save file inside.
-- **Happened:** Alpha-20261215-122720.zip: 3 file(s), the save is in it.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:27
+- **Happened:** Alpha-20261216-013842.zip: 3 file(s), the save is in it.
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:38
 
 ## 4.7 - PASSED
 
@@ -50,7 +50,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** It is the one screen to judge whether a game is safely backed up.
 - **Should happen:** Play time, status and the last backup on the NAS and locally are all shown.
 - **Happened:** Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:27
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:38
 
 ## 4.8 - PASSED
 
@@ -58,23 +58,23 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** A status that cannot be undone would keep a game in the wrong list.
 - **Should happen:** Finished is shown after the first step, the automatic status after the second.
 - **Happened:** After F Details says Finished: yes; after A it is automatic again: yes.
-- **How and when:** off screen, 1.1 s; 2026-12-15 12:27
+- **How and when:** off screen, 1.2 s; 2026-12-16 01:38
 
 ## 6.3 - PASSED
 
 - **Tested:** Game menu 3, then 9: restore an older version, then undo it.
 - **Why:** The most dangerous action in the program: both directions must give exactly the right save.
 - **Should happen:** After the restore the older save is in place; after the undo the newer one is back.
-- **Happened:** Save before: 'alpha before the restore'; after restore: 'alpha level 1797337638-2'; after undo: 'alpha before the restore'.
-- **How and when:** off screen, 1.0 s; 2026-12-15 12:27
+- **Happened:** Save before: 'alpha before the restore'; after restore: 'alpha level 1797385120-2'; after undo: 'alpha before the restore'.
+- **How and when:** off screen, 2.1 s; 2026-12-16 01:38
 
 ## 7.2 - PASSED
 
 - **Tested:** A made-up game played for 65 seconds through its launch option, then `playtime`.
 - **Why:** Play time is only counted by the launch wrapper; this proves it counts real minutes.
 - **Should happen:** At least one minute is listed and the game's status becomes Playing.
-- **Happened:** After a 65-second game: 'Fake Game: 1 min (PC 1 min) last 2026-12-15 12:28 Playing' (minutes counted: yes; 'Playing': yes).
-- **How and when:** off screen, 79.5 s; 2026-12-15 12:28
+- **Happened:** After a 65-second game: 'Fake Game: 1 min (PC 1 min) last 2026-12-16 01:39 Playing' (minutes counted: yes; 'Playing': yes).
+- **How and when:** off screen, 79.2 s; 2026-12-16 01:40
 
 ## 13f.5 - PASSED
 
@@ -82,7 +82,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** The program cannot know which one you want; copying either would destroy the other.
 - **Should happen:** NEEDS YOU is shown and both saves stay as they are.
 - **Happened:** NEEDS YOU said: yes; both saves untouched: yes. Zelda test NEEDS YOU: these have not been in step before and are different [Lichii, Recomp] | In step: Zelda test - NEEDS YOU: these have not been in step before and are different
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:28
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13g.2 - PASSED
 
@@ -90,7 +90,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Games started from a desktop shortcut had no backup before the watcher.
 - **Should happen:** The log says the game was backed up, and there is one version more.
 - **Happened:** Watcher: 'gsmfakegame: Fake Game ... backed up' in the log: yes; versions 1 -> 2.
-- **How and when:** off screen, 16.1 s; 2026-12-15 12:29
+- **How and when:** off screen, 16.2 s; 2026-12-16 01:40
 
 ## 13g.14 - PASSED
 
@@ -98,7 +98,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Both would otherwise back up the same save at the same time.
 - **Should happen:** The log says 'started through the program, nothing to do' and no second backup is made.
 - **Happened:** Watcher log 'started through the program, nothing to do': yes; a second backup by the watcher: no.
-- **How and when:** off screen, 20.7 s; 2026-12-15 12:29
+- **How and when:** off screen, 20.7 s; 2026-12-16 01:40
 
 ## 13g.15 - PASSED
 
@@ -106,7 +106,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** The shared Switch entry also covers the other device; with the recomp's entry the Deck's save is not checked.
 - **Should happen:** A TIP that names the 'Switch - ...' entry.
 - **Happened:** TIP: for this game choose Switch - 0400486024DEC000 instead: that entry is shared with your other device and checks its save too.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13g.16 - PASSED
 
@@ -114,7 +114,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Nobody knows a game by its sixteen-digit number.
 - **Should happen:** The game with that number is found.
 - **Happened:** whereis ocarina found 'Switch - 0400486024DEC000': yes.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13i.1 - PASSED
 
@@ -122,7 +122,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** The number alone says nothing; the folder must keep it, because the NAS is sorted by it.
 - **Should happen:** The name in brackets behind the number.
 - **Happened:** 5. Switch - 01004D300C5AE000 (Kirby and the Forgotten Land) [Emulator] D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\saves\lichii\01004D300C5AE000
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13i.3 - PASSED
 
@@ -130,7 +130,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Such a game has no backup at all, and nothing else would tell you.
 - **Should happen:** The port is reported as MISSING and Games.json is not changed.
 - **Happened:** MISSING Delta Port reported: yes; Games.json unchanged: yes.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13i.4 - PASSED
 
@@ -138,7 +138,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** It writes to Games.json, so it may add only what you said yes to, with the right save folder.
 - **Should happen:** One new entry with the port's save folder and program.
 - **Happened:** Added: {"Name": "yRecomp_Delta Port", "Source": "D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandbox\\quiver\\Ports\\PS3\\DeltaGame-DeltaPort\\save", "Pinned": false, "Hidden": false, "Platform": .
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13k.6 - PASSED
 
@@ -146,7 +146,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** A code names the right game without the internet, and your own name must win over the built-in one.
 - **Should happen:** SLUS-21361 is Devil May Cry 3; your own name is saved and shown.
 - **Happened:** SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition] (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brackets; the backups keep their folder names.
-- **How and when:** off screen, 0.8 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.8 s; 2026-12-16 01:40
 
 ## 16.1 - PASSED
 
@@ -154,7 +154,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** It tells which games fill the NAS.
 - **Should happen:** The biggest games and the free space.
 - **Happened:** 1.3 KB 1.2 KB 185 B 5 Alpha | 1.2 KB 1.2 KB 27 B 2 Fake Game | Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings).
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 16.2 - PASSED
 
@@ -162,15 +162,15 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Shows what a backup would leave out before you rely on it; it must only look.
 - **Should happen:** Files counted and left out, the log named as one to leave out, nothing changed.
 - **Happened:** Counted / left out shown, the log file named as one to leave out, nothing changed: yes.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 16.3 - PASSED
 
 - **Tested:** `playtime <game>`.
 - **Why:** To see where and when you played one game.
 - **Should happen:** The total, a line per device and the last sessions.
-- **Happened:** Total with per-device line: yes; sessions listed: 1. Fake Game: 1 min (PC 1 min) last 2026-12-15 12:28 Playing | 2026-12-15 12:27 PC 1 min
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **Happened:** Total with per-device line: yes; sessions listed: 1. Fake Game: 1 min (PC 1 min) last 2026-12-16 01:39 Playing | 2026-12-16 01:38 PC 1 min
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 16.7 - PASSED
 
@@ -178,7 +178,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Such folders take room, but deleting is your choice.
 - **Should happen:** The folder is listed and still there afterwards.
 - **Happened:** A folder no game uses is listed and kept: yes.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 16.8 - PASSED
 
@@ -186,7 +186,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** It is the first place to look after a problem.
 - **Should happen:** Log lines, at most ten the second time, exit code 0.
 - **Happened:** log: exit 0; log --all --count 10: 10 log line(s) shown.
-- **How and when:** off screen, 0.6 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.6 s; 2026-12-16 01:40
 
 ## 16.14 - PASSED
 
@@ -194,7 +194,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Finds a game whether it is in Games.json, a title list or only a backup folder.
 - **Should happen:** All places that hold the word.
 - **Happened:** NAS backup folder: Alpha | Local backup folder: Alpha | 3 found for 'alpha'.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 16.15 - PASSED
 
@@ -202,7 +202,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Shows what is kept for good, and which games you have not played for long.
 - **Should happen:** Both lists, without an error.
 - **Happened:** pinned: No pinned versions. Pin one from the game menu (Versions) to keep it for good. / idle: Games with no backup for more than 365 day(s): 0
-- **How and when:** off screen, 0.7 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.5 s; 2026-12-16 01:40
 
 ## 16.17 - PASSED
 
@@ -210,7 +210,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Both options narrow a long list; a wrong filter gives wrong numbers.
 - **Should happen:** The version sizes, and only the last seven days.
 - **Happened:** space --versions: Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings). / playtime --days 7: 1 min Fake Game (PC 1 min)
-- **How and when:** off screen, 0.5 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.6 s; 2026-12-16 01:40
 
 ## 16.20c - PASSED
 
@@ -218,7 +218,7 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Why:** Answers 'where is my save and who wrote it last' in one look.
 - **Should happen:** This device's folder, the NAS copy and the device that wrote it.
 - **Happened:** no Current copy (the folder exists) | Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it | up under this name: run whereis there too, or look at its logs in _GameSaveManager/logs/<device>.
-- **How and when:** off screen, 0.3 s; 2026-12-15 12:29
+- **How and when:** off screen, 0.3 s; 2026-12-16 01:40
 
 ## 13c.6 - PASSED
 
@@ -296,3 +296,19 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Should happen:** 0 failed, both times.
 - **Happened:** 764 passed, 0 failed, both times. On the way one old test failed once (test_1530 2c): it used an ID as 'without a name' that has a name now; the test got a made-up ID.
 - **How and when:** tools/release.py, 15.4.3; 2026-12-16 00:40
+
+## 13m.1 - PASSED
+
+- **Tested:** `furthest` on the made-up copy: the save on the NAS is older by date but has ten times the play time.
+- **Why:** The whole point is not to be fooled by a date, and to change nothing while comparing.
+- **Should happen:** The game is listed under FURTHER SOMEWHERE ELSE with both play times; the saves are untouched.
+- **Happened:** Beta NAS backup, from PC (play time 10:00 h against 1:00 h), probably; the save here unchanged: yes.
+- **How and when:** off screen, 1.3 s; 2026-12-16 01:40
+
+## 13m.2 - PASSED
+
+- **Tested:** Restore: choose a point, then cancel.
+- **Why:** The comparison is there to prevent restoring the wrong save, so it must come before the question, and Cancel must change nothing.
+- **Should happen:** 'how far' under the points, two columns with the further and newer side marked, Cancelled, save unchanged.
+- **Happened:** Shown: how far, two columns, further, newer, cancelled; missing: nothing; save unchanged: yes.
+- **How and when:** off screen, 0.7 s; 2026-12-16 01:40

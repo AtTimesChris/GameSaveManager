@@ -232,5 +232,15 @@
    "how": "tools/release.py, 15.4.3",
    "when": "2026-12-16 00:40"
   }
+ },
+ "13m.1": {
+  "what": "`furthest` on the made-up copy: the save on the NAS is older by date but has ten times the play time.",
+  "why": "The whole point is not to be fooled by a date, and to change nothing while comparing.",
+  "expected": "The game is listed under FURTHER SOMEWHERE ELSE with both play times; the saves are untouched."
+ },
+ "13m.2": {
+  "what": "Restore: choose a point, then cancel.",
+  "why": "The comparison is there to prevent restoring the wrong save, so it must come before the question, and Cancel must change nothing.",
+  "expected": "'how far' under the points, two columns with the further and newer side marked, Cancelled, save unchanged."
  }
 }

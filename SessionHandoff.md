@@ -9,13 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.4.3 (installed 2026-12-16 00:30; 15.4.0 on 2026-12-15 12:22; 15.3.1 on 2026-12-14 23:49; 15.3.0 at 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.5.0 (installed 2026-12-16 about 01:40; 15.4.3 at 00:30; 15.4.0 on 2026-12-15 12:22; 15.3.1 on 2026-12-14 23:49; 15.3.0 at 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
-- **Git:** `main` holds everything up to 15.4.3, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+- **Git:** `main` holds everything up to 15.5.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides:
   `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py` = 764 checks, all pass on the installed 15.4.3. AutoTester: `AutoTester/` (27 off-screen ok; 5 on-screen ok; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 796 checks (1.5 minutes, four files at a time), all pass on the installed 15.5.0. AutoTester: `AutoTester/` (29 off-screen ok; 5 on-screen ok; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -24,6 +24,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
+0000. TESTING 13m (15.5.0). Decide: delete or keep the two Deck conflict copies that are not a save of that game (Sparks of Hope, Version 12/12/26 22:43;
+   Zelda Echoes, Version 11/12/26 21:39); where the untracked `Ryujinx and Yuzu Save Game Transfer Script.bat` goes.
 000. TESTING 13l in Big Picture: does Steam's button stay on Stop, and does the Steam Controller move the menu (13l.2, not proven)?
 00. TESTING 13k (15.4.0). RomM: confirm Mario Kart World, FEFW ROM and Crash Tag Team Racing (ROMM > LINK NEW GAMES, or More tools). 11 ID-named Switch
    games and Devil May Cry 3 SE are not in RomM at all: only adding the ROMs there makes a link possible.
@@ -41,6 +43,28 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-16 01:50 — 15.5.0: the furthest save, one comparison screen, review of security and speed, root folder
+
+**What was done**
+- `saveread.py`: `furthest` (all games / one game and choose), 11 exact readers and 2 general rules. Real library (reads only, 2 minutes): 337 games fine, 5 with
+  copies that cannot be read (3 whole-emulator entries, Longshot, Zelda Ocarina Switch 2), 2 conflict copies of something else. 15 saves here can be read.
+- One comparison (`sm.compare_lines`) in Restore, changed on both devices, keep in step, furthest; normal menus and gaming mode.
+- Review, fixed: RomM token followed redirects; no limit on a RomM zip; RomM.json readable by all on the Deck; bundle kept host names and Steam ids; no check for
+  room before a backup; a package could not be compared between devices (package code). RomM list 151 s -> 24 s.
+- Root: three "- Example" files to `examples/`. Tests run four at a time.
+
+**Decisions made**
+- Program files stay in the root: the Deck's 14.8.21 installer takes plain file names only and would leave a moved module out; shortcuts and the watcher use the root.
+- Choosing is always the user's: nothing is replaced by `furthest` on its own.
+
+**Open threads**
+- RomM.json on Windows is readable by every account of this PC (the folder's own rights): changing rights there needs the user's yes. RomM is used over http.
+- The package code is shown, not enforced. Not a full line-by-line review of `savemanager.py`; splitting it (TODO 306) not started.
+- Readers wanted: Ocarina Switch 2 / Longshot (`progress.sav`), memory cards (PS1, PS2, GameCube).
+
+**Errors**
+- None installed. Found by looking at real saves: hearts in Echoes are one byte (read 267 instead of 11).
 
 ### 2026-12-16 00:45 — 15.4.1 to 15.4.3: Big Picture Stop/Start, RomM folder saves, 16 names, full test notes
 

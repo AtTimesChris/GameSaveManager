@@ -1,0 +1,718 @@
+#!/usr/bin/env python3
+"""
+Game Save Manager 15.5.0: looks INSIDE saves. How far is each copy of a game's save, which one is furthest, and one way to show
+copies next to each other (furthest, restore, "changed in two places", keep in step).
+
+    python savemanager.py furthest                 every game whose copies differ: which one is furthest
+    python savemanager.py furthest "Zelda"         one game: all its copies and versions; you may choose one to use
+
+Everything that compares only reads. A date or a size never decides: a copied old save has a new date. A copy is called furthest
+only when nothing read from it is lower than in any other copy; more play time but fewer hearts is "not sure". What is known
+about each game's save is in docs/SAVE_FORMATS.md. A new game = one function read_...() and one line in READERS.
+"""
+import hashlib
+import json
+import re
+import struct
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+BIGGEST = 24 * 1024 * 1024                 # a larger file is not read for progress
+SV_PAD = bytes.fromhex("A092D10607DB32A1AE01F5C51E844FE353CA37F4A7B04DA018B7C297DA5F532B75FA4816F8D48A6F6105F4E2FD04B5A30FFC4492CB32E61BB9B12E01B0565336D2D1503DDE5B2E0E52FDDF2F7BCA6350A4675D2317C052E1A6307C2BB670365B2A276933F5637B363F269BA3ED7A5300A448B3509E14A052DE7E102B1B776E")
+TIME_NAME = re.compile(r"^(?:my|m_|f|n)?_?(?:total|game|overall)?_?(?:play_?time|time_?played|played_?time)_?(?:total)?_?(?:in)?_?"
+                       r"(?:sec|secs|seconds|s)?_?\d*$", re.I)
+
+
+def hours(seconds):
+    seconds = int(seconds)
+    return f"{seconds // 3600}:{seconds % 3600 // 60:02} h"
+
+
+def fact(label, number, shown=None):
+    """One thing read from a save. number: higher = further (None = only shown)."""
+    return {"label": label, "number": number, "shown": str(number if shown is None else shown)}
+
+
+def load(files, name):
+    path = files.get(name)
+    return path.read_bytes() if path is not None and path.stat().st_size <= BIGGEST else None
+
+
+# ---------------------------------------------------------------- one game each (docs/SAVE_FORMATS.md)
+def read_echoes(files):
+    data, best = load(files, "save.meta"), None
+
+    for found in re.finditer(rb"Sm\x01\0", data or b""):
+        at = found.start()
+
+        if at + 208 <= len(data) and struct.unpack_from("<I", data, at + 0x18)[0]:
+            hearts = data[at + 0x26]
+
+            if best is None or hearts > best[0]:
+                best = hearts, data[at + 0x30:at + 0x70].split(b"\0")[0].decode("utf-8", "replace")
+
+    return best and [fact("Hearts", best[0]), fact("Place", None, best[1])]
+
+
+def unpack(data, at=0, depth=0):
+    """MessagePack (Kirby): (value, where the next one starts)."""
+    if depth > 60:
+        raise ValueError("too deep")
+
+    code = data[at]
+    at += 1
+
+    def many(count, at, pairs):
+        found = {} if pairs else []
+
+        for _ in range(count):
+            value, at = unpack(data, at, depth + 1)
+
+            if pairs:
+                inner, at = unpack(data, at, depth + 1)
+                found[str(value) if isinstance(value, (list, dict)) else value] = inner
+            else:
+                found.append(value)
+
+        return found, at
+
+    if code < 0x80:
+        return code, at
+    if code >= 0xe0:
+        return code - 256, at
+    if code < 0xa0:
+        return many(code & 15, at, code < 0x90)
+    if code < 0xc0:
+        return data[at:at + (code & 31)].decode("utf-8", "replace"), at + (code & 31)
+    if code in (0xc0, 0xc2, 0xc3):
+        return {0xc0: None, 0xc2: False, 0xc3: True}[code], at
+
+    plain = {0xca: ">f", 0xcb: ">d", 0xcc: ">B", 0xcd: ">H", 0xce: ">I", 0xcf: ">Q", 0xd0: ">b", 0xd1: ">h", 0xd2: ">i", 0xd3: ">q"}
+
+    if code in plain:
+        return struct.unpack_from(plain[code], data, at)[0], at + struct.calcsize(plain[code])
+
+    width = {0xc4: 1, 0xc5: 2, 0xc6: 4, 0xd9: 1, 0xda: 2, 0xdb: 4, 0xdc: 2, 0xdd: 4, 0xde: 2, 0xdf: 4}.get(code)
+
+    if width is None:
+        raise ValueError(hex(code))
+
+    length, at = int.from_bytes(data[at:at + width], "big"), at + width
+
+    if code >= 0xdc:
+        return many(length, at, code >= 0xde)
+
+    return (data[at:at + length].decode("utf-8", "replace") if code >= 0xd9 else data[at:at + length]), at + length
+
+
+def read_kirby(files):
+    data, found = load(files, "file0"), {}
+    names = {"ClearPercentCache": "Percent", "ClearedStoryStageKindMax": "Story stage"}
+
+    def keep(key, value):
+        if key in names:
+            if isinstance(value, dict):
+                value = next((v for v in value.values() if isinstance(v, (int, float)) and not isinstance(v, bool)), None)
+
+            if isinstance(value, (int, float)):
+                found[key] = max(value, found.get(key, 0))
+
+    def walk(value):
+        if isinstance(value, dict):
+            if isinstance(value.get(1), str) and 4 in value:                  # {1: name, 4: value}
+                keep(value[1], value[4])
+
+            for key, inner in value.items():
+                keep(key, inner)
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+
+    if data:
+        walk(unpack(data)[0])
+
+    return [fact(label, found[key], f"{found[key]:.4g}") for key, label in names.items() if key in found]
+
+
+def read_rabbids(files):
+    found = [int(n) for name in files if name.upper().endswith(".SAVE")
+             for n in re.findall(rb'"myMaxChapterCompletedCount"\s*:\s*(\d+)', load(files, name) or b"")]
+    return found and [fact("Chapters done", max(found))]
+
+
+def read_sparks(files):
+    name = next((n for n in files if n.endswith("SHK_Metadata.SAVE")), None)
+    data, facts = load(files, name) if name else None, []
+
+    if not data:
+        return None
+
+    text = zlib.decompressobj().decompress(data[4:], BIGGEST)
+    found = lambda pattern: [float(n) for n in re.findall(pattern, text)]
+    times = [t / 1000 for t in found(rb"myPlayTime = \{ myMilliseconds = l?(\d+)")]
+
+    if times:
+        facts.append(fact("Play time", max(times), hours(max(times))))
+
+    for label, word in (("Main quests", rb"MainQuests"), ("Side quests", rb"SideQuests"), ("Memories", rb"EchoMemories")):
+        done = found(rb"my" + word + rb"CompletionRatio = ([\d.]+)")
+
+        if done:
+            facts.append(fact(label, max(done), f"{max(done) * 100:.0f}%"))
+
+    return facts
+
+
+def read_dread(files):
+    best = {}
+
+    for name in files:
+        if name.endswith("common.bmssv"):
+            data, here = load(files, name) or b"", {}
+
+            for key in ("PlayTime", "ITEM_MAX_LIFE"):                           # name, zero byte, 8 bytes, the value
+                at = data.find(key.encode() + b"\0")
+
+                if at >= 0 and at + len(key) + 13 <= len(data):
+                    here[key] = struct.unpack_from("<f", data, at + len(key) + 9)[0]
+
+            if best.get("PlayTime", 0) < here.get("PlayTime", 0) < 4e6:
+                best = here
+
+    facts = [fact("Play time", best["PlayTime"], hours(best["PlayTime"]))] if best else []
+    return facts + ([fact("Energy", best["ITEM_MAX_LIFE"], f"{best['ITEM_MAX_LIFE']:g}")] if 0 < best.get("ITEM_MAX_LIFE", 0) < 5000 else [])
+
+
+def read_kart(files):
+    data = load(files, "userdata.dat")
+
+    if not data or len(data) < 0x760:
+        return None
+
+    cups = data[0x710:0x760]
+    return [fact("Cup trophies", sum(1 for b in cups if b in (1, 2, 3))), fact("Gold trophies", cups.count(3)),
+            fact("Gold star cups", data[0x610:0x660].count(3))]
+
+
+def read_scarlet(files):
+    """Pokemon Scarlet / Violet: blocks scrambled with their own key. Only trusted when the whole file reads without an error."""
+    raw = load(files, "main")
+
+    if not raw or len(raw) < 1000:
+        return None
+
+    size, played, at = len(raw) - 32, b"", 0
+    pad = (SV_PAD * (size // len(SV_PAD) + 1))[:size]
+    data = (int.from_bytes(raw[:size], "little") ^ int.from_bytes(pad, "little")).to_bytes(size, "little")
+    widths = {3: 1, 8: 1, 9: 2, 10: 4, 11: 8, 12: 1, 13: 2, 14: 4, 15: 8, 16: 4, 17: 8}
+
+    def step(seed):
+        seed ^= (seed << 2) & 0xffffffff
+        seed ^= seed >> 15
+        return seed ^ ((seed << 13) & 0xffffffff)
+
+    while at < size:
+        key = seed = struct.unpack_from("<I", data, at)[0]
+        at, count = at + 4, 0
+
+        for _ in range(bin(key).count("1")):
+            seed = step(seed)
+
+        def one():
+            nonlocal seed, count
+            value = (seed >> (count * 8)) & 255
+            count += 1
+
+            if count == 4:
+                seed, count = step(seed), 0
+
+            return value
+
+        def length_here():
+            return struct.unpack_from("<I", data, at)[0] ^ (one() | one() << 8 | one() << 16 | one() << 24)
+
+        kind = data[at] ^ one()
+        at += 1
+
+        if kind in (1, 2, 3):
+            continue
+
+        if kind == 4:
+            length, at = length_here(), at + 4
+        elif kind == 5:
+            length = length_here()
+            length, at = length * widths[data[at + 4] ^ one()], at + 5
+        else:
+            length = widths[kind]
+
+        if length > size - at:
+            raise ValueError("not read to the end")
+
+        if key == 0xEDAFF794:
+            played = bytes(data[at + i] ^ one() for i in range(length))
+
+        at += length
+
+    if len(played) < 4:
+        return None
+
+    hour, minute = struct.unpack_from("<HH", played)
+    return [fact("Play time", hour * 3600 + minute * 60, f"{hour}:{minute:02} h")]
+
+
+def read_bloodborne(files):
+    times = [struct.unpack_from("<I", data, 8)[0] / 1000 for name in files if re.search(r"userdata000\d$", name)
+             for data in [load(files, name)] if data and len(data) > 12]
+    times = [t for t in times if 0 < t < 4e6]
+    return times and [fact("Play time", max(times), hours(max(times)))]
+
+
+def read_lttp(files):
+    bits = lambda value: bin(value).count("1")
+
+    for name, path in files.items():
+        data, found = load(files, name) if path.stat().st_size <= 32768 else b"", []
+
+        for at in (0, 0x500, 0xa00):
+            if len(data) >= at + 0x500 and data[at + 0x3e5:at + 0x3e7] == b"\xaa\x55":
+                found.append((bits(data[at + 0x37a] & 127), bits(data[at + 0x374] & 7), data[at + 0x36c] / 8))
+
+        if found:
+            best = max(found)
+            return [fact("Crystals", best[0]), fact("Pendants", best[1]), fact("Hearts", best[2], f"{best[2]:g}")]
+
+    return None
+
+
+def read_minish(files):
+    for name, path in files.items():
+        data = (load(files, name) or b"")[:8192] if path.stat().st_size <= 140000 else b""
+
+        if data and b"AGBZELDA" not in data:                 # some emulators keep every 8 bytes the other way round
+            data = b"".join(data[i:i + 8][::-1] for i in range(0, len(data), 8))
+
+        if len(data) == 8192 and b"AGBZELDA" in data:
+            hearts = max([data[at + 0xab] / 8 for at in (0x80, 0x580, 0xa80) if data[at + 0xab] != 255] or [0])
+            return hearts and [fact("Hearts", hearts, f"{hearts:g}")]
+
+    return None
+
+
+# ---------------------------------------------------------------- whole families of games
+def sfo(data):
+    """The text fields of a PSP / PS3 / PS4 PARAM.SFO."""
+    if data[:4] != b"\0PSF":
+        return {}
+
+    keys, values, count = struct.unpack_from("<III", data, 8)
+    found = {}
+
+    for i in range(min(count, 100)):
+        key, kind, length, _, where = struct.unpack_from("<HHIII", data, 20 + i * 16)
+
+        if kind == 0x204:
+            name = data[keys + key:].split(b"\0")[0].decode("utf-8", "replace")
+            found[name] = data[values + where:values + where + length].rstrip(b"\0").decode("utf-8", "replace")
+
+    return found
+
+
+def read_sfo(files):
+    """Each save folder whose text (what the console shows) names its play time or level."""
+    facts = []
+
+    for name in sorted(files):
+        if name.upper().split("/")[-1] != "PARAM.SFO":
+            continue
+
+        info = sfo(load(files, name) or b"")
+        text = " ".join(info.get(k, "") for k in ("SAVEDATA_TITLE", "SUB_TITLE", "SAVEDATA_DETAIL", "DETAIL"))
+        folder = name.split("/")[-2] if "/" in name else ""
+        title = (" ".join(info.get("TITLE", "").split())[:26] or folder) + (f" [{folder[-8:]}]" if folder else "")
+        time = re.search(r"(?<![\d:/.])(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?![\d:])", text) if re.search(r"(?i)time|play|clear", text) else None
+        level = re.search(r"(?i)\b(?:lv|lvl|level)\.?\s*:?\s*(\d{1,3})\b", text)
+
+        if time:
+            seconds = int(time[1]) * 3600 + int(time[2]) * 60 + int(time[3] or 0)
+            facts.append(fact(f"{title} time", seconds, hours(seconds)))
+
+        if level:
+            facts.append(fact(f"{title} level", int(level[1])))
+
+    return facts
+
+
+def times_in_json(data):
+    found, todo = [], [(json.loads(data.decode("utf-8-sig")), 0)]
+
+    while todo:
+        value, depth = todo.pop()
+        inner = value.values() if isinstance(value, dict) else value
+
+        if isinstance(value, dict):
+            found += [v for k, v in value.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and TIME_NAME.match(str(k))]
+
+        if depth < 8:
+            todo += [(v, depth + 1) for v in inner if isinstance(v, (dict, list))]
+
+    return found
+
+
+def times_in_unreal(data):
+    forms, found = {b"Float": "<f", b"Double": "<d", b"Int": "<i", b"Int64": "<q", b"UInt32": "<I"}, []
+
+    for hit in re.finditer(rb"([\x20-\x7e]{3,60})\0.\0\0\0(Float|Double|Int|Int64|UInt32)Property\0", data, re.S):
+        if TIME_NAME.match(hit[1].decode()) and hit.end() + 17 <= len(data):     # size (4), index (4), a zero byte, the value
+            found.append(struct.unpack_from(forms[hit[2]], data, hit.end() + 9)[0])
+
+    return found
+
+
+def read_named_time(files):
+    """JSON and Unreal Engine saves that hold the play time under a plain name (PlayTime, TotalPlayTimeSeconds ...)."""
+    times = []
+
+    for path in list(files.values())[:200]:
+        if path.suffix.lower() in (".png", ".jpg", ".dds", ".bak", ".log") or not 2 < path.stat().st_size <= BIGGEST:
+            continue
+
+        with open(path, "rb") as f:
+            start = f.read(16)
+
+        try:
+            if start.startswith(b"GVAS"):
+                times += times_in_unreal(path.read_bytes())
+            elif start.lstrip(b"\xef\xbb\xbf \r\n\t")[:1] in (b"{", b"["):
+                times += times_in_json(path.read_bytes())
+        except (ValueError, RecursionError, struct.error):
+            continue
+
+    times = [t for t in times if 0 < t < 1e9]                                # also leaves out "not a number"
+    return times and [fact("Play time", max(times), hours(max(times)))]
+
+
+# (title ID or words in the name, reader, True = a good guess, said as "probably")
+READERS = [("01008CF01BAAC000", read_echoes, False), ("01004D300C5AE000", read_kirby, False), ("010067300059A000", read_rabbids, False),
+           ("0100317013770000", read_sparks, False), ("010093801237C000", read_dread, False), ("0100152000022000", read_kart, False),
+           ("0100A3D008C5C000", read_scarlet, False), ("01008F6008C5E000", read_scarlet, False), ("bloodborne", read_bloodborne, True),
+           ("link to the past", read_lttp, False), ("minish cap", read_minish, False)]
+FAMILIES = [(read_sfo, True), (read_named_time, True)]
+
+
+def read(files, title="", name=""):
+    """{"facts": [...], "guess": bool} of one copy ({relative name: Path}), or None when nothing could be read."""
+    what = f"{title} {name}".lower()
+
+    for reader, guess in [(reader, guess) for key, reader, guess in READERS if key.lower() in what] or FAMILIES:
+        try:
+            facts = reader(files)
+        except (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, TypeError, RecursionError, OverflowError):
+            facts = None                                    # a damaged save or a newer layout: "cannot be read", never a crash
+
+        if facts:
+            return {"facts": facts, "guess": guess}
+
+    return None
+
+
+def read_game(sm, game, files):
+    return read(files, str(game.get("SwitchTitleID") or ""), f"{game.get('Name', '')} {sm.also_known(game)}")
+
+
+def numbers(reading):
+    return {f["label"]: f["number"] for f in (reading or {}).get("facts", []) if f["number"] is not None}
+
+
+def judge(readings):
+    """(number of the furthest copy or None, why). A copy must be at least as far as every other in everything that was read."""
+    sides = [numbers(r) for r in readings]
+
+    if len(sides) < 2 or not all(sides):
+        return None, "progress could not be read in every copy"
+
+    labels = list(dict.fromkeys(label for side in sides for label in side))
+    value = lambda side, label: side.get(label, -1)
+    top = [n for n, side in enumerate(sides) if all(value(side, l) >= value(other, l) for other in sides for l in labels)]
+
+    if len(top) > 1:
+        return None, "the furthest copies read the same (" + ", ".join(str(n + 1) for n in top) + ")"
+
+    if not top:
+        return None, "one copy has more of one thing, another more of something else"
+
+    shown = lambda n, label: next((f["shown"] for f in readings[n]["facts"] if f["label"] == label), "nothing")
+    second = max((n for n in range(len(sides)) if n != top[0]), key=lambda n: [value(sides[n], l) for l in labels])
+    higher = [l for l in labels if value(sides[top[0]], l) > value(sides[second], l)][:2]
+    return top[0], ", ".join(f"{l.lower()} {shown(top[0], l)} against {shown(second, l)}" for l in higher)
+
+
+def short(reading, room=60):
+    """One line: 'Hearts 11, Place Hyrule Castle'."""
+    text = ", ".join(f"{f['label']} {f['shown']}" for f in (reading or {}).get("facts", []))
+    return text if len(text) <= room else text[:room - 3] + "..."
+
+
+# ---------------------------------------------------------------- copies
+def copy_of(label, files, **more):
+    stats = [p.stat() for p in files.values()]
+    return dict({"label": label, "files": files, "count": len(files), "size": sum(s.st_size for s in stats),
+                 "newest": max((s.st_mtime for s in stats), default=None)}, **more)
+
+
+def same_file(one, two):
+    a, b = one.stat(), two.stat()
+
+    if a.st_size != b.st_size:
+        return False
+
+    return abs(a.st_mtime - b.st_mtime) <= 2 or hashlib.sha256(one.read_bytes()).digest() == hashlib.sha256(two.read_bytes()).digest()
+
+
+def same_files(one, two):
+    """The same save? Size and date first (a backup keeps both); only when the dates differ the files themselves."""
+    return set(one) == set(two) and all(same_file(path, two[name]) for name, path in one.items())
+
+
+def gather(sm, game, settings, platform, roots, versions=False):
+    """Every different copy of a game's save: this device, its emulators / recomps in step, the NAS, the local backups.
+    [{"label", "files", "count", "size", "newest", "also": other places with the same save, "use": how it can be chosen}]."""
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    found, title = [], str(game.get("SwitchTitleID") or "").upper()
+
+    def add(label, files, use):
+        twin = next((copy for copy in found if files and same_files(files, copy["files"])), None)
+
+        if twin:
+            twin["also"].append(label)
+        elif files:
+            found.append(copy_of(label, files, also=[], use=use))
+
+    save_set = sm.get_save_set(game, settings, platform)
+
+    if save_set and save_set.exists():
+        add("This device", save_set.files(game.get("Include", []), exclude), ("here",))
+
+    if title:
+        import instep
+
+        for group in instep.groups(sm, settings, platform):
+            for copy in group["copies"] if group["title"] == title else []:
+                if copy["path"].exists():
+                    add(copy["name"], sm.list_files(copy["path"], [], list(group["exclude"]) + exclude), ("step", group["name"], copy["name"]))
+
+    for where, root in roots:
+        folder = sm.game_dir(root, game["Name"])
+
+        if not folder.is_dir():
+            continue
+
+        current = folder / "Current"
+
+        if current.exists():
+            add(f"{where} backup, from {sm.read_meta(folder).get('last_device') or '?'}", sm.list_files(current, [], []), ("backup", current))
+
+        for version in sorted((folder / "Versions").iterdir(), reverse=True) if (folder / "Versions").is_dir() else []:
+            clash = "ConflictCopy" in version.name
+
+            if version.is_dir() and not version.name.endswith(".partial") and (versions or clash):
+                files = {k: v for k, v in sm.list_files(version, [], []).items() if Path(k).name != sm.PIN_FILE}
+                add(f"Version {sm.format_time(sm.version_time(version))}, {sm.version_device(version.name) or '?'}"
+                    + (" (changed in two places)" if clash else ""), files, ("backup", version))
+
+    return found
+
+
+def odd(sm, one, other):
+    """Why `other` may not be a save of the same game ("" = it looks fine). Such a copy is named, never ranked."""
+    if not one or not other:
+        return ""
+
+    shape = lambda names: {re.sub(r"\d+", "#", name).lower() for name in names}
+
+    if not shape(one) & shape(other):
+        return "not one file name in common: another game's save?"
+
+    return "files and folders laid out differently: mixed up with another save?" if sm.layout_clash(one, other) else ""
+
+
+# ---------------------------------------------------------------- the comparison screen
+def side_by_side(sm, left, right, titles, game, width=82):
+    """
+    Two copies next to each other: a line for each fact, the higher / newer one marked. left / right: {relative name: Path}.
+    Returns the lines (the normal menus print them, gaming mode shows them above its choices).
+    """
+    sides = [copy_of(t, f) for t, f in zip(titles, (left, right))]
+    readings = [read_game(sm, game, side["files"]) for side in sides]
+    col = (width - 20) // 2
+    cut = lambda text, room=col - 1: text if len(text) <= room else text[:room - 3] + "..."
+    lines = [f"  {'':<16}{cut(titles[0].upper()):<{col}}{cut(titles[1].upper())}", "  " + "-" * (width - 4)]
+
+    def row(label, values, shown, word):
+        marks = ["", ""]
+
+        if None not in values and values[0] != values[1]:
+            marks[0 if values[0] > values[1] else 1] = f"  <- {word}"
+
+        cells = [cut(str(s), col - 1 - len(m)) + m for s, m in zip(shown, marks)]
+        lines.append(f"  {cut(label, 15):<16}{cells[0]:<{col}}{cells[1]}".rstrip())
+
+    labels = list(dict.fromkeys(f["label"] for r in readings for f in (r or {}).get("facts", [])))
+    value = lambda r, label: next((f for f in (r or {}).get("facts", []) if f["label"] == label), fact(label, None, "-"))
+    facts = [(label, value(readings[0], label), value(readings[1], label)) for label in labels]
+
+    for label, a, b in ([x for x in facts if x[1]["shown"] != x[2]["shown"]] if len(facts) > 6 else facts)[:8]:
+        row(label, (a["number"], b["number"]), (a["shown"], b["shown"]), "further")
+
+    row("Newest file", [int(side["newest"] // 60) if side["newest"] else None for side in sides], [sm.format_time(side["newest"]) for side in sides], "newer")
+    row("Size", (None, None), [f"{sm.human_size(side['size'])} in {side['count']} file(s)" for side in sides], "")
+    both = [k for k in left if k in right]
+    same = sum(1 for k in both if same_file(left[k], right[k]))
+    lines.append(f"  {'Files':<16}{same} the same, {len(both) - same} different, {len(left) - len(both)} only left, {len(right) - len(both)} only right")
+    best, why = judge(readings)
+    strange = odd(sm, left, right)
+
+    if strange:
+        lines.append(f"  => {strange[0].upper() + strange[1:]}")
+    elif same == len(left) == len(right):
+        lines.append("  => The same save.")
+    elif best is not None:
+        lines.append(f"  => {'Probably further' if any(r['guess'] for r in readings) else 'Further'}: {titles[best].upper()}  ({why})")
+    elif all(numbers(r) for r in readings):
+        lines.append(f"  => Not sure which is further: {why.replace('(1, 2)', '').strip()}.")
+    else:
+        lines.append("  => How far this game is cannot be read; a newer date alone does not prove more progress.")
+
+    return lines
+
+
+def show(sm, copies, readings):
+    """All copies of one game, numbered. Returns the number of the furthest (from 0) or None."""
+    strange = [odd(sm, copies[0]["files"], copy["files"]) for copy in copies] if copies else []
+    ranked = [n for n in range(len(copies)) if not strange[n]]
+    best, why = judge([readings[n] for n in ranked])
+    best = ranked[best] if best is not None else None
+
+    for number, (copy, reading) in enumerate(zip(copies, readings), start=1):
+        print(f"\n {number:>2}  {copy['label']}{'    <== FURTHEST' if best == number - 1 else ''}")
+        print(f"       {strange[number - 1] or short(reading, 74) or '(how far cannot be read)'}")
+        print(f"       newest file {sm.format_time(copy['newest'])}, {sm.human_size(copy['size'])}, {copy['count']} file(s)"
+              + (f"; also in {len(copy['also'])} more place(s)" if copy["also"] else ""))
+
+    if len(ranked) > 1:
+        print("\n  " + (f"Furthest: {best + 1}  ({why})" + (". Read by a general rule: check it in the game." if any(r["guess"] for r in readings) else "")
+                        if best is not None else f"Not sure which is furthest: {why}."))
+
+    return best
+
+
+def use_copy(sm, game, copy, config, platform):
+    """Puts the chosen copy in the place of this device's save, by the ways that keep the old one."""
+    settings, use = config.get("Settings", {}), copy["use"]
+
+    if use[0] == "here":
+        return "That is the save this device uses now. Nothing to do; it is sent with the next backup."
+
+    if use[0] == "step":
+        import instep
+        return instep.choose(sm, settings, platform, use[1], use[2])
+
+    return sm.restore_version(game, use[1], config, platform)
+
+
+def one_game(sm, game, config, platform, roots, look):
+    settings = config.get("Settings", {})
+
+    with sm.Progress("Reading every copy"):
+        copies = gather(sm, game, settings, platform, roots, versions=True)
+        readings = [read_game(sm, game, copy["files"]) for copy in copies]
+
+    print(f"\n{sm.shown_name(game)}: {len(copies)} different cop{'y' if len(copies) == 1 else 'ies'}")
+    show(sm, copies, readings)
+
+    if len(copies) < 2 or look:
+        return 0
+
+    pick = sm.ask("\nUse which copy on this device? Your save is kept first. (number, Enter = cancel): ").strip()
+
+    if not (pick.isdigit() and 1 <= int(pick) <= len(copies)):
+        print("Nothing was changed.")
+        return 0
+
+    chosen, here = copies[int(pick) - 1], next((c for c in copies if c["use"][0] == "here"), None)
+
+    if here and chosen is not here:
+        print("\n" + "\n".join(side_by_side(sm, chosen["files"], here["files"], ("The copy you chose", "This device now"), game)))
+
+        if sm.ask("\nClose the game first. Use that copy? [y/N]: ").strip().lower() != "y":
+            print("Nothing was changed.")
+            return 0
+
+    result = use_copy(sm, game, chosen, config, platform)
+    print(result)
+    sm.plog.info("FURTHEST %s: chose %s: %s", game["Name"], chosen["label"], result)
+    return 0
+
+
+def run(sm, config, platform, args):
+    """python savemanager.py furthest [game] [--look]"""
+    settings = config.get("Settings", {})
+    roots = [(name, Path(root)) for name, root in zip(("NAS", "Local"), sm.get_roots(settings, platform)) if root and sm.reachable(root)]
+
+    if not any(name == "NAS" for name, _ in roots):
+        print("(The NAS is not reachable: only what is on this device is compared.)")
+
+    if getattr(args, "game", None) or getattr(args, "ask", False):
+        game = sm.choose_game(config["Games"], getattr(args, "game", None))
+        return 1 if game is None else one_game(sm, game, config, platform, roots, getattr(args, "look", False))
+
+    games = sm.available_games(config["Games"], settings, platform)
+    away, unsure, blind, mixed, fine = [], [], [], [], 0
+
+    def look_at(game):
+        try:
+            copies = gather(sm, game, settings, platform, roots)
+            return game, copies, [read_game(sm, game, copy["files"]) for copy in copies] if len(copies) > 1 else []
+        except OSError as error:
+            return game, None, error.__class__.__name__
+
+    if games:
+        sm.also_known(games[0])                             # the name lists are read once, before the threads start
+
+    with sm.Progress("Comparing the copies of every game", total=len(games)) as bar, ThreadPoolExecutor(8) as pool:      # mostly waiting for the NAS
+        for game, copies, readings in pool.map(look_at, games):
+            bar.step(game["Name"])
+
+            if copies is None:
+                unsure.append((game, f"could not be compared ({readings})"))
+                continue
+
+            strange = [(copy["label"], odd(sm, copies[0]["files"], copy["files"])) for copy in copies]
+            mixed += [(game, f"{label}: {text}") for label, text in strange if text]
+            readings = [r for r, (_, text) in zip(readings, strange) if not text]
+            copies = [c for c, (_, text) in zip(copies, strange) if not text]
+            best, why = judge(readings)
+
+            if len(copies) < 2 or (best is not None and copies[best]["use"][0] == "here"):
+                fine += 1
+            elif best is not None:
+                away.append((game, f"{copies[best]['label']}  ({why})" + (", probably" if any(r["guess"] for r in readings) else "")))
+            elif all(numbers(r) for r in readings):
+                unsure.append((game, why))
+            else:
+                blind.append((game, f"{len(copies)} different copies"))
+
+    for heading, rows in (("FURTHER SOMEWHERE ELSE than on this device", away), ("NOT SURE", unsure),
+                          ("DIFFERENT COPIES, how far they are cannot be read", blind),
+                          ("MAY NOT BE A SAVE OF THIS GAME (left out of the comparison)", mixed)):
+        if rows:
+            print(f"\n{heading}: {len(rows)}")
+
+            for game, text in rows:
+                print(f"   {sm.shown_name(game)[:50]:<52}{text}")
+
+    print(f"\n{fine} game(s): this device has the furthest save, or there is only one. Nothing was changed.")
+    print('One game with all its versions, and choose:  python savemanager.py furthest "<game>"')
+    sm.plog.info("FURTHEST all: %d elsewhere, %d not sure, %d not readable, %d fine", len(away), len(unsure), len(blind), fine)
+    return 0

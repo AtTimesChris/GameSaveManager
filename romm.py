@@ -28,6 +28,7 @@ import io
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -43,6 +44,19 @@ TIMEOUT = 20
 AUTO_TIMEOUT = 8                       # 14.8.6: the automatic sync gives up sooner, so a game launch is never held up long
 ZIP_STAMP = (1980, 1, 1, 0, 0, 0)      # every file in a save zip gets this date, so the same files make the same zip
 ZIP_MAX_BYTES = 512 * 1024 * 1024      # a folder save larger than this is not sent
+
+
+class SameHost(urllib.request.HTTPRedirectHandler):
+    """15.5.0: Python sends the token along when a server points to another address. Another host never gets it."""
+
+    def redirect_request(self, request, fp, code, message, headers, address):
+        if urllib.parse.urlsplit(address).hostname != urllib.parse.urlsplit(request.full_url).hostname:
+            raise urllib.error.URLError("it points to another address; the token was not sent there")
+
+        return super().redirect_request(request, fp, code, message, headers, address)
+
+
+OPENER = urllib.request.build_opener(SameHost)
 
 
 class RommError(Exception):
@@ -91,6 +105,12 @@ def save(sm, data):
 
     sm.write_json_atomic(path, data, ensure_ascii=False)
 
+    if not sys.platform.startswith("win"):                  # 15.5.0: the token is only for your own user (the Deck)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+
 
 def age_note(what, details):
     """14.8.8: when RomM's copy was made, and a warning when a fetch would replace a file here that is newer."""
@@ -133,6 +153,7 @@ class Api:
         self.address = str(address).rstrip("/")
         self.token = token
         self.timeout = timeout
+        self.all_saves, self.changed = None, set()               # 15.5.0: every save in one answer (read_all_saves)
 
     def call(self, method, path, query=None, body=None, files=None, raw=False):
         url = self.address + path
@@ -163,7 +184,7 @@ class Api:
         request = urllib.request.Request(url, data=data, method=method, headers=headers)
 
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with OPENER.open(request, timeout=self.timeout) as response:
                 content = response.read()
         except urllib.error.HTTPError as error:
             detail = ""
@@ -305,9 +326,24 @@ def search_name(game_name):
     return re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", name).strip() or game_name
 
 
+def read_all_saves(api):
+    """15.5.0: one question for all saves instead of one for each game (89 games: 4 seconds instead of 2.5 minutes). An older or newer
+    RomM that does not answer with a plain list: one by one, as before."""
+    try:
+        answer = api.call("GET", "/api/saves")
+        api.all_saves = answer if isinstance(answer, list) and all(isinstance(s, dict) and "rom_id" in s and "slot" in s for s in answer) else None
+    except RommError:
+        api.all_saves = None
+
+
 def newest_remote(api, rom_id, slot=SLOT):
     """This program's save for a ROM in RomM (the newest in our slot), or None."""
-    saves = api.call("GET", "/api/saves", {"rom_id": rom_id, "slot": slot}) or []
+    known = getattr(api, "all_saves", None)
+    saves = [s for s in known or [] if s["rom_id"] == rom_id and s["slot"] == slot] if known and rom_id not in getattr(api, "changed", ()) else []
+
+    if not saves:                                           # "not there" is never taken from the long list: that would send a save again
+        saves = api.call("GET", "/api/saves", {"rom_id": rom_id, "slot": slot}) or []
+
     saves = [s for s in saves if isinstance(s, dict) and not s.get("missing_from_fs")]
     return max(saves, key=lambda s: str(s.get("updated_at", "")), default=None)
 
@@ -386,6 +422,7 @@ def do_upload(sm, api, data, game, details):
     api.call("POST", "/api/saves", {"rom_id": link["rom_id"], "slot": slot_of(link), "emulator": "GameSaveManager",
                                     "content_hash": details["local"], "overwrite": "true"},
              files={"saveFile": (file_name, content)})
+    getattr(api, "changed", set()).add(link["rom_id"])
     link["kind"] = payload["kind"]
     data["base"][game["Name"]] = details["local"]
     save(sm, data)
@@ -406,6 +443,9 @@ def zip_targets(content, save_set):
     found = []
 
     with archive:
+        if sum(info.file_size for info in archive.infolist()) > 4 * ZIP_MAX_BYTES:             # 15.5.0: never fill the disk or the memory
+            return None, "the zip from RomM unpacks to far more than a save"
+
         for info in archive.infolist():
             if info.is_dir():
                 continue
@@ -909,6 +949,9 @@ def auto_sync(sm, settings, platform, games, when=""):
     if not linked:
         return f"{maybe} could be linked by name (romm link --all)" if maybe else "nothing linked yet"
 
+    if len(linked) > 3:
+        read_all_saves(api)
+
     counts = {"linked": len(new), "sent": 0, "fetched": 0, "both changed": 0, "gone here": 0, "failed": 0}
 
     for game in linked:
@@ -1139,6 +1182,9 @@ def run(sm, config, platform, args):
 
             wanted = (getattr(args, "game", None) or "").lower()
             plans = []
+
+            if len([name for name in data["links"] if wanted in name.lower()]) > 3:
+                read_all_saves(api)
 
             for name in sorted(data["links"]):
                 if wanted and wanted not in name.lower():

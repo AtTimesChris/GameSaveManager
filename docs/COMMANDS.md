@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.4.3
+# Commands — Game Save Manager 15.5.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -31,6 +31,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `layout` | group the backup folders (Emu/Switch/...); shows what would move unless --apply |
 | `repair` | list NAS copies that do not hold what their record says (--fix mends the safe ones) |
 | `gameid` | names for games called by their ID (Switch, PS2, PS1, GameCube): list them, look one up, give one a name |
+| `furthest` | which copy of a save is furthest: all games (changes nothing), or one game and choose |
 | `bigmenu` | the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode |
 | `playtime` | time played per game and device (counted by the launch option) |
 | `search` | find a game by part of its name, a title ID or code (read only) |
@@ -383,6 +384,19 @@ positional arguments:
 
 options:
   -h, --help  show this help message and exit
+```
+
+## furthest
+
+```text
+usage: savemanager.py furthest [-h] [--look] [game]
+
+positional arguments:
+  game
+
+options:
+  -h, --help  show this help message and exit
+  --look      only show, do not ask
 ```
 
 ## bigmenu

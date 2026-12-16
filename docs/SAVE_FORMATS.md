@@ -3,6 +3,13 @@
 Worked out on 2026-12-12 / 13 while looking for the furthest save of each game. Everything here only READS. The scripts are in
 `Testing/save-tools/` (git-ignored: they hold this PC's paths).
 
+## In the program (15.5.0)
+
+`saveread.py` reads these by itself (`furthest`, Restore, every choice): Echoes, Kirby, both Mario + Rabbids, Dread, Mario Kart 8, Scarlet / Violet, A Link to the
+Past, Minish Cap, Bloodborne (guess), PARAM.SFO texts (guess), and any JSON or Unreal Engine (`GVAS`) save with a field called play time (guess). Echoes: the most
+hearts are ONE byte at 0x26. Sparks of Hope: `myPlayTime = { myMilliseconds = l...}` and `my...CompletionRatio` in the unpacked text. Not in it yet: PS1 / PS2 /
+GameCube cards, Link's Awakening, Zelda 1, Fire Emblem (GBA), Chrono Trigger, Ocarina (Switch 2 / Longshot: `slot_00/progress.sav`, layout not known).
+
 ## The method, for any game
 
 1. **Same or not:** a fingerprint (hash) of every file. Two folders with the same fingerprints are the same save, whatever the dates say. This takes

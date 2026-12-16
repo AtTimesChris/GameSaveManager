@@ -1,5 +1,20 @@
 GAME SAVE MANAGER - CHANGES
 
+15.5.0
+  NEW     Furthest save (saveread.py):  python savemanager.py furthest  compares the copies of every game (this device, NAS, local backups,
+          emulators and recomps) and says where the furthest is, read from inside the saves: hearts, percent, chapters, play time. It
+          changes nothing.  furthest "<game>"  shows all copies and versions of one game and lets you choose one (yours is kept first).
+          Also More tools, 27 and 28 on the PC. Read exactly: Zelda Echoes, Metroid Dread, Pokemon Scarlet / Violet, Kirby, Mario Kart 8, both
+          Mario + Rabbids, A Link to the Past, Minish Cap. By a general rule ("probably"): PSP and PS3 saves that name their play time,
+          Bloodborne, and JSON or Unreal Engine saves with a play time. Unsure = it says so; a date or size never decides.
+  NEW     One comparison screen: both saves next to each other, the further and the newer one marked. In Restore, "changed on both
+          devices", keep in step and the furthest save, in the normal menus and in gaming mode. The list of restore points shows how far
+          each one is; the files to change are one line each.
+  FASTER  RomM: list and sync ask for all saves in one go.
+  SAFER   RomM: your token is never sent on to another address; a zip that unpacks to far more than a save is refused; on the Deck only
+          your own user can read RomM.json. Upgrade shows a package code to compare between devices. The support bundle also blanks
+          server names and Steam ids. A backup that would not fit on the disk is not started.
+
 15.4.3
   FIX     Steam Big Picture, "Stop" turning back into "Start": with 15.4.1 and 15.4.2 every second start was still wrong. After a right
           start the number in Steam's steam_appid.txt is negative (-1886984589), and only plain digits were recognised. Both are

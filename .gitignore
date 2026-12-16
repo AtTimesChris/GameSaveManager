@@ -12,7 +12,7 @@ Logs/
 Backups/
 *.bak-*
 
-# Your own copies hold your NAS address - upload the "- Example" copies instead
+# Your own copies hold your NAS address - upload the "- Example" copies in examples/ instead
 NasMount.sh
 NasAutoMount.sh
 

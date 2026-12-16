@@ -484,6 +484,33 @@ def game_names(ctx):
 TEST_SCREEN = os.environ.get("GSM_TEST_SCREEN", "2560x1440")    # the monitor the test windows open on (the user's Gigabyte 1440p)
 
 
+def two_copies(ctx):
+    """Beta: an old save with 10 hours on the NAS, a newer one with 1 hour here."""
+    put(BOX / "saves" / "Beta", {"save.dat": json.dumps({"totalPlayTime": 36000})}, time.time() - 9 * 86400); gsm(ctx, "backup", "Beta")
+    put(BOX / "saves" / "Beta", {"save.dat": json.dumps({"totalPlayTime": 3600})})
+
+
+@step("13m.1", "furthest: the further save is found although it is older", area="15.5.0", where="offscreen")
+def furthest(ctx):
+    two_copies(ctx)
+    code, out = gsm(ctx, "furthest")
+    line = next((l.strip() for l in out.splitlines() if l.strip().startswith("Beta")), "")
+    same = save_text("Beta", "save.dat") == json.dumps({"totalPlayTime": 3600})
+    ok = code == 0 and "FURTHER SOMEWHERE ELSE" in out and "10:00 h against 1:00 h" in line and same
+    return ("ok" if ok else "fail"), f"{' '.join(line.split()) or tail(out)}; the save here unchanged: {'yes' if same else 'NO'}.", []
+
+
+@step("13m.2", "Restore: both saves next to each other, then cancel", area="15.5.0", where="offscreen")
+def restore_comparison(ctx):
+    two_copies(ctx)
+    code, out = gsm(ctx, "restore", "Beta", keys="1\n\n\n")
+    same = save_text("Beta", "save.dat") == json.dumps({"totalPlayTime": 3600})
+    seen = {"how far": "how far:" in out, "two columns": "YOUR SAVE HERE NOW" in out, "further": "<- further" in out, "newer": "<- newer" in out, "cancelled": "Cancelled" in out}
+    ok = all(seen.values()) and same
+    return ("ok" if ok else "fail"), f"Shown: {', '.join(k for k, v in seen.items() if v) or 'none'}; missing: {', '.join(k for k, v in seen.items() if not v) or 'nothing'}; save unchanged: {'yes' if same else 'NO'}.", []
+
+
+# ---------------------------------------------------------------- on screen
 def monitors():
     """[(left, top, width, height, primary)] of every monitor, in real pixels."""
     import ctypes

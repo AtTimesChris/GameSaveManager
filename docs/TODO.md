@@ -770,7 +770,7 @@ holds only two `version.json` files and the user may delete it by hand.
        restore by hand and the watcher's backup of the same game could run at once.
 263. [~] 🤖 ✅ (15.2.0: `.gsm-part`, skipped by `list_files`; found with it: `remove_leftovers` deleted games' own old `.part` / `.tmp` files from Current, fixed by `is_our_temp`) **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
        themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.
-264. [ ] **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
+264. [x] (15.5.0) **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
 265. [ ] **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.
 266. [ ] **Lock files of a launch that never ended** (S): `unfinished_sessions` offers them; also show their age and tidy ones older than 30 days.
 267. [ ] **The watcher's sign of life can stay behind after a power cut** (S): Status says "running" up to 4 minutes; use the mutex to tell for sure.
@@ -785,7 +785,7 @@ holds only two `version.json` files and the user may delete it by hand.
 
 ### Security and privacy
 276. [ ] **RomM token in memory dumps / logs** (S): make sure exceptions from `romm.Api` never print the token or the full address.
-277. [ ] **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
+277. [x] (15.5.0) **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
 278. [ ] **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
 279. [ ] **Startup shortcut points at the right python** (S): `pcwatch --status` names the Python and the program folder the shortcut uses.
 280. [~] 🤖 ✅ (15.2.0, in `build_package.py`, which `release.py` uses) **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
@@ -800,7 +800,7 @@ holds only two `version.json` files and the user may delete it by hand.
 287. [ ] **Backup after a recomp's own launcher** (S): the recomps that have no entry of their own are listed in health as "only kept in step".
 288. [ ] **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
 289. [ ] **Status --json for the Deck's Decky plugin** (S): the same facts in one file on the NAS after every Sync all.
-290. [ ] **Restore preview in the game menu** (S): what would change (files added, replaced, removed) before a restore.
+290. [x] (15.5.0, as the comparison screen) **Restore preview in the game menu** (S): what would change (files added, replaced, removed) before a restore.
 291. [ ] **Export / import one game's settings** (S): its Games.json entry as a small file, for the other device.
 292. [ ] **A "why" for each conflict** (S): NEEDS YOU says which device wrote which save and when.
 
@@ -816,7 +816,7 @@ holds only two `version.json` files and the user may delete it by hand.
 301. [ ] **Confirm before leaving with backups waiting** (S): Q asks once when a backup waits for the NAS.
 
 ### Other
-302. [ ] **Tests run in parallel** (M): the suite takes about 4 minutes; four at a time would make it about one.
+302. [x] (15.5.0) **Tests run in parallel** (M): the suite takes about 4 minutes; four at a time would make it about one.
 303. [ ] **`tools/release.py --check`**: build and test, then say what Upgrade would change (`upgrade --check`) without installing.
 304. [ ] **CHANGES.txt checked by a test** (S): every version's entry names its files, and every `PROGRAM_FILES` entry exists in the package.
 305. [ ] **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.

@@ -302,11 +302,34 @@ def choose(sm, settings, platform, group_name, copy_name):
             "open": f"Close this first, then choose again: {why}."}.get(what, f"Not done: {why or what}.")
 
 
+def comparison(sm, settings, platform, group_name):
+    """15.5.0: the copies of a group that waits for a choice, next to each other (lines; [] = cannot be shown)."""
+    group = next((g for g in groups(sm, settings, platform) if g["name"] == group_name), None)
+    copies = [c for c in (group or {}).get("copies", []) if c["path"].exists()]
+
+    if len(copies) < 2:
+        return []
+
+    exclude = list(settings.get("GlobalExclude", [])) + list(group["exclude"])
+    files = [sm.list_files(c["path"], [], exclude) for c in copies]
+    game = {"Name": group_name, "SwitchTitleID": group["title"]}
+
+    if len(copies) == 2:
+        return sm.compare_lines(game, files[0], files[1], (copies[0]["name"], copies[1]["name"]))
+
+    try:
+        import saveread
+        return [f"  {c['name']:<22}{saveread.short(saveread.read_game(sm, game, f)) or '(how far cannot be read)'}" for c, f in zip(copies, files)]
+    except (ImportError, OSError):
+        return []
+
+
 def ask_waiting(sm, settings, platform):
     """Goes through the games that need a choice (typed numbers)."""
     for name, entry in sorted(waiting(sm, sm.get_device_name(settings, platform)).items()):
         copies = list(entry.get("copies") or {})
         print(f"\n{name}: {entry.get('why')}")
+        print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
 
         for number, copy in enumerate(copies, start=1):
             info = entry["copies"][copy]
