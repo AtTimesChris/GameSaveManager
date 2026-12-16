@@ -129,5 +129,8 @@
 {"id": "13m.2", "where": "PC", "say": "Restore shows both saves next to each other", "ask": "In Restore, are the two saves next to each other easy to read, with how far each point is?", "topic": "Restore"},
 {"id": "13m.3", "where": "PC", "say": "Gaming mode: the comparison before a restore", "ask": "In gaming mode, is the comparison above YES / NO easy to read?", "topic": "Big Picture"},
 {"id": "13m.4", "where": "PC", "say": "furthest <game> is right", "ask": "Did furthest \"Echoes\" mark the right copy, or say not sure?", "topic": "Restore"},
-{"id": "13m.5", "where": "PC", "say": "romm list is fast", "see": "args: romm list", "after": "15.5.0"}
+{"id": "13m.5", "where": "PC", "say": "romm list is fast", "see": "args: romm list", "after": "15.5.0"},
+{"id": "13n.1", "where": "PC", "say": "furthest reads memory cards", "see": "FURTHEST all:", "after": "15.6.0"},
+{"id": "13n.2", "where": "PC", "say": "Parasite Eve: the right card", "ask": "Parasite Eve (USA) (Disc 1): do you want the 2:04:55 save (DAY2 Museum) back instead of the one with 1:36?", "topic": "Restore"},
+{"id": "13n.3", "where": "PC", "say": "Ocarina of Time: play time and hearts are right", "ask": "Does Ocarina of Time (Switch 2) show the play time and hearts that the game shows?", "topic": "Restore"}
 ]

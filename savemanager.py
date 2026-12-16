@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.5.0"
+__version__ = "15.6.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -5138,7 +5138,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept

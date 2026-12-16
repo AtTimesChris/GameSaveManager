@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Game Save Manager 15.5.0: looks INSIDE saves. How far is each copy of a game's save, which one is furthest, and one way to show
+Game Save Manager 15.6.0: looks INSIDE saves. How far is each copy of a game's save, which one is furthest, and one way to show
 copies next to each other (furthest, restore, "changed in two places", keep in step).
 
     python savemanager.py furthest                 every game whose copies differ: which one is furthest
@@ -14,7 +14,11 @@ import hashlib
 import json
 import re
 import struct
+import textwrap
 import zlib
+
+import gameids
+import memcards
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,12 +51,14 @@ def read_echoes(files):
         at = found.start()
 
         if at + 208 <= len(data) and struct.unpack_from("<I", data, at + 0x18)[0]:
+            place = data[at + 0x30:at + 0x70].split(b"\0")[0].decode("utf-8", "replace")
             hearts = data[at + 0x26]
+            found_here = (0, place, f"{hearts} (only the opening)") if place.startswith("OP_") else (hearts, place, str(hearts))
 
-            if best is None or hearts > best[0]:
-                best = hearts, data[at + 0x30:at + 0x70].split(b"\0")[0].decode("utf-8", "replace")
+            if best is None or found_here[0] > best[0]:          # 15.6.0: in the opening Link has 20 hearts; that is the start, not the end
+                best = found_here
 
-    return best and [fact("Hearts", best[0]), fact("Place", None, best[1])]
+    return best and [fact("Hearts", best[0], best[2]), fact("Place", None, best[1])]
 
 
 def unpack(data, at=0, depth=0):
@@ -301,6 +307,33 @@ def read_minish(files):
 
 
 # ---------------------------------------------------------------- whole families of games
+def read_zelda_table(files):
+    """Ocarina of Time (Switch 2, Longshot) and Tears of the Kingdom: <slot>/progress.sav is a list of (fingerprint of a name, value)."""
+    best = None
+
+    for name in files:
+        if name.split("/")[-1] == "progress.sav":
+            data = load(files, name) or b""
+
+            if data[:4] != b"\4\3\2\1" or len(data) < 48:
+                continue
+
+            size = min(struct.unpack_from("<I", data, 8)[0], len(data))
+            count = max(0, size - 0x28) // 8
+            table = struct.unpack_from(f"<{count * 2}I", data, 0x28)
+            here = dict(zip(table[::2], table[1::2]))
+            time, life = here.get(0xE573F564), here.get(0xFBE01DA1)              # Playtime, PlayerStatus.MaxLife
+
+            if time is not None and time < 4e7 and (best is None or time > best[0]):
+                best = time, life
+
+    if best is None:
+        return None
+
+    hearts = [fact("Hearts", best[1] / 4, f"{best[1] / 4:g}")] if best[1] and best[1] <= 160 else []
+    return [fact("Play time", best[0], hours(best[0]))] + hearts
+
+
 def sfo(data):
     """The text fields of a PSP / PS3 / PS4 PARAM.SFO."""
     if data[:4] != b"\0PSF":
@@ -398,12 +431,21 @@ READERS = [("01008CF01BAAC000", read_echoes, False), ("01004D300C5AE000", read_k
            ("0100317013770000", read_sparks, False), ("010093801237C000", read_dread, False), ("0100152000022000", read_kart, False),
            ("0100A3D008C5C000", read_scarlet, False), ("01008F6008C5E000", read_scarlet, False), ("bloodborne", read_bloodborne, True),
            ("link to the past", read_lttp, False), ("minish cap", read_minish, False)]
-FAMILIES = [(read_sfo, True), (read_named_time, True)]
+FAMILIES = [(read_zelda_table, False), (read_sfo, True), (read_named_time, True)]
 
 
 def read(files, title="", name=""):
-    """{"facts": [...], "guess": bool} of one copy ({relative name: Path}), or None when nothing could be read."""
+    """{"facts": [...], "guess": bool} of one copy ({relative name: Path}), or None when nothing could be read. A memory card also has
+    "unread": {game: (kind of progress, fingerprints)}, see memcards.facts."""
     what = f"{title} {name}".lower()
+
+    try:
+        card = memcards.facts(files)
+    except (OSError, ValueError, IndexError, KeyError, struct.error, TypeError, OverflowError):
+        card = None
+
+    if card:
+        return {"facts": card[0], "guess": True, "unread": card[1]}
 
     for reader, guess in [(reader, guess) for key, reader, guess in READERS if key.lower() in what] or FAMILIES:
         try:
@@ -418,6 +460,7 @@ def read(files, title="", name=""):
 
 
 def read_game(sm, game, files):
+    memcards.NAME = lambda code: gameids.name_of(sm, code[:4] if len(code) == 6 else code)[0]
     return read(files, str(game.get("SwitchTitleID") or ""), f"{game.get('Name', '')} {sm.also_known(game)}")
 
 
@@ -436,6 +479,14 @@ def judge(readings):
     value = lambda side, label: side.get(label, -1)
     top = [n for n, side in enumerate(sides) if all(value(side, l) >= value(other, l) for other in sides for l in labels)]
 
+    for one, other in ((a, b) for a in top for b in range(len(sides)) if a != b):
+        first, second = (readings[n].get("unread", {}) for n in (one, other))
+        clash = next((game for game in first if game in second and (first[game][0] != second[game][0] or (
+            sides[one].get(game) == sides[other].get(game) and second[game][1] - first[game][1]))), None)
+
+        if clash:                                            # 15.6.0: a card with a further game A never hides another game B
+            return None, f"{clash.split(' [')[0]} is not the same in them, and how far that game is cannot be read"
+
     if len(top) > 1:
         return None, "the furthest copies read the same (" + ", ".join(str(n + 1) for n in top) + ")"
 
@@ -445,12 +496,29 @@ def judge(readings):
     shown = lambda n, label: next((f["shown"] for f in readings[n]["facts"] if f["label"] == label), "nothing")
     second = max((n for n in range(len(sides)) if n != top[0]), key=lambda n: [value(sides[n], l) for l in labels])
     higher = [l for l in labels if value(sides[top[0]], l) > value(sides[second], l)][:2]
-    return top[0], ", ".join(f"{l.lower()} {shown(top[0], l)} against {shown(second, l)}" for l in higher)
+    name = lambda label: label.split(" [")[0] if " [" in label else label.lower()
+    return top[0], ", ".join(f"{name(l)} {shown(top[0], l)} against {shown(second, l)}" if l in sides[second] else f"{name(l)} is only there" for l in higher)
+
+
+def by_game(readings):
+    """Memory cards hold many games: [(game, [numbers of the copies that are furthest in it], what it says there)], only where they differ."""
+    sides, rows = [numbers(r) for r in readings], []
+
+    for label in dict.fromkeys(l for r in readings for l in (r or {}).get("unread", {})):
+        values = [side.get(label, -1) for side in sides]
+        best = max(values)
+
+        if min(values) < best:
+            first = values.index(best)
+            rows.append((label.split(" [")[0], [n for n, v in enumerate(values) if v == best],
+                         next(f["shown"] for f in readings[first]["facts"] if f["label"] == label)))
+
+    return rows
 
 
 def short(reading, room=60):
     """One line: 'Hearts 11, Place Hyrule Castle'."""
-    text = ", ".join(f"{f['label']} {f['shown']}" for f in (reading or {}).get("facts", []))
+    text = ", ".join(f"{f['label'].split(' [')[0]} {f['shown']}" for f in (reading or {}).get("facts", []))
     return text if len(text) <= room else text[:room - 3] + "..."
 
 
@@ -479,6 +547,7 @@ def gather(sm, game, settings, platform, roots, versions=False):
     """Every different copy of a game's save: this device, its emulators / recomps in step, the NAS, the local backups.
     [{"label", "files", "count", "size", "newest", "also": other places with the same save, "use": how it can be chosen}]."""
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    leave = list(game.get("Exclude", []))                    # 15.6.0: what this game leaves out now is left out of older backups too
     found, title = [], str(game.get("SwitchTitleID") or "").upper()
 
     def add(label, files, use):
@@ -511,13 +580,13 @@ def gather(sm, game, settings, platform, roots, versions=False):
         current = folder / "Current"
 
         if current.exists():
-            add(f"{where} backup, from {sm.read_meta(folder).get('last_device') or '?'}", sm.list_files(current, [], []), ("backup", current))
+            add(f"{where} backup, from {sm.read_meta(folder).get('last_device') or '?'}", sm.list_files(current, [], leave), ("backup", current))
 
         for version in sorted((folder / "Versions").iterdir(), reverse=True) if (folder / "Versions").is_dir() else []:
             clash = "ConflictCopy" in version.name
 
             if version.is_dir() and not version.name.endswith(".partial") and (versions or clash):
-                files = {k: v for k, v in sm.list_files(version, [], []).items() if Path(k).name != sm.PIN_FILE}
+                files = {k: v for k, v in sm.list_files(version, [], leave).items() if Path(k).name != sm.PIN_FILE}
                 add(f"Version {sm.format_time(sm.version_time(version))}, {sm.version_device(version.name) or '?'}"
                     + (" (changed in two places)" if clash else ""), files, ("backup", version))
 
@@ -545,9 +614,10 @@ def side_by_side(sm, left, right, titles, game, width=82):
     """
     sides = [copy_of(t, f) for t, f in zip(titles, (left, right))]
     readings = [read_game(sm, game, side["files"]) for side in sides]
-    col = (width - 20) // 2
+    wide = min(25, max([16] + [len(f["label"].split(" [")[0]) + 2 for r in readings for f in (r or {}).get("facts", [])]))
+    col = (width - 4 - wide) // 2
     cut = lambda text, room=col - 1: text if len(text) <= room else text[:room - 3] + "..."
-    lines = [f"  {'':<16}{cut(titles[0].upper()):<{col}}{cut(titles[1].upper())}", "  " + "-" * (width - 4)]
+    lines = [f"  {'':<{wide}}{cut(titles[0].upper()):<{col}}{cut(titles[1].upper())}", "  " + "-" * (width - 4)]
 
     def row(label, values, shown, word):
         marks = ["", ""]
@@ -556,7 +626,7 @@ def side_by_side(sm, left, right, titles, game, width=82):
             marks[0 if values[0] > values[1] else 1] = f"  <- {word}"
 
         cells = [cut(str(s), col - 1 - len(m)) + m for s, m in zip(shown, marks)]
-        lines.append(f"  {cut(label, 15):<16}{cells[0]:<{col}}{cells[1]}".rstrip())
+        lines.append(f"  {cut(label.split(' [')[0], wide - 1):<{wide}}{cells[0]:<{col}}{cells[1]}".rstrip())
 
     labels = list(dict.fromkeys(f["label"] for r in readings for f in (r or {}).get("facts", [])))
     value = lambda r, label: next((f for f in (r or {}).get("facts", []) if f["label"] == label), fact(label, None, "-"))
@@ -569,7 +639,7 @@ def side_by_side(sm, left, right, titles, game, width=82):
     row("Size", (None, None), [f"{sm.human_size(side['size'])} in {side['count']} file(s)" for side in sides], "")
     both = [k for k in left if k in right]
     same = sum(1 for k in both if same_file(left[k], right[k]))
-    lines.append(f"  {'Files':<16}{same} the same, {len(both) - same} different, {len(left) - len(both)} only left, {len(right) - len(both)} only right")
+    lines.append(f"  {'Files':<{wide}}{same} the same, {len(both) - same} different, {len(left) - len(both)} only left, {len(right) - len(both)} only right")
     best, why = judge(readings)
     strange = odd(sm, left, right)
 
@@ -584,7 +654,7 @@ def side_by_side(sm, left, right, titles, game, width=82):
     else:
         lines.append("  => How far this game is cannot be read; a newer date alone does not prove more progress.")
 
-    return lines
+    return lines[:-1] + textwrap.wrap(lines[-1], width, initial_indent="  ", subsequent_indent="     ")
 
 
 def show(sm, copies, readings):
@@ -603,6 +673,13 @@ def show(sm, copies, readings):
     if len(ranked) > 1:
         print("\n  " + (f"Furthest: {best + 1}  ({why})" + (". Read by a general rule: check it in the game." if any(r["guess"] for r in readings) else "")
                         if best is not None else f"Not sure which is furthest: {why}."))
+        rows = by_game([readings[n] for n in ranked])
+
+        for game, where, text in rows[:15]:                  # a memory card: each game on it
+            print(f"     {game[:44]:<46}furthest in {', '.join(str(ranked[n] + 1) for n in where)}: {text[:60]}")
+
+        if len(rows) > 15:
+            print(f"     ... and {len(rows) - 15} more games that differ")
 
     return best
 
@@ -699,7 +776,8 @@ def run(sm, config, platform, args):
             elif best is not None:
                 away.append((game, f"{copies[best]['label']}  ({why})" + (", probably" if any(r["guess"] for r in readings) else "")))
             elif all(numbers(r) for r in readings):
-                unsure.append((game, why))
+                more = [name for name, where, _ in by_game(readings) if 0 not in where]
+                unsure.append((game, "further in another copy: " + ", ".join(more) if more else why))
             else:
                 blind.append((game, f"{len(copies)} different copies"))
 

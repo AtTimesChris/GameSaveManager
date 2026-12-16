@@ -510,6 +510,42 @@ def restore_comparison(ctx):
     return ("ok" if ok else "fail"), f"Shown: {', '.join(k for k, v in seen.items() if v) or 'none'}; missing: {', '.join(k for k, v in seen.items() if not v) or 'nothing'}; save unchanged: {'yes' if same else 'NO'}.", []
 
 
+def ps1_card(*saves):
+    """A made-up PS1 memory card. saves: (code, title, bytes)"""
+    card = bytearray(131072)
+    card[:2], card[127] = b"MC", 0x0e
+
+    for n, (code, title, data) in enumerate(saves, start=1):
+        card[n * 128], card[n * 128 + 8:n * 128 + 10] = 0x51, b"\xff\xff"
+        card[n * 128 + 10:n * 128 + 10 + len(code)] = code.encode()
+        text = b"SC\x11\x01" + title.encode()
+        card[n * 8192:n * 8192 + len(text)] = text
+        card[n * 8192 + 200:n * 8192 + 200 + len(data)] = data
+
+    return bytes(card)
+
+
+@step("13n.1", "furthest on a memory card: further in one game, another game's difference is not hidden", area="15.6.0", where="offscreen")
+def furthest_card(ctx):
+    folder = BOX / "saves" / "Beta"
+    save = lambda when, crash, age: (put(folder, {"save.dat": "x"}), (folder / "card.mcd").write_bytes(ps1_card(
+        ("BASLUS-006620000000C", f"PE-03/{when}/DAY2", b""), ("BASCUS-9415400219970", "Crash Bandicoot 2", crash))),
+        os.utime(folder / "card.mcd", (time.time() - age,) * 2))
+    save("02:04:55", b"1", 9 * 86400)
+    gsm(ctx, "backup", "Beta")
+    save("01:36:01", b"1", 0)
+    before = (folder / "card.mcd").read_bytes()
+    line = lambda out: " ".join(next((l for l in out.splitlines() if l.strip().startswith("Beta")), "").split())
+    one = line(gsm(ctx, "furthest")[1])
+    same = (folder / "card.mcd").read_bytes() == before
+    save("01:36:01", b"2", 0)
+    out = gsm(ctx, "furthest")[1]                            # all games: only today's copies, not the versions other steps left
+    two = line(out)
+    unsure = "NOT SURE" in out and "further in another copy: Parasite Eve" in two
+    ok = "02:04:55" in one and "probably" in one and same and unsure
+    return ("ok" if ok else "fail"), f"Crash the same: {one or 'not listed'}. Crash different: {'not sure, ' if unsure else 'WRONG, '}{two or tail(out)}. The card unchanged: {'yes' if same else 'NO'}.", []
+
+
 # ---------------------------------------------------------------- on screen
 def monitors():
     """[(left, top, width, height, primary)] of every monitor, in real pixels."""

@@ -75,5 +75,8 @@ GameIDs.json
 AutoTester/sandbox/
 AutoTester/results/
 
+# the user's own old scripts, not part of the program (2026-12-16)
+tools/old/
+
 # written by Steam at every start of its shortcut, removed by the program (15.4.1)
 steam_appid.txt

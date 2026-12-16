@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.5.0
+# CLAUDE.md — Game Save Manager 15.6.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -103,6 +103,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Furthest save (`saveread.py`, 15.5.0): readers get {relative name: Path} and return facts; `judge` calls a copy furthest only when nothing in it is
   lower than elsewhere (never a date or size); general rules are `guess` ("probably"); `odd` names copies of another game. Comparing only reads;
   `use_copy` goes through `restore_version` / `instep.choose`. Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
+- Memory cards (`memcards.py`, 15.6.0): one fact per game on a card, always `guess`; "unread" keeps fingerprints, so a game that differs and cannot be
+  read stops `judge`. Only text the game writes itself; a GameCube text is a date, never a play time. Echoes: place `OP_...` = the opening (20 hearts = the start).
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).
 - Gaming mode draws each screen in one go over the last (`big_frame` / `big_paint`, never a wipe: Big Picture flickered); Windows
@@ -111,6 +113,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   `clear_steam_appid` removes it (the user's yes; nothing but that file). The number may be
   negative: Steam writes it so after a right start (15.4.3). From Steam on Windows the .bat uses `conhost.exe`.
 - RomM's `content_hash` of a zip is made from its contents, not the file (`romm.zip_fingerprint`); `base` keeps the plain MD5.
+- `RomM.json` and `Backups/RomM` can be opened only by the user's own account (`romm.only_yours`, done again at every save: a new file gets the folder's rights).
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up or commit it.
 
 ## Documents (read by section: find the heading with Grep)

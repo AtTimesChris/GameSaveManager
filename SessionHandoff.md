@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.4.0
+# Session Handoff — Game Save Manager 15.6.0
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-13: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,13 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.5.0 (installed 2026-12-16 about 01:40; 15.4.3 at 00:30; 15.4.0 on 2026-12-15 12:22; 15.3.1 on 2026-12-14 23:49; 15.3.0 at 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
+- **Versions:** PC 15.6.0 (installed 2026-12-16 about 03:55; 15.5.0 at 01:40; 15.4.3 at 00:30; 15.4.0 on 2026-12-15 12:22; 15.3.1 on 2026-12-14 23:49; 15.3.0 at 17:02; 15.2.3 at 15:12, 15.2.2 at 14:20 by Upgrade: the overnight branch `overnight/2026-12-13` merged with 15.1.1-15.1.3; rollback
   `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows (the user's `pcwatch --install`, 2026-12-14 10:08) and has an
   icon by the clock. Deck: 14.8.21; the newest package waits in `_GameSaveManager\updates` on the NAS.
-- **Git:** `main` holds everything up to 15.5.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
-  2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. Untracked, the user decides:
-  `Ryujinx and Yuzu Save Game Transfer Script.bat`.
-- **Tests:** `python -B -I tests/run_all.py` = 796 checks (1.5 minutes, four files at a time), all pass on the installed 15.5.0. AutoTester: `AutoTester/` (29 off-screen ok; 5 on-screen ok; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Git:** `main` holds everything up to 15.6.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+  2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
+  `tools/old/` (not tracked).
+- **Tests:** `python -B -I tests/run_all.py` = 826 checks (1.5 minutes, four files at a time), all pass on the installed 15.6.0. AutoTester: `AutoTester/` (30 off-screen ok; 5 on-screen ok; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -24,8 +24,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
-0000. TESTING 13m (15.5.0). Decide: delete or keep the two Deck conflict copies that are not a save of that game (Sparks of Hope, Version 12/12/26 22:43;
-   Zelda Echoes, Version 11/12/26 21:39); where the untracked `Ryujinx and Yuzu Save Game Transfer Script.bat` goes.
+0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
+   (every file in them is also kept under its right game); Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup.
 000. TESTING 13l in Big Picture: does Steam's button stay on Stop, and does the Steam Controller move the menu (13l.2, not proven)?
 00. TESTING 13k (15.4.0). RomM: confirm Mario Kart World, FEFW ROM and Crash Tag Team Racing (ROMM > LINK NEW GAMES, or More tools). 11 ID-named Switch
    games and Devil May Cry 3 SE are not in RomM at all: only adding the ROMs there makes a link possible.
@@ -43,6 +43,28 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-16 04:00 — 15.6.0: memory cards and Ocarina read, odd copies explained, token rights
+
+**What was done**
+- `memcards.py`: PS1, PS2 and GameCube cards game by game (time, percent, level from the save's name; hearts in two Zelda games). Ocarina (Switch 2, Longshot) and
+  Tears of the Kingdom from `progress.sav`. Real library: 340 fine, 1 further elsewhere (two cards only on the NAS), 1 not sure (PCSX2_Full reads the same).
+- Odd Deck copies (read only): "Sparks of Hope" 12/12/26 22:43 = Axiom Verge, identical to its NAS copy; "Echoes" 11/12/26 21:39 = Echoes' save.meta + Fire Emblem
+  Three Houses + Pokemon Brilliant Diamond; every file is also kept under its right game (or in another Echoes version, for save.meta).
+- RomM.json and Backups/RomM: only the user's account (`romm.only_yours`). Old script to `tools/old/`.
+- Public repo: the user's Steam account number was in `tests/test_1550.py` (15.5.0) and the handoff archive; taken out, test_public_repo now looks for it.
+
+**Decisions made**
+- A card is never "further" while another game on it differs and cannot be read. Cards are always "probably".
+- What an entry leaves out (`Exclude`) is left out of its older backups too when comparing.
+
+**Open threads**
+- The Steam account number stays in the git history (removing it needs a rewritten history and a force push; not done).
+- Not read: the games listed in SAVE_FORMATS ("Only compared, not read").
+
+**Errors**
+- 15.5.0 ranked an Echoes save from the opening (20 hearts) above the real one (11). Fixed.
+- AutoTester 13n.1 failed once: versions left by other steps; the step no longer depends on them.
 
 ### 2026-12-16 01:50 — 15.5.0: the furthest save, one comparison screen, review of security and speed, root folder
 

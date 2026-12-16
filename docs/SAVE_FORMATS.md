@@ -3,12 +3,16 @@
 Worked out on 2026-12-12 / 13 while looking for the furthest save of each game. Everything here only READS. The scripts are in
 `Testing/save-tools/` (git-ignored: they hold this PC's paths).
 
-## In the program (15.5.0)
+## In the program (15.6.0)
 
 `saveread.py` reads these by itself (`furthest`, Restore, every choice): Echoes, Kirby, both Mario + Rabbids, Dread, Mario Kart 8, Scarlet / Violet, A Link to the
 Past, Minish Cap, Bloodborne (guess), PARAM.SFO texts (guess), and any JSON or Unreal Engine (`GVAS`) save with a field called play time (guess). Echoes: the most
-hearts are ONE byte at 0x26. Sparks of Hope: `myPlayTime = { myMilliseconds = l...}` and `my...CompletionRatio` in the unpacked text. Not in it yet: PS1 / PS2 /
-GameCube cards, Link's Awakening, Zelda 1, Fire Emblem (GBA), Chrono Trigger, Ocarina (Switch 2 / Longshot: `slot_00/progress.sav`, layout not known).
+hearts are ONE byte at 0x26. Sparks of Hope: `myPlayTime = { myMilliseconds = l...}` and `my...CompletionRatio` in the unpacked text. Not in it yet:
+Link's Awakening, Zelda 1, Fire Emblem (GBA), Chrono Trigger.
+
+`memcards.py` (15.6.0) reads PS1, PS2 and GameCube cards game by game: time, percent or level from the save's own name (Metal Gear Solid, Parasite Eve, Castlevania,
+Suikoden 1 / 2, Vagrant Story, Dragon Quest VIII), hearts for The Wind Waker and Twilight Princess. Only compared, not read: Crash 2, CTR, Harry Potter, Xena,
+Spider-Man, God of War, Ratchet, Devil May Cry 1-3, MGS3, Jackie Chan, Tenkaichi 3 and the other GameCube games (their text is a date).
 
 ## The method, for any game
 
@@ -49,6 +53,9 @@ GameCube cards, Link's Awakening, Zelda 1, Fire Emblem (GBA), Chrono Trigger, Oc
 | Minish Cap | 8192 bytes, every 8 bytes reversed: hearts at slot + 0xAB, rupees at + 0xC0. |
 | Fire Emblem (GBA) | Block list at 0x64; in a block: time in 1/60 s at 0, gold at 8, chapter at 0x0E. |
 | Chrono Trigger | Slots of 0xA00; play time as single digits at 0x5E5-0x5E7 (a good guess, not confirmed). |
+| Ocarina of Time (Switch 2, Longshot), Tears of the Kingdom | `slot_xx/progress.sav`: `04 03 02 01`, size of the table at 8, then from 0x28 pairs (murmur3 of a name, value): 0xE573F564 play time in seconds, 0xFBE01DA1 `PlayerStatus.MaxLife` (4 a heart), 0xA77921D7 rupees. Proven: the time rose by exactly the seconds between six saves. |
+| The Wind Waker / Twilight Princess (`.gci`) | Most health (big-endian, 2 bytes) at 0x2048 + slot x 0x770 (4 a heart) / 0x4048 + slot x 0xA94 (5 a heart). |
+| Echoes, the opening | Place `OP_...`: Link has 20 hearts there; counts as the start. |
 | Bloodborne | `userdata0000`: play time in milliseconds at 8 (a good guess, the user's memory agrees). |
 
 ## Recomp and emulator

@@ -345,8 +345,8 @@ Journal entries before 2026-12-13, newest first (moved out of `SessionHandoff.md
   no error was written anywhere. Donkey Kong now starts through the launch option on the Deck (11:39, 11:44, 11:47)
   and its unsaved session was backed up and pushed at 12:39.
 - From the PC: the 14.8.14 `artwork` run (13:03, More tools) added the shortcut + pictures to all 7 `userdata`
-  folders (profiles 1390583505, 1724846040, 19627, 322981216, 370052096, 85799292 and the copy `Res2 Backup`); the
-  user's profile is 85799292 (newest timestamp in loginusers.vdf, 763 shortcuts). The desktop .lnk existed; its
+  folders (seven profiles and the copy `Res2 Backup`); the
+  user's profile is the one logged in last (newest timestamp in loginusers.vdf, 763 shortcuts). The desktop .lnk existed; its
   icon file held only a 256 px PNG.
 - 14.8.15 (`Testing/14.8.15/`, `patch_14815.py`): `steamsetup.current_profile_files` (+ `--all-users` for steamsetup
   and artwork); `artwork.png_pixels` / `bmp_entry` / multi-size `ico_from_png`; `artwork --what remove-others`;

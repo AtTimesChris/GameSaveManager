@@ -28,6 +28,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -84,6 +85,30 @@ def load(sm):
 ROMM_COPIES = 10
 
 
+def only_yours(path):
+    """
+    The token is only for your own user: 15.5.0 on the Deck, 15.6.0 on Windows (you, and Windows itself). Every save makes a new file,
+    which gets the rights of the program folder, so this is done each time. When it cannot be done the rights are put back as they were.
+    """
+    path = Path(path)
+
+    try:
+        if not sys.platform.startswith("win"):
+            os.chmod(path, 0o700 if path.is_dir() else 0o600)
+            return
+
+        rights = ":(OI)(CI)(F)" if path.is_dir() else ":(F)"
+        me = os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")
+        run = lambda *what: subprocess.run(["icacls", str(path), *what, "/Q"], capture_output=True, timeout=20, stdin=subprocess.DEVNULL,
+                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+
+        # first your own right, and only when that worked the others away: never a file that nobody can open
+        if run("/grant:r", me + rights, "*S-1-5-18" + rights) and not (run("/inheritance:r") and os.access(path, os.R_OK | os.W_OK)):
+            run("/reset")
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def save(sm, data):
     """Writes RomM.json. 14.8.8: when the links change, the file from before is kept in Backups/RomM (this device only)."""
     path = config_path(sm)
@@ -95,6 +120,7 @@ def save(sm, data):
         if before.get("links") != data.get("links"):
             folder = sm.SCRIPT_DIR / "Backups" / "RomM"
             folder.mkdir(parents=True, exist_ok=True)
+            only_yours(folder)
             stamp = sm.datetime.now().strftime("%Y%m%d-%H%M%S")
             (folder / f"RomM.json.bak-{stamp}").write_bytes(Path(path).read_bytes())
 
@@ -105,11 +131,7 @@ def save(sm, data):
 
     sm.write_json_atomic(path, data, ensure_ascii=False)
 
-    if not sys.platform.startswith("win"):                  # 15.5.0: the token is only for your own user (the Deck)
-        try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+    only_yours(path)
 
 
 def age_note(what, details):

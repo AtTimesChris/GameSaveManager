@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
 
 def main():
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)

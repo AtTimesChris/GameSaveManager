@@ -4,6 +4,11 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-16 - RomM token rights, an old script moved (asked by the user)
+
+`RomM.json` and `Backups/RomM`: only the user's Windows account and Windows itself (SYSTEM) have rights now; contents unchanged. Back: `icacls <path> /reset /T`
+(15.6.0 sets them again at the next save). `Ryujinx and Yuzu Save Game Transfer Script.bat` moved from the program folder to `tools/old/` (not tracked), unchanged.
+
 ## 2026-12-15 evening - Two Steam shortcuts no longer go through Quiver (asked by the user)
 
 SMM2 Recomp (`smm2recomp.exe`) and Astro Bot (`AstroHybrid.exe --play`, the port's own direct start); before: `QuiverLauncher.exe --launch <id>`.

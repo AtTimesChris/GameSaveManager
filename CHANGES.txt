@@ -1,5 +1,16 @@
 GAME SAVE MANAGER - CHANGES
 
+15.6.0
+  NEW     Memory cards can be read (memcards.py): PS1 (.mcd, .mcr, .srm ...), PS2 (.ps2, folder cards, one game of a card) and GameCube
+          (.gci, .raw). For each game on a card: the play time, percent or level that the game writes in the name of its save (Metal Gear
+          Solid, Parasite Eve, Castlevania, Suikoden, Vagrant Story, Dragon Quest VIII ...) and the hearts in The Wind Waker and Twilight
+          Princess. Used by the furthest save, Restore, and every choice between two saves. A game that writes nothing of the kind (Crash
+          Bandicoot 2, God of War ...) is only compared: when it differs, no card is called furthest because of the other games on it.
+  NEW     Ocarina of Time (Switch 2, Longshot) and Tears of the Kingdom: play time and hearts.
+  FIX     Zelda Echoes of Wisdom: a save from the opening showed 20 hearts and counted as further than a real save with 11. In the opening
+          Link has all his hearts; it now counts as the start.
+  SAFER   RomM.json (your RomM token) and its old copies can be opened only by your own Windows account, no longer by every account on the PC.
+
 15.5.0
   NEW     Furthest save (saveread.py):  python savemanager.py furthest  compares the copies of every game (this device, NAS, local backups,
           emulators and recomps) and says where the furthest is, read from inside the saves: hearts, percent, chapters, play time. It

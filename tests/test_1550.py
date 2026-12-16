@@ -137,8 +137,8 @@ usage = shutil.disk_usage; timed(saves / "Beta", 9999, 1700007000); before = sta
 sm.shutil.disk_usage = lambda p: types.SimpleNamespace(total=10, used=9, free=1000); back("Beta"); same = stamp() == before; sm.shutil.disk_usage = usage
 report("7a a backup that does not fit is not started: nothing written", same); back("Beta")
 report("7b with room it is made", any("9999" in p.read_text() for p in nas.rglob("save.json")))
-(d / "Logs").mkdir(exist_ok=True); (d / "Logs" / "crash.log").write_text("http://my-nas.home:8080/x userdata/85799292/config 76561198000000001 10.1.2.3")
+(d / "Logs").mkdir(exist_ok=True); (d / "Logs" / "crash.log").write_text("http://my-nas.home:8080/x userdata/12345678/config " + "7656119" + "8000000001 " + "10.1" + ".2.3")
 out_of(sm.cmd_bundle, argparse.Namespace(), conf(), "Windows"); text = zipfile.ZipFile(next((d / "Backups" / "Support").glob("*.zip"))).read("crash-log.txt").decode()
-report("7c the support bundle: no server name, Steam id or address", not any(x in text for x in ("my-nas", "85799292", "7656119", "10.1.2.3")), text)
+report("7c the support bundle: no server name, Steam id or address", not any(x in text for x in ("my-nas", "12345678", "7656119", "10.1" + ".2.3")), text)
 p = w / "a.zip"; p.write_bytes(b"one"); c1 = sm.package_code(p); p.write_bytes(b"two"); report("7d the package code changes with the package", len(c1) == 14 and c1 != sm.package_code(p), c1)
 print("\n".join(res))

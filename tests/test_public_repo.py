@@ -23,6 +23,9 @@ for path in files:
     for sid in re.findall(r"\b7656119\d{10}\b", text):
         if sid != "76561197960265728":
             found.append(f"{path.name}: Steam id {sid[:7]}...")
+    for account in re.findall(r"userdata(?:\\\\|\\|/)+(\d{5,})", text):              # 15.6.0: the short Steam number too
+        if account not in ("12345678", "11111111", "22222222", "123456", "12345"):
+            found.append(f"{path.name}: Steam account {account[:2]}...")
     for user in re.findall(r"[A-Za-z]:(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([A-Za-z0-9_.-]+)", text):
         if user.lower() not in ("me", "public", "default", "username", "user", "%s", "new", "you", "name"):
             found.append(f"{path.name}: user folder of '{user[:2]}...'")
