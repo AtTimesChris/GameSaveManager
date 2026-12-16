@@ -215,6 +215,20 @@ def md5_of(path):
     return digest.hexdigest()
 
 
+def zip_fingerprint(content):
+    """
+    15.4.1: the fingerprint RomM itself gives a zip: not the MD5 of the file but of its contents ("name:md5" of every file, sorted).
+    Found with RomM 5.4.1: all 54 zips there had this one, so every folder save looked changed in RomM. None = not a zip.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            rows = [f"{name}:{hashlib.md5(archive.read(name)).hexdigest()}" for name in sorted(archive.namelist()) if not name.endswith("/")]
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, EOFError):
+        return None
+
+    return hashlib.md5("\n".join(rows).encode("utf-8")).hexdigest()
+
+
 def single_save_file(sm, game, settings, platform):
     """The one file that is this game's save on this device, or (None, why not)."""
     save_set = sm.get_save_set(game, settings, platform)
@@ -327,6 +341,13 @@ def plan_one(sm, api, data, game, settings, platform):
         remote_hash = hashlib.md5(api.call("GET", f"/api/saves/{remote['id']}/content", raw=True)).hexdigest()
 
     base = data["base"].get(name)
+
+    if remote and payload["kind"] == "zip" and remote_hash not in (local, base):         # 15.4.1: RomM's own way for zips
+        if blob and remote_hash == zip_fingerprint(blob):
+            remote_hash = local
+        else:                                            # really another save, or only this device's is new: the file itself tells
+            remote_hash = hashlib.md5(api.call("GET", f"/api/saves/{remote['id']}/content", raw=True)).hexdigest()
+
     details = {"path": path, "local": local, "remote": remote, "remote_hash": remote_hash, "payload": payload, "blob": blob}
 
     if not remote and not local:
@@ -419,7 +440,7 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
 
     got = hashlib.md5(content).hexdigest()
 
-    if remote.get("content_hash") and got != remote["content_hash"]:
+    if remote.get("content_hash") and remote["content_hash"] not in (got, zip_fingerprint(content)):
         return "NOT fetched: the file from RomM does not match its fingerprint"
 
     payload = details.get("payload") or {"kind": "file", "path": path}
@@ -756,14 +777,19 @@ def link_all(sm, api, data, config, settings, platform, wanted=""):
 
     print_missed(missed)
 
-    answer = sm.ask(f"\nEnter = link all {len(offers)}   numbers = leave those out (e.g. 3 7)   Q = cancel: ").strip().lower()
+    answer = sm.ask(f"\nEnter = link all {len(offers)}   numbers = link only these (e.g. 1 3)   Q = cancel: ").strip().lower()
 
     if answer in ("q", "n"):
         print("Nothing was linked.")
         return 1
 
-    leave = {int(n) for n in re.findall(r"\d+", answer)}
-    chosen = [offer for number, offer in enumerate(offers, start=1) if number not in leave]
+    only = {int(n) for n in re.findall(r"\d+", answer)}                       # 15.4.1: until 15.4.0 numbers meant "leave these out"
+    chosen = [offer for number, offer in enumerate(offers, start=1) if number in only or not answer]
+
+    if not chosen:
+        print("No number of this list in that answer: nothing was linked.")
+        return 1
+
     used = {}
 
     for name, link in data["links"].items():

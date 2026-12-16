@@ -1,5 +1,22 @@
 GAME SAVE MANAGER - CHANGES
 
+15.4.3
+  FIX     Steam Big Picture, "Stop" turning back into "Start": with 15.4.1 and 15.4.2 every second start was still wrong. After a right
+          start the number in Steam's steam_appid.txt is negative (-1886984589), and only plain digits were recognised. Both are
+          removed now. (15.4.2 looked for the file all the time instead; that did not help and is gone.)
+
+15.4.1
+  FIX     Steam Big Picture on Windows: "Stop" turned back into "Start" while the menu was open. Steam writes steam_appid.txt into this
+          folder with a number that is cut short, and at the next start takes the program for another app. The file is now removed at
+          every start (only here, only when it holds nothing but a number).
+  FIX     Started from Steam on Windows, the menu opens in the classic console window instead of Windows Terminal, which Steam cannot
+          tell belongs to the shortcut (it gave the controller its desktop layout). The window closes by itself after Quit.
+  FIX     RomM: folder saves (Switch, PS2 folder cards) looked "changed in RomM" at every sync and were then refused with "does not match
+          its fingerprint", and a save you had really changed looked changed on both sides. RomM gives a zip another kind of
+          fingerprint than a file; both are understood now. No save was lost or overwritten by this.
+  CHANGE  RomM: link new games: the numbers you type are now the games to LINK (they were the ones to leave out). Enter still links all.
+  NEW     Names for 16 more Switch games that were only called by their ID.
+
 15.4.0
   NEW     Gaming mode / Big Picture reaches everything the normal menu has, with the controller. FULL MENU runs the normal menu:
           its numbers and letters become lines to choose, and an on-screen keyboard opens only where text is needed (a real

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.4.0"
+__version__ = "15.4.3"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -722,6 +722,30 @@ def safe_name(name):
 # ----------------------------------------------------------------------
 # Small helpers
 # ----------------------------------------------------------------------
+def clear_steam_appid(folder=None):
+    """
+    15.4.1: Steam writes steam_appid.txt into the start folder of its shortcut to this program, with the shortcut's number cut short.
+    At the next start Steam reads that file, takes this program for another app, and in Big Picture "Stop" turns back into "Start"
+    while the menu runs. So it is removed at every start (the user's yes, 2026-12-15), only from this program's own folder and only
+    when it holds nothing but a number. Returns a line for the log, or "".
+    """
+    path = Path(folder or SCRIPT_DIR) / "steam_appid.txt"
+
+    try:
+        if not path.is_file() or path.stat().st_size > 32:
+            return ""
+
+        number = path.read_bytes().strip(b"\0\r\n\t ")
+
+        if not re.fullmatch(rb"-?\d{1,20}", number):          # 15.4.3: after a right start Steam writes it as a negative number
+            return ""
+
+        path.unlink()
+        return f"steam_appid.txt ({number.decode()}) removed: Steam would take this program for another app at its next start"
+    except OSError as error:
+        return f"steam_appid.txt could not be removed ({error}); in Big Picture 'Stop' may turn back into 'Start'"
+
+
 def launched_by_steam():
     """True when Steam started this program (a game launch). Nobody can answer a text prompt then."""
     if BIG_STATE.get("ask"):                                # 15.4.0: gaming mode answers with the controller
@@ -3661,7 +3685,7 @@ def start_launch_watcher(game_name, command, device_name, group=None):
     forced = os.environ.get("SAVEMANAGER_WATCH")
 
     if forced == "0" or (forced != "1" and sys.platform.startswith("win")):
-        log.info("No watcher for this launch (%s).", "switched off" if forced == "0" else "only used on the Deck")
+        log.info("No watcher for this launch (%s).", "switched off" if forced == "0" else "this helper is only for the Deck; the PC watcher is something else")
         return False
 
     try:
@@ -13086,6 +13110,10 @@ def run():
         for variable in ("SteamGameId", "SteamAppId", "SteamOverlayGameId"):
             os.environ.pop(variable, None)
 
+        steam_note = clear_steam_appid()
+    else:
+        steam_note = ""
+
     if args.command == "launchwatch":                       # 14.8.17: first wait (nothing is loaded while the game runs)
         args.info = watch_launch(args.pid)
 
@@ -13105,6 +13133,9 @@ def run():
     if not any(isinstance(handler, logging.FileHandler) for handler in plog.handlers):
         start_program_log(get_device_name(config.get("Settings", {}), platform), args.command or "menu")
         log_what_waited()
+
+    if steam_note:
+        plog.info("STEAMID  %s", steam_note)
 
     started = time.time()
     REACH_TIMEOUT["seconds"] = float(config.get("Settings", {}).get("NasReachableSeconds", 5))

@@ -123,6 +123,8 @@ def before_run(ctx):
     if ctx.live:
         raise SystemExit("--live is not supported for Game Save Manager: the steps would change real saves.")
     build()
+    import atexit                                           # the full notes (what, why, expected, happened) after every run
+    atexit.register(lambda: subprocess.run([sys.executable, "-B", "-I", str(PROJECT / "tools" / "test_notes.py")]))
 
 
 def start(ctx):
@@ -578,5 +580,6 @@ def full_menu_picture(ctx):
 
 @step("13k.2", "Gaming mode: the on-screen keyboard (picture for you)", area="gaming mode", where="onscreen")
 def keyboard_picture(ctx):
-    pic = console_run(ctx, ["w", "w", "a", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
+    gsm(ctx, "instep", "--yes")                             # a choice waits, so the line "Choose" is always there: Search is the fifth
+    pic = console_run(ctx, ["w", "w", "a", "s", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
     return "needs you", "Look at the picture: the letters in rows, [ ] around one of them, and 'fake' typed behind the >.", [pic]

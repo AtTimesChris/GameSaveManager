@@ -90,7 +90,7 @@ try:
     offered = [l for l in text.splitlines() if l.strip()[:3].strip().isdigit()]
     leave = next(i for i, l in enumerate(offered, start=1) if "99-GZLE" in l)
     # ---- 4 link all but one
-    code, text = run_romm("link", [str(leave)], all=True)
+    code, text = run_romm("link", [" ".join(str(n) for n in range(1, len(offered) + 1) if n != leave)], all=True)   # 15.4.1: numbers = link these
     got = links()
     report("4 Enter / numbers: everything else is linked, the left-out one is not", code == 0 and len(got) == 1 + len(offered) - 1 and "Dolphin GC USA - 99-GZLE-gczelda" not in got
            and got["DuckStation - Parasite Eve_2"]["rom_id"] == 10 and got["Dolphin GC USA - 01-GALE-SuperSmashBros0110290334"]["rom_id"] == 21, got)

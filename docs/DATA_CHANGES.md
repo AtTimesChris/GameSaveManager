@@ -4,6 +4,25 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-15 evening - Two Steam shortcuts no longer go through Quiver (asked by the user)
+
+SMM2 Recomp (`smm2recomp.exe`) and Astro Bot (`AstroHybrid.exe --play`, the port's own direct start); before: `QuiverLauncher.exe --launch <id>`.
+Copy from before: `Backups/Steam shortcuts/shortcuts_<account>_2026-12-15_19-32-14_before-smm2-astro-direct_10-with-manager-lines.vdf`.
+
+## 2026-12-15 19:18 - Six more Steam shortcuts start their own program (asked by the user)
+
+Dusklight (start folder, icon; Quiver's option `--run "..."` removed), Syphon Filter (`SyphonFilter1Recomp`), Pokopia Eglantine (`pke.exe` was gone: `pkp.exe`),
+Ocarina / Fortune's Weave / Mario Kart World on Eglantine (`Eglantine-Eglantine`, the copy Quiver keeps up to date: the user's choice; options kept).
+Copy from before: `Backups/Steam shortcuts/*_2026-12-15_19-18-57_before-recomp-direct_*.vdf`.
+
+## 2026-12-15 19:05 - Paths of the old Recomp2 folder point at Quiver Launcher (asked by the user)
+
+**Why:** the user moved every recomp from `D:\Games\Recomp2\Apps` (gone) to `D:\Quiver Launcher` (`Ports`, `Emulators`, `Recreations`).
+**Games.json, 22 paths:** 14 `Source`, 1 unused `SourceAPP` (Zelda64Recompiled), 7 copies in `StepGroups`. Only the folder part changed; names stay (also
+"RPCS3 (Recomp2)" / "ShadPS4 (Recomp2)"). Copy from before: `Backups/Games.json/Games.json.bak-20261215-190531`.
+**Steam, 7 shortcuts** (program, start folder, launch line, icon): Blue Dragon, Lost Odyssey, Mario Kart Super Circuit, Bloodborne, Sonic 3 AIR, OpenSmash,
+Ocarina (Lichii). Copy from before: `Backups/Steam shortcuts/*_2026-12-15_19-05-36_before-recomp-move_*.vdf`. No save was touched.
+
 ## 2026-12-13 - Saves that no program used were adopted (asked by the user); nothing replaced in a game folder
 
 **Switch, 18 titles** in Lichii, the other yuzu-type folders, (two also) Ryujinx, the NAS and local: 13 the Deck had (01002B00111A2000, 010036E00FB20000, Pokemon Mystery

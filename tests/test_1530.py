@@ -30,7 +30,7 @@ report("1 version 15.3.0 or newer; quiver.py is a program file; QuiverFolder is 
 kirby = {"Name": "Switch - 01004D300C5AE000", "SwitchTitleID": "01004D300C5AE000"}
 dredge = {"Name": "Switch - 01008CD0172D6000", "SwitchTitleID": "01008CD0172D6000"}
 named = {"Name": "Switch - Golf Story", "SwitchTitleID": "0100779004172000"}
-unknown = {"Name": "Switch - 0100F15003E64000", "SwitchTitleID": "0100F15003E64000"}
+unknown = {"Name": "Switch - 0100FFFFFFFFE000", "SwitchTitleID": "0100FFFFFFFFE000"}
 report("2a a game called by its number gets the name of its ROM file", sm.also_known(kirby) == "Kirby and the Forgotten Land", sm.also_known(kirby))
 report("2b an update's file names its game (…800 -> …000)", sm.also_known(dredge) == "DREDGE", sm.also_known(dredge))
 report("2c a game with a name of its own, or with no ROM file, gets nothing", sm.also_known(named) == "" and sm.also_known(unknown) == "")

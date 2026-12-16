@@ -352,13 +352,27 @@ Each step: what to do → *what you should see*.
 ### 13k. 15.4.0: the full menu with the controller, names for IDs, the watcher's last saves
 
 Each step: what to do → *what you should see*.
-- [ ] **13k.1** Big Picture or the Deck's gaming mode: FULL MENU, move with the controller, open More tools, then B until you are back → *Every choice is a line, nothing flashes by, B goes back one step.* %%t 13k.1%%
-- [ ] **13k.2** Gaming mode: GAMES > SEARCH BY NAME, type `bal` with the controller, DONE → *The on-screen keyboard types; Balatro is found under its number.* %%t 13k.2%%
+- [~] 🤖 ✅ **13k.1** Big Picture or the Deck's gaming mode: FULL MENU, move with the controller, open More tools, then B until you are back → *Every choice is a line, nothing flashes by, B goes back one step.* %%t 13k.1%%
+    - 🤖 🖥️ Key presses, no controller: 22 choices as lines, >>> in front of Sync all, nothing cut off.
+- [~] 🤖 ✅ **13k.2** Gaming mode: GAMES > SEARCH BY NAME, type `bal` with the controller, DONE → *The on-screen keyboard types; Balatro is found under its number.* %%t 13k.2%%
+    - 🤖 🖥️ Key presses, no controller: The letters in rows, [q] marked, '> fake_' typed. The first 
 - [ ] **13k.3** Gaming mode: LATEST SAVE CHANGES, then FAVOURITES AND PINNED → *The newest saves with time and device; A opens the game.* %%t 13k.3%%
 - [ ] **13k.4** Gaming mode: ROMM > LINK NEW GAMES, THEN SYNC (or More tools > RomM: link new games) → *It offers Mario Kart World, FEFW ROM for Fire Emblem Fortune's Weave and Crash Tag Team Racing; the rest is listed as not found in RomM.* %%t 13k.4%%
 - [ ] **13k.5** Click the watcher's icon by the clock → *Under the first line: "Last save changes:" and three lines with time, game and device.* %%t 13k.5%%
 - [~] 🤖 ✅ **13k.6** `python savemanager.py gameid SLUS-21361` → *Devil May Cry 3 - Dante's Awakening [Special Edition].* %%t 13k.6%%
     - 🤖 🖥️ off screen (no picture): SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition]   (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brack
+
+### 13l. 15.4.1 - 15.4.3: Big Picture stays on Stop, RomM folder saves, the link question (PC)
+
+Each step: what to do → *what you should see*. Why: the first two are faults of 15.4.0 you saw or the log showed.
+- [~] 🤖 ~ **13l.1** Steam Big Picture: start the Game Save Manager shortcut twice (quit in between) and look at Steam's button while the menu is open → *It stays on Stop (until 15.4.0 it went back to Start, because Steam took the program for another app); after Quit the window closes by itself.* %%t 13l.1%%
+    - 🤖 🖥️ Three starts through Steam in desktop mode: right number each time. Big Picture itself not tried.
+- [ ] **13l.2** In the same menu: D-pad or left stick, A, B on the Steam Controller → *The marked line moves, A chooses, B goes back. If not: tell Claude; the Steam log shows which layout the controller got.* %%t 13l.2%%
+- [~] 🤖 ✅ **13l.3** `python savemanager.py romm list` → *The Switch and PS2 folder saves are "in step", not "changed in RomM".* %%t 13l.3%%
+    - 🤖 🖥️ 88 in step, 1 really changed.
+- [ ] **13l.4** More tools > RomM: link new games, type `1 2 3` → *"Linked 3 game(s)": the numbers are now the games to link.* %%t 13l.4%%
+- [~] 🤖 ✅ **13l.5** `python savemanager.py gameid` → *None of the 16 games you looked up is listed as without a name.* %%t 13l.5%%
+    - 🤖 🖥️ 79 games, 0 without a name.
 
 ### 13h. Small things of 15.2.0 (after the install)
 

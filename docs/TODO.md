@@ -824,6 +824,9 @@ holds only two `version.json` files and the user may delete it by hand.
 307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
 308. [ ] **One place for every State file name** (S): today each function builds its own path.
 309. [ ] **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
+310. [ ] **Find and fix moved games** (M, 2026-12-15): Steam shortcuts, Games.json sources and `StepGroups` whose folder is gone, matched to the new place and asked
+       one by one. `quiver --fix` found 2 of 14 moved games and offered `profile` instead of `save` for Lost Odyssey; it never looks at `StepGroups`.
+       `steamsetup --relink` only fixes the path of Game Save Manager itself. See also 257 and 288.
 
 ## Ideas offered, not agreed
 Restore preview of changes · shared memory-card handling for PS2/GC. (Sync summary pop-up on the Deck, scheduled

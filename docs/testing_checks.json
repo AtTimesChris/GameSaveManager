@@ -119,5 +119,10 @@
 {"id": "13k.3", "where": "PC", "say": "Gaming mode: latest save changes, favourites and pinned", "see": "BIGMENU +LATEST SAVE CHANGES", "after": "15.4.0"},
 {"id": "13k.4", "where": "PC", "say": "RomM: Mario Kart World, FEFW ROM and Crash Tag Team Racing are offered", "ask": "Did RomM offer Mario Kart World, FEFW ROM and Crash Tag Team Racing for the right saves?", "topic": "RomM"},
 {"id": "13k.5", "where": "PC", "say": "The watcher's icon shows the last three saves", "ask": "Does the watcher's icon menu show the last three save changes with time, game and device?", "topic": "Watcher"},
-{"id": "13k.6", "where": "PC", "say": "gameid names a PS2 disc code", "see": "command: gameid", "after": "15.4.0"}
+{"id": "13k.6", "where": "PC", "say": "gameid names a PS2 disc code", "see": "command: gameid", "after": "15.4.0"},
+{"id": "13l.1", "where": "PC", "say": "Big Picture: the button stays on Stop", "ask": "Did Steam's button stay on Stop while the menu was open, also the second time, and did the window close after Quit?", "topic": "Big Picture"},
+{"id": "13l.2", "where": "PC", "say": "Big Picture: the Steam Controller moves the menu", "ask": "Do the D-pad / stick, A and B of the Steam Controller work in the menu started from Big Picture?", "topic": "Big Picture"},
+{"id": "13l.3", "where": "PC", "say": "RomM: folder saves are in step", "ask": "Does romm list show the Switch and PS2 folder saves as in step?", "topic": "RomM"},
+{"id": "13l.4", "where": "PC", "say": "RomM: typed numbers are linked", "see": "link --all: [1-9]\\d* game\\(s\\) linked", "after": "15.4.1"},
+{"id": "13l.5", "where": "PC", "say": "gameid: the 16 names", "see": "command: gameid", "after": "15.4.1"}
 ]

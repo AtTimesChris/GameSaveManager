@@ -1,0 +1,236 @@
+{
+ "2.3": {
+  "what": "`status --problems`, with problems present in the made-up copy.",
+  "why": "Scripts and the Deck use the exit code to know if something needs you; a wrong code hides a problem.",
+  "expected": "A line 'Problems: N', and exit code 1 when N is above 0, else 0."
+ },
+ "4.3": {
+  "what": "Game menu 11: compare two versions of one save.",
+  "why": "Before a restore you must be able to see what differs, or you may restore the wrong one.",
+  "expected": "Both versions are read and the differences are listed under Added / Removed / Changed / The same."
+ },
+ "4.4": {
+  "what": "Game menu 10: pin a version with a label, then pick it again.",
+  "why": "A pinned version is never tidied away; pinning that does not stick would lose a save you meant to keep.",
+  "expected": "The version shows its label after pinning, and no pin after picking it again."
+ },
+ "4.5": {
+  "what": "`versions --extract`: copy one old version into an empty folder.",
+  "why": "Looking into an old save must not touch the save you play with.",
+  "expected": "The files arrive in the empty folder; the real save is the same as before."
+ },
+ "4.6": {
+  "what": "Game menu 12: export a save to a zip.",
+  "why": "The zip is for moving or keeping a save elsewhere, so the save must really be in it.",
+  "expected": "One new zip in Backups\\Exports with the save file inside."
+ },
+ "4.7": {
+  "what": "Game menu 4: Details.",
+  "why": "It is the one screen to judge whether a game is safely backed up.",
+  "expected": "Play time, status and the last backup on the NAS and locally are all shown."
+ },
+ "4.8": {
+  "what": "Game menu 13: set the status to Finished, then back to automatic.",
+  "why": "A status that cannot be undone would keep a game in the wrong list.",
+  "expected": "Finished is shown after the first step, the automatic status after the second."
+ },
+ "6.3": {
+  "what": "Game menu 3, then 9: restore an older version, then undo it.",
+  "why": "The most dangerous action in the program: both directions must give exactly the right save.",
+  "expected": "After the restore the older save is in place; after the undo the newer one is back."
+ },
+ "7.2": {
+  "what": "A made-up game played for 65 seconds through its launch option, then `playtime`.",
+  "why": "Play time is only counted by the launch wrapper; this proves it counts real minutes.",
+  "expected": "At least one minute is listed and the game's status becomes Playing."
+ },
+ "13f.5": {
+  "what": "Keep in step, with two different saves that were never in step before.",
+  "why": "The program cannot know which one you want; copying either would destroy the other.",
+  "expected": "NEEDS YOU is shown and both saves stay as they are."
+ },
+ "13g.2": {
+  "what": "PC watcher: a made-up game is opened outside the program and closed.",
+  "why": "Games started from a desktop shortcut had no backup before the watcher.",
+  "expected": "The log says the game was backed up, and there is one version more."
+ },
+ "13g.14": {
+  "what": "PC watcher, while a game is started through its launch option.",
+  "why": "Both would otherwise back up the same save at the same time.",
+  "expected": "The log says 'started through the program, nothing to do' and no second backup is made."
+ },
+ "13g.15": {
+  "what": "Main menu L for a recomp's own entry.",
+  "why": "The shared Switch entry also covers the other device; with the recomp's entry the Deck's save is not checked.",
+  "expected": "A TIP that names the 'Switch - ...' entry."
+ },
+ "13g.16": {
+  "what": "Finding a Switch game that is only called by its number, by typing 'ocarina'.",
+  "why": "Nobody knows a game by its sixteen-digit number.",
+  "expected": "The game with that number is found."
+ },
+ "13i.1": {
+  "what": "The game list, with a Switch game called by its number and a ROM file that names it.",
+  "why": "The number alone says nothing; the folder must keep it, because the NAS is sorted by it.",
+  "expected": "The name in brackets behind the number."
+ },
+ "13i.3": {
+  "what": "`quiver`, with a played port that is not in Games.json.",
+  "why": "Such a game has no backup at all, and nothing else would tell you.",
+  "expected": "The port is reported as MISSING and Games.json is not changed."
+ },
+ "13i.4": {
+  "what": "`quiver --fix`, answered with y.",
+  "why": "It writes to Games.json, so it may add only what you said yes to, with the right save folder.",
+  "expected": "One new entry with the port's save folder and program."
+ },
+ "13k.6": {
+  "what": "`gameid`: a PS2 disc code, then a name of your own for a Switch number.",
+  "why": "A code names the right game without the internet, and your own name must win over the built-in one.",
+  "expected": "SLUS-21361 is Devil May Cry 3; your own name is saved and shown."
+ },
+ "16.1": {
+  "what": "`space`.",
+  "why": "It tells which games fill the NAS.",
+  "expected": "The biggest games and the free space."
+ },
+ "16.2": {
+  "what": "`testrules` on a game with a log file in its save folder.",
+  "why": "Shows what a backup would leave out before you rely on it; it must only look.",
+  "expected": "Files counted and left out, the log named as one to leave out, nothing changed."
+ },
+ "16.3": {
+  "what": "`playtime <game>`.",
+  "why": "To see where and when you played one game.",
+  "expected": "The total, a line per device and the last sessions."
+ },
+ "16.7": {
+  "what": "`folders`, with a backup folder no game uses.",
+  "why": "Such folders take room, but deleting is your choice.",
+  "expected": "The folder is listed and still there afterwards."
+ },
+ "16.8": {
+  "what": "`log`, then `log --all --count 10`.",
+  "why": "It is the first place to look after a problem.",
+  "expected": "Log lines, at most ten the second time, exit code 0."
+ },
+ "16.14": {
+  "what": "`search` for a word.",
+  "why": "Finds a game whether it is in Games.json, a title list or only a backup folder.",
+  "expected": "All places that hold the word."
+ },
+ "16.15": {
+  "what": "`pinned`, then `idle`.",
+  "why": "Shows what is kept for good, and which games you have not played for long.",
+  "expected": "Both lists, without an error."
+ },
+ "16.17": {
+  "what": "`space --versions` and `playtime --days 7`.",
+  "why": "Both options narrow a long list; a wrong filter gives wrong numbers.",
+  "expected": "The version sizes, and only the last seven days."
+ },
+ "16.20c": {
+  "what": "`whereis <game>`.",
+  "why": "Answers 'where is my save and who wrote it last' in one look.",
+  "expected": "This device's folder, the NAS copy and the device that wrote it."
+ },
+ "13c.6": {
+  "what": "The desktop main menu in a real window, with one made-up choice waiting.",
+  "why": "Only a picture shows whether the menu fits and whether the waiting choice stands out.",
+  "expected": "The NEEDS YOU line at the top, the letters in groups, nothing cut off.",
+  "seen": {
+   "result": "ok",
+   "happened": "NEEDS YOU: 'Zelda test' on top, the letters under Every day, Find, Set up and Checks, nothing cut off.",
+   "how": "on screen, real key presses, version 15.4.3; Claude looked at the picture",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13c.7": {
+  "what": "T More tools in a real window.",
+  "why": "The list is long; without headings a tool is hard to find, and the bottom may fall off the window.",
+  "expected": "The tools under their headings: Every day, Restore and history, RomM, Checks and space, Setup.",
+  "seen": {
+   "result": "ok",
+   "happened": "All five headings and all 26 tools are on the screen. Only the title above the list had scrolled off the window (1300 x 860).",
+   "how": "on screen, real key presses, version 15.4.3; Claude looked at the picture",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13h.3": {
+  "what": "Typing 'fak' in the list of all games, with real key presses.",
+  "why": "With hundreds of games, paging to a name takes too long.",
+  "expected": "The list goes to Fake Game.",
+  "seen": {
+   "result": "ok",
+   "happened": "After 'fak' the list starts at Fake Game.",
+   "how": "on screen, real key presses, version 15.4.3; Claude looked at the picture",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13k.1": {
+  "what": "Gaming mode > FULL MENU in a real window, with real key presses (not a controller).",
+  "why": "FULL MENU is the way back to everything the small gaming menu lacks; text that does not become a line cannot be reached with a controller.",
+  "expected": "The normal menu as lines, one of them marked, nothing cut off.",
+  "seen": {
+   "result": "ok",
+   "happened": "22 choices as lines, >>> in front of Sync all, nothing cut off.",
+   "how": "on screen, real key presses, version 15.4.3; Claude looked at the picture",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13k.2": {
+  "what": "Gaming mode > FULL MENU, a line that wants text, then 'fake' typed.",
+  "why": "Without the on-screen keyboard a controller cannot search or name anything.",
+  "expected": "The letters in rows, one marked with [ ], and 'fake' behind the >.",
+  "seen": {
+   "result": "ok",
+   "happened": "The letters in rows, [q] marked, '> fake_' typed. The first run (15.4.1) showed another screen: the test pressed down three times, but a waiting choice adds a line to the menu; the test was corrected, not the program.",
+   "how": "on screen, real key presses, version 15.4.3; Claude looked at the picture",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13l.1": {
+  "what": "The real Steam shortcut started and closed three times in a row through Steam (desktop mode, not Big Picture).",
+  "why": "The user saw Stop turn back into Start while the menu was open: Steam ran the program under a wrong app number, read from steam_appid.txt.",
+  "expected": "All three starts under the shortcut's own number, and no steam_appid.txt left.",
+  "seen": {
+   "result": "ok",
+   "happened": "15.4.1 and 15.4.2 FAILED: the second start had the wrong number, because the file holds a negative number after a right start and only digits were recognised. 15.4.3: three of three right, the file gone each time, the window closed by itself.",
+   "how": "by hand: Steam's gameprocess_log.txt; the button itself in Big Picture was not looked at",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13l.3": {
+  "what": "`romm list` (reads only) with the user's real RomM and saves.",
+  "why": "54 folder saves looked 'changed in RomM' at every sync and 29 were refused, because RomM fingerprints a zip by its contents.",
+  "expected": "Folder saves that did not change are in step; only real changes are listed.",
+  "seen": {
+   "result": "ok",
+   "happened": "88 in step, 1 to send (Switch - 0400486024DEC000, changed on this device). Three tries before that timed out: RomM did not answer for a while.",
+   "how": "by hand, installed 15.4.3, nothing sent or fetched",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "13l.5": {
+  "what": "`gameid` on the installed program.",
+  "why": "16 Switch games were only called by their number; the user looked the names up.",
+  "expected": "No game without a name.",
+  "seen": {
+   "result": "ok",
+   "happened": "79 games called by their ID, 0 without a name.",
+   "how": "by hand, installed 15.4.1",
+   "when": "2026-12-16 00:40"
+  }
+ },
+ "suite": {
+  "what": "The whole test suite (tests/run_all.py) on the package and again on the installed files.",
+  "why": "A new version must not break what worked.",
+  "expected": "0 failed, both times.",
+  "seen": {
+   "result": "ok",
+   "happened": "764 passed, 0 failed, both times. On the way one old test failed once (test_1530 2c): it used an ID as 'without a name' that has a name now; the test got a made-up ID.",
+   "how": "tools/release.py, 15.4.3",
+   "when": "2026-12-16 00:40"
+  }
+ }
+}

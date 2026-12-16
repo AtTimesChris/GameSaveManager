@@ -74,3 +74,6 @@ GameIDs.json
 # AutoTester: its sandbox and results are made on each run
 AutoTester/sandbox/
 AutoTester/results/
+
+# written by Steam at every start of its shortcut, removed by the program (15.4.1)
+steam_appid.txt

@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.4.0
+# CLAUDE.md — Game Save Manager 15.4.3
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -29,6 +29,9 @@ folder, and `common.py` refuses to load the live folder.
 
 ## Rules
 
+- **Test notes are always complete (user, 2026-12-15):** every test says what is tested, why, what should happen and what did happen. A new
+  AutoTester step gets its texts in `docs/test_notes.json` (what you saw in a picture or checked by hand: `"seen"`), then
+  `python -B -I tools/test_notes.py` writes `docs/TEST_NOTES.md` (the AutoTester runs it too). A new test file says the same at its top.
 - **The user's data is never changed or removed by hand:** `Games.json`, `MyIDs.json`, the title lists, `State/`, `Logs/`, `Backups/`, the
   saves, the emulator folders and the NAS. Flag it and ask. The program itself changes them only through its own code
   (`edit_games_json` for Games.json). Every such edit that the user approves is written down in `docs/DATA_CHANGES.md`.
@@ -100,6 +103,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).
 - Gaming mode draws each screen in one go over the last (`big_frame` / `big_paint`, never a wipe: Big Picture flickered); Windows
   controllers are read through XInput (`_xinput_reader`, ctypes), the Deck's through /dev/input/js*.
+- Steam writes `steam_appid.txt` (a number cut short) into this folder when its shortcut starts us and misreads it at the next start:
+  `clear_steam_appid` removes it (the user's yes; nothing but that file). The number may be
+  negative: Steam writes it so after a right start (15.4.3). From Steam on Windows the .bat uses `conhost.exe`.
+- RomM's `content_hash` of a zip is made from its contents, not the file (`romm.zip_fingerprint`); `base` keeps the plain MD5.
 - `RomM.json` (address, token, links) is local to a device: never read it aloud, share it, back it up or commit it.
 
 ## Documents (read by section: find the heading with Grep)
@@ -110,6 +117,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 | Planned work and ideas (overnight queue marked **[overnight]**) | `docs/TODO.md` |
 | Every command (made by `tools/commands_doc.py`; run it after adding one) | `docs/COMMANDS.md` |
 | The user's screen tests (a new feature adds its steps here and in `docs/testing_checks.json`) | `docs/TESTING.md` |
+| Claude's own tests in full: what, why, expected, happened | `docs/TEST_NOTES.md` |
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
 | Gaming mode against the normal menu, item by item | `docs/GAMING_MODE.md` |

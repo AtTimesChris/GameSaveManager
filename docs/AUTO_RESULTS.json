@@ -53,12 +53,6 @@
   "when": "2026-12-13 19:44:58",
   "note": ""
  },
- "13h.3": {
-  "result": "ok",
-  "version": "15.2.0",
-  "when": "2026-12-13 19:44:59",
-  "note": ""
- },
  "13h.5": {
   "result": "ok",
   "version": "15.2.0",
@@ -250,5 +244,53 @@
   "version": "15.4.0",
   "when": "2026-12-15 12:29:31",
   "note": "🖥️ off screen (no picture): SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition]   (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brack"
+ },
+ "13c.6": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:54",
+  "note": "🖥️ NEEDS YOU: 'Zelda test' on top, the letters under Every day, Find, Set up and Checks, nothing cut off."
+ },
+ "13c.7": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:54",
+  "note": "🖥️ All five headings and all 26 tools are on the screen. Only the title above the list had scrolled off the window (1300 x 860)."
+ },
+ "13h.3": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:54",
+  "note": "🖥️ After 'fak' the list starts at Fake Game."
+ },
+ "13k.1": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:55",
+  "note": "🖥️ Key presses, no controller: 22 choices as lines, >>> in front of Sync all, nothing cut off."
+ },
+ "13k.2": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:55",
+  "note": "🖥️ Key presses, no controller: The letters in rows, [q] marked, '> fake_' typed. The first "
+ },
+ "13l.3": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:55",
+  "note": "🖥️ 88 in step, 1 really changed."
+ },
+ "13l.5": {
+  "result": "ok",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:55",
+  "note": "🖥️ 79 games, 0 without a name."
+ },
+ "13l.1": {
+  "result": "partly",
+  "version": "15.4.3",
+  "when": "2026-12-16 00:36:55",
+  "note": "🖥️ Three starts through Steam in desktop mode: right number each time. Big Picture itself not tried."
  }
 }

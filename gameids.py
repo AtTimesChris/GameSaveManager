@@ -36,6 +36,15 @@ NAMES = {
     "0100538017BAC000": "VARIOUS DAYLIFE", "0100574002AF4000": "One Piece: Unlimited World Red",
     "01005EA01C0FC000": "SONIC X SHADOW GENERATIONS", "01008F701C074000": "Sonic Superstars", "01009FB016286000": "Sonic Origins",
     "0100A70006B8A000": "Never Stop Sneakin'", "0100CC80140F8000": "TRIANGLE STRATEGY", "0100CD801CE5E000": "Balatro",
+    # 15.4.1: found by the user
+    "010003F003A34000": "Pokemon: Let's Go, Pikachu!", "0100187003A36000": "Pokemon: Let's Go, Eevee!",
+    "01002B00111A2000": "Hyrule Warriors: Age of Calamity", "010036E00FB20000": "The Great Ace Attorney Chronicles",
+    "010043B013C5C000": "NEO: The World Ends with You", "0100453019AA8000": "Xenoblade Chronicles X: Definitive Edition",
+    "01005270232F2000": "Octopath Traveler 0", "0100563010E0C000": "WarioWare: Get It Together!", "010059B017F9E000": "30XX",
+    "01006E001823C000": "Sonic Racing: CrossWorlds", "010071F0143EA000": "Fire Emblem Warriors: Three Hopes",
+    "01008DB008C2C000": "Pokemon Shield", "0100A14015E88000": "Klonoa Phantasy Reverie Series",
+    "0100CC00102B4000": "Tony Hawk's Pro Skater 1 + 2", "0100E21011446000": "Monster Hunter Stories 2: Wings of Ruin",
+    "0100F15003E64000": "Fire Emblem Warriors",
     # PS2
     "SLUS-21191": "Crash Tag Team Racing", "SLUS-21361": "Devil May Cry 3 - Dante's Awakening [Special Edition]",
     # GameCube (until 15.3.1 in romm.py). 14.8.6: GKLE is not Pokemon XD (GXXE)
