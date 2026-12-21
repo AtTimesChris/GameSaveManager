@@ -17,6 +17,7 @@ from pathlib import Path
 
 TAG = re.compile(r"%%t ([^%]+)%%\s*$")
 HEAD = re.compile(r"^(\s*(?:[-*+]|\d+[.)]) )\[[ xX~]\](?: - ❌| ✍️?| 🤖 (?:✅|❌|~|✍️?)| ~)? ?")      # "[~] ~Name" too
+YOURS = re.compile(r"^\s*[-*+] (?:\[[xX]\]|\[~\] ~(?= ))")      # your own mark, also typed by hand (numbered to-do lines: [x] = built)
 USER = {"fail": "[x] - ❌", "partly": "[~] ~", "note": "[x] ✍️", "pass": "[x]"}          # worst first
 AUTO = {"fail": "[~] 🤖 ❌", "partly": "[~] 🤖 ~", "idea": "[~] 🤖 ✍️", "ok": "[~] 🤖 ✅"}
 USER_RESULTS = ("pass", "fail", "partly", "note", "skip", "reset")
@@ -86,6 +87,9 @@ def mark_text(text, results, autos):
             continue
 
         mark, notes = line_mark(tag[1].split(), results, autos)
+
+        if mark in AUTO.values() and YOURS.match(body):
+            mark, notes = None, []      # ticked by hand, so not in TEST_RESULTS.json: it still wins
 
         if mark:
             body = f"{head[1]}{mark} {body[head.end():]}"
