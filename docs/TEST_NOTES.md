@@ -217,52 +217,52 @@ window with real key presses. "By hand" = a check Claude made on the installed p
 - **Tested:** `whereis <game>`.
 - **Why:** Answers 'where is my save and who wrote it last' in one look.
 - **Should happen:** This device's folder, the NAS copy and the device that wrote it.
-- **Happened:** no Current copy (the folder exists) | Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it | up under this name: run whereis there too, or look at its logs in _GameSaveManager/logs/<device>.
+- **Happened:** no Current copy (the folder exists) | Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it | up under this name: run whereis there too, or look at its logs in _GameSaveManager/logs/`<device>`.
 - **How and when:** off screen, 0.3 s; 2026-12-16 03:55
 
-## 13c.6 - PASSED
+## 13c.6 - PICTURE TAKEN, not judged yet
 
 - **Tested:** The desktop main menu in a real window, with one made-up choice waiting.
 - **Why:** Only a picture shows whether the menu fits and whether the waiting choice stands out.
 - **Should happen:** The NEEDS YOU line at the top, the letters in groups, nothing cut off.
-- **Happened:** NEEDS YOU: 'Zelda test' on top, the letters under Every day, Find, Set up and Checks, nothing cut off.
-- **How and when:** on screen, real key presses, version 15.4.3; Claude looked at the picture; 2026-12-16 00:40
+- **Happened:** Look at the picture: the NEEDS YOU line (the sandbox has one waiting choice) and the letter groups.
+- **How and when:** on screen, 8.2 s; 2026-12-21 11:11
 - **Picture:** `AutoTester/results/pictures/13c.6_main_menu.bmp`
 
-## 13c.7 - PASSED
+## 13c.7 - PICTURE TAKEN, not judged yet
 
 - **Tested:** T More tools in a real window.
 - **Why:** The list is long; without headings a tool is hard to find, and the bottom may fall off the window.
 - **Should happen:** The tools under their headings: Every day, Restore and history, RomM, Checks and space, Setup.
-- **Happened:** All five headings and all 26 tools are on the screen. Only the title above the list had scrolled off the window (1300 x 860).
-- **How and when:** on screen, real key presses, version 15.4.3; Claude looked at the picture; 2026-12-16 00:40
+- **Happened:** Look at the picture: Every day, Restore and history, RomM, Checks and space, Setup.
+- **How and when:** on screen, 8.8 s; 2026-12-21 11:11
 - **Picture:** `AutoTester/results/pictures/13c.7_more_tools.bmp`
 
-## 13h.3 - PASSED
+## 13h.3 - PICTURE TAKEN, not judged yet
 
 - **Tested:** Typing 'fak' in the list of all games, with real key presses.
 - **Why:** With hundreds of games, paging to a name takes too long.
 - **Should happen:** The list goes to Fake Game.
-- **Happened:** After 'fak' the list starts at Fake Game.
-- **How and when:** on screen, real key presses, version 15.4.3; Claude looked at the picture; 2026-12-16 00:40
+- **Happened:** Look at the picture: the list should be at Fake Game.
+- **How and when:** on screen, 9.7 s; 2026-12-21 11:11
 - **Picture:** `AutoTester/results/pictures/13h.3_jump.bmp`
 
-## 13k.1 - PASSED
+## 13k.1 - PICTURE TAKEN, not judged yet
 
 - **Tested:** Gaming mode > FULL MENU in a real window, with real key presses (not a controller).
 - **Why:** FULL MENU is the way back to everything the small gaming menu lacks; text that does not become a line cannot be reached with a controller.
 - **Should happen:** The normal menu as lines, one of them marked, nothing cut off.
-- **Happened:** 22 choices as lines, >>> in front of Sync all, nothing cut off.
-- **How and when:** on screen, real key presses, version 15.4.3; Claude looked at the picture; 2026-12-16 00:40
+- **Happened:** Look at the picture: the normal menu as lines (Sync all, Backup all now, Restore ...), nothing cut off.
+- **How and when:** on screen, 10.3 s; 2026-12-21 11:11
 - **Picture:** `AutoTester/results/pictures/13k.1_full_menu.bmp`
 
-## 13k.2 - PASSED
+## 13k.2 - PICTURE TAKEN, not judged yet
 
 - **Tested:** Gaming mode > FULL MENU, a line that wants text, then 'fake' typed.
 - **Why:** Without the on-screen keyboard a controller cannot search or name anything.
 - **Should happen:** The letters in rows, one marked with [ ], and 'fake' behind the >.
-- **Happened:** The letters in rows, [q] marked, '> fake_' typed. The first run (15.4.1) showed another screen: the test pressed down three times, but a waiting choice adds a line to the menu; the test was corrected, not the program.
-- **How and when:** on screen, real key presses, version 15.4.3; Claude looked at the picture; 2026-12-16 00:40
+- **Happened:** Look at the picture: the letters in rows, [ ] around one of them, and 'fake' typed behind the >.
+- **How and when:** on screen, 15.7 s; 2026-12-21 11:12
 - **Picture:** `AutoTester/results/pictures/13k.2_keyboard.bmp`
 
 ## 13l.1 - PASSED

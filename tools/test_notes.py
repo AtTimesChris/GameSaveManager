@@ -4,11 +4,25 @@ what happened. The first three are in docs/test_notes.json; what happened comes 
 that file (a picture Claude looked at, a check made by hand). A step without its three texts is named, and the code is then 1.
     python -B -I tools/test_notes.py            (the AutoTester also runs it at the end of each run)
 """
-import json, sys
+import json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORDS = {"ok": "PASSED", "partly": "PARTLY", "fail": "FAILED", "idea": "PASSED, with a remark", "needs you": "PICTURE TAKEN, not judged yet"}
+
+
+def obsidian_safe(line):
+    """Obsidian reads a bare <word> as an HTML tag and hides it (and can break what follows): wrap each one in backticks.
+    Text already inside backticks is left as it is."""
+    parts = line.split("`")                                 # even parts are outside backticks (an odd count of ticks: left alone)
+
+    if len(parts) % 2 == 0:
+        return line
+
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"<(?!!--)[^<>]*>", lambda m: f"`{m.group(0)}`", parts[i])
+
+    return "`".join(parts)
 
 
 def rows(root):
@@ -61,7 +75,7 @@ def write(root=ROOT):
 
         out.append("")
 
-    (root / "docs" / "TEST_NOTES.md").write_bytes("\r\n".join(out).encode("utf-8"))
+    (root / "docs" / "TEST_NOTES.md").write_bytes("\r\n".join(obsidian_safe(line) for line in out).encode("utf-8"))
     return missing
 
 

@@ -166,15 +166,15 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-16 01:39   Playing' (minutes counted: yes; 'Playing': yes).
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-16 03:46   Playing' (minutes counted: yes; 'Playing': yes).
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-16 03:54   Playing' (minutes counted: yes; 'Playing': yes).
-- [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "<game>: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
+- [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "`<game>`: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
-## 8. Shared settings PC <-> Deck (after the Deck is upgraded, section 13)
+## 8. Shared settings PC and Deck (after the Deck is upgraded, section 13)
 
 Each step: what to do → *what you should see*.
 - [ ] **8.1** First menu start on the Deck after upgrading → *It may list settings that exist on one side only (for example Deck paths) and ask **K** keep them all / **R** one by one. Choose **K** unless something looks wrong.*
 - [ ] **8.2** On the PC add a test game with `N` (or edit Games.json), then start the Deck's menu → *The game is on the Deck too.*
 - [ ] **8.3** Delete the test game on the PC (game menu or Games.json), start the Deck's menu → *It is gone on the Deck as well.*
-- [ ] **8.4** Status on either device → *"<other device> runs 14.8.6" (or says which is older).*
+- [ ] **8.4** Status on either device → *"`<other device>` runs 14.8.6" (or says which is older).*
 
 ## 9. Pasting a path into Games.json (PC)
 
@@ -217,7 +217,7 @@ Each step: what to do → *what you should see*.
 - [ ] **12.4** The GONE HERE cards: if you merged them on purpose, unlink each: `romm unlink "DuckStation - Parasite Eve_1"` (and the other four) → *"link removed (nothing was deleted in RomM)". They no longer show in `romm list`.*
 - [ ] **12.5** `python savemanager.py romm link --all` → *Suggestions now include the Switch games (Xenoblade Chronicles 2, Zelda TotK, ...) and the PS2 games, if RomM has those ROMs. Check each line; type numbers of wrong ones to leave them out, then Enter.*
 - [ ] **12.6** Link the rest by hand: `romm link "SLUS-01235"` (search `Rayman 2`); `romm link "69-GKLE"` (search `Return of the King`); your new per-game PS1 cards (`romm link "<card's game name>"`) → *Each linked. Cards of a game that already has a card linked get their own slot.*
-- [x] **12.7** `python savemanager.py romm sync`, answer `y`; at a GONE HERE game press Enter → *Each "sent to RomM" (a folder save: "as one zip of N files"). GONE HERE: "left as it is". In RomM each game shows a save in slot "GameSaveManager" (or "GameSaveManager - <card>").* %%t 12.7%%
+- [x] **12.7** `python savemanager.py romm sync`, answer `y`; at a GONE HERE game press Enter → *Each "sent to RomM" (a folder save: "as one zip of N files"). GONE HERE: "left as it is". In RomM each game shows a save in slot "GameSaveManager" (or "GameSaveManager - `<card>`").* %%t 12.7%%
 - [ ] **12.8** Xenoblade Chronicles 2 in RomM's web page > saves → *A file `Switch - Xenoblade Chronicles 2.zip`. Download it and open it: the save files from the Ryujinx save folder. (RomM's own player cannot use this zip; it is a safe copy.)* %%t 12.8%%
 - [ ] **12.9** Folder save back from RomM: in RomM, upload a different zip for a small Switch game you can test with, run `romm sync` → *"fetched from RomM (the save you had is in Versions, N files)". The files are in the Ryujinx save folder; game menu `11` shows a version made just before. To undo: game menu `3` and pick that version.*
 - [ ] **12.10** Play one linked DuckStation game, save, `romm list` → *That game: "send to RomM".*
@@ -473,7 +473,7 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **16.8** 14.8.7: `python savemanager.py log`, then `log --all --count 10` → *The last problem lines of this month's log; then the last 10 lines of any kind.* %%t 16.8%%
     - 🤖 🖥️ off screen (no picture): log: exit 0; log --all --count 10: 10 log line(s) shown.
 - [ ] **16.9** 14.8.7: `python savemanager.py romm unlink --gone`, answer `n` → *Lists the GONE HERE cards (MGS / Parasite Eve, section 12) and changes nothing on `n`. Answer `y` only if you merged those cards on purpose: links go, RomM keeps the saves.*
-- [ ] **16.10** 14.8.7: with Settings item 21 on, after Sync all: Status → *"RomM automatic sync (on): last ran <time> (after Sync all): ...".*
+- [ ] **16.10** 14.8.7: with Settings item 21 on, after Sync all: Status → *"RomM automatic sync (on): last ran `<time>` (after Sync all): ...".*
 - [ ] **16.11** 14.8.7: look in `V:\Games\Saves\_GameSaveManager` → *`settings`, `shared`, `updates` and a stray `_GameSaveManager settings` (only two `version.json`, from the 14.8.6 bug): delete the stray folder by hand. After the next start of each device, `settings\<device>\version.json` has a new time.*
 - [x] **16.12** 14.8.8: `python savemanager.py devices` → *PC 14.8.8, Deck and its version, and the last backup on the NAS by each device (Claude's read-only run showed Deck 14.8.6, 14:27).* %%t 16.12%%
 - [x] **16.13** 14.8.8: `python savemanager.py drill --count 5` → *Five random games, each `PASS` (Claude's read-only run: 5 of 5). Nothing changes.* %%t 16.13%%
