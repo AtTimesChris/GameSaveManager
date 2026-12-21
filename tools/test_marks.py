@@ -23,6 +23,20 @@ AUTO = {"fail": "[~] 🤖 ❌", "partly": "[~] 🤖 ~", "idea": "[~] 🤖 ✍️
 USER_RESULTS = ("pass", "fail", "partly", "note", "skip", "reset")
 
 
+def obsidian_safe(line):
+    """Obsidian reads a bare <word> as an HTML tag and hides it (and can break what follows): wrap each one in backticks.
+    Text already inside backticks is left as it is."""
+    parts = line.split("`")                                 # even parts are outside backticks (an odd count of ticks: left alone)
+
+    if len(parts) % 2 == 0:
+        return line
+
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"<(?!!--)[^<>]*>", lambda m: f"`{m.group(0)}`", parts[i])
+
+    return "`".join(parts)
+
+
 def auto_file(root):
     return Path(root) / "docs" / "AUTO_RESULTS.json"
 
@@ -107,8 +121,10 @@ def mark_text(text, results, autos):
         pad = (children[0][:len(children[0]) - len(children[0].lstrip())] if children else " " * (indent + 4))
 
         for note in notes:
-            if not any(note in c for c in children):
-                out.append(f"{pad}- {note}{newline}")
+            safe = obsidian_safe(note)
+
+            if not any(note in c or safe in c for c in children):
+                out.append(f"{pad}- {safe}{newline}")
 
     return "".join(out)
 

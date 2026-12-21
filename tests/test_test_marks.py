@@ -37,4 +37,7 @@ report("4 --auto and --mark partly write the marks into the document", text == "
        and auto["q"]["version"] == "2.0", (first.stdout + first.stderr + second.stderr + text)[-400:])
 bad = run("--auto", "q", "great")
 report("5 an unknown --auto result is refused", bad.returncode == 1 and "Use: --auto" in bad.stdout, bad.stdout[-200:])
+safe = t.mark_text("- [ ] Fits %%t q%%\r\n", {}, {"q": {"result": "ok", "note": "Log said <device> and `<keep>`"}})
+report("6 a <placeholder> in a note is wrapped in backticks (Obsidian hides a bare one); code and a second run stay as they are",
+       "Log said `<device>` and `<keep>`" in safe and t.mark_text(safe, {}, {"q": {"result": "ok", "note": "Log said <device> and `<keep>`"}}) == safe, safe)
 print("\n".join(res))
