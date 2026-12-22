@@ -14,7 +14,7 @@ Newest entry first. "Current state" below is rewritten each time.
 - **Git:** `main` holds everything up to 15.7.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
   `tools/old/` (not tracked).
-- **Tests:** `python -B -I tests/run_all.py` = 859 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.7.0. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen ok on 2026-12-16 / 21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 859 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.7.0. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
