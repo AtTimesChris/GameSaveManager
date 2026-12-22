@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Game Save Manager 15.6.0: looks INSIDE saves. How far is each copy of a game's save, which one is furthest, and one way to show
-copies next to each other (furthest, restore, "changed in two places", keep in step).
+Game Save Manager 15.9.0: looks INSIDE saves. How far is each copy of a game's save, which one is furthest, and one way to show
+copies next to each other (furthest, restore, "changed in two places", keep in step). settles() (15.9.0) may name the save to keep when
+both devices changed it (ConflictPolicy Furthest); which readers may do that stands in SETTLES.
 
     python savemanager.py furthest                 every game whose copies differ: which one is furthest
     python savemanager.py furthest "Zelda"         one game: all its copies and versions; you may choose one to use
@@ -38,9 +39,21 @@ def fact(label, number, shown=None):
     return {"label": label, "number": number, "shown": str(number if shown is None else shown)}
 
 
+READ_ONCE = None                           # 15.9.0: {path: bytes} while settles() works: the readers and the slots share what was read
+
+
 def load(files, name):
-    path = files.get(name)
-    return path.read_bytes() if path is not None and path.stat().st_size <= BIGGEST else None
+    path, kept = files.get(name), READ_ONCE
+
+    if kept is not None and path in kept:
+        return kept[path]
+
+    data = path.read_bytes() if path is not None and path.stat().st_size <= BIGGEST else None
+
+    if kept is not None and path is not None:
+        kept[path] = data
+
+    return data
 
 
 # ---------------------------------------------------------------- one game each (docs/SAVE_FORMATS.md)
@@ -171,24 +184,34 @@ def read_sparks(files):
     return facts
 
 
+def dread_slot(data):
+    here = {}
+
+    for key in ("PlayTime", "ITEM_MAX_LIFE"):                                   # name, zero byte, 8 bytes, the value
+        at = data.find(key.encode() + b"\0")
+
+        if at >= 0 and at + len(key) + 13 <= len(data):
+            here[key] = struct.unpack_from("<f", data, at + len(key) + 9)[0]
+
+    return here
+
+
+def dread_facts(best):
+    facts = [fact("Play time", best["PlayTime"], hours(best["PlayTime"]))] if best else []
+    return facts + ([fact("Energy", best["ITEM_MAX_LIFE"], f"{best['ITEM_MAX_LIFE']:g}")] if 0 < best.get("ITEM_MAX_LIFE", 0) < 5000 else [])
+
+
 def read_dread(files):
     best = {}
 
     for name in files:
         if name.endswith("common.bmssv"):
-            data, here = load(files, name) or b"", {}
-
-            for key in ("PlayTime", "ITEM_MAX_LIFE"):                           # name, zero byte, 8 bytes, the value
-                at = data.find(key.encode() + b"\0")
-
-                if at >= 0 and at + len(key) + 13 <= len(data):
-                    here[key] = struct.unpack_from("<f", data, at + len(key) + 9)[0]
+            here = dread_slot(load(files, name) or b"")
 
             if best.get("PlayTime", 0) < here.get("PlayTime", 0) < 4e6:
                 best = here
 
-    facts = [fact("Play time", best["PlayTime"], hours(best["PlayTime"]))] if best else []
-    return facts + ([fact("Energy", best["ITEM_MAX_LIFE"], f"{best['ITEM_MAX_LIFE']:g}")] if 0 < best.get("ITEM_MAX_LIFE", 0) < 5000 else [])
+    return dread_facts(best)
 
 
 def read_kart(files):
@@ -275,19 +298,24 @@ def read_bloodborne(files):
     return times and [fact("Play time", max(times), hours(max(times)))]
 
 
-def read_lttp(files):
+def lttp_slot(part):
+    """(crystals, pendants, hearts) of one slot of 0x500 bytes, or None when it is not in use."""
     bits = lambda value: bin(value).count("1")
+    used = len(part) == 0x500 and part[0x3e5:0x3e7] == b"\xaa\x55"
+    return (bits(part[0x37a] & 127), bits(part[0x374] & 7), part[0x36c] / 8) if used else None
 
+
+def lttp_facts(crystals, pendants, hearts):
+    return [fact("Crystals", crystals), fact("Pendants", pendants), fact("Hearts", hearts, f"{hearts:g}")]
+
+
+def read_lttp(files):
     for name, path in files.items():
-        data, found = load(files, name) if path.stat().st_size <= 32768 else b"", []
-
-        for at in (0, 0x500, 0xa00):
-            if len(data) >= at + 0x500 and data[at + 0x3e5:at + 0x3e7] == b"\xaa\x55":
-                found.append((bits(data[at + 0x37a] & 127), bits(data[at + 0x374] & 7), data[at + 0x36c] / 8))
+        data = load(files, name) if path.stat().st_size <= 32768 else b""
+        found = [slot for slot in (lttp_slot(data[at:at + 0x500]) for at in (0, 0x500, 0xa00)) if slot]
 
         if found:
-            best = max(found)
-            return [fact("Crystals", best[0]), fact("Pendants", best[1]), fact("Hearts", best[2], f"{best[2]:g}")]
+            return lttp_facts(*max(found))
 
     return None
 
@@ -307,31 +335,44 @@ def read_minish(files):
 
 
 # ---------------------------------------------------------------- whole families of games
+def table_value(data, key, end):
+    """The value beside this fingerprint in the table of pairs from 0x28 to `end` (the last one counts), or None. Searched, not unpacked:
+    15.9.0, a save of 20 MB took more than a second."""
+    word, at = struct.pack("<I", key), data.rfind(struct.pack("<I", key), 0x28, end)
+
+    while at >= 0 and (at - 0x28) % 8:                       # found across two numbers, or as a value
+        at = data.rfind(word, 0x28, at + 3)
+
+    return struct.unpack_from("<I", data, at + 4)[0] if at >= 0 else None
+
+
+def zelda_slot(data):
+    """(play time, most health) of one progress.sav, or None."""
+    if data[:4] != b"\4\3\2\1" or len(data) < 48:
+        return None
+
+    size = min(struct.unpack_from("<I", data, 8)[0], len(data))
+    end = 0x28 + max(0, size - 0x28) // 8 * 8
+    time, life = table_value(data, 0xE573F564, end), table_value(data, 0xFBE01DA1, end)      # Playtime, PlayerStatus.MaxLife
+    return (time, life) if time is not None and time < 4e7 else None
+
+
+def zelda_facts(time, life):
+    return [fact("Play time", time, hours(time))] + ([fact("Hearts", life / 4, f"{life / 4:g}")] if life and life <= 160 else [])
+
+
 def read_zelda_table(files):
     """Ocarina of Time (Switch 2, Longshot) and Tears of the Kingdom: <slot>/progress.sav is a list of (fingerprint of a name, value)."""
     best = None
 
     for name in files:
         if name.split("/")[-1] == "progress.sav":
-            data = load(files, name) or b""
+            here = zelda_slot(load(files, name) or b"")
 
-            if data[:4] != b"\4\3\2\1" or len(data) < 48:
-                continue
+            if here and (best is None or here[0] > best[0]):
+                best = here
 
-            size = min(struct.unpack_from("<I", data, 8)[0], len(data))
-            count = max(0, size - 0x28) // 8
-            table = struct.unpack_from(f"<{count * 2}I", data, 0x28)
-            here = dict(zip(table[::2], table[1::2]))
-            time, life = here.get(0xE573F564), here.get(0xFBE01DA1)              # Playtime, PlayerStatus.MaxLife
-
-            if time is not None and time < 4e7 and (best is None or time > best[0]):
-                best = time, life
-
-    if best is None:
-        return None
-
-    hearts = [fact("Hearts", best[1] / 4, f"{best[1] / 4:g}")] if best[1] and best[1] <= 160 else []
-    return [fact("Play time", best[0], hours(best[0]))] + hearts
+    return zelda_facts(*best) if best else None
 
 
 def sfo(data):
@@ -432,11 +473,12 @@ READERS = [("01008CF01BAAC000", read_echoes, False), ("01004D300C5AE000", read_k
            ("0100A3D008C5C000", read_scarlet, False), ("01008F6008C5E000", read_scarlet, False), ("bloodborne", read_bloodborne, True),
            ("link to the past", read_lttp, False), ("minish cap", read_minish, False)]
 FAMILIES = [(read_zelda_table, False), (read_sfo, True), (read_named_time, True)]
+DAMAGED = (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, TypeError, RecursionError, OverflowError)
 
 
 def read(files, title="", name=""):
-    """{"facts": [...], "guess": bool} of one copy ({relative name: Path}), or None when nothing could be read. A memory card also has
-    "unread": {game: (kind of progress, fingerprints)}, see memcards.facts."""
+    """{"facts": [...], "guess": bool, "by": the reader} of one copy ({relative name: Path}), or None when nothing could be read. A memory
+    card also has "unread": {game: (kind of progress, fingerprints)}, see memcards.facts."""
     what = f"{title} {name}".lower()
 
     try:
@@ -445,16 +487,16 @@ def read(files, title="", name=""):
         card = None
 
     if card:
-        return {"facts": card[0], "guess": True, "unread": card[1]}
+        return {"facts": card[0], "guess": True, "unread": card[1], "by": memcards.facts}
 
     for reader, guess in [(reader, guess) for key, reader, guess in READERS if key.lower() in what] or FAMILIES:
         try:
             facts = reader(files)
-        except (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, TypeError, RecursionError, OverflowError):
+        except DAMAGED:
             facts = None                                    # a damaged save or a newer layout: "cannot be read", never a crash
 
         if facts:
-            return {"facts": facts, "guess": guess}
+            return {"facts": facts, "guess": guess, "by": reader}
 
     return None
 
@@ -604,6 +646,247 @@ def odd(sm, one, other):
         return "not one file name in common: another game's save?"
 
     return "files and folders laid out differently: mixed up with another save?" if sm.layout_clash(one, other) else ""
+
+
+# ---------------------------------------------------------------- 15.9.0: the furthest save settles a conflict by itself
+def print_of(sm, files, names):
+    return sm.digest_of({name: sm.file_hash(files[name]) for name in names})
+
+
+def slots_in_folders(sm, files, marker, facts_of):
+    """A folder for each slot, `marker` is the file with the progress: everything in that folder belongs to the slot. Without a folder only
+    the marker does: what lies beside it may be another slot."""
+    homes = sorted({name.rpartition("/")[0] for name in files if name.split("/")[-1] == marker}, key=len, reverse=True)
+    inside = {home: [] for home in homes}
+
+    for name in files:
+        home = next((h for h in homes if (name.startswith(h + "/") if h else name == marker)), None)
+
+        if home is not None:
+            inside[home].append(name)
+
+    slots = {home or "the save": (facts_of(load(files, f"{home}/{marker}" if home else marker) or b""), print_of(sm, files, names))
+             for home, names in inside.items()}
+    return slots, {name for names in inside.values() for name in names}
+
+
+def slots_zelda(sm, files, reading):
+    def facts_of(data):                                      # cut off = shorter than it says itself: not read
+        here = zelda_slot(data) if len(data) >= 48 and struct.unpack_from("<I", data, 8)[0] <= len(data) else None
+        return here and zelda_facts(*here)
+
+    return slots_in_folders(sm, files, "progress.sav", facts_of)
+
+
+def slots_dread(sm, files, reading):
+    def facts_of(data):
+        here = dread_slot(data)
+        return dread_facts(here) if 0 < here.get("PlayTime", 0) < 4e6 else None
+
+    return slots_in_folders(sm, files, "common.bmssv", facts_of)
+
+
+def slots_scarlet(sm, files, reading):
+    """One save for each player: main, and backup = the game's own earlier copy of it."""
+    own = {name for name in ("main", "backup") if name in files}
+    return {"the save": (reading["facts"], print_of(sm, files, own))}, own
+
+
+# Boomerang, hookshot, rods, medallions, tools, flute, gloves, boots, flippers, pearl, sword, shield, armour, magic: never lost again (the shield
+# can be). A wrong place in this list only makes it ask more. Bow, powder, bottles and pieces of heart go up and down: lttp_more counts those.
+LTTP_ITEMS = (*range(0x345, 0x34d), 0x341, 0x342, 0x34d, 0x34e, *range(0x350, 0x358), 0x359, 0x35a, 0x35b, 0x37b)
+
+
+def lttp_more(part):
+    return [("Bow", (part[0x340] + 1) // 2), ("Powder", part[0x344] // 2), ("Bottles", sum(1 for b in part[0x35c:0x360] if b)),
+            ("Pieces of heart", part[0x36c] // 8 * 4 + part[0x36b])]
+
+
+def slots_lttp(sm, files, reading):
+    """Three slots, each kept twice by the game (the second one at + 0xF00 is used when the first is damaged). Two that differ: one of them
+    is damaged and it is not known which, so that slot cannot be read. A slot of one byte repeated was never used. Third: the player's name."""
+    slots, owned = {}, set()
+
+    for name, path in files.items():
+        data, here, found = load(files, name) if path.stat().st_size <= 32768 else b"", {}, False
+
+        for number, at in enumerate((0, 0x500, 0xa00), start=1):
+            twice = [p for p in (data[at:at + 0x500], data[at + 0xf00:at + 0x1400]) if lttp_slot(p)]
+            part, found = twice[0] if twice else data[at:at + 0x500], found or bool(twice)
+            read = lttp_slot(part) if len(set(twice)) == 1 else None
+            have = [(f"{what} {bit + 1}", part[where] >> bit & 1)                    # which ones, not only how many
+                    for what, where, count in (("Crystal", 0x37a, 7), ("Pendant", 0x374, 3)) for bit in range(count)] + lttp_more(part) if read else []
+            have = [dict(fact(what, number), silent=True) for what, number in have + [(f"Item {at:x}", part[at]) for at in LTTP_ITEMS if read]]
+
+            if read or len(set(part)) > 1:
+                here[f"{name}\0slot {number}"] = (lttp_facts(*read) + [fact("Part of the story", part[0x3c5])] + have if read else None,
+                                                  hashlib.sha256(part if read else data[at:at + 0x500] + data[at + 0xf00:at + 0x1400]).hexdigest(),
+                                                  part[0x3d9:0x3e5])
+
+        if found:                                            # else it is another file, not a save of this game
+            slots.update(here)
+            owned.add(name)
+
+    return slots, owned
+
+
+def cut_off(kept, lost, name, progress):
+    """Further, but damaged by a crash or a full disk while the game saved? The numbers stand at the start of a file, so they can still be read.
+    The file with the progress must not be smaller than the other one, nor end in zeroes where that one does not. Another file of the slot:
+    only when nothing is left in it."""
+    ours, other = load(kept, name), load(lost, name)
+
+    if ours is None or other is None:                        # too large to look at
+        return False
+
+    left, right = len(ours.rstrip(b"\0")), len(other.rstrip(b"\0"))
+    return (len(ours) < len(other) or left + 1024 < right) if progress else not left and right > 0
+
+
+# May a reader settle a conflict by itself? Only when it sees EVERY slot of the save, each by itself: with only the best or the sum of all
+# slots a further slot 1 hides a lost slot 2. reader: (its slots or None, files it knows that hold no progress of their own, why). A guess
+# never settles, and a new reader never does until it stands here.
+SETTLES = {
+    read_zelda_table: (slots_zelda, ("option.sav",), "a folder for each slot, each with its own play time and hearts"),
+    read_dread: (slots_dread, (), "a folder for each slot, each with its own play time and energy"),
+    read_scarlet: (slots_scarlet, ("backup",), "the game has one save for each player, and its play time is read"),
+    read_lttp: (slots_lttp, (), "all three slots are read: the name, which crystals, pendants and items, hearts, part of the story"),
+    read_echoes: (None, (), "only the hearts are read: hours of story without a new heart would be lost unseen"),
+    read_kirby: (None, (), "only the highest percent in the file is read, not which save file of the game it belongs to"),
+    read_rabbids: (None, (), "only the most chapters of all its files are read"),
+    read_sparks: (None, (), "only the longest play time in one list is read, not every save of the game"),
+    read_kart: (None, (), "trophies are counted, but coins, rating and records are not read: both devices can be further in something else"),
+    read_minish: (None, (), "only the most hearts are read, and a slot that was deleted looks like one that is in use"),
+    read_bloodborne: (None, (), "its play time is a good guess"),
+    read_sfo: (None, (), "it reads the text the console shows: a guess"),
+    read_named_time: (None, (), "it finds the play time by a general rule: a guess"),
+    memcards.facts: (None, (), "on a memory card not every game can be read"),
+}
+
+
+def settles(sm, game, here, there):
+    """
+    15.9.0, ConflictPolicy Furthest: which of two saves changed on both devices is the one to keep? here = this device's save, there = the one
+    on the NAS, both {relative name: Path}. ("mine" | "nas" | None, why). Only reads. It names one only when nothing can be lost by it that
+    this program can see: read exactly, every slot by itself, no slot lower or missing in it, nothing unknown in the other one. Else None:
+    you are asked.
+    """
+    global READ_ONCE
+    READ_ONCE = {}
+
+    try:
+        return _settles(sm, game, here, there)
+    except DAMAGED as error:
+        return None, f"the saves could not be read ({error.__class__.__name__})"
+    finally:
+        READ_ONCE = None
+
+
+def _settles(sm, game, here, there):
+    names = ("on this device", "on the NAS")
+
+    if not here or not there:
+        return None, "there is a save on one side only"
+
+    strange = odd(sm, here, there)
+
+    if strange:
+        return None, strange.rstrip("?")
+
+    # not read_game: looking up the name of a game called by its ID can walk through all ROM folders, and a game is waiting to start
+    readings = [read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (here, there)]
+
+    if not all(readings):
+        return None, "how far this game's save is cannot be read"
+
+    if readings[0]["by"] is not readings[1]["by"]:
+        return None, "the two saves are not of the same kind"
+
+    slots_of, harmless, reason = SETTLES.get(readings[0]["by"], (None, (), "it is not known whether every slot of the save is read"))
+
+    if slots_of is None or any(r["guess"] or r.get("unread") for r in readings):
+        return None, reason
+
+    (mine, own), (theirs, others) = (slots_of(sm, files, reading) for files, reading in zip((here, there), readings))
+    slots, keys = (mine, theirs), sorted(set(mine) | set(theirs))
+    several = len({key.split("\0")[0] for key in keys if "\0" in key}) > 1
+    title = lambda key: key.replace("\0", " ") if several else key.split("\0")[-1]
+    label = lambda key, what: what if len(keys) == 1 else f"{title(key)}: {what[:1].lower()}{what[1:]}"
+    changed = [key for key in keys if key not in mine or key not in theirs or mine[key][1] != theirs[key][1]]
+
+    for key in changed:
+        for side, where in zip(slots, names):
+            if key in side and not side[key][0]:
+                return None, f"{title(key)} {where} cannot be read"
+
+    # judge() decides, on what was read from each slot
+    best, why = judge([{"facts": [dict(f, label=label(key, f["label"])) for key in keys for f in side.get(key, ((),))[0] or ()]} for side in slots])
+
+    if best is None:
+        def ahead_in(one, two):
+            return [key for key in changed if key in one and (key not in two or any(
+                f["number"] > next((g["number"] for g in two[key][0] if g["label"] == f["label"]), -1) for f in one[key][0]))]
+
+        first, second = ahead_in(mine, theirs), ahead_in(theirs, mine)
+        apart = next(((a, b) for a in first for b in second if a != b), None)
+
+        if apart:
+            return None, f"{title(apart[0])} is further {names[0]}, {title(apart[1])} {names[1]}"
+
+        return None, "the two saves read the same, but they are not the same" if "read the same" in why else why
+
+    winner, loser = slots[best], slots[1 - best]
+    shown = []
+
+    for key in changed:
+        if key not in loser:
+            shown.append(f"{title(key)} is only there")
+            continue
+
+        ahead, behind = winner[key][0], {f["label"]: f for f in loser[key][0]}
+        unread = next((f["label"] for f in ahead if f["label"] not in behind), None)
+
+        if unread:                                           # "against nothing" would not be true
+            return None, f"{label(key, unread)} cannot be read {names[1 - best]}"
+
+        if winner[key][2:] != loser[key][2:]:
+            return None, f"{title(key)} has another player's name {names[0]} than {names[1]}: two different games"
+
+        more = [(f, behind[f["label"]]) for f in ahead if not f.get("silent")            # silent: only stops a choice, never makes one
+                and f["number"] > behind[f["label"]]["number"] and f["shown"] != behind[f["label"]]["shown"]]      # 20:00 h against 20:00 h is no reason
+
+        if not more:
+            return None, f"{title(key)} reads the same in both, but it is not the same"
+
+        far = next((f for what in ("Play time", "Hearts") for f in ahead if f["label"] == what), None)
+        near = far and behind.get(far["label"])
+
+        # both went on from the same save: less than half of it is a new game in an old slot. Without a play time so is what a new game starts with
+        if near and (near["number"] * 2 < far["number"] or (far["label"] == "Hearts" and near["number"] <= 3)):
+            return None, f"{label(key, far['label'])} {far['shown']} against {near['shown']}: a new game may have been started {names[1 - best]}"
+
+        shown += [f"{label(key, f['label'])} {f['shown']} against {other['shown']}" for f, other in more[:2]]
+
+    kept, lost, in_slots = (here, there)[best], (here, there)[1 - best], (own, others)[1 - best]
+
+    for name in sorted(lost):                                # what the reader does not know may be a slot, a profile or an unlocked part
+        if name.split("/")[-1].lower() in harmless:
+            continue
+
+        if name not in kept:                                 # also inside the folder of a slot
+            return None, f"{name} is only {names[1 - best]}, and what it holds is not known"
+
+        if not sm.files_differ(lost[name], kept[name]):
+            continue
+
+        if name not in in_slots:
+            return None, f"{name} is not the same in them, and what it holds is not known"
+
+        if cut_off(kept, lost, name, slots_of is slots_lttp or name.split("/")[-1] in ("progress.sav", "common.bmssv", "main")):
+            return None, f"{name} {names[best]} may be damaged: it is further, but less is in it"
+
+    text = ", ".join(shown[:3]) + (f" and {len(shown) - 3} more" if len(shown) > 3 else "")
+    return ("mine", "nas")[best], text[:1].upper() + text[1:]
 
 
 # ---------------------------------------------------------------- the comparison screen

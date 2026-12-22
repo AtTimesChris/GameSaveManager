@@ -70,7 +70,9 @@ Gaming mode: it refuses (Steam is the screen there).
 ---------------------------------------------------------------------
 Pick a number, type the new value. Examples: how often timed backups run,
 how many versions to keep, what to do when both devices changed a save
-(Ask / AutoNewest / AlwaysLocal), this device's name and backup folders.
+(Ask / AutoNewest / AlwaysLocal / Furthest = the save that is further in the
+game; you are asked when that is not certain), this device's name and backup
+folders.
 Games.json is saved with a backup copy each time.
 
 ---------------------------------------------------------------------
