@@ -130,7 +130,7 @@ try:
 
     # ---- one watcher, and it comes back
     first = ctl("show", "-p", "MainPID", "--value", unit.name)
-    done = subprocess.run([sys.executable, "-B", str(ROOT / "savemanager.py"), "pcwatch"], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    done = subprocess.run([sys.executable, "-B", str(ROOT / "savemanager.py"), "pcwatch"], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)      # it gives the first one 30 s to end
     report("11 a second watcher does not start", ctl("show", "-p", "MainPID", "--value", unit.name) == first, done.stdout + done.stderr)
     os.kill(int(first), signal.SIGKILL)
     report("12 a watcher that was killed is started again", until(lambda: ctl("show", "-p", "MainPID", "--value", unit.name) not in ("0", first, "")
@@ -166,7 +166,9 @@ try:
     one, two = gsm("pcwatch", "--remove"), gsm("sendwaiting", "--remove")
     report("18 --remove: both are gone", not list(UNITS.glob("*.service")) + list(UNITS.glob("*.timer")) and ctl("is-active", unit.name) != "active", (one, two, ctl("list-units", "--no-pager")))
     report("19 no crash was written down", not (ROOT / "Logs" / "crash.log").is_file(), logs())
-finally:
-    print(f"\n{failed} failed", flush=True)
+except Exception as error:
+    report("the test ran to its end", False, repr(error) + "\n" + logs())
+
+print(f"\n{failed} failed", flush=True)
 
 sys.exit(1 if failed else 0)
