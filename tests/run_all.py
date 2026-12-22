@@ -63,7 +63,7 @@ def main():
             bad_files.append(test.name)
             for line in out.splitlines():
                 if line.startswith("FAIL") or "Error" in line:
-                    print(f"           {line[:200]}")
+                    print(f"           {line[:200 if sys.stdout.isatty() else 900]}")
 
     print(f"\n{total_pass} passed, {total_fail} failed" + (f" ({', '.join(bad_files)})" if bad_files else ""))
     shutil.rmtree(temp, ignore_errors=True)

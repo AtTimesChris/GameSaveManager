@@ -2,7 +2,8 @@
 What and why: the other tests use a made-up /proc, a made-up systemd and Windows' file locks. Here everything is real: programs that start and
 end, systemd services of the user, fcntl, signals. Expected: a game without the launch option is backed up once when it closes; one with it as
 well, also when Steam ends launch and game together; a watcher that is killed comes back; only one runs; a waiting backup is sent when the NAS
-is back; two programs at once never mix a save; --remove leaves nothing. The games are copies of /bin/sleep, the NAS is a folder."""
+is back; two programs at once never mix a save; --remove leaves nothing. The games are copies of the Python program under
+another name, the NAS is a folder."""
 import json, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -76,7 +77,8 @@ shutil.copy2(REPO / "CHANGES.txt", ROOT)
 shutil.copy2(REPO / "examples" / "V14-GUIDE - Example.txt", ROOT / "V14-GUIDE.txt")
 
 for app in ("watchgame", "launchgame", "killgame"):
-    shutil.copy2("/bin/sleep", APPS / app)
+    shutil.copy2(os.path.realpath("/usr/bin/python3"), APPS / app)      # Ubuntu's sleep only works under its own name
+SLEEP = ["-c", "import sys, time; time.sleep(float(sys.argv[1]))"]
 (APPS / "script game.py").write_text("import sys, time\ntime.sleep(float(sys.argv[1]))\n")
 
 games = [{"Name": "Watch Game", "Process": "watchgame"}, {"Name": "Launch Game", "Process": "launchgame"}, {"Name": "Kill Game", "Process": "killgame"},
@@ -101,7 +103,7 @@ try:
     report("4 pcwatch --status says that it runs", until(lambda: "running" in gsm("pcwatch", "--status")[1].lower(), 30), gsm("pcwatch", "--status")[1])
     time.sleep(6)
 
-    game = subprocess.Popen([str(APPS / "watchgame"), "9"])
+    game = subprocess.Popen([str(APPS / "watchgame"), *SLEEP, "9"])
     time.sleep(7); save("Watch Game", "two"); game.wait()
     report("5 a game without the launch option is backed up when it closes", until(lambda: stored("Watch Game") == "two"), logs())
     game = subprocess.Popen([sys.executable, str(APPS / "script game.py"), "9"])
@@ -112,7 +114,7 @@ try:
 
     # ---- launch, and the watcher beside it
     env = dict(os.environ, SteamAppId="123")
-    line = lambda name, app: [sys.executable, "-B", str(ROOT / "savemanager.py"), "launch", name, "--", str(APPS / app)]
+    line = lambda name, app: [sys.executable, "-B", str(ROOT / "savemanager.py"), "launch", name, "--", str(APPS / app), *SLEEP]
     run = subprocess.Popen(line("Launch Game", "launchgame") + ["12"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL)
     time.sleep(9); save("Launch Game", "two"); text = run.communicate(timeout=120)[0]
     time.sleep(12)
@@ -134,7 +136,7 @@ try:
     report("12 a watcher that was killed is started again", until(lambda: ctl("show", "-p", "MainPID", "--value", unit.name) not in ("0", first, "")
                                                                  and ctl("is-active", unit.name) == "active", 90), ctl("status", "--no-pager", unit.name))
     time.sleep(8)
-    game = subprocess.Popen([str(APPS / "watchgame"), "9"]); time.sleep(7); save("Watch Game", "three"); game.wait()
+    game = subprocess.Popen([str(APPS / "watchgame"), *SLEEP, "9"]); time.sleep(7); save("Watch Game", "three"); game.wait()
     report("13 and does its work", until(lambda: stored("Watch Game") == "three"), logs())
 
     # ---- the NAS is away, then back
