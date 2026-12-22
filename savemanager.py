@@ -2876,6 +2876,35 @@ def compare_lines(game, left, right, titles):
         return []
 
 
+def furthest_side(game, local_files, remote_files, game_folder, device, behind=False):
+    """
+    15.9.0, ConflictPolicy Furthest: ("mine" | "nas" | None, a sentence for the screen and the log). None = ask, as the policy Ask does.
+    Only reads (saveread.settles). behind: the save here did not change, it is an older one; then only the NAS copy can be the further one,
+    because a further save here means that somebody went back on purpose.
+    """
+    try:
+        import saveread
+
+        if nas_copy_complete(game_folder, remote_files):
+            side, why = saveread.settles(sys.modules[__name__], game, local_files, remote_files)
+            unseen = sorted(set(list_files(Path(game_folder) / "Current", [], [])) - set(remote_files)) if side == "mine" else []
+
+            if unseen:                                      # the next backup would take it off the NAS, and then off the other device
+                side, why = None, f"{unseen[0]} is only on the NAS: the Include / Exclude rules of this device leave it out"
+        else:
+            side, why = None, "the copy on the NAS does not match its record"
+    except Exception as error:
+        side, why = None, f"the saves could not be compared ({error.__class__.__name__})"
+
+    if behind and side == "mine":
+        side, why = None, f"this device's save is the older one, and yet it is further ({why})"
+
+    if side is None:
+        return None, f"Furthest could not decide: {why}."
+
+    return side, f"{'The save from ' + str(device) if side == 'nas' else 'The save of this device'} is further and is used: {why}. The other one is kept in Versions."
+
+
 def how_far(game, points, seconds=6):
     """15.5.0: {number of the restore point: 'Hearts 11, Place ...'} for what can be read within a few seconds."""
     found, until = {}, time.time() + seconds
@@ -3016,6 +3045,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
         return None
 
     copied = 0
+    gone = [next(p for p in [*reversed(path.parents), path] if not p.exists()) for _, path in save_set.locations if not path.exists()]      # 15.9.0
 
     for change in changes:
         if change["action"] not in ("ADD", "REPLACE"):
@@ -3036,6 +3066,15 @@ def apply_restore(game, settings, platform, device_name, save_set,
         copy_atomic(path, target.resolve() if target.is_symlink() else target)   # 15.7.0: a NAS that drops out never leaves half a save
         copied += 1
         flog.info("COPIED %s -> %s", path, target)
+
+    if gone and copied and get_base(device_name, game["Name"]):      # 15.9.0: it was here before, so was the game moved? "moved" still asks
+        try:
+            note = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-madeagain.json"
+            known = json.loads(note.read_text(encoding="utf-8")) if note.exists() else {}
+            known.update({str(folder): datetime.now().isoformat(timespec="seconds") for folder in gone if folder.exists()})
+            write_json_atomic(note, known, ensure_ascii=False)
+        except (OSError, ValueError, AttributeError):
+            plog.debug("the note of a folder made again was not written", exc_info=True)
 
     if remove_extra:
         for change in removes:
@@ -4091,7 +4130,7 @@ def pre_launch_check(game, settings, platform, device_name):
       - Other device saved since we last synced, and we did not change anything -> pull it
       - We changed it, other device did not                                      -> keep ours
       - BOTH changed (or no history yet and theirs is newer)                      -> ask
-    ConflictPolicy (per game or in Settings): Ask (default), AutoNewest, AlwaysLocal.
+    ConflictPolicy (per game or in Settings): Ask (default), AutoNewest, AlwaysLocal, Furthest (15.9.0: furthest_side, else it asks).
     """
     save_set = get_save_set(game, settings, platform)
 
@@ -4175,17 +4214,31 @@ def pre_launch_check(game, settings, platform, device_name):
             set_base(device_name, name, remote_digest)
             return True
 
-        if policy == "AutoNewest" and never_by_date(device_name, name):
+        if policy in ("AutoNewest", "Furthest") and never_by_date(device_name, name):
             log.warning("%s waits for your choice (NEEDS YOU) - keeping this device's save, whatever its date.", name)
             return True
+
+        side, said = (furthest_side(game, local_files, remote_files, game_folder, remote_device, behind)       # 15.9.0
+                      if policy == "Furthest" else (None, ""))
 
         if policy == "AutoNewest":
             use_remote = remote_newest > local_newest
             log.info("ConflictPolicy AutoNewest - %s.", "using the cloud save" if use_remote else "keeping this device's save")
+        elif side:
+            if not enter_point_of_no_return():
+                log.warning("The game has already started - nothing was changed (further: %s).", "the cloud save" if side == "nas" else "this device's save")
+                return True
+
+            use_remote = side == "nas"
+            show_status(f"{name}: {said}")
         else:
             why = ("The save on this device is older than the cloud save." if behind else
                    "Both devices changed this save since they last synced."
                    if both_changed else "A newer save was found in the cloud.")
+
+            if said:
+                log.info("%s: %s", name, said)
+                why += f"\n{said}"
             message = (f"{name}\n\n{why}\n\n"
                        f"This device ({device_name}):\n  {describe_side(len(local_files), local_size, local_newest)}\n\n"
                        f"Cloud save from {remote_device} (backed up {format_time(read_last_backup(game_folder))}):\n"
@@ -5775,7 +5828,7 @@ SETTING_ITEMS = [
     ("Seconds to wait for the NAS upload after a game", None, "NasPushSeconds", "float", "default 25"),
     ("NAS counts as slow above N seconds estimated", None, "SlowNasSeconds", "float", "default 20"),
     ("Seconds to wait for the NAS to answer", None, "NasReachableSeconds", "float", "default 5 (automount: 8)"),
-    ("When both devices changed a save", None, "ConflictPolicy", ("Ask", "AutoNewest", "AlwaysLocal"), "default Ask"),
+    ("When both devices changed a save", None, "ConflictPolicy", ("Ask", "AutoNewest", "AlwaysLocal", "Furthest"), "default Ask; Furthest: the save that is further, else you are asked"),
     ("Seconds to wait after a game closes", None, "WaitAfterGameExitSeconds", "int", "default 5"),
     ("Show the 'saving...' window (Deck)", None, "ShowProgressWindow", "bool", "default on"),
     ("Days without a backup before the dashboard warns", None, "StaleBackupDays", "int", "default 14"),
@@ -5871,7 +5924,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -7366,6 +7419,14 @@ def syncall_preview(args, config, platform, primary, fallback):
             elif state == "conflict":
                 policy = game.get("ConflictPolicy") or policy_default
                 what = {"AlwaysLocal": "this device's save is kept", "AutoNewest": "the newer one is taken"}.get(policy, "you are asked")
+
+                if policy in ("AutoNewest", "Furthest") and never_by_date(device_name, name):
+                    what = "you are asked"                  # 15.9.0: a save that was put back on purpose
+                elif policy == "Furthest":                  # 15.9.0
+                    side, said = furthest_side(game, details["local_files"], details["remote_files"], details["game_folder"],
+                                               details["device"], details.get("behind"))
+                    what = said if side else f"you are asked. {said}"
+
                 ask_you.append(f"{name}  ({'older save here' if details.get('behind') else 'both changed'}: {what})")
 
     print()
@@ -7559,10 +7620,21 @@ def cmd_syncall(args, config, platform):
                 kept.append(name)
                 continue
 
-            if policy == "AutoNewest" and not never_by_date(device_name, name):
+            by_itself = not never_by_date(device_name, name)
+            side, said = None, ""
+
+            if policy == "Furthest" and by_itself:          # 15.9.0
+                side, said = furthest_side(game, details["local_files"], details["remote_files"], details["game_folder"],
+                                           details["device"], details.get("behind"))
+                log.info("[%d/%d] %s: %s", number, len(games), name, said)
+                said = f"\n{said}"
+
+            if policy == "AutoNewest" and by_itself:
                 use_remote = details["remote_newest"] > (details["local_newest"] or 0)
+            elif side:
+                use_remote = side == "nas"
             elif interactive:
-                message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}\n\n"
+                message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}{said}\n\n"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
                            f"{len(details['local_files'])} file(s)\n\n"
                            f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
@@ -9386,6 +9458,8 @@ def tools_items(config, platform):
         items.append(("Deck watcher: back up games started without the launch option (on or off)",
                       lambda: run_module("pcwatch", config, platform, argparse.Namespace(ask=True))))
 
+    items.append(("Find moved games: save folders that are gone, and where they are now (asks before each change)",          # 15.9.0
+                  lambda: run_module("moved", config, platform, argparse.Namespace(fix=True))))
     return items
 
 
@@ -13887,6 +13961,10 @@ def run():
     p_qv.add_argument("--fix", action="store_true", help="ask about each change (add a game, set its program, use the new save folder)")
     p_qv.add_argument("--folder", help="the Quiver Launcher folder (else the setting QuiverFolder, else found by itself)")
     p_qv.set_defaults(func=lambda a, c, p: run_module("quiver", c, p, a) or 0)
+
+    p_mv = sub.add_parser("moved", help="save folders that are gone because a game or launcher was moved: where are they now? (changes nothing)")
+    p_mv.add_argument("--fix", action="store_true", help="ask about each one, then change Games.json (a copy is kept)")
+    p_mv.set_defaults(func=lambda a, c, p: run_module("moved", c, p, a) or 0)
 
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")

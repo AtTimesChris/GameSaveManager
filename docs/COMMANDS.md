@@ -16,6 +16,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `pcwatch` | notice games that were opened outside this program, back them up when they close (PC and Deck) |
 | `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
+| `moved` | save folders that are gone because a game or launcher was moved: where are they now? (changes nothing) |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
@@ -194,6 +195,16 @@ options:
                    new save folder)
   --folder FOLDER  the Quiver Launcher folder (else the setting QuiverFolder,
                    else found by itself)
+```
+
+## moved
+
+```text
+usage: savemanager.py moved [-h] [--fix]
+
+options:
+  -h, --help  show this help message and exit
+  --fix       ask about each one, then change Games.json (a copy is kept)
 ```
 
 ## instep

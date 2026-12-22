@@ -9,7 +9,7 @@ Steam shortcut is gone, and nothing says that the save is not backed up any more
 18-22 Keep in step may not bring back an old save through a copy that returns: it asks. A copy that was played on simply goes to the others.
 23-27 A whole emulator (Switch, a folder per game, a file per card), several folders of one game, a single file.
 28-33 The Deck's own keys, a drive that is not connected, Steam shortcuts (listed, never changed), the limits (also with 1500 games that are
-      gone), the hooks of docs/PATCH_moved.md.
+      gone), its hooks in savemanager.py and healthcheck.py.
 34-44 What a second reader broke, each with its own made-up games: "Sync all" made the old folder again and the moved game was not seen any more;
       the folder of another game offered (Japanese names, the same Include, a second emulator, a link, a general folder name); more claimed than
       there was ("9 of 9 files" for one file, empty files, an old copy with one new settings file); a crash on a NAS that stops answering, on a
@@ -24,17 +24,6 @@ def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} 
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
 home = w / "home"; (home / "Roaming").mkdir(parents=True); (home / "Local").mkdir()
 os.environ.update(APPDATA=str(home / "Roaming"), LOCALAPPDATA=str(home / "Local"), USERPROFILE=str(home), HOME=str(home))
-
-# ---- the patch, on this copy only
-patch, misfits, blocks = Path(__file__).resolve().parent.parent / "docs" / "PATCH_moved.md", [], []
-if patch.is_file():
-    blocks = re.findall(r"^## (.+?)\n\nFile: `(.+?)`.*?\n\nOld:\n```python\n(.*?)\n```\nNew:\n```python\n(.*?)\n```", patch.read_text(encoding="utf-8"), re.S | re.M)
-    for title, name, old, new in blocks:
-        text = (d / name).read_text(encoding="utf-8")
-        if new in text or all(line in text for line in new.split("\n") if line.strip() and line not in old.split("\n")): continue      # also when another line came in between later
-        if text.count(old) != 1: misfits.append(title); continue
-        (d / name).write_text(text.replace(old, new), encoding="utf-8")
-    report("0 every block of the patch fits (or is in already)", len(blocks) == 6 and not misfits, (len(blocks), misfits))
 
 fwd = lambda p: str(p).replace("\\", "/")
 nas, local, disk = w / "nas", w / "local", w / "disk"; nas.mkdir(); local.mkdir(); disk.mkdir()
@@ -138,12 +127,12 @@ shutil.rmtree(disk / "Old" / "Pack"); move(disk / "Old" / "Stale", disk / "New" 
 shutil.rmtree(disk / "Old" / "Novel"); put(disk / "New" / "Novel" / "data", {"readme.html": "another thing", "engine.pak": "z"})
 move(disk / "Old" / "TwoStates", disk / "New" / "Two" / "TwoStates"); move(disk / "Emulators" / "eden-0.0.3", disk / "Emulators" / "eden-0.0.4")
 move(disk / "Emulators" / "Phones", disk / "New" / "Phones"); move(disk / "Emulators" / "Duck", disk / "New" / "Duck")
-back_up(); before = book.read_text(encoding="utf-8"); states = {p.name: p.read_bytes() for p in (d / "State").iterdir() if p.suffix == ".json"}; saves = rd(disk)
+back_up(); sm.set_base("PC", "Only on the Deck", "0" * 64)      # before 15.9.0 "Backup all" gave it a line in State, though it was never here
+before = book.read_text(encoding="utf-8"); states = {p.name: p.read_bytes() for p in (d / "State").iterdir() if p.suffix == ".json"}; saves = rd(disk)
 report("1 the fault itself: after the move the game is not backed up, and its backup stays as it was", rd(sm.game_dir(nas, "yRecomp_Banjo") / "Current").get("slot5.sav") is None)
 code, text, asked = run(); one = block(text, "yRecomp_Banjo")
 report("2 the old place, the new one and what fits are shown", code == 0 and str(apps / "Banjo" / "saves") in one and str(ports / "N64" / "Banjo" / "saves") in one and "5 of 5 files" in one and time.strftime("%d/%m/%y", time.localtime(NOW - DAY)) in one, text)
 report("2b one line for whoever uses the same folder: the game and its copy in keep in step", "also: Keep in step: Banjo (Recomp)" in one and text.count(str(apps / "Banjo" / "saves")) == 1, one)
-assert "Only on the Deck" in json.loads(sm.state_file("PC").read_text())       # "Backup all" gave it a line in State, though it was never here
 report("3 a game never played here is not listed, one the other device plays neither; they are only counted", all(x not in text for x in ("Never Played", "Only on the Deck", "Fetched and gone", "Not Installed")) and "4 other path(s) do not exist" in text, text)
 report("4 no record in State, but a backup of this device on the NAS: it was here", str(ports / "N64" / "Nassau" / "saves") in block(text, "Known by the NAS"), text)
 report("4b only a line in State (a save fetched from the Deck, or a shared copy that was only looked at): offered when there is a place that fits, else counted",
@@ -238,7 +227,7 @@ report("31d 1500 games that are gone: still inside the limit; a start with the l
 
 # ---------------------------------------------------------------- the hooks
 labels = lambda p: [x[0] for x in sm.tools_items(sm.load_config(), p)]
-if patch.is_file() or "moved.py" in sm.PROGRAM_FILES:
+if "moved.py" in sm.PROGRAM_FILES:
     report("32 a program file, a command and a line in More tools on both devices, after the older ones", "moved.py" in sm.PROGRAM_FILES and all(any(x.startswith("Find moved games") for x in labels(p)) and labels(p).index(next(x for x in labels(p) if x.startswith("Find moved"))) > labels(p).index(next(x for x in labels(p) if x.startswith("Furthest save of one"))) for p in ("Windows", "SteamDeck")), labels(P)[-3:])
     helped = subprocess.run([sys.executable, "-B", "-I", script, "moved", "-h"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     report("32b the command is there", helped.returncode == 0 and "--fix" in helped.stdout, helped.stdout + helped.stderr)

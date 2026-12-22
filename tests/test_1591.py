@@ -1,7 +1,7 @@
 """15.9.0 checks, TODO 325: the furthest save settles a conflict by itself (ConflictPolicy "Furthest"). What and why:
 The user asked for it: when both devices changed a save, take the one that is further instead of asking or taking the newest. The danger is a save
 that looks further and hides a loss, so most checks here are about NOT deciding.
-1-2   docs/PATCH_furthest.md still fits savemanager.py; the setting has a fourth value and the default is still Ask.
+2     the setting has a fourth value and the default is still Ask.
 3-13  saveread.settles: it names a copy only when every slot was read by itself and none is lower, missing or different without being further. A
       further slot 1 must never hide a lost slot 2, a new game in an old slot, an unknown file or a save that cannot be read.
 14-16 Readers that guess, see only the best or the sum of all slots, or only one small thing (Echoes: hearts), never decide; every reader stands in the one list with its reason; the
@@ -27,21 +27,11 @@ os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
 for k in ("SteamTenfoot", "SteamGamepadUI", "SteamGameId", "SteamAppId", "SteamOverlayGameId"): os.environ.pop(k, None)
 fwd = lambda p: str(p).replace("\\", "/")
 
-# ---- the patch, on this copy only
-master, patch, misfits, blocks = w / "program", Path(__file__).resolve().parent.parent / "docs" / "PATCH_furthest.md", [], []
-shutil.copytree(progdir, master)
-if patch.is_file():
-    blocks = re.findall(r"^## (.+?)\n\nFile: `(.+?)`.*?\n\nOld:\n```python\n(.*?)\n```\nNew:\n```python\n(.*?)\n```", patch.read_text(encoding="utf-8"), re.S | re.M)
-    for title, name, old, new in blocks:
-        text = (master / name).read_text(encoding="utf-8")
-        if new in text: continue
-        if text.count(old) != 1: misfits.append(title); continue
-        (master / name).write_text(text.replace(old, new), encoding="utf-8")
-    report("1 every block of the patch fits (or is in already)", len(blocks) >= 6 and not misfits, (len(blocks), misfits))
+master = w / "program"; shutil.copytree(progdir, master)
 
 tick = [0]
 def stamp(author): tick[0] += 1; return time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(time.time() - 9000 + tick[0])) + "__" + author
-NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec"]
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo"]
 for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
     d = w / dev; shutil.copytree(master, d); (w / f"local{dev}").mkdir()
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "ConflictPolicy": "Furthest", "BackupRoots": {plat: fwd(nas)},
@@ -280,4 +270,8 @@ known = opens(); sm._HASH_CACHE.clear(); cold = opens()
 report("33b the fingerprints are known (before a game they are): every file is read once; not known: twice; nothing of it is kept in memory afterwards", known == ("mine", every) and cold == ("mine", sorted(every * 2)) and r.READ_ONCE is None, (len(known[1]), len(cold[1]), len(every)))
 one, two = put(scarlet(30, 5, 6000, 700)), put(scarlet(28, 5, 6000, 700)); got, seconds = clocked("scarlet", one, two)
 report("34 the slowest reader (Pokemon Scarlet, 4 MB in 6000 scrambled parts)", got[0] == "mine" and seconds < 3, f"{one['main'].stat().st_size / 1e6:.1f} MB twice: {seconds:.2f} s")
+# ---------------------------------------------------------------- a save that was put back on purpose (joined with TODO 329)
+conflict("Romeo", pc, deck, newer="PC"); sm.note_conflict("Deck", "Romeo", sm.RESTORED_HERE); out, _ = syncall("Romeo"); shown = syncall("Romeo", preview=True)[0]; got, log = launch("Romeo")
+report("42 you restored an older save here and it waits for your choice: the further one on the NAS never takes its place by itself", got is True and live("Deck", "Romeo") == deck and cur("Romeo") == pc
+       and "is further and is used" not in out + shown + log and "Romeo" in sm.waiting_conflicts("Deck"), (out[-300:], shown[-300:], log[-300:]))
 print("\n".join(res))

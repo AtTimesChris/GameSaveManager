@@ -187,7 +187,7 @@ def check_games(sm, config, platform):
         say("ok", "No unresolved {placeholders}")
 
     if missing_folder:
-        say("info", f"{len(missing_folder)} save folder(s) do not exist on this device yet (normal for games not played here)",
+        say("info", f"{len(missing_folder)} save folder(s) do not exist on this device yet (normal for games not played here; one was moved? More tools: Find moved games)",
             ", ".join(missing_folder[:6]) + (" ..." if len(missing_folder) > 6 else ""))
 
     shared = [names for names in seen.values() if len(names) > 1]
@@ -1265,7 +1265,7 @@ def verify(sm, config, platform):
                 bad.append((folder.name, f"cannot read: {error}"))
                 continue
 
-            if digest != meta["digest"]:
+            if digest != meta["digest"] and not sm.nas_copy_complete(folder, {}):      # 15.9.0: also a record that leaves a place out
                 bad.append((folder.name, "files differ from the fingerprint"))
 
             if number % 10 == 0:
