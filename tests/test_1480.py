@@ -88,6 +88,7 @@ code, text = run(sm.cmd_syncall, only="", skip="", yes=True)
 report("5c Sync all fetches and uploads in the grouped root", read(str(src["Switch - Zelda"])) == "Zelda-from-deck" and read(str(nas / "Plain Game" / "Current")) == "Plain-2"
        and tree(nas) == sorted(after), f"{tree(nas)}")
 write(str(src["DuckStation - Card_1"]), "save.dat", "Card-local-only", 6000)
+time.sleep(1.2)                                             # Sync calls a backup from the same second as the NAS copy an old one
 sm.backup_one_game(game("DuckStation - Card_1"), st, "Windows", Path(local), "PC", False, True, quiet=True)
 code, text = run(sm.cmd_status)
 report("5d Status pairs a grouped local backup with its grouped NAS folder", "DuckStation - Card_1" in text.split("waiting to upload")[1].split("No game")[0]
@@ -96,9 +97,8 @@ pending, _ = (healthcheck.pending_uploads(sm, conf(), "Windows"), None)
 report("5e the dashboard's list (every local backup that differs) finds them through the grouping", "DuckStation - Card_1" in pending and "Other Plain" not in pending, pending)
 with contextlib.redirect_stdout(io.StringIO()):
     sm.cmd_sync(argparse.Namespace(), conf(), "Windows")
-said = "".join(" | ".join(l[22:] for l in p.read_text(encoding="utf-8", errors="replace").splitlines() if any(x in l for x in ("] ", "copied to", "finished", "OLDER", "newer save", "CONFLICT", "FAILED", "Error")))[-850:] for p in sorted((d / "Logs").rglob("Sync-*.log"), key=lambda p: p.stat().st_mtime)[-1:])
 report("5f sending local backups to the NAS lands in the grouped folder", read(str(nas / "Emu" / "DuckStation" / "DuckStation - Card_1" / "Current")) == "Card-local-only"
-       and not (nas / "DuckStation - Card_1").exists(), said)
+       and not (nas / "DuckStation - Card_1").exists())
 code, text = run(sm.cmd_versions, game="Switch - Metroid")
 report("5g versions are listed from the grouped folder", code == 0 and "version(s)" in text and "0 version(s)" not in text, text)
 os.remove(nas / "Emu" / "Whole emulators" / "zEmu_PS2 - PCSX2" / "Current" / "save.dat")
