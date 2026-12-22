@@ -243,7 +243,8 @@ class save_turn:
 
     def __enter__(self):
         if self.name in TURNS:                              # Sync all calls Sync: the same turn
-            TURNS[self.name][0] += 1
+            self.held = TURNS[self.name]
+            self.held[0] += 1
             self.mine = True
             return True
 
@@ -258,7 +259,7 @@ class save_turn:
         while True:
             try:
                 self.hold(file)
-                TURNS[self.name] = [1, file]
+                self.held = TURNS[self.name] = [1, file]
                 self.mine = True
                 return True
             except OSError:
@@ -274,12 +275,20 @@ class save_turn:
 
     def __exit__(self, *problem):
         if self.mine:
-            TURNS[self.name][0] -= 1
+            self.held[0] -= 1
 
-            if TURNS[self.name][0] == 0:
+            if self.held[0] == 0 and TURNS.get(self.name) is self.held:      # 15.9.0: not one that let_go already gave back
                 TURNS.pop(self.name)[1].close()             # closing gives the lock back
 
         return False
+
+
+def let_go(name):
+    """15.9.0: gives a turn back at once, also when a thread that is still busy took it: a game starts now, and none is held then."""
+    held = TURNS.pop(name, None)
+
+    if held:
+        held[1].close()
 
 
 def in_turn(work):
@@ -1310,25 +1319,34 @@ def copy_atomic(src, dst):
     """Copies to a temporary name then renames, so an interrupted copy never leaves a half-written save."""
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    temp = dst.with_name(dst.name + COPY_TEMP)
+    # 15.9.0: a name of its own for each copy: two programs (or devices) that send the same game wrote through each other's file
+    temp = dst.with_name(f"{dst.name}.{os.urandom(3).hex()}{COPY_TEMP}")
 
-    for attempt in range(3):                     # a Deck on Wi-Fi can drop the share for a moment: try again twice
+    try:
+        for attempt in range(3):                 # a Deck on Wi-Fi can drop the share for a moment: try again twice
+            try:
+                shutil.copy2(src, temp)
+
+                with open(temp, "r+b") as f:         # 15.2.0: on the disk before the rename
+                    os.fsync(f.fileno())
+
+                break
+            except FileNotFoundError:
+                raise                            # the source is gone: retrying cannot help
+            except OSError:
+                if attempt == 2:
+                    raise
+
+                time.sleep(1 + attempt)
+
+        replace_retry(temp, dst)
+    except BaseException:
         try:
-            shutil.copy2(src, temp)
-
-            with open(temp, "r+b") as f:             # 15.2.0: on the disk before the rename
-                os.fsync(f.fileno())
-
-            break
-        except FileNotFoundError:
-            raise                                # the source is gone: retrying cannot help
+            temp.unlink(missing_ok=True)         # the next try has another name and would not write over this one
         except OSError:
-            if attempt == 2:
-                raise
+            pass
 
-            time.sleep(1 + attempt)
-
-    replace_retry(temp, dst)
+        raise
 
 
 def write_json_atomic(path, data, **dump_options):
@@ -1528,7 +1546,8 @@ def check_copies(name, source_files, current, before, copied):
             now = file_hash(source)
             steady[relative] = start == now                 # the save itself did not change while it was copied
 
-            if same_copy(source, target):
+            # 15.9.0: of a big file only size and date are compared; when the save changed during the copy these fit a copy of its old content
+            if same_copy(source, target) and (steady[relative] or target.stat().st_size <= READ_BACK_BYTES):
                 held[relative] = now
             else:
                 wrong.append(relative)
@@ -1863,6 +1882,11 @@ def renew_before_sending(game, settings, platform, device_name):
     kept = read_meta(game_dir(fallback, name)).get("digest")
     base = get_base(device_name, name)
 
+    if (game_dir(fallback, name) / PUSH_MARKER).exists():   # 15.9.0: a backup that stopped halfway: neither the old save nor the new one
+        log.info("%s: the last local backup stopped halfway - made again before anything is sent.", name)
+        renew_local_backup(newest_switch_copy(game, platform), settings, platform, device_name)
+        return
+
     if not kept or kept == base:
         return
 
@@ -2131,12 +2155,17 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     # Fast path: if this save's fingerprint matches the one recorded in meta.json,
     # nothing changed - and nothing has to be read from the (maybe slow) backup folder.
-    if source_files and meta.get("digest") and reachable(current):
+    halfway = is_fallback and (game_folder / PUSH_MARKER).exists()      # 15.9.0: the last backup to this folder did not finish
+
+    if source_files and meta.get("digest") and reachable(current) and not halfway:
         if folder_digest(source_files) == meta["digest"]:
             if not quiet:
                 log.info("No changes detected (checked by fingerprint)")
 
             if not dry_run:
+                if meta.pop("seeded", None):                # 15.9.0: by now it is this device's save as well
+                    write_json_atomic(game_folder / "meta.json", meta)
+
                 if not is_fallback:
                     set_base(device_name, name, meta["digest"])
 
@@ -2174,7 +2203,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         if not dry_run:
             digest = folder_digest(source_files)
 
-            if meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
+            if halfway or meta.get("seeded"):               # 15.9.0: it stopped between the last file and its record
+                write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest))
+                (game_folder / PUSH_MARKER).unlink(missing_ok=True)
+            elif meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
                 write_json_atomic(game_folder / "meta.json", dict(meta, digest=digest))     # 15.7.0: the same save, today's fingerprint
                 log.info("The record of this backup was brought up to date (the save is the same).")
 
@@ -2259,7 +2291,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     # Tell other devices "an upload is in progress" (the same marker push_to_nas uses). It is removed only after
     # meta.json is written, so an interrupted backup stays flagged and the other device does not pull a mixed save.
-    marker = None if is_fallback else mark_busy(game_folder, device_name)
+    # 15.9.0: the local folder too: a backup that stopped halfway there is never sent (push_to_nas, Sync).
+    marker = mark_busy(game_folder, device_name)
 
     if backup_files:
         old_size = sum(p.stat().st_size for p in backup_files.values())
@@ -2312,24 +2345,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     held = check_copies(name, source_files, current, before, [d["file"] for d in differences if d["result"] != R_REMOVE])
 
     # 3. meta.json + Save Information.txt
-    newest = max(p.stat().st_mtime for p in source_files.values())
     digest = digest_of(held)
-
-    meta = {
-        "game": name,
-        "last_device": device_name,
-        "platform": platform,
-        "source": source,
-        "last_backup": datetime.now().isoformat(timespec="milliseconds"),
-        "newest_save_time": datetime.fromtimestamp(newest).isoformat(timespec="milliseconds"),
-        "file_count": len(source_files),
-        "digest": digest,
-    }
-
-    write_json_atomic(game_folder / "meta.json", meta)
-
-    if marker is not None:
-        marker.unlink(missing_ok=True)                     # the backup is complete: other devices may use it
+    write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest))
+    marker.unlink(missing_ok=True)                         # the backup is complete: other devices may use it
 
     if not is_fallback:
         set_base(device_name, name, digest)
@@ -2345,6 +2363,21 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     log.info("Backup complete - files updated")
     return "backed_up"
+
+
+def backup_record(name, device_name, platform, source, source_files, digest):
+    """What goes into meta.json next to Current."""
+    newest = max(p.stat().st_mtime for p in source_files.values())
+    return {
+        "game": name,
+        "last_device": device_name,
+        "platform": platform,
+        "source": source,
+        "last_backup": datetime.now().isoformat(timespec="milliseconds"),
+        "newest_save_time": datetime.fromtimestamp(newest).isoformat(timespec="milliseconds"),
+        "file_count": len(source_files),
+        "digest": digest,
+    }
 
 
 def write_info(game, source, current, differences, game_folder, device_name):
@@ -3209,8 +3242,7 @@ def copy_missing(src_dir, dst_dir):
         target = Path(dst_dir) / relative
 
         if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, target)
+            copy_atomic(src, target)                        # 15.9.0: was written in place: half a file counted as there ever after
             copied += 1
 
     return copied
@@ -3243,6 +3275,9 @@ def current_digest(game_folder, game_name):
     if meta.get("digest"):
         return meta["digest"]
 
+    if (game_folder / PUSH_MARKER).exists():     # 15.9.0: not from v12: a first upload that did not finish
+        return None
+
     files = list_files(game_folder / "Current", [], [])
 
     if not files:
@@ -3262,6 +3297,37 @@ def current_digest(game_folder, game_name):
 
 
 PUSH_MARKER = ".push-in-progress.json"
+
+
+def unfinished_upload(nas_game, device_name):
+    """
+    15.9.0: the first upload of a game that never got its record: Current may hold half a save, so it counts for nothing.
+    "busy" = another device may still be at it (its marker is younger than 2 hours); "mine" / "theirs" = it was cut off; "" = no such thing.
+    """
+    marker = nas_game / PUSH_MARKER
+
+    try:
+        if read_meta(nas_game).get("digest") or not marker.exists():
+            return ""
+
+        age = time.time() - marker.stat().st_mtime
+    except OSError:
+        return "busy"                            # it went away while we looked: finished just now, or the NAS is gone
+
+    try:
+        author = json.loads(marker.read_text(encoding="utf-8")).get("device")
+    except (OSError, ValueError, AttributeError):
+        author = None
+
+    return "mine" if author == device_name else "busy" if age < 7200 else "theirs"
+
+
+def replace_unfinished(local_game, nas_game, whose):
+    """15.9.0: this device's whole backup takes the place of an upload that was cut off. What another device left there goes to Versions."""
+    if whose == "theirs" and list_files(nas_game / "Current", [], []):
+        keep_shared_version(nas_game)
+
+    mirror_folder(local_game / "Current", nas_game / "Current")
 
 
 def backup_time(meta):
@@ -3336,10 +3402,23 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     nas_meta = read_meta(nas_game) if has_nas else {}
     nas_digest = nas_meta.get("digest")
 
+    if (local_game / PUSH_MARKER).exists():
+        return "unfinished"          # 15.9.0: the local backup itself stopped halfway: the next one makes it whole
+
+    if read_meta(local_game).get("seeded"):
+        return "nas_changed"         # 15.9.0: still the NAS's own save, fetched for the history: this device's save is not in it yet
+
     if not local_digest:
         return "needs_sync"
 
-    if has_nas and not nas_digest:
+    cut_off = unfinished_upload(nas_game, device_name)      # 15.9.0
+
+    if cut_off == "busy":
+        return "busy"
+
+    if cut_off:
+        has_nas = False              # nothing there that counts: this backup makes it whole
+    elif has_nas and not nas_digest:
         return "needs_sync"          # an old v12 folder: 'Sync' adopts it once
 
     chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 14.8.20
@@ -3384,7 +3463,10 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
         UPLOAD["stage"] = "keeping the other device's save"
         keep_shared_version(nas_game)
 
-    mirror_folder(local_game / "Current", nas_game / "Current")
+    if cut_off:
+        replace_unfinished(local_game, nas_game, cut_off)
+    else:
+        mirror_folder(local_game / "Current", nas_game / "Current")
 
     for extra in ("Save Information.txt", "meta.json"):          # meta.json last
         if (local_game / extra).exists():
@@ -3415,22 +3497,36 @@ def mark_busy(nas_game, device_name):
 def sync_game_folder(local_game, primary, device_name):
     """
     One game: push the local (fallback) backup to the NAS when that is safe.
-    Returns (status, game name); status is pushed, same, nas_newer or conflict.
+    Returns (status, game name); status is pushed, same, nas_newer, stale_local, busy, unfinished or conflict.
     """
     main_game = game_dir(primary, local_game.name)
-    game_name = read_meta(local_game).get("game") or local_game.name
+    own = read_meta(local_game)
+    game_name = own.get("game") or local_game.name
+
+    if (local_game / PUSH_MARKER).exists():
+        return "unfinished", game_name           # 15.9.0: this local backup stopped halfway
+
+    if own.get("seeded"):                        # 15.9.0: the NAS's save from before this device's first backup, which did not finish
+        return "same" if own.get("digest") == read_meta(main_game).get("digest") else "nas_newer", game_name
+
+    cut_off = unfinished_upload(main_game, device_name)
+
+    if cut_off == "busy":
+        return "busy", game_name
+
     base = get_base(device_name, game_name)
     local_digest = current_digest(local_game, game_name)
     has_main = (main_game / "Current").exists()
     main_digest = current_digest(main_game, game_name) if has_main else None
 
-    if not has_main:
+    if not has_main or cut_off:
         marker = mark_busy(main_game, device_name)
 
-        try:
-            copy_game_data(local_game, main_game)
-        finally:
-            marker.unlink(missing_ok=True)
+        if cut_off:
+            replace_unfinished(local_game, main_game, cut_off)
+
+        copy_game_data(local_game, main_game)
+        marker.unlink(missing_ok=True)           # 15.9.0: only when it is whole: without a record the marker says that it is not
 
         if local_digest:
             set_base(device_name, game_name, local_digest)
@@ -3523,6 +3619,7 @@ def cmd_sync(args, config, platform):
     nas_newer = []
     conflicts = []
     failed = []
+    not_now = []
     stale = 0
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
     by_folder = {game_dir(fallback, g["Name"]).name: g for g in config.get("Games", [])}
@@ -3549,6 +3646,9 @@ def cmd_sync(args, config, platform):
                 nas_newer.append(game_name)
             elif status == "stale_local":
                 stale += 1
+            elif status in ("busy", "unfinished"):
+                not_now.append((game_name, "another device is uploading this game right now" if status == "busy" else
+                                "its last local backup stopped halfway. Back the game up again"))
             elif status == "conflict":
                 conflicts.append(game_name)
 
@@ -3560,6 +3660,9 @@ def cmd_sync(args, config, platform):
 
     for game_name in nas_newer:
         log.info("NAS already has a newer save (will be pulled when you launch / restore): %s", game_name)
+
+    for game_name, why in not_now:                          # 15.9.0
+        log.warning("Not sent now: %s (%s)", game_name, why)
 
     for game_name in conflicts:
         log.warning("CONFLICT - both changed, left alone: %s  (use Restore and pick the one you want)", game_name)
@@ -3682,6 +3785,10 @@ def pre_launch_check(game, settings, platform, device_name):
         log.warning("Another device is still uploading this save - skipping the cloud check this time.")
         return True
 
+    if unfinished_upload(game_folder, device_name):         # 15.9.0
+        log.warning("The first upload of this save was cut off - the cloud copy is not used. The next backup makes it whole.")
+        return True
+
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
     remote_files = list_files(current, include, exclude)
@@ -3795,6 +3902,7 @@ def pre_launch_check(game, settings, platform, device_name):
 
 # Before the game starts (cmd_launch): once the check is asking you, or copying a save into place, the game waits for
 # it to finish. If the time limit already started the game, the check must not ask or copy any more.
+LAUNCH_TURN_SECONDS = 10                                    # 15.9.0: this long a launch waits for another program's backup or sync
 LAUNCH_GATE = {"busy": False, "abandoned": False}
 LAUNCH_GATE_LOCK = threading.Lock()
 
@@ -4276,8 +4384,11 @@ def seed_local_from_nas(game, settings, platform, local_game, nas_game):
     temp = local_game / "Current.seed"
     shutil.rmtree(temp, ignore_errors=True)
     shutil.copytree(nas_game / "Current", temp)
+    # 15.9.0: "seeded" = not this device's save. A first backup that stopped halfway left this record behind, Sync took it for "the same
+    # save on both sides", and the next backup then replaced the other device's save without asking. The record goes first: without a
+    # Current it says nothing.
+    write_json_atomic(local_game / "meta.json", dict(nas_meta, seeded=True))
     os.replace(temp, local_game / "Current")      # renaming a folder works because the target does not exist
-    shutil.copy2(nas_game / "meta.json", local_game / "meta.json")
     log.info("Fetched the NAS's current save first, so it is kept as a version when this one replaces it.")
     return True
 
@@ -4458,14 +4569,18 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
             log.info("Step 2/3: sending the save that was waiting for the NAS ...")
             budget = float(settings.get("NasPushSeconds", 25))
 
-            try:
-                renew_before_sending(game, settings, platform, device_name)       # 15.8.1
-            except Exception:
-                log.exception("Could not compare the local backup with the save")
+            with save_turn("backup", LAUNCH_TURN_SECONDS) as mine:       # 15.9.0: never while the watcher or Sync sends the same game
+                if mine:
+                    try:
+                        renew_before_sending(game, settings, platform, device_name)       # 15.8.1
+                    except Exception:
+                        log.exception("Could not compare the local backup with the save")
 
-            finished, status = run_with_timeout(
-                lambda: push_to_nas(name, local_game, game_dir(primary, name), device_name), budget)
-            log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
+                    finished, status = run_with_timeout(
+                        lambda: push_to_nas(name, local_game, game_dir(primary, name), device_name), budget)
+                    log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
+                else:
+                    log.info("Another Game Save Manager is busy: the save that was waiting goes with that one, or after the game.")
 
         if game.get("PlayingWarning", settings.get("PlayingWarning", True)):
             other = playing_elsewhere(game_dir(primary, name), device_name)
@@ -4528,6 +4643,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
                     LAUNCH_GATE["abandoned"] = True    # too late now: the check must not ask or copy later
 
             if timed_out:
+                let_go("backup")                           # 15.9.0: no turn is held while a game runs
                 log.warning("The checks before the game took more than %d seconds - starting the game anyway.", limit)
             elif worker.is_alive():
                 worker.join()                          # it started asking at the very last moment: let it finish
@@ -4663,6 +4779,7 @@ def group_games(config, platform, group):
     return result
 
 
+@in_turn                                                    # 15.9.0: as post_game_backup
 def backup_group(games, settings, platform, device_name):
     """Backs up every game in the group locally (quietly), then uploads what changed within the time limit."""
     primary, fallback = get_roots(settings, platform)
@@ -6226,7 +6343,7 @@ def nas_copy_complete(game_folder, remote_files):
     expected = read_meta(game_folder).get("digest")
 
     if not expected:
-        return True
+        return not (Path(game_folder) / PUSH_MARKER).exists()                             # 15.9.0: a first upload that was cut off
 
     if remote_files and folder_digest(remote_files) == expected:
         return True
@@ -7003,7 +7120,7 @@ def cmd_syncall(args, config, platform):
                         log.warning("[%d/%d] %s: NOT uploaded, the shared copy was left alone (%s) - needs your choice",
                                     number, len(games), name, nas_status)
                         conflicts.append(name)
-                    elif nas_status.startswith("pending"):
+                    elif nas_status.startswith("pending") or nas_status in ("busy", "unfinished", "needs_sync"):      # 15.9.0: was "uploaded"
                         log.warning("[%d/%d] %s: saved here, still to be uploaded (%s)", number, len(games), name, nas_status)
                         later.append(name)
                     else:
