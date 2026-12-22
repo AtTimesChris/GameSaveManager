@@ -648,23 +648,8 @@ class Watcher:
 
     def waiting_here(self, primary):
         """{game: fingerprint} of the backups that are only on this PC and newer than the NAS copy. A save that waits for your choice is not one."""
-        sm, found = self.sm, {}
-        _, fallback = sm.get_roots(self.settings, self.platform)
-
-        if not fallback or not sm.reachable(fallback):
-            return found
-
-        synced, asks = sm.read_state(self.device), sm.load_conflicts(self.device)
-
-        for folder in sm.game_folders(fallback):
-            mine = sm.read_meta(folder) if (folder / "Current").is_dir() else {}
-            name = mine.get("game") or folder.name
-
-            if mine.get("digest") and mine["digest"] != synced.get(name) and name not in asks and sm.local_backup_waiting(
-                    folder, sm.game_dir(primary, folder.name)):
-                found[name] = mine["digest"]
-
-        return found
+        import sendwaiting                                  # 15.8.0: the Deck's timer uses the same check
+        return sendwaiting.waiting(self.sm, self.settings, self.platform, self.device, primary)
 
     def send_waiting(self, primary):
         """15.7.0: backups made while the NAS was away, or too big for the upload after a game, are sent by Sync. Each one is tried once."""

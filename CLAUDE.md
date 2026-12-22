@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.7.0
+# CLAUDE.md — Game Save Manager 15.8.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -95,6 +95,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   (`<Quiver>/Saves/*/quiver-save.json`); a whole AppData / home / Quiver folder is never a save place; changes only via `edit_games_json`.
 - A backup's record (15.7.0): meta.json's digest is what `check_copies` found in Current, never a fingerprint taken from the save afterwards. Compare a
   record with `record_digest` (records from before 15.0 counted ExtraData0 / 1). Files go into a game's folder only through `copy_atomic`.
+- Waiting backups (`sendwaiting.py`, 15.8.0): `waiting()` serves the PC watcher and the Deck's timer (systemd --user, `sendwaiting --install`, run by the
+  user). `look()` runs every 15 minutes before anything is loaded: keep it free of the log and, when nothing waits, of the NAS.
 - RomM: Sync all links by itself only certain matches (`romm.sure_links`: a Switch title ID, also in RomM's file name; a GameCube code,
   which RomM may keep as hex; a PS2 / PS1 disc code); name matches wait for `romm link --all` or `romm update` (More tools).
 - Gaming mode runs the normal menus too (FULL MENU, MORE TOOLS, SET UP; 15.4.0): every question must go through `ask()` (a module that

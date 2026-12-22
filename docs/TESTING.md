@@ -103,14 +103,11 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **4.3** At the question type two numbers, e.g. `2 1` → *"Added / Removed / Changed / The same" between those two versions.* %%t 4.3%%
     - 🤖 🖥️ off screen (no picture): 2 versions; the comparison printed: Added, Removed, Changed, The same.
 - [~] 🤖 ✅ **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.* %%t 4.4%%
-    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-22__01-05-01__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
-    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-22__01-23-17__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
+    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-22__01-40-00__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
 - [~] 🤖 ✅ **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.* %%t 4.5%%
-    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-22__01-05-01__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
-    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-22__01-23-17__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
+    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-22__01-40-00__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
 - [~] 🤖 ✅ **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.* %%t 4.6%%
-    - 🤖 🖥️ off screen (no picture): Alpha-20261222-010503.zip: 3 file(s), the save is in it.
-    - 🤖 🖥️ off screen (no picture): Alpha-20261222-012319.zip: 3 file(s), the save is in it.
+    - 🤖 🖥️ off screen (no picture): Alpha-20261222-014004.zip: 3 file(s), the save is in it.
 - [~] 🤖 ✅ **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.* %%t 4.7%%
     - 🤖 🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
 - [~] 🤖 ✅ **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.* %%t 4.8%%
@@ -131,16 +128,14 @@ Each step: what to do → *what you should see*.
 - [x] **6.1** Game menu `14` on a game you have not played anywhere else → *"This device already has the same save as the NAS."* %%t 6.1%%
 - [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
 - [~] 🤖 ✅ **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
-    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797901500-2'; after undo: 'alpha before the restore'.
-    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797902597-2'; after undo: 'alpha before the restore'.
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797903599-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
 Each step: what to do → *what you should see*.
 - [x] **7.1** Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit → *The game starts normally; after it closes the save is backed up (Windows notification).* %%t 7.1%%
 - [~] 🤖 ✅ **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".* %%t 7.2%%
-    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:06   Playing' (minutes counted: yes; 'Playing': yes).
-    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:24   Playing' (minutes counted: yes; 'Playing': yes).
+    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:41   Playing' (minutes counted: yes; 'Playing': yes).
 - [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "`<game>`: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC and Deck (after the Deck is upgraded, section 13)
@@ -382,7 +377,13 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): First: '5 sent.' Second: 'nothing to do, everything is the same on both sides.'
 - [ ] **13o.2** `python savemanager.py pcwatch --status` → *"running (v15.7.0)" and under it the last things the watcher did, with their times.* %%t 13o.2%%
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
-    - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:25 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:25 1 waiting backup(s) sent to the NAS /
+    - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
+
+### 13p. 15.8.0: the Deck sends waiting backups by itself
+
+Each step: what to do → *what you should see*.
+- [ ] **13p.1** Deck, after Upgrade: More tools, the last line "Send waiting backups ...", `y` (or `python savemanager.py sendwaiting --install`) → *"Done: every 15 minutes, and after waking up ..."; `sendwaiting --status` says "on, a look every 15 minutes".* %%t 13p.1%%
+- [ ] **13p.2** Deck: play and save with the NAS or Wi-Fi off, close the game, switch it on again, wait 15 to 20 minutes (or let the Deck sleep and wake it) → *`sendwaiting --status`: "Nothing waits"; the log has "SENDER ... sent to the NAS".* %%t 13p.2%%
 
 ### 13n. 15.6.0: memory cards, Ocarina of Time (PC)
 
@@ -440,8 +441,7 @@ Each step: what to do → *what you should see*.
 - [x] **16.2** `python savemanager.py testrules "<game>"` → *Files counted / left out. Nothing changes.* %%t 16.2%%
     - 🤖 🖥️ off screen (no picture): Counted / left out shown, the log file named as one to leave out, nothing changed: yes.
 - [~] 🤖 ✅ **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.* %%t 16.3%%
-    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:06   Playing |        2026-12-22 01:05  PC       1 min
-    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:24   Playing |        2026-12-22 01:23  PC       1 min
+    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:41   Playing |        2026-12-22 01:40  PC       1 min
 - [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
 - [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
 - [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*

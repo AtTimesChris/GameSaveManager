@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.7.0"
+__version__ = "15.8.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -5253,7 +5253,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -8612,7 +8612,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
@@ -8698,6 +8698,11 @@ def tools_items(config, platform):
                   lambda: run_module("saveread", config, platform, argparse.Namespace(game=None))))
     items.append(("Furthest save of one game: compare all its copies, choose one",
                   lambda: run_module("saveread", config, platform, argparse.Namespace(game=None, ask=True))))
+
+    if platform != "Windows":                               # 15.8.0
+        items.append(("Send waiting backups to the NAS by itself (a timer, on or off)",
+                      lambda: run_module("sendwaiting", config, platform, argparse.Namespace(ask=True))))
+
     return items
 
 
@@ -13149,6 +13154,13 @@ def run():
     p_pc.add_argument("--auto", action="store_true", help="how Windows starts it: no window, and only while the setting PcWatch is on")
     p_pc.set_defaults(func=lambda a, c, p: run_module("pcwatch", c, p, a) or 0)
 
+    p_sw = sub.add_parser("sendwaiting", help="send backups that never reached the NAS; on the Deck also by itself, with a timer")
+    p_sw.add_argument("--install", action="store_true", help="Deck: a timer looks every 15 minutes, and after waking up")
+    p_sw.add_argument("--remove", action="store_true", help="Deck: take the timer away")
+    p_sw.add_argument("--status", action="store_true", help="what waits, and is the timer on? Sends nothing")
+    p_sw.add_argument("--auto", action="store_true", help="how the timer starts it: ends at once when nothing waits")
+    p_sw.set_defaults(func=lambda a, c, p: run_module("sendwaiting", c, p, a) or 0)
+
     p_qv = sub.add_parser("quiver", help="Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder")
     p_qv.add_argument("--fix", action="store_true", help="ask about each change (add a game, set its program, use the new save folder)")
     p_qv.add_argument("--folder", help="the Quiver Launcher folder (else the setting QuiverFolder, else found by itself)")
@@ -13340,6 +13352,19 @@ def run():
         steam_note = clear_steam_appid()
     else:
         steam_note = ""
+
+    if args.command == "sendwaiting" and args.auto:         # 15.8.0: every 15 minutes: no log, no NAS, no settings when nothing waits
+        try:
+            sys.path.insert(0, str(SCRIPT_DIR))
+            import sendwaiting
+            plain = load_config()
+            REACH_TIMEOUT["seconds"] = float(plain.get("Settings", {}).get("NasReachableSeconds", 5))
+            wanted = sendwaiting.look(sys.modules[__name__], plain, platform)
+        except Exception:                                   # e.g. Games.json is being written: the next look is in 15 minutes
+            wanted = {}
+
+        if not wanted:
+            sys.exit(0)
 
     if args.command == "launchwatch":                       # 14.8.17: first wait (nothing is loaded while the game runs)
         args.info = watch_launch(args.pid)

@@ -135,5 +135,7 @@
 {"id": "13n.3", "where": "PC", "say": "Ocarina of Time: play time and hearts are right", "ask": "Does Ocarina of Time (Switch 2) show the play time and hearts that the game shows?", "topic": "Restore"},
 {"id": "13o.1", "where": "any", "say": "Sync all says it in one line first", "ask": "Does the Sync all summary start with a clear 'In short' line?", "topic": "Menus"},
 {"id": "13o.2", "where": "PC", "say": "pcwatch --status shows the last things", "see": "args: pcwatch --status", "after": "15.7.0"},
-{"id": "13o.3", "where": "PC", "say": "the watcher sends waiting backups", "see": "PCWATCH .*waiting backup\\(s\\) sent to the NAS", "after": "15.7.0"}
+{"id": "13o.3", "where": "PC", "say": "the watcher sends waiting backups", "see": "PCWATCH .*waiting backup\\(s\\) sent to the NAS", "after": "15.7.0"},
+{"id": "13p.1", "where": "Deck", "say": "the timer for waiting backups is on", "see": "SENDER +timer switched on", "after": "15.8.0"},
+{"id": "13p.2", "where": "Deck", "say": "the timer sends a waiting backup", "see": "SENDER .*sent to the NAS", "after": "15.8.0"}
 ]

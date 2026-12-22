@@ -1,4 +1,4 @@
-# To do — Game Save Manager 15.7.0
+# To do — Game Save Manager 15.8.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -6,7 +6,7 @@ for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~]
 
 ## Open, best first (2026-12-22, every open item checked against the code)
 1. **221** why the Deck believed Zelda was in step · **213** fewer NAS reads before a launch and in Sync all
-2. On the Deck, with your yes: **3** / **55** send waiting saves by itself (a timer, on wake) · **25** remount the NAS before giving up
+2. **25** on the Deck: remount the NAS before giving up
 3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
 4. **310** find and fix moved games · **14** edit a game from the menu · **301** ask before leaving with backups waiting
 5. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -111,7 +111,7 @@ outside service or system change (AGENTS.md §2.2).
        conflicts). Each device keeps only its own paths locally.
 2. [x] (14.6.3) **"Playing on another device" warning** (S–M). While `launch` runs, a heartbeat file on the NAS says
        "PC is playing X"; the Deck's launch asks before starting the same game. Stops the classic two-device conflict.
-3. [~] 🤖 ~ (15.7.0 on the PC: the watcher sends them; the Deck still needs a timer, which needs your yes) **Send waiting saves as soon as the NAS is back** (M, approval: scheduled task / systemd user timer). Today a
+3. [~] 🤖 ~ (15.7.0 on the PC: the watcher; 15.8.0 on the Deck: `sendwaiting --install`, not yet tried on a real Deck) **Send waiting saves as soon as the NAS is back** (M, approval: scheduled task / systemd user timer). Today a
        save made on holiday sits on the SD card until the next launch or a manual Sync.
 4. [x] (14.6.4) **Check the NAS copy before pulling it** (S). Compare `Current` with meta.json's digest before a pull or
        restore; refuse (and say why) if they differ, instead of copying a damaged or half-written backup in.
@@ -197,7 +197,7 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
        `.gitignore`; Upgrade replaces only named program files, so packages and tidy-ups never touch it.
 54. [ ] **NAS safety-net check** (S). Health check reminds you to switch on Btrfs snapshots (Snapshot Replication)
        and an off-site Hyper Backup for the backup share: today the NAS is the only shared copy.
-55. [ ] **Sync when the Deck wakes from sleep** (M, approval: systemd sleep hook). The Deck mostly sleeps rather than
+55. [~] 🤖 ~ (15.8.0: the timer's look comes right after waking up; not yet tried on a real Deck) **Sync when the Deck wakes from sleep** (M, approval: systemd sleep hook). The Deck mostly sleeps rather than
        shuts down, so waiting local saves sit there until the next game launch.
 56. [ ] **Pick individual files in a conflict** (M). For games with separate slot files, take slot 1 from the PC and
        slot 2 from the Deck instead of all-or-nothing.
@@ -390,7 +390,7 @@ Seen on the real data on 2026-12-09:
 129. [~] 🤖 ✍️ (already built: 14.8.12) (14.8.1: in gaming mode, one game at a time; the desktop menu still meets them during Sync all) **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
 130. [x] (14.8.1, RECENT GAMES) **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
 131. [x] (14.8.1, steps 1-4 of the plan for single-file saves) **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.
-132. [~] 🤖 ~ (15.7.0 on the PC: the watcher finishes the upload, up to 30 minutes; the Deck is open) **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
+132. [~] 🤖 ~ (15.7.0 on the PC: the watcher finishes the upload, up to 30 minutes; 15.8.0 on the Deck: the timer, up to 45) **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
 133. [ ] **Group normal games too** (S): `layout` option to group by Platform (Steam, Recomp, ...), since 205 folders stay
        in the root after the emulator grouping.
 134. [~] 🤖 ✍️ (repeat of 310) **"Save folder moved?" helper** (M, item 116).

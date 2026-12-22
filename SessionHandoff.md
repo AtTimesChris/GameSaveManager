@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.7.0
+# Session Handoff — Game Save Manager 15.8.0
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-15: `docs/HANDOFF_ARCHIVE.md`.
@@ -9,12 +9,12 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.7.0 (installed 2026-12-22; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
-  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.7.0 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.7.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+- **Versions:** PC 15.8.0 (installed 2026-12-22; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
+  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.8.0 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.8.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
   `tools/old/` (not tracked).
-- **Tests:** `python -B -I tests/run_all.py` = 859 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.7.0. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 881 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.8.0. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -23,8 +23,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
-00000. TESTING 13o. `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: a
-   timer on the Deck that sends waiting saves by itself (TODO 3 / 55); the shared test-mark writer replacing its older notes (all three projects).
+00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
+   shared test-mark writer replacing its older notes (all three projects).
 0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
    (every file in them is also kept under its right game); Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup.
 000. TESTING 13l in Big Picture: does Steam's button stay on Stop, and does the Steam Controller move the menu (13l.2, not proven)?
@@ -33,17 +33,33 @@ Newest entry first. "Current state" below is rewritten each time.
 0. TESTING 13j (15.3.1: Big Picture flicker and controller, Sync all linking, More tools RomM item). In RomM: the file
    `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" (RomM's match is wrong; the link goes by the file).
 1. TESTING 13g (watcher: icon, menu, stop, restart after the next Upgrade, findsaves speed, a fetch from the Deck) and 13h (the 15.2.0 items).
-2. The Deck: update to 15.7.0 (Upgrade, menu U), then TESTING 13d / 13e.
+2. The Deck: update to 15.8.0 (Upgrade, menu U), then TESTING 13d / 13e.
 3. Older open items: TESTING 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there), sections 2-8, 12 (RomM), 15, 16; `repair --fix`
    (TESTING 3.2); Sonic 4 ep2 (3.4); Pokopia entries (TODO 98); RetroAchievements (TODO 139).
 4. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.7.0: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.8.0: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-22 01:34 — 15.8.0: the Deck sends waiting backups by itself; EmulatorTitles.json no longer public
+
+**What was done**
+- `sendwaiting.py`: one check for the PC watcher and the Deck; a timer of the Deck's own user (`sendwaiting --install`, More tools' last line there).
+- `EmulatorTitles.json` taken out of git and put in `.gitignore` (it was still the empty template; the file stays on the PC).
+
+**Decisions made**
+- The user: yes to both. The timer is switched on by the user on the Deck, never by Upgrade.
+- A clock time (`OnCalendar`), so a look that was missed in sleep comes after waking up. A backup that cannot be sent is tried again after 6 hours.
+
+**Open threads**
+- The timer was tested with a made-up systemctl on Windows only: never yet on a real Deck or a real systemd (TESTING 13p).
+
+**Errors**
+- None installed.
 
 ### 2026-12-22 01:21 — 15.7.0: backups checked after copying, an endless refused fetch, waiting saves sent by the watcher, documents tidied
 

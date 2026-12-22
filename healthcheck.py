@@ -491,6 +491,17 @@ def check_extras(sm, config, platform):
     title("PC watcher and RomM")
     settings = config.get("Settings", {})
 
+    if platform != "Windows":                               # 15.8.0: said only when it is set up and does not run
+        try:
+            sys.path.insert(0, str(sm.SCRIPT_DIR))
+            import sendwaiting
+            on, text = sendwaiting.timer_state()
+
+            if on or text != "off":
+                say("ok" if on else "warn", "Timer for waiting backups: " + text, "" if on else "Set it up again: python savemanager.py sendwaiting --install")
+        except Exception as error:
+            say("warn", "The timer for waiting backups could not be checked", repr(error)[:100])
+
     if platform == "Windows" and settings.get("PcWatch"):
         try:
             sys.path.insert(0, str(sm.SCRIPT_DIR))

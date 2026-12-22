@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.7.0
+# Commands — Game Save Manager 15.8.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -14,6 +14,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
 | `pcwatch` | PC: notice games that were opened outside this program, back them up when they close |
+| `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
@@ -166,6 +167,20 @@ options:
   --status    is it running?
   --auto      how Windows starts it: no window, and only while the setting
               PcWatch is on
+```
+
+## sendwaiting
+
+```text
+usage: savemanager.py sendwaiting [-h] [--install] [--remove] [--status]
+                                  [--auto]
+
+options:
+  -h, --help  show this help message and exit
+  --install   Deck: a timer looks every 15 minutes, and after waking up
+  --remove    Deck: take the timer away
+  --status    what waits, and is the timer on? Sends nothing
+  --auto      how the timer starts it: ends at once when nothing waits
 ```
 
 ## quiver

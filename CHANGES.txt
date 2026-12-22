@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+15.8.0
+  NEW     Steam Deck: backups that never reached the NAS are sent by themselves (sendwaiting.py). Switch it on once on the Deck:  python
+          savemanager.py sendwaiting --install  or the last line of More tools. A timer looks every 15 minutes and right after waking up;
+          when nothing waits it touches neither the NAS nor the log. Not while a game runs, not in Holiday mode. Sending is Sync itself; a
+          save that needs your choice stays. No password, nothing of SteamOS changes. Off again: sendwaiting --remove.
+  NEW     sendwaiting  sends them now (PC and Deck);  sendwaiting --status  shows what waits. The health check says when the timer stopped.
+
 15.7.0
   FIX     A game that saved while its backup was running could get a record of a save that was never copied; later backups then said "no
           changes". Now every copied file is read again and compared (files over 16 MB: size and date), a file that changed meanwhile is

@@ -68,6 +68,7 @@ Testing/
 
 # Shared through the NAS, your own lists (untracked 2026-12-14)
 SwitchTitles.json
+EmulatorTitles.json
 Categories.json
 GameIDs.json
 
