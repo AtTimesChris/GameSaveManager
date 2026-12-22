@@ -9,12 +9,12 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.8.0 (installed 2026-12-22; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
-  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.8.0 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.8.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+- **Versions:** PC 15.8.1 (installed 2026-12-22 17:19; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
+  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.8.1 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.8.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
   `tools/old/` (not tracked).
-- **Tests:** `python -B -I tests/run_all.py` = 881 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.8.0. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 912 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.8.1. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -23,8 +23,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
-**First:** yes or no to installing 15.8.1 (built, branch `fix/15.8.1`), to repairing three Switch saves and to putting back the Longshot Deck path
-(journal 2026-12-22 16:10). Until then no Sync all / RomM sync, and not 13p.
+**First, on the Deck:** Upgrade to 15.8.1 (menu U), then Sync all: it fetches the three repaired Mario saves. Do not start those games on the Deck before that, and
+switch the timer on (13p) only after it. Then yes or no: may the double Ocarina entry `The Legend of Zelda Ocarina of Time (2026)` leave Games.json (journal 17:40)?
 00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
    shared test-mark writer replacing its older notes (all three projects).
 0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
@@ -35,17 +35,38 @@ Newest entry first. "Current state" below is rewritten each time.
 0. TESTING 13j (15.3.1: Big Picture flicker and controller, Sync all linking, More tools RomM item). In RomM: the file
    `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" (RomM's match is wrong; the link goes by the file).
 1. TESTING 13g (watcher: icon, menu, stop, restart after the next Upgrade, findsaves speed, a fetch from the Deck) and 13h (the 15.2.0 items).
-2. The Deck: update to 15.8.0 (Upgrade, menu U), then TESTING 13d / 13e.
+2. The Deck: update to 15.8.1 (Upgrade, menu U), then TESTING 13d / 13e.
 3. Older open items: TESTING 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there), sections 2-8, 12 (RomM), 15, 16; `repair --fix`
    (TESTING 3.2); Sonic 4 ep2 (3.4); Pokopia entries (TODO 98); RetroAchievements (TODO 139).
 4. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.8.0: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.8.1: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-22 17:40 — 15.8.1 installed and pushed, three Mario saves repaired, the Longshot entry put back
+
+**What was done**
+- 15.8.1 installed with Upgrade (every file compared with the package), suite on the installed version: 912 passed; `main` moved to `fix/15.8.1` and pushed. The watcher restarted itself.
+- The three wrapped saves restored on the PC, sent to the NAS and to RomM; Games.json entry of Longshot put back (`docs/DATA_CHANGES.md`). Longshot's own backup brought up to date
+  (it stood still since 20 December).
+- Ocarina of Time looked at: `Switch - 0400486024DEC000` (all emulators), `OoT Remake (Longshot Recomp)` and `The Legend of Zelda Ocarina of Time (2026)` are one save on the PC, kept the
+  same by the step group. The last one points at the same Lichii folder as the first: a double. No Steam shortcut uses it, `zEmu_Switch - Lichii` covers its program name.
+
+**Decisions made**
+- The user: yes to all of it, and to the to-do items that are good for the project, without asking each time; separate chats are fine.
+- Order: join the Deck watcher first, then the smaller faults on top of it, so that nobody edits the same file twice.
+
+**Open threads**
+- The Deck still has the wrapped saves until it has 15.8.1 and did a Sync all.
+- The double Ocarina entry: the user's yes. TODO 329 (a restored version is called a conflict).
+
+**Errors**
+- A script of mine asked the chooser with the games list not yet expanded: nothing was asked and one reminder was cleared; done again the right way, no save touched.
+
 
 ### 2026-12-22 16:10 — 15.8.1 built and tested (not installed): RomM zips, rejected saves, "keep mine"
 

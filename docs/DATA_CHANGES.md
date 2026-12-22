@@ -4,6 +4,16 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-22 17:23 - Three Switch saves repaired, the Longshot entry put back (the user's yes)
+
+Mario Kart 8 Deluxe (`userdata.dat`), Mario Tennis Aces (`save7.dat`) and Super Mario 3D World + Bowsers Fury (`GameData.bin`) were a zip in a zip (TODO 311): in all 11
+places on the PC, on the NAS (`Current`) and in RomM. Put back with the program's own Restore from the versions `2026-12-16__18-40-36__Deck`, `...18-40-47__Deck` and
+`...18-40-39__Deck` (byte for byte the save that was inside the zips, so no progress went), then "keep this device's save" and a backup, which also sent them to RomM.
+**Kept / undo:** the zips are in Versions (`2026-12-22__17-2x__PC__PreRestore`, `...__Deck`); copies of both in `Testing/rescue-2026-12-22`. The Deck still has the zips until its next Sync all.
+Mario Kart 8 Deluxe has an older, different save in Versions as well (`2026-12-16__18-40-35__Deck`: 19 cup trophies and 15 gold star cups, against 22 and 14 now).
+`Games.json`, `OoT Remake (Longshot Recomp)`: `SourceSteamDeck`, Platform, Favourite and Pinned back as they were on 21 December; `SwitchSourceSteamDeck` (a Windows path)
+removed. Before: `Backups/Games.json/Games.json.bak-20261222-172936`.
+
 ## 2026-12-16 - RomM token rights, an old script moved (asked by the user)
 
 `RomM.json` and `Backups/RomM`: only the user's Windows account and Windows itself (SYSTEM) have rights now; contents unchanged. Back: `icacls <path> /reset /T`

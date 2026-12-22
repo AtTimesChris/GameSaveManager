@@ -5,7 +5,7 @@ Planned and requested work. Tick with the version when built; never delete an un
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
 ## Open, best first (2026-12-22, every open item checked against the code)
-0. **314-321** (faults left over from the review); **322** the Deck watcher with **323**; then **325** the furthest save, **324**, and the small ones 25, 292, 295, 301
+0. **314-321**, **326-329** (faults left over from the review); **322** the Deck watcher with **323**; then **325** the furthest save, **324**, and the small ones 25, 292, 295, 301
 1. **213** fewer NAS reads before a launch and in Sync all
 2. **25** on the Deck: remount the NAS before giving up
 3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
@@ -15,7 +15,7 @@ for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~]
 
 ## Faults found in the review of 2026-12-22 (all reproduced on made-up games in 15.8.0)
 Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed before the Deck's timer is switched on and before any Deck watcher.
-311. [~] 🤖 ✅ (15.8.1; the three saves themselves still wait for the user's yes) **A zip from RomM is written as the save itself** (S, damages saves). `romm.do_download`: a link of the old kind "file" (made before 14.8.6)
+311. [~] 🤖 ✅ (15.8.1; the three saves were repaired on 2026-12-22, `docs/DATA_CHANGES.md`) **A zip from RomM is written as the save itself** (S, damages saves). `romm.do_download`: a link of the old kind "file" (made before 14.8.6)
        gets the other device's zip and writes the whole zip as the save file; the next upload wraps it again. Since 15.4.1 (`zip_fingerprint` accepted
        there); before, the fingerprint check refused it. Fix: a zip that holds this file's own name is unpacked and the link becomes "zip"; any other
        zip is refused; `backup_one_game` / health warn about a save that is a zip of itself. Data: Mario Kart 8 Deluxe, Mario Tennis Aces and Super
@@ -48,13 +48,17 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        (`odd`); else it asks as now. The other save stays in Versions, the log says why. Default stays Ask until the user has seen it.
 326. [ ] **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
        the Deck (between 10:55 and 11:57) with a Windows path under `SwitchSourceSteamDeck`; the merge passed that on, as it must. Say so when a
-       merge removes a `Source...` key. The health check names the wrong path since 15.8.1. The entry itself: the user's yes.
+       merge removes a `Source...` key. The health check names the wrong path since 15.8.1. The entry itself was put back on 2026-12-22.
 
 327. [ ] **A save folder that is missing on one device** (S-M, found by the 15.8.1 reviewers; 15.8.0 has it too). A game with two labelled locations, one of them not
        there (SD card out): the backup keeps the old files of that location but the record does not count them, so the other device calls the copy
        "cut off" and never fetches it. Nothing is lost. Idea: note the names that are not counted in meta.json and let `nas_copy_complete` leave them out.
 328. [ ] **`tools/build_package.py` in a worktree** (S): the guide and the two NAS scripts are not in git, so the package lacks them, and `.sh` files get Windows
        line endings. Stop with a clear message unless every file of `PROGRAM_FILES` is there and the `.sh` files have Unix endings.
+329. [ ] **A version you restored is called a conflict at the next backup** (S, met during the repair of 2026-12-22). `cmd_restore` says "Your next backup will see this
+       as a change and keep the old Current as a version", but when the restored save equals this device's last local backup `behind_shared` calls it "older than the shared
+       copy", nothing is sent and it waits in NEEDS YOU. A typed YES is a choice: ask once after a restore "use it on your other devices too?" and note "keep mine", else
+       say that it waits for a choice.
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
