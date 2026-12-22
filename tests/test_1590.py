@@ -17,7 +17,8 @@
       put back the right save, or none, never an older one.
 37-38 The package: every program file must be there, and the .sh files must have Unix line endings.
 39-43 After a restore one question: also for the other devices? Yes sends it whatever its date, no waits in NEEDS YOU, and with a
-      controller B is no."""
+      controller B is no.
+44-45 Switch 2 title IDs start with 04: a launch must know the game by its file name, and the comparison of one game must find its code."""
 import argparse, contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -394,4 +395,15 @@ def forty3():
     q = deck.read_question(prompt, text); answers = [deck.big_ask(prompt, text, lambda k=iter(keys): next(k, "back"), "RESTORE") for keys in (["back"], ["select"], ["up", "select"])]
     return [o[1] for o in q["options"]] == ["YES", "NO"] and answers == ["n", "n", "y"], (q["options"], answers)
 check("43 with a controller: YES and NO as lines, it stands on NO, and B is no", lambda: hush(forty3)[0])
+# ---------------------------------------------------------------- 330: Switch 2 title IDs
+def forty4():
+    two = [{"Name": "One", "SwitchTitleID": "0100C1F0051B6000"}, {"Name": "Two", "SwitchTitleID": "0400486024DEC000"}]; ask = lambda text: (deck.detect_game_from_command(text, two) or {}).get("Name")
+    got = [ask(["emu", "/roms/Game [0400486024dec000][v0].nsp"]), ask("/roms/Game [0100C1F0051B6000].nsp"), ask("x 1230400486024DEC000"), ask("Game [0500486024DEC000].nsp")]
+    return got == ["Two", "One", None, None], got
+check("44 a launch knows a Switch 2 game by the title ID in its file name", forty4)
+def forty5():
+    for n in ("Switch - 0400486024DEC000", "Old name [0400486024DEC000]"): f = nas / n / "Current"; f.mkdir(parents=True); (f / "s").write_text("x"); (f.parent / "meta.json").write_text(json.dumps({"game": n, "digest": "d", "last_device": "PC"}))
+    c = dict(conf, Games=[{"Name": "Switch - 0400486024DEC000", "SwitchTitleID": "0400486024DEC000", "SourceSteamDeck": fwd(w / "saveDeck" / "none")}])
+    out = hush(deck.cmd_whereis, argparse.Namespace(game="0400486024DEC000"), c, plat)[1]; return "Old name [0400486024DEC000]" in out, out
+check("45 the look at one game finds another NAS folder with the same Switch 2 code", forty5)
 print("\n".join(res))

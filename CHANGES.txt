@@ -17,6 +17,7 @@ GAME SAVE MANAGER - CHANGES
   FIX     A game with two save places, one of them missing on a device (card out): its copy was called "cut off" and never fetched. The
           other device takes it now (both need 15.9.0), and nothing of the missing place is removed or replaced by something older.
   FIX     Versions no longer fills up with the same save: a safety copy that is already kept is not stored again.
+  FIX     A launch now knows a Switch 2 game (title ID 04...) by its file name, as it did for Switch games.
   SAFER   Two programs that send the same game never share a temporary file; a launch waits at most 10 seconds for another one.
   NEW     Restore asks once whether your other devices should get the save too. No = it stays here and waits in NEEDS YOU.
   NEW     When the other device removed a save place from Games.json, the program names the game and the setting.

@@ -59,6 +59,8 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        as a change and keep the old Current as a version", but when the restored save equals this device's last local backup `behind_shared` calls it "older than the shared
        copy", nothing is sent and it waits in NEEDS YOU. A typed YES is a choice: ask once after a restore "use it on your other devices too?" and note "keep mine", else
        say that it waits for a choice.
+330. [~] 🤖 ✅ (15.9.0) **Switch 2 title IDs (04...)** (S): `launch` did not know a Switch 2 game by its file name (`detect_game_from_command`), and the look at one
+       game did not find other NAS folders with its code: both only knew IDs that start with 01.
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items

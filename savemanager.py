@@ -4705,7 +4705,7 @@ def detect_game_from_command(command_or_text, games):
     """
     text = " ".join(command_or_text) if isinstance(command_or_text, (list, tuple)) else str(command_or_text)
 
-    for match in re.finditer(r"(?<![0-9A-Fa-f])(01[0-9A-Fa-f]{14})(?![0-9A-Fa-f])", text):
+    for match in SWITCH_ID.finditer(text):                  # 15.9.0: Switch 2 too (04...)
         title_id = match.group(1).upper()
 
         for game in games:
@@ -8891,7 +8891,7 @@ def cmd_whereis(args, config, platform):
     elif save_set:
         print("     no save files there")
 
-    codes = set(re.findall(r"\b0100[0-9A-Fa-f]{12}\b", " ".join(str(v) for v in game.values() if isinstance(v, str))))
+    codes = set(SWITCH_ID.findall(" ".join(str(v) for v in game.values() if isinstance(v, str))))      # 15.9.0: Switch 2 too
 
     for label, root in zip(("NAS", "Local"), get_roots(settings, platform)):
         if not root or not reachable(root):
