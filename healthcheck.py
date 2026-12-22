@@ -7,12 +7,16 @@ Started from the manager's menu (K = Health check, D = Dashboard) or:
 It only LOOKS (the one write is a tiny test file that is deleted at once).
 """
 
+import bisect
+import importlib
 import os
 import re
 import shutil
 import subprocess
 import sys
 import time
+import types
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -65,6 +69,11 @@ def title(text):
     print()
     print(text)
     print("-" * len(text))
+
+
+def some(names, most=6):
+    """15.9.0: the first few names, and "..." when there are more."""
+    return ", ".join(names[:most]) + (" ..." if len(names) > most else "")
 
 
 def read_meta(sm, folder):
@@ -282,68 +291,138 @@ def check_network(sm, config, platform):
             else "The NAS does not mount by itself after a restart (optional: run NasAutoMount.sh)")
 
 
-def read_records(sm, root, label):
-    """
-    14.7.6: {folder name: (meta.json, True if it has a Current folder)} for every game folder in a backup folder,
-    in the folder's own order. The records are read several at a time: on a NAS nearly all of the wait is the NAS
-    answering, and the dashboard used to read each one two or three times, one after the other.
-    """
-    from concurrent.futures import ThreadPoolExecutor
+def part_of(sm, name):
+    """15.9.0: another program file of this folder (sendwaiting, steamsetup ...)."""
+    if str(sm.SCRIPT_DIR) not in sys.path:
+        sys.path.insert(0, str(sm.SCRIPT_DIR))
 
-    try:
-        if hasattr(sm, "game_folders"):                 # 14.8.0: grouped backup folders are looked into
-            where = {entry.name: entry for entry in sm.game_folders(root) if entry.is_dir()}
-        else:
-            where = {entry.name: Path(entry.path) for entry in os.scandir(root) if entry.is_dir()}
+    return importlib.import_module(name)
+
+
+def look_into(sm, root, label, records=True):
+    """
+    15.9.0: {folder name: (meta.json, has it a Current folder?, time of an upload marker or None)} for every game folder in a backup
+    folder, in the folder's own order; None when the backup folder itself cannot be read.
+    ONE listing per folder answers "is it a folder", "is there a Current" and "is there a marker", 8 folders at a time: on a NAS nearly all
+    of the wait is the NAS answering, and the first and the last question used to be asked folder after folder. has Current = None: this
+    folder could not be read, so nothing is known about it. records=False: meta.json is not read (then {}).
+    During one health check a backup folder is looked into once (LOOKED).
+    """
+    if not records and str(root) in (LOOKED or {}):
+        return LOOKED[str(root)]
+
+    try:                                                    # 14.8.0: grouped backup folders are looked into
+        folders = list(sm.game_folders(root)) if hasattr(sm, "game_folders") else sorted(Path(root).iterdir())
     except OSError:
-        return {}
+        return None
 
-    names = list(where)
+    def one(folder):
+        try:
+            with os.scandir(folder) as entries:
+                inside = {entry.name: entry for entry in entries}
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        except OSError:
+            return {}, None, None
 
-    def one(name):
-        folder = where[name]
-        return name, sm.read_meta(folder), (folder / "Current").exists()
+        try:
+            marker = inside[sm.PUSH_MARKER].stat().st_mtime if sm.PUSH_MARKER in inside else None
+        except OSError:                                     # the upload has just finished
+            marker = None
 
-    records = {}
+        return sm.read_meta(folder) if records else {}, "Current" in inside, marker
 
-    with progress(sm, label, total=len(names)) as bar:
+    found = {}
+
+    with progress(sm, label, total=len(folders)) as bar:
         with ThreadPoolExecutor(max_workers=8) as pool:
-            for name, meta, has_current in pool.map(one, names):
-                bar.step(name)
-                records[name] = (meta, has_current)
+            for folder, facts in zip(folders, pool.map(one, folders)):
+                bar.step(folder.name)
 
-    return records
+                if facts and not (folder.name in found and found[folder.name][1]):       # a half-moved game: the place that holds it
+                    found[folder.name] = facts
+
+    if LOOKED is not None:
+        LOOKED[str(root)] = found
+
+    return found
+
+
+LOOKED = None                                               # a dict while a health check runs
+
+
+def read_records(sm, root, label):
+    """14.7.6: {folder name: (meta.json, True if it has a Current folder)} for every game folder in a backup folder (the dashboard)."""
+    return {name: facts[:2] for name, facts in (look_into(sm, root, label) or {}).items()}
+
+
+def with_records(sm, read):
+    """
+    15.9.0: the program, but its read_meta answers from records that were read a moment ago; read = [(backup folder, {name: (meta.json, ..)})].
+    For the dashboard, which reads every record once: the rule for "waiting" stays in the program, and local_backup_waiting is that same
+    code, run with this read_meta. Nothing of the real program changes; a record that was not read yet is read as always.
+    """
+    read = sorted(((Path(root), records) for root, records in read), key=lambda each: -len(str(each[0])))
+
+    def read_meta(folder):
+        folder = Path(folder)
+        records = next((records for root, records in read if root in folder.parents), {})
+        return records[folder.name][0] if folder.name in records else sm.read_meta(folder)
+
+    names = dict(vars(sm), read_meta=read_meta)
+    names["local_backup_waiting"] = types.FunctionType(sm.local_backup_waiting.__code__, names)
+    return types.SimpleNamespace(**names)
 
 
 def pending_uploads(sm, config, platform, records=None):
-    """Games saved locally whose copy on the NAS is missing or different."""
+    """
+    The games whose newest backup is only on this device; None = it could not be checked.
+    15.9.0: sendwaiting.py decides, as for the PC watcher and the Deck's timer. Here every difference counted, so a local backup that was
+    only OLDER than the NAS copy (the last backup went straight to the NAS) was called "not on the NAS yet" while nothing waited.
+    Added to that rule, because Sync sends them as well: a backup the NAS does not hold at all, and a save you chose with "keep mine".
+    """
     settings = config.get("Settings", {})
     primary, fallback = sm.get_roots(settings, platform)
 
     if not (primary and fallback and sm.reachable(primary) and sm.reachable(fallback)):
         return None
 
-    records = records or {}
-    local = records["Local"] if "Local" in records else read_records(sm, fallback, "Reading the local backup records")
-    remote = records["NAS"] if "NAS" in records else read_records(sm, primary, "Comparing local backups with the NAS")
-    pending = []
+    sending = part_of(sm, "sendwaiting")
+    device = sm.get_device_name(settings, platform)
+    seen = (records or {}).get("NAS") or look_into(sm, primary, "Comparing local backups with the NAS", records=False)
 
-    for name in sorted(local, key=lambda n: Path(n)):
-        meta, has_current = local[name]
+    if seen is None:
+        return None
 
-        if not has_current:
-            continue
+    if records:                                             # the dashboard has read them all: not one of them again
+        sm = with_records(sm, [(root, records[where]) for where, root in (("NAS", primary), ("Local", fallback)) if where in records])
 
-        remote_meta, remote_current = remote.get(name, ({}, False))
+    there = {name.lower(): facts[1] for name, facts in seen.items()}
+    on_nas = lambda folder: there.get(folder.name.lower(), False)                       # True, False, or None = unknown
+    found = {sm.read_meta(folder).get("game") or folder.name for folder in sm.game_folders(fallback)
+             if on_nas(folder) is False and (folder / "Current").is_dir()}
+    differ = [{name: each} for name, each in sending.not_synced(sm, settings, platform, device).items() if on_nas(each[0])]
 
-        if meta.get("digest") != (remote_meta.get("digest") if remote_current else None):
-            pending.append(name)
+    for name in set(sm.load_conflicts(device)) - set(sm.waiting_conflicts(device)):    # you chose this device's save: Sync sends it
+        folder = sm.game_dir(fallback, name)
+        mine = sm.read_meta(folder).get("digest") if on_nas(folder) and (folder / "Current").is_dir() else None
 
-    return pending
+        if mine and mine != sm.read_meta(sm.game_dir(primary, name)).get("digest"):
+            found.add(name)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:         # only the records of these few are needed from the NAS
+        for part in pool.map(lambda one: sending.waiting(sm, settings, platform, device, primary, one), differ):
+            found.update(part)
+
+    if found and not sm.reachable(primary):                 # it went away while looking: nothing is known for sure
+        return None
+
+    return sorted(found, key=str.lower)
 
 
 def check_pending(sm, config, platform):
     title("Uploads and markers")
+    settings = config.get("Settings", {})
     pending = pending_uploads(sm, config, platform)
 
     if pending is None:
@@ -353,19 +432,23 @@ def check_pending(sm, config, platform):
     else:
         say("ok", "Everything saved locally is on the NAS")
 
-    primary, _ = sm.get_roots(config.get("Settings", {}), platform)
+    choice = sorted(sm.waiting_conflicts(sm.get_device_name(settings, platform)), key=str.lower)
+
+    if choice:                                              # 15.9.0: these were counted as "not on the NAS yet", but Sync does not send them
+        say("info", f"{len(choice)} save(s) changed in two places and wait for your choice (NEEDS YOU, main menu X)", some(choice))
+
+    primary, _ = sm.get_roots(settings, platform)
 
     if primary and sm.reachable(primary):
-        stuck = []
-
-        for folder in (sm.game_folders(primary) if hasattr(sm, "game_folders") else Path(primary).iterdir()):
-            marker = folder / sm.PUSH_MARKER
-
-            if marker.exists() and time.time() - marker.stat().st_mtime > 7200:
-                stuck.append(folder.name)
+        seen = look_into(sm, primary, "Looking for upload markers", records=False) or {}
+        stuck = [name for name, (_, _, marker) in seen.items() if marker is not None and time.time() - marker > 7200]
+        unread = [name for name, (_, has, _) in seen.items() if has is None and name[:1] not in "_.#@"]
 
         if stuck:
             say("warn", f"{len(stuck)} upload(s) look stuck (marker older than 2 hours)", ", ".join(stuck[:4]))
+
+        if unread:
+            say("warn", f"{len(unread)} backup folder(s) on the NAS could not be read, so nothing is known about them", some(unread))
 
 
 def check_switch(sm, config, platform):
@@ -460,6 +543,357 @@ def check_steam(sm, config, platform):
         say("info", "Fix: menu O, then 4 (relink). Do this whenever the program folder moves.")
     else:
         say("ok", f"All {total} shortcut(s) with the manager's launch line start this program")
+
+
+# ---------------------------------------------------------------- 15.9.0 (TODO 32): saves that Steam Cloud keeps as well
+# Steam's own numbers for the place of a file (the "root" of an entry in remotecache.vdf). A number that is not here is not guessed.
+IN_PROFILE = {2: ("Documents",), 3: ("AppData/Local",), 4: ("AppData/Roaming",), 9: ("Saved Games",), 12: ("AppData/LocalLow",)}
+
+
+def text_vdf(path):
+    """One of Steam's text files as {key: text or {...}}; {} when it cannot be read. (steamsetup.parse_vdf reads the binary kind.)"""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+
+    levels, key = [{}], None
+
+    for word, brace in re.findall(r'"((?:\\.|[^"\\])*)"|([{}])', text):
+        if brace == "{":
+            key = key or ""                                 # a damaged file: a part without a name
+            levels.append(levels[-1].setdefault(key, {}) if isinstance(levels[-1].get(key, {}), dict) else {})
+            key = None
+        elif brace == "}":
+            levels[1:] = levels[1:-1]
+            key = None
+        else:
+            word = re.sub(r'\\(["\\])', r"\1", word)
+
+            if key is None:
+                key = word
+            else:
+                levels[-1][key], key = word, None
+
+    return levels[0]
+
+
+def vdf_part(data, *keys):
+    """The part of a text_vdf() behind these keys, without caring about capitals; {} when it is not there."""
+    for wanted in keys:
+        data = next((value for key, value in data.items() if key.lower() == wanted.lower()), {}) if isinstance(data, dict) else {}
+
+    return data
+
+
+def steam_user_folder(sm, platform):
+    """userdata/<account> of the Steam profile logged in last on this device, or None. Never another profile's."""
+    steam = part_of(sm, "steamsetup")
+    paths = [Path(p) for p in steam.shortcut_files(sm, platform)]
+    account = steam.logged_in_account([str(p) for p in paths])
+
+    if account:
+        folders = [p.parents[2] / account for p in paths if (p.parents[3] / "config" / "loginusers.vdf").is_file()][:1]
+    else:
+        folders = sorted({Path(p).parents[1] for p in steam.current_profile_files([str(p) for p in paths])})
+
+    return folders[0] if len(folders) == 1 and folders[0].is_dir() else None
+
+
+def steam_installed(steam):
+    """{app id: (steamapps folder, folder name of the game)} of the games Steam has installed on this device."""
+    found, places = {}, {os.path.normcase(steam): steam}
+
+    for name in ("steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"):
+        listed = vdf_part(text_vdf(steam / name), "libraryfolders")
+
+        for key, value in listed.items() if isinstance(listed, dict) else ():
+            where = vdf_part(value, "path") if isinstance(value, dict) else value if key.isdigit() else ""       # before 2021: only the path
+
+            if where and isinstance(where, str):
+                places.setdefault(os.path.normcase(Path(where)), Path(where))
+
+    for place in places.values():
+        try:
+            for manifest in (place / "steamapps").glob("appmanifest_*.acf"):
+                folder = vdf_part(text_vdf(manifest), "AppState", "installdir")
+                found.setdefault(manifest.stem.split("_", 1)[1], (place / "steamapps", folder if isinstance(folder, str) else ""))
+        except OSError:                                     # a drive that is not connected
+            continue
+
+    return found
+
+
+def cloud_places(number, platform, appid, apps, installdir, remote):
+    """The folder(s) a "root" number of remotecache.vdf stands for on this device; [] = not known, so nothing is said."""
+    if number == 0:
+        return [remote]
+
+    if number == 1:
+        return [apps / "common" / installdir] if installdir else []
+
+    home = Path.home()
+
+    if platform == "Windows":
+        home, own = Path(os.environ.get("USERPROFILE") or home), {3: "LOCALAPPDATA", 4: "APPDATA", 10: "ProgramData"}
+
+        if number in own and os.environ.get(own[number]):
+            return [Path(os.environ[own[number]])]
+
+        cloud = [Path(p) / "Documents" for p in (os.environ.get("OneDrive"), home / "OneDrive") if p] if number == 2 else []
+        return [home / part for part in IN_PROFILE.get(number, ())] + cloud
+
+    linux = {14: home, 15: os.environ.get("XDG_DATA_HOME") or home / ".local" / "share", 16: os.environ.get("XDG_CONFIG_HOME") or home / ".config"}
+
+    if number in linux:
+        return [Path(linux[number])]
+
+    drive = apps / "compatdata" / appid / "pfx" / "drive_c"       # a Windows game on the Deck: its own little Windows
+    return [drive / "ProgramData"] if number == 10 else [drive / "users" / "steamuser" / part for part in IN_PROFILE.get(number, ())]
+
+
+def cloud_files(user, platform):
+    """
+    What Steam Cloud keeps on this device: ([(path to compare, path, [every place it could be])], [remote folders in use]).
+    From remotecache.vdf, Steam's own list per game. Left out: games that are not installed (Steam does not sync them), games with the
+    cloud switched off, files Steam has let go of.
+    """
+    installed, files, remotes, off = steam_installed(user.parents[1]), [], [], set()
+
+    for name in ("7/remote/sharedconfig.vdf", "config/localconfig.vdf"):
+        for data in text_vdf(user / name).values():
+            ours = vdf_part(data, "Software", "Valve", "Steam")
+            apps = vdf_part(ours, "apps")
+            off |= {"all"} if vdf_part(ours, "cloudenabled") == "0" else set()
+            off |= {appid for appid, value in apps.items() if vdf_part(value, "cloudenabled") == "0"} if isinstance(apps, dict) else set()
+
+    for folder in sorted(user.iterdir()) if "all" not in off else ():
+        if folder.name not in installed or folder.name in off:
+            continue
+
+        listed = next((part for part in text_vdf(folder / "remotecache.vdf").values() if isinstance(part, dict)), {})
+        listed = {name: entry for name, entry in listed.items() if isinstance(entry, dict) and vdf_part(entry, "persiststate") in ({}, "", "0")}
+        remote, places = folder / "remote", {}
+
+        if listed:
+            remotes.append(os.path.normcase(os.path.realpath(remote)))
+
+        for name, entry in listed.items():
+            number = str(vdf_part(entry, "root") or 0)
+
+            if number not in places:
+                known = cloud_places(int(number), platform, folder.name, *installed[folder.name], remote) if number.isdigit() else []
+                places[number] = list({os.path.normcase(os.path.realpath(p)): os.path.realpath(p) for p in known}.values())
+
+            spots = [os.path.normpath(os.path.join(base, *re.split(r"[\\/]+", name.strip("\\/")))) for base in places[number]]
+            files += [(os.path.normcase(spot), spot, spots) for spot in spots]
+
+    return sorted(files, key=lambda each: each[0]), remotes
+
+
+def steam_cloud_games(sm, config, platform):
+    """
+    15.9.0 (TODO 32): the names of the games whose save on this device Steam Cloud keeps too; None = Steam's files are not here.
+    Only what is certain: a file that Steam lists is really there, in one place only, and this program backs it up.
+    """
+    settings = config.get("Settings", {})
+    user = steam_user_folder(sm, platform)
+
+    if not user:
+        return None
+
+    files, remotes = cloud_files(user, platform)
+    keys, names = [each[0] for each in files], []
+
+    def kept_by_both(game, path):
+        place = os.path.normcase(os.path.realpath(path)).rstrip("\\/")
+        include, exclude = game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+
+        if any(place == remote or place.startswith(remote + os.sep) for remote in remotes):
+            return bool(sm.list_files(path, include, exclude))                          # the folder Steam made for its cloud
+
+        for key, spot, spots in files[bisect.bisect_left(keys, place):]:
+            if not key.startswith(place):
+                return False
+
+            inside = spot[len(place) + 1:].replace("\\", "/")
+
+            if (key == place or key[len(place)] == os.sep and sm.is_wanted(inside, include, exclude)) \
+                    and [s for s in spots if os.path.isfile(s)] == [spot]:
+                return True
+
+        return False
+
+    for game in config.get("Games", []) if files or remotes else ():
+        save_set = sm.get_save_set(game, settings, platform)
+
+        if save_set and any(kept_by_both(game, path) for _, path in save_set.locations):
+            names.append(game["Name"])
+
+    return names
+
+
+def check_steam_cloud(sm, config, platform):
+    names = steam_cloud_games(sm, config, platform)
+
+    if names is None:
+        return
+
+    title("Steam Cloud")
+
+    if not names:
+        say("info", "No save was found that Steam Cloud keeps as well")
+        return
+
+    say("info", f"{len(names)} game(s) have a save that Steam Cloud keeps as well", some(names))
+    say("info", "That is not an error, and nothing was changed: both programs keep a copy",
+        "If Steam asks which save to use, take the newest. To leave a save to this program only: in Steam, right-click the game, "
+        "Properties, General, and switch Steam Cloud off there.")
+
+
+# ---------------------------------------------------------------- 15.9.0 (TODO 180, 183): two devices, two kinds of memory card
+REGION = r"USA|EUR|JAP|JPN"
+
+
+def last_kinds(rows):
+    """
+    {device: (kind, when)}: the kind each device used last. rows = [(kind, who wrote Current, when, [(who, when) of the kept versions])].
+    A kept version is dated by when it was REPLACED, not made: it can only take the certainty away. Not certain = not in the answer.
+    """
+    sure, maybe = {}, {}
+
+    for kind, device, when, versions in rows:
+        for who, at, box in [(device, when, sure), (device, when, maybe)] + [(who, at, maybe) for who, at in versions]:
+            if who and at:
+                box[(who, kind)] = max(at, box.get((who, kind), 0))
+
+    return {who: (kind, at) for (who, kind), at in sure.items()
+            if all(at > other for (name, thing), other in maybe.items() if name == who and thing != kind)}
+
+
+def region_in(text, form):
+    found = re.search(form, str(text or ""), re.I)
+    return found.group(1).upper() if found else ""
+
+
+def card_entries(sm, games):
+    """From Games.json: ([entries with another region on the other device], [how PS1 card names start], {how GameCube save names start: region})."""
+    in_path = rf"[\\/]GC[\\/]({REGION})(?=[\\/]|$)"       # Dolphin's own folders: .../GC/USA/Card A
+    crossed, cards, cubes = [], [], {}
+
+    for entry in games:
+        for key in ("PerFileSource", "Source"):
+            here, deck = region_in(entry.get(key), in_path), region_in(entry.get(key + "SteamDeck"), in_path)
+
+            if here and deck and here != deck:
+                crossed.append(f"{entry.get('Name')} (Windows: {here}, Steam Deck: {deck})")
+
+        files, label = str(entry.get("PerFileGlob") or "").lower(), str(entry.get("PerFileLabel") or entry.get("Name") or "")
+        start = sm.safe_name(label + " - x")[:-1]           # "DuckStation - "
+
+        if not any(key.startswith("PerFileSource") for key in entry):
+            continue
+
+        if files.endswith(".mcd"):
+            cards.append(start)
+        elif files.endswith(".gci"):
+            cubes[start] = (region_in(entry.get("PerFileSource") or entry.get("PerFileSourceSteamDeck"), in_path)
+                            or region_in(label, rf"\b({REGION})\b"))
+
+    return crossed, cards, cubes
+
+
+def who_wrote(sm, primary, name):
+    """(who wrote the NAS copy, when, [(who, until when) of the kept versions]) of one game."""
+    folder = sm.game_dir(primary, name)
+    meta, versions = sm.read_meta(folder), []
+
+    try:
+        with os.scandir(folder / "Versions") as kept:       # 2026-12-01__10-00-00__Deck; snapshots have a fourth part
+            versions = [(sm.version_device(v.name), sm.version_time(Path(v.path))) for v in kept if len(v.name.split("__")) == 3]
+    except OSError:
+        pass
+
+    return sm.safe_name(str(meta.get("last_device") or "")), sm.backup_time(meta), versions
+
+
+def check_cards(sm, config, platform):
+    """
+    A device that saves PS1 games on one card per game while the other uses the shared card (TODO 180), and one GameCube game that is saved
+    under USA on one device and under EUR on the other (TODO 183): progress then never reaches the other device, and no conflict shows it.
+    From Games.json, the names of the NAS folders and who wrote which copy last. The emulators' settings on the other device cannot be
+    seen from here, so a doubt says nothing.
+    """
+    crossed, cards, cubes = card_entries(sm, sm.read_games_json()[0].get("Games", []))
+
+    if not (crossed or cards or cubes):
+        return
+
+    title("Memory cards")
+
+    if crossed:
+        say("warn", "The save path is for another region on the other device", some(crossed, 3) + ". A USA game and a European one do not "
+            "share saves: correct the path in Games.json.")
+
+    primary, _ = sm.get_roots(config.get("Settings", {}), platform)
+    names = look_into(sm, primary, "Reading the names of the backups", records=False) if primary and sm.reachable(primary) else None
+
+    if names is None:
+        say("info", "The other device's cards could not be compared (the NAS is not reachable)")
+        return
+
+    groups, codes = {}, {}                                  # {one card slot or one game: {kind: [NAS folder names]}}
+
+    for name in names:
+        for start in cards:
+            slot = re.search(r"_([12])$", name)
+
+            if name.startswith(start) and slot:
+                kind = "shared" if name[len(start):].lower().startswith("shared_card") else "own"
+                groups.setdefault(("PS1", start, slot.group(1)), {}).setdefault(kind, []).append(name)
+
+        for start, region in cubes.items():
+            save = re.match(r"[0-9A-Za-z]{2}-([0-9A-Z]{4})-", name[len(start):])          # 01-GZLE-gczelda: the fourth letter is the region
+
+            if name.startswith(start) and save and region:
+                key = ("GC", save.group(1)[:3], "")
+                codes.setdefault(key, save.group(1))
+                groups.setdefault(key, {}).setdefault(region, []).append(name)
+
+    groups = {key: kinds for key, kinds in groups.items() if len(kinds) > 1}
+    wanted = sorted({name for kinds in groups.values() for found in kinds.values() for name in found})
+
+    with ThreadPoolExecutor(max_workers=8) as pool:         # only the backups that could be such a pair
+        facts = dict(zip(wanted, pool.map(lambda name: who_wrote(sm, primary, name), wanted)))
+
+    split_games, split_cards = [], 0
+
+    for key, kinds in sorted(groups.items()):
+        last = last_kinds([(kind, *facts[name]) for kind, found in kinds.items() for name in found])
+
+        if len({kind for kind, _ in last.values()}) < 2:
+            continue
+
+        if key[0] == "GC":
+            table, code = part_of(sm, "gameids"), codes[key]
+            known = table.load(sm)                          # not name_of(): that may write down a new name, and this only looks
+            called = known["Yours"].get(code) or table.NAMES.get(code) or known["Found"].get(code) or code
+            split_games.append(f"{called} ({', '.join(f'{who}: {kind}' for who, (kind, _) in sorted(last.items()))})")
+            continue
+
+        split_cards += 1
+        users = {kind: " and ".join(f"{who} (last backup {datetime.fromtimestamp(at):%d/%m/%y})" for who, (k, at) in sorted(last.items()) if k == kind)
+                 for kind in ("own", "shared")}
+        say("warn", f"PS1 memory card {key[2]}: a card per game on {users['own']}, the shared card on {users['shared']}",
+            "A save made on one does not reach the other. In DuckStation on both: Settings, Memory Cards, the same card type. Changed already? "
+            "This goes by the last backups: the line is gone after the next one.")
+
+    if split_games:
+        say("warn", f"{len(split_games)} GameCube game(s) saved under another region on the other device", some(split_games) +
+            ". A save made on one does not reach the other: play the same version of the game (USA or EUR) on both.")
+
+    if not (crossed or split_cards or split_games):
+        say("ok", "PS1 and GameCube saves: no difference seen between your devices")
 
 
 def check_program(sm):
@@ -568,6 +1002,17 @@ def check_extras(sm, config, platform):
 
 
 def health(sm, config, platform):
+    global LOOKED
+
+    LOOKED = {}                                             # 15.9.0: the NAS folders are looked into once for all checks
+
+    try:
+        return run_checks(sm, config, platform)
+    finally:
+        LOOKED = None
+
+
+def run_checks(sm, config, platform):
     COUNTS.update(ok=0, warn=0, fail=0)
     print()
     print("=" * 56)
@@ -576,9 +1021,11 @@ def health(sm, config, platform):
 
     labels = {check_extras: "Checking the PC watcher and RomM", check_damage: "Checking for damaged saves", check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
               check_network: "Checking the network and the NAS", check_pending: "Checking uploads",
-              check_steam: "Checking Steam shortcuts", check_switch: "Checking Switch games and categories"}
+              check_steam: "Checking Steam shortcuts", check_steam_cloud: "Comparing with Steam Cloud",
+              check_switch: "Checking Switch games and categories", check_cards: "Checking memory cards"}
 
-    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch, check_damage, check_extras):
+    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_steam_cloud, check_switch, check_cards, check_damage,
+                  check_extras):
         try:
             with progress(sm, labels[check]):
                 check(sm, config, platform)
@@ -741,7 +1188,11 @@ def verify(sm, config, platform):
 
     only = sm.ask("Check only games containing this text (Enter = all): ").strip().lower()
     listed = sm.game_folders(root) if hasattr(sm, "game_folders") else sorted(Path(root).iterdir())
-    folders = [f for f in listed if (f / "Current").exists() and only in f.name.lower()]
+    listed = [f for f in listed if only in f.name.lower()]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:         # 15.9.0: several at a time, and only the games you asked for
+        folders = [f for f, there in zip(listed, pool.map(lambda f: (f / "Current").exists(), listed)) if there]
+
     print(f"\nChecking {len(folders)} backup(s) in {root} (reads every file, so it can take a while) ...")
     bad = []
     unknown = 0
