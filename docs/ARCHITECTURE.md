@@ -15,10 +15,11 @@ Safety and approval rules are in `AGENTS.md`.
   `State/<device>-menu.json`, `State/shared-base/` (14.7.0), `State/last-seen-version.txt` (14.6.9),
   `Logs/<device>/` (run logs and, since 14.6.10, `Program-YYYY-MM.log`), `Logs/crash.log` (any crash), `Backups/`
   (Games.json copies, `Shared/`, `Program versions/`, `Packages/`), `CHANGES.txt` (installed since 14.6.9).
-- `pcwatch.py` (15.1.0, PC only): `run()` is the command (`--install`, `--remove`, `--status`, `--auto`), `Watcher` the work: every 5 s one list of
+- `pcwatch.py` (15.1.0; the Deck since 15.9.0): `run()` is the command (`--install`, `--remove`, `--status`, `--auto`), `Watcher` the work: every 5 s one list of
   program names (`running_programs`, ctypes), sessions per program, then `savemanager.py instep --yes` and `backup "<game>"` as programs of their own.
   `State/<device>-pcwatch.json` = sign of life, `.stop` = end; a Windows mutex keeps it to one (`only_one`, `let_go`). `Tray` (15.1.2) is the
-  icon by the clock (its own thread and hidden window; setting `PcWatchTray`). Plan and reasons: `docs/WATCHER_PLAN.md`.
+  icon by the clock (its own thread and hidden window; setting `PcWatchTray`). On the Deck the list comes from /proc (`proc_programs`, also used by `launch` and
+  keep in step), one service of the user's own (`game-save-manager-watcher.service`) starts it, fcntl keeps it to one, and there is no icon. Plan and reasons: `docs/WATCHER_PLAN.md`.
 - `save_turn(name, wait)` (15.1.0): `State/backup.turn`, `State/instep.turn` and (15.2.0) `State/settings.turn`, locked by the system while a program
   works (msvcrt / fcntl), so two programs of this folder never back up, sync, restore, bring in step or change Games.json at once. `backup`, `sync`,
   `syncall`, `apply_restore` and `post_game_backup` take it through `@in_turn`; `edit_games_json` takes "settings".

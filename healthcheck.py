@@ -529,6 +529,17 @@ def check_extras(sm, config, platform):
         except Exception as error:
             say("warn", "The timer for waiting backups could not be checked", repr(error)[:100])
 
+    if platform != "Windows":
+        try:
+            sys.path.insert(0, str(sm.SCRIPT_DIR))
+            import pcwatch
+
+            if pcwatch.service_on():
+                running, text = pcwatch.status(sm, sm.get_device_name(settings, platform))
+                say("ok" if running else "warn", "Deck watcher: " + text, "" if running else "Start it again: python savemanager.py pcwatch --install")
+        except Exception as error:
+            say("warn", "The Deck watcher could not be checked", repr(error)[:100])
+
     if platform == "Windows" and settings.get("PcWatch"):
         try:
             sys.path.insert(0, str(sm.SCRIPT_DIR))

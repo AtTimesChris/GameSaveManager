@@ -4,7 +4,7 @@ pcwatch.py - a game started without the launch option must be backed up when it 
 our own 'launch', does not, or a game would look open for ever. A 'launch' that Steam ended with the game: exactly one backup, by the helper
 (launchwatch) or by the watcher, never by both. One watcher at a time. Its service is the switch, not the shared setting PcWatch; --remove
 must not cut off a backup. Problems stay readable, because gaming mode may show no notice. Never a fetch on the Deck.
-docs/DECK_WATCHER_PATCH.md - its blocks must still fit, and the changed program must work.
+savemanager.py and healthcheck.py - status, More tools, NEEDS YOU and the health check know the watcher.
 Made up: /proc, the home folder, systemctl, and on Windows also fcntl (through msvcrt). No real Deck, no real service."""
 import argparse, contextlib, io, json, os, re, shutil, sys, types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,17 +14,6 @@ progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); d = w / "Deck"; shutil.copytree(progdir, d); (d / "State").mkdir(exist_ok=True); res = []
 def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(str(detail).split(chr(10)))[:500]}")
 os.environ.pop("APPDATA", None); os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
-
-# ---- the patch, on this copy only
-patch, misfits = Path(__file__).resolve().parent.parent / "docs" / "DECK_WATCHER_PATCH.md", []
-if patch.is_file():
-    blocks = re.findall(r"^## (.+?)\n\nFile: `(.+?)`.*?\n\nOld:\n```python\n(.*?)\n```\nNew:\n```python\n(.*?)\n```", patch.read_text(encoding="utf-8"), re.S | re.M)
-    for title, name, old, new in blocks:
-        text = (d / name).read_text(encoding="utf-8")
-        if new in text: continue
-        if text.count(old) != 1: misfits.append(title); continue
-        (d / name).write_text(text.replace(old, new), encoding="utf-8")
-    report("1 every block of the patch fits (or is in already)", len(blocks) >= 10 and not misfits, (len(blocks), misfits))
 
 if not sys.platform.startswith("win"): import fcntl
 else:
@@ -182,14 +171,13 @@ hold = pcwatch.only_one(d); c, t = cmd(auto=True); pcwatch.let_go(hold); report(
 pcwatch.Watcher, pcwatch.time = real, real_time; signal.signal(signal.SIGTERM, old_signal)
 z = make(auto=True); on = go(z, 120); link.unlink(); off = go(z, 120); report("15d disabled by hand (systemctl): it ends within a minute, and does not start again", on is True and off is False and z.again is False, (on, off))
 
-# ---- what the patch changes elsewhere
-if patch.is_file() and not misfits:
-    real = pcwatch.proc_programs; pcwatch.proc_programs = lambda proc_=None: real(proc); runs(400, "/usr/bin/ls", "/home/deck/eden")
-    a = sm.linux_process_running(["eden"]); runs(401, "/apps/eden"); b = sm.linux_process_running(["eden.exe"]); ends(400, 401); pcwatch.proc_programs = real
-    report("16a keep in step: a folder called eden is not the open program eden", a is False and b is True, (a, b))
-    labels = [label for label, _ in sm.tools_items(sm.load_config(), P)]; pc = [label for label, _ in sm.tools_items(sm.load_config(), "Windows")]
-    report("16b More tools: the last line on the Deck, not on the PC", labels[-1].startswith("Deck watcher") and not any(n.startswith("Deck watcher") for n in pc), labels[-2:])
-    import healthcheck; said = []; healthcheck.say = lambda *a: said.append(a); link.write_text("link")
-    with contextlib.redirect_stdout(io.StringIO()): healthcheck.check_extras(sm, sm.load_config(), P)
-    link.unlink(); report("16c the health check says that it is set up and not running", any(s[0] == "warn" and s[1].startswith("Deck watcher: not running") for s in said), said)
+# ---- what changed elsewhere for it
+real = pcwatch.proc_programs; pcwatch.proc_programs = lambda proc_=None: real(proc); runs(400, "/usr/bin/ls", "/home/deck/eden")
+a = sm.linux_process_running(["eden"]); runs(401, "/apps/eden"); b = sm.linux_process_running(["eden.exe"]); ends(400, 401); pcwatch.proc_programs = real
+report("16a keep in step: a folder called eden is not the open program eden", a is False and b is True, (a, b))
+labels = [label for label, _ in sm.tools_items(sm.load_config(), P)]; pc = [label for label, _ in sm.tools_items(sm.load_config(), "Windows")]
+report("16b More tools: a line on the Deck, not on the PC", any(n.startswith("Deck watcher") for n in labels) and not any(n.startswith("Deck watcher") for n in pc), labels[-2:])
+import healthcheck; said = []; healthcheck.say = lambda *a: said.append(a); link.write_text("link")
+with contextlib.redirect_stdout(io.StringIO()): healthcheck.check_extras(sm, sm.load_config(), P)
+link.unlink(); report("16c the health check says that it is set up and not running", any(s[0] == "warn" and s[1].startswith("Deck watcher: not running") for s in said), said)
 print("\n".join(res))

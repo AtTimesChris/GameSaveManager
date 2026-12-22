@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.0
+  NEW     Steam Deck: the watcher. Games opened without the launch option (from Quiver, an emulator, the desktop) are backed up when they
+          close, and linked copies are kept in step. Switch it on once on the Deck:  python savemanager.py pcwatch --install  or the last
+          line of More tools. It never fetches a save and never asks; what it could not do waits in NEEDS YOU and in the menu. No password,
+          nothing of SteamOS changes. Off again: pcwatch --remove.  pcwatch --status  also names the Deck games it cannot see.
+  FIX     PC and Deck watcher: when Steam's Exit game ended "launch" together with the game, nobody made the backup. Now the watcher does.
+  FIX     Deck: a folder or another word on a command line that is called like an emulator was taken for the open emulator, and keep in step
+          waited for nothing. Only the program itself counts now (also a Windows program under Proton, or a script).
+
 15.8.1
   FIX     RomM: a game linked as one file on one device and sent as a folder by the other got RomM's whole zip written as its save, and each
           sync wrapped it once more (since 15.4.1; seen with three Switch games). The save itself is now taken out, also from a zip in a zip;

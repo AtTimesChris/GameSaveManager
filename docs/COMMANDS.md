@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.8.0
+# Commands — Game Save Manager 15.9.0
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -13,7 +13,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switch` | list Switch titles found on this device and name unknown ones |
 | `categories` | give every game genres (Categories.json), fix 'Catagory' spellings |
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
-| `pcwatch` | PC: notice games that were opened outside this program, back them up when they close |
+| `pcwatch` | notice games that were opened outside this program, back them up when they close (PC and Deck) |
 | `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
@@ -162,11 +162,11 @@ usage: savemanager.py pcwatch [-h] [--install] [--remove] [--status] [--auto]
 
 options:
   -h, --help  show this help message and exit
-  --install   start it with Windows, and now
-  --remove    do not start it with Windows any more, and stop it
-  --status    is it running?
-  --auto      how Windows starts it: no window, and only while the setting
-              PcWatch is on
+  --install   start it with Windows / with the Deck, and now
+  --remove    do not start it by itself any more, and stop it
+  --status    is it running? On the Deck also: which games it cannot see
+  --auto      how Windows (while the setting PcWatch is on) and the Deck's
+              service start it: no window
 ```
 
 ## sendwaiting

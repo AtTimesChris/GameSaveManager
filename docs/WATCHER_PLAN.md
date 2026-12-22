@@ -86,7 +86,7 @@ The same `Watcher`, with other hands:
 - **`--remove`** writes `.stop` first; the service is then only disabled, so a backup that runs is finished. When the Deck is switched off, the
   watcher gets half a minute for the same reason (`KillMode=mixed`).
 - **Problems** (a backup or keep in step that failed) stay in `State/<device>-pcwatch-problems.json` until the same thing works, on both devices.
-  `--status` shows them; NEEDS YOU does after `docs/DECK_WATCHER_PATCH.md`.
+  `--status` shows them; NEEDS YOU does too (`watcher_problems`).
 - **Not done:** play time after a killed `launch` on the PC (`launchwatch` does it on the Deck); flatpak ids as program names (use the program's own name).
 
 ### Fetching on the Deck: what a safe one would need

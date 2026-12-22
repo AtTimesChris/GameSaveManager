@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.8.1"
+__version__ = "15.9.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -5613,6 +5613,16 @@ def step_waiting(device_name):
         return {}
 
 
+def watcher_problems(device_name):
+    """{key: {"text", "when"}} of the watcher (PC and Deck) that are not solved yet. Reads one small file here."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import pcwatch
+        return pcwatch.problems(sys.modules[__name__], device_name)
+    except Exception:
+        return {}
+
+
 def step_groups_of(settings, platform, game):
     """15.1.0: the StepGroups a game belongs to on this device (by its Switch title, or because its save folder is in one)."""
     if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
@@ -7997,15 +8007,17 @@ def status_screen(args, config, platform, facts):
         except Exception:
             pass
 
-    if platform == "Windows":                               # 15.1.0
-        try:
-            sys.path.insert(0, str(SCRIPT_DIR))
-            import pcwatch
+    try:                                                    # 15.1.0; the Deck: only when it is set up there
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import pcwatch
+
+        if platform == "Windows" or pcwatch.service_on():
             running, text = pcwatch.status(sys.modules[__name__], device_name)
-            facts["pc_watcher"] = {"running": running, "text": text}
-            print("  PC watcher: " + text)
-        except Exception:
-            pass
+            troubles = [t["text"] for t in pcwatch.problems(sys.modules[__name__], device_name).values()]
+            facts["pc_watcher" if platform == "Windows" else "deck_watcher"] = {"running": running, "text": text, "problems": troubles}
+            print(f"  {'PC' if platform == 'Windows' else 'Deck'} watcher: {text}" + "".join(f"\n    not solved yet: {t}" for t in troubles))
+    except Exception:
+        pass
 
     nas_ok = bool(primary) and reachable(primary)
     facts.update(nas={"folder": str(primary) if primary else None, "reachable": nas_ok}, local={"folder": str(fallback) if fallback else None})
@@ -8766,7 +8778,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
@@ -8856,6 +8868,8 @@ def tools_items(config, platform):
     if platform != "Windows":                               # 15.8.0
         items.append(("Send waiting backups to the NAS by itself (a timer, on or off)",
                       lambda: run_module("sendwaiting", config, platform, argparse.Namespace(ask=True))))
+        items.append(("Deck watcher: back up games started without the launch option (on or off)",
+                      lambda: run_module("pcwatch", config, platform, argparse.Namespace(ask=True))))
 
     return items
 
@@ -8927,33 +8941,12 @@ def process_names(game):
 
 
 def linux_process_running(names):
-    """Looks through /proc for a program whose command line contains one of the names as a file name."""
-    wanted = set()
-
-    for name in names:
-        base = name.lower()
-        wanted.add(base)
-        wanted.add(base[:-4] if base.endswith(".exe") else base + ".exe")
-
-    me = os.getpid()
-
-    for entry in os.scandir("/proc"):
-        if not entry.name.isdigit() or int(entry.name) == me:
-            continue
-
-        try:
-            with open(f"/proc/{entry.name}/cmdline", "rb") as f:
-                data = f.read()
-        except OSError:
-            continue
-
-        for part in data.split(b"\0"):
-            base = part.decode("utf-8", "ignore").replace("\\", "/").rsplit("/", 1)[-1].lower()
-
-            if base in wanted:
-                return True
-
-    return False
+    """Is one of these programs open? The Deck watcher's own list: the program itself, a Windows program under Proton or the script
+    behind an interpreter; never a folder or another word that only has the same name, and never this program's own command lines."""
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import pcwatch
+    running, _ = pcwatch.proc_programs()
+    return any(pcwatch.plain(name) in running for name in names)
 
 
 def process_running_any(names):
@@ -10470,8 +10463,15 @@ def big_menu(config, platform, keys=None):
                  for game, lock in unfinished_sessions(device_name, config["Games"])]
         items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
                   for name in sorted(waiting) if name in by_name]
-        return items + [(f"CHOOSE: {name}  (emulator or recomp)", "do", (lambda n=name, e=entry: pick_step(n, e)))      # 15.0.0
-                        for name, entry in sorted(step_waiting(device_name).items())]
+        items += [(f"CHOOSE: {name}  (emulator or recomp)", "do", (lambda n=name, e=entry: pick_step(n, e)))      # 15.0.0
+                  for name, entry in sorted(step_waiting(device_name).items())]
+        return items + [(f"WATCHER: {entry['text']}"[:80], "do", (lambda k=key, e=entry: watcher_seen(k, e)))
+                        for key, entry in sorted(watcher_problems(device_name).items())]
+
+    def watcher_seen(key, entry):
+        import pcwatch
+        pcwatch.forget_problem(sys.modules[__name__], device_name, key)
+        return f"{entry['text']}  ({short_stamp(entry['when'])})  Taken off this list; back up or Sync all does it by hand."
 
     def pick_step(name, entry):
         import instep
@@ -12235,6 +12235,9 @@ def service_menu(config, platform):
             names = ", ".join(sorted(waiting_choice)[:4]) + (" ..." if len(waiting_choice) > 4 else "")
             print(f"\n NEEDS YOU: {len(waiting_choice)} save(s) changed in two places - X to choose: {names}")
 
+        for entry in watcher_problems(device_name).values():
+            print(f"\n The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})")
+
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
                 print(f"\n{title}\n{'-' * len(title)}")
@@ -13302,11 +13305,11 @@ def run():
     p_unify.add_argument("--yes", action="store_true", help="no questions")
     p_unify.set_defaults(func=lambda a, c, p: run_module("switchunify", c, p, a) or 0)
 
-    p_pc = sub.add_parser("pcwatch", help="PC: notice games that were opened outside this program, back them up when they close")
-    p_pc.add_argument("--install", action="store_true", help="start it with Windows, and now")
-    p_pc.add_argument("--remove", action="store_true", help="do not start it with Windows any more, and stop it")
-    p_pc.add_argument("--status", action="store_true", help="is it running?")
-    p_pc.add_argument("--auto", action="store_true", help="how Windows starts it: no window, and only while the setting PcWatch is on")
+    p_pc = sub.add_parser("pcwatch", help="notice games that were opened outside this program, back them up when they close (PC and Deck)")
+    p_pc.add_argument("--install", action="store_true", help="start it with Windows / with the Deck, and now")
+    p_pc.add_argument("--remove", action="store_true", help="do not start it by itself any more, and stop it")
+    p_pc.add_argument("--status", action="store_true", help="is it running? On the Deck also: which games it cannot see")
+    p_pc.add_argument("--auto", action="store_true", help="how Windows (while the setting PcWatch is on) and the Deck's service start it: no window")
     p_pc.set_defaults(func=lambda a, c, p: run_module("pcwatch", c, p, a) or 0)
 
     p_sw = sub.add_parser("sendwaiting", help="send backups that never reached the NAS; on the Deck also by itself, with a timer")

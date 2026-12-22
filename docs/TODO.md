@@ -1,4 +1,4 @@
-# To do — Game Save Manager 15.8.1
+# To do — Game Save Manager 15.9.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -35,11 +35,11 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 320. [ ] **Switch records from before 15.0: one false "both changed" per game** (S).
 321. [ ] **Version history fills up with the same save** (S): `trim_versions` counts every `__Unify-` / PreRestore copy. Mario Kart 8 Deluxe: 20 versions, 5
        different saves; real older versions go first. Fix: no second copy of a content that is already kept.
-322. [ ] **Deck watcher** (M, about 150-180 lines and tests; after 311-313). `pcwatch.Watcher` with a `/proc` program list, one systemd --user service, backup and keep
+322. [~] 🤖 ✅ (15.9.0) **Deck watcher** (M, about 150-180 lines and tests; after 311-313). `pcwatch.Watcher` with a `/proc` program list, one systemd --user service, backup and keep
        in step after a program closed, no fetch in the first version, off until `--install`. First a read-only list of Deck games without a fitting program
        name. A Decky plugin (65) only later, to show `status --json`: it hangs on Steam's undocumented interface and Decky 4.0 (2026-12-16) is still settling.
 
-323. [ ] **PC watcher: a game whose `launch` was ended by Steam** (S, with 322). `session["ours"]` stays set when Steam's Exit game ends `launch` together
+323. [~] 🤖 ✅ (15.9.0) **PC watcher: a game whose `launch` was ended by Steam** (S, with 322). `session["ours"]` stays set when Steam's Exit game ends `launch` together
        with the game, so the watcher says "nothing to do" and nobody backs up. The Deck has `launch_was_killed` for this; the watcher should use it too.
 324. [ ] **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
        watcher. Now Steam shows the game as running until backup and upload are done (Lost Odyssey: 30 s; the limit for the upload is 25 s + 10 s).
