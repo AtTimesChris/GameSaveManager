@@ -43,7 +43,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        with the game, so the watcher says "nothing to do" and nobody backs up. The Deck has `launch_was_killed` for this; the watcher should use it too.
 324. [ ] **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
        watcher. Now Steam shows the game as running until backup and upload are done (Lost Odyssey: 30 s; the limit for the upload is 25 s + 10 s).
-325. [ ] **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
+325. [~] 🤖 ✅ (15.9.0) **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
        AlwaysLocal. Only when `saveread.judge` names one copy, both were read by an exact reader (never `guess`, never `unread`), and it is the same game
        (`odd`); else it asks as now. The other save stays in Versions, the log says why. Default stays Ask until the user has seen it.
 326. [~] 🤖 ✅ (15.9.0) **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
@@ -207,7 +207,7 @@ outside service or system change (AGENTS.md §2.2).
 29. [x] (14.7.3) **Compare two versions** (S): which files were added, changed or removed between them.
 30. [x] (14.7.3, `versions --extract`) **Restore a version into another folder** (S): look inside an old save without touching the real one.
 31. [ ] (14.7.3: export done; import open) **Export / import one game's save as a zip** (S): to share it or move it to another machine.
-32. [ ] **Warn about Steam Cloud double sync** (S): flag games where Steam Cloud also syncs the same folder.
+32. [~] 🤖 ✅ (15.9.0) **Warn about Steam Cloud double sync** (S): flag games where Steam Cloud also syncs the same folder.
 
 ### Friendlier and sturdier program
 33. [~] 🤖 ✍️ (already built: 14.8.7) **Check the Python version at start with a friendly message** (S), important for the Deck.
@@ -218,7 +218,7 @@ outside service or system change (AGENTS.md §2.2).
 38. [x] (14.7.2, command `bundle`) **Troubleshooting bundle** (S): one zip of recent logs, version and a sanitised config, with personal paths removed.
 39. [x] (14.7.3, `tests/` + `run_all.py`; the first GameSaveManager-Testing harness is not moved) **Put the automated tests in the repo** (M): the GameSaveManager-Testing harness + the 14.6.2 tests, so every
        change is checked the same way.
-40. [ ] **GitHub Actions checks** (S, approval): compile + tests on Windows and Linux for every push.
+40. [~] 🤖 ✅ (15.9.0: the suite on Windows and Linux, and the Deck's own parts on a real Linux with real services: `tests/deck_real.py`) **GitHub Actions checks** (S, approval): compile + tests on Windows and Linux for every push.
 41. [~] 🤖 ✍️ (repeat of 306) **Split savemanager.py into modules** (L): 7,100 lines (14.7.0) is hard to change safely; keep the `sm` interface.
 42. [x] (14.7.1 and 14.7.2: damaged zip / broken file refused, older package announced, changed files listed) **Safer upgrade** (S): show what changes, refuse a downgrade unless asked, check the zip before installing.
 
@@ -542,11 +542,11 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 ### Emulators
 179. [~] 🤖 ✍️ (already there: `switch` lists unnamed title IDs and names them; found 2026-12-13) **Switch titles with no name** (S): list title IDs that have saves but no SwitchTitles name, with the command
        to name them.
-180. [ ] **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
+180. [~] 🤖 ✅ (15.9.0) **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
 181. [ ] **PCSX2 Folder card vs file card** (M): warn when the PC and the Deck use different PCSX2 card types for the
        same game.
 182. [~] 🤖 ✍️ (repeat of 59) **Emulator update notice** (S): record the emulator's version at each backup and say so when it changes.
-183. [ ] **Dolphin region check** (S): warn when a GameCube save is under USA on one device and EUR on the other.
+183. [~] 🤖 ✅ (15.9.0) **Dolphin region check** (S): warn when a GameCube save is under USA on one device and EUR on the other.
 
 ### Devices and NAS
 184. [x] (14.8.8) **`devices` command** (S): each device, its version, when it last synced and when it last backed up.
@@ -882,7 +882,7 @@ holds only two `version.json` files and the user may delete it by hand.
 307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
 308. [ ] **One place for every State file name** (S): today each function builds its own path.
 309. [~] 🤖 ✍️ (not needed now: December's program log is 0.2 MB after three weeks with the watcher) **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
-310. [ ] **Find and fix moved games** (M, 2026-12-15): Steam shortcuts, Games.json sources and `StepGroups` whose folder is gone, matched to the new place and asked
+310. [~] 🤖 ✅ (15.9.0) **Find and fix moved games** (M, 2026-12-15): Steam shortcuts, Games.json sources and `StepGroups` whose folder is gone, matched to the new place and asked
        one by one. `quiver --fix` found 2 of 14 moved games and offered `profile` instead of `save` for Lost Odyssey; it never looks at `StepGroups`.
        `steamsetup --relink` only fixes the path of Game Save Manager itself. See also 257 and 288.
 
