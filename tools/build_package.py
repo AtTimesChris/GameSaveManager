@@ -2,8 +2,9 @@
 Builds GameSaveManager-v<version>.zip from the program files, the same way every time.
     python -B -I tools/build_package.py [--overlay Testing/<version>] [--out <folder>]
 Files come from the program folder (the folder above tools/); a file that also exists in --overlay is taken from
-there instead (the tested copy of a planned version). Before anything is written it checks that every program file
-the installer requires is present, every .py compiles, and the top entry of CHANGES.txt is this version.
+there instead (the tested copy of a planned version). Before anything is written it checks that every file of
+PROGRAM_FILES is present, the .sh files have Unix line endings, every .py compiles, and the top entry of CHANGES.txt
+is this version. A git worktree fails the first two: the guide and the two NAS scripts are not in git.
 The zip holds program files only: never Games.json, MyIDs.json, State, Logs or Backups.
 """
 import argparse, re, sys, zipfile
@@ -23,8 +24,13 @@ def main():
     pick = lambda name: overlay / name if overlay and (overlay / name).is_file() else root / name
     source = pick("savemanager.py").read_text(encoding="utf-8")
     version = re.search(r'__version__\s*=\s*"([^"]+)"', source).group(1)
-    files = [n for n in names(source, "PROGRAM_FILES") if pick(n).is_file()]
+    wanted = names(source, "PROGRAM_FILES")
+    files = [n for n in wanted if pick(n).is_file()]
     problems = [f"required file missing: {n}" for n in names(source, "REQUIRED_FILES") if n not in files]
+    problems += [f"program file missing: {n} (not in git? copy it from the program folder into {overlay or root})"      # TODO 328
+                 for n in wanted if n not in files and f"required file missing: {n}" not in problems]
+    problems += [f"{n} has Windows line endings, the Deck cannot run it: save it with Unix endings (LF)"
+                 for n in files if n.endswith(".sh") and b"\r" in pick(n).read_bytes()]
     private = ("games.json", "myids.json", "romm.json", "steammatches.json", "state", "logs", "backups")      # TODO 280: never your data
     problems += [f"{n} is your own data and never goes into a package" for n in files
                  if n.replace("\\", "/").split("/")[0].lower() in private or n.lower().endswith((".bak", ".log"))]

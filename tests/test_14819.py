@@ -41,10 +41,12 @@ versions = lambda title: sorted(v.name for v in (sm.game_dir(nas, "Switch - " + 
 
 report("1 version 14.8.19 or newer", sm.version_key(sm.__version__) >= sm.version_key("14.8.19"), sm.__version__)
 # 2 played in Lichii: every emulator carries on from there
+old_copies = {text(ra / "save.bin"), text(eden / A / "save.bin")}
 put(lichii / A, {"save.bin": "played in lichii"}, T + 1000)
 r = back(A)
 report("2a playing in one emulator brings the others in step", r == "backed_up" and text(ra / "save.bin") == text(eden / A / "save.bin") == "played in lichii", r)
-report("2b the old copies are kept", sum("Unify-" in v for v in versions(A)) == 2, versions(A))
+held = {(sm.game_dir(nas, "Switch - " + A) / "Versions" / v / "save.bin").read_text() for v in versions(A) if "Unify-" in v}
+report("2b the old copies are kept (15.9.0: two that are the same, once)", held == old_copies and sum("Unify-" in v for v in versions(A)) == len(old_copies), (versions(A), held, old_copies))
 report("2c ExtraData: not in the backup, not copied, not deleted, its date does not count", (lichii / A / "ExtraData0").is_file() and not (ra / "ExtraData0").exists()
        and not (eden / A / "ExtraData0").exists() and not (sm.game_dir(nas, "Switch - " + A) / "Current" / "ExtraData0").exists())
 put(ra, {"save.bin": "then in ryujinx"}, T + 2000); back(A)

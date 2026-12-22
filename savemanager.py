@@ -616,6 +616,11 @@ def location_path(location, platform):
     return None
 
 
+def location_label(location, number):
+    """The folder of one location in the backup."""
+    return safe_name(str(location.get("Type") or location.get("Name") or f"Location {number}"))
+
+
 def save_locations(game, settings, platform):
     """[(label, path)] for this device. Normal games: one unlabelled path. 'Locations' games: one per location."""
     locations = game.get("Locations")
@@ -627,8 +632,7 @@ def save_locations(game, settings, platform):
             value = location_path(location, platform)
 
             if value:
-                label = safe_name(str(location.get("Type") or location.get("Name") or f"Location {number}"))
-                found.append((label, expand_path(value, settings, platform)))
+                found.append((location_label(location, number), expand_path(value, settings, platform)))
 
         return found
 
@@ -669,6 +673,16 @@ class SaveSet:
                 result[f"{label}/{relative}" if label else relative] = file_path
 
         return result
+
+    def missing(self, game):
+        """15.9.0: the places of this game that are not on this device now (a card that is out, or no path for it): a backup made
+        here does not count them, and what the backup folder holds of them came from another device or another day."""
+        if not self.labelled:
+            return []
+
+        present = {label for label, path in self.locations if path.exists()}
+        return [label for number, place in enumerate(game.get("Locations") or [], start=1)
+                for label in [location_label(place, number)] if label not in present]
 
     def owns(self, key):
         """Backup files that belong to a location which exists right now (others are left alone)."""
@@ -1381,10 +1395,11 @@ def quick_same(file_a, file_b):
     return stat_a.st_size == stat_b.st_size and abs(stat_a.st_mtime - stat_b.st_mtime) <= 0.002
 
 
-def mirror_folder(src_dir, dst_dir):
+def mirror_folder(src_dir, dst_dir, leave=()):
     """
     Makes dst_dir identical to src_dir (like robocopy /MIR). Used by sync and the NAS push.
     Files are compared by size + modified time, so nothing is read over a slow network.
+    leave (15.9.0): folders directly in it that are not touched on either side (places of a game that this device does not have).
     """
     copied = 0
     removed = 0
@@ -1393,8 +1408,8 @@ def mirror_folder(src_dir, dst_dir):
         raise FileNotFoundError(f"{src_dir} is not there")
 
     UPLOAD["stage"] = "reading the file list on both sides"
-    src_files = list_files(src_dir, [], [])
-    dst_files = list_files(dst_dir, [], [])
+    src_files = not_in(list_files(src_dir, [], []), leave)
+    dst_files = not_in(list_files(dst_dir, [], []), leave)
     todo = []
 
     for relative, src in src_files.items():
@@ -1440,6 +1455,44 @@ PIN_FILE = "PINNED.txt"          # inside a version folder: never delete this ve
 
 def is_pinned(folder):
     return (Path(folder) / PIN_FILE).is_file()
+
+
+def kept_already(versions, files, game, settings):
+    """
+    15.9.0: a version that holds exactly these files and stays for a while yet, or None. The safety copies of the emulators and of each
+    restore were stored again and again with the same content, and pushed real older saves out. Only a version in the newer half of what is
+    kept, and well inside the days before thinning, counts: a copy that would be trimmed soon is no safety.
+    """
+    keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))
+    since = time.time() - (int(settings.get("VersionThinAfterDays", 30)) or 30) * 86400 / 2
+
+    try:
+        folders = [p for p in Path(versions).iterdir() if p.is_dir() and not p.name.endswith(".partial")]
+        folders.sort(key=version_time, reverse=True)
+
+        for folder in folders[:min(10, keep // 2)]:
+            if version_time(folder) >= since and same_files(files, {k: v for k, v in list_files(folder, [], []).items() if k != PIN_FILE}):
+                return folder
+    except OSError:
+        pass
+
+    return None
+
+
+def same_files(one, two):
+    """The same names with the same content. A big save (over 4 MB) is not read again: size and date of each file."""
+    if not one or set(one) != set(two):
+        return False
+
+    sizes = {name: path.stat().st_size for name, path in one.items()}
+
+    if any(two[name].stat().st_size != size for name, size in sizes.items()):
+        return False
+
+    if sum(sizes.values()) > 4 * 1024 * 1024:
+        return all(quick_same(path, two[name]) for name, path in one.items())
+
+    return all(file_hash(path) == file_hash(two[name]) for name, path in one.items())
 
 
 def is_safety_snapshot(folder):
@@ -1963,6 +2016,12 @@ def keep_shared_version(nas_game):
 
 
 OLDER_THAN_SHARED = "older than the shared copy"
+RESTORED_HERE = "restored here, and not chosen for the other devices yet"      # 15.9.0
+
+
+def waits_for_choice(why):
+    """Is this the reason of a save that is not sent before you choose, whatever its date?"""
+    return OLDER_THAN_SHARED in str(why) or RESTORED_HERE in str(why)
 
 
 def behind_shared(game_name, device_name, local_digest, remote_meta, fallback):
@@ -1976,7 +2035,7 @@ def behind_shared(game_name, device_name, local_digest, remote_meta, fallback):
     if entry.get("keep") == "mine":
         return False
 
-    if OLDER_THAN_SHARED in str(entry.get("why", "")):
+    if waits_for_choice(entry.get("why", "")):
         return True
 
     if not fallback or not local_digest or remote_meta.get("last_device") in (None, device_name):
@@ -1997,7 +2056,7 @@ def settle_one(game, config, platform, choose):
     name = game["Name"]
     entry = load_conflicts(device_name).get(name) or {}
 
-    if "laid out" not in str(entry.get("why", "")) and OLDER_THAN_SHARED not in str(entry.get("why", "")):
+    if "laid out" not in str(entry.get("why", "")) and not waits_for_choice(entry.get("why", "")):
         return pull_now(game, config, platform, choose)
 
     primary, _ = get_roots(settings, platform)
@@ -2076,7 +2135,12 @@ def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
     if not files or not known or (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine":
         return ""
 
-    if OLDER_THAN_SHARED in str((load_conflicts(device_name).get(game_name) or {}).get("why", "")):
+    known_why = str((load_conflicts(device_name).get(game_name) or {}).get("why", ""))
+
+    if RESTORED_HERE in known_why:
+        return f"was {RESTORED_HERE}"                       # 15.9.0
+
+    if OLDER_THAN_SHARED in known_why:
         return f"is {OLDER_THAN_SHARED}, or was started from an older one, and waits for your choice"      # 14.8.20
 
     if another_games_save(game_name, files, known):
@@ -2235,8 +2299,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         if not dry_run:
             digest = folder_digest(source_files)
 
-            if halfway or meta.get("seeded"):               # 15.9.0: it stopped between the last file and its record
-                write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest))
+            # 15.9.0: it stopped between the last file and its record; or a place that was missing is back and holds what the backup has
+            if halfway or meta.get("seeded") or (meta.get("not_counted") and meta.get("digest") != digest and nas_copy_complete(game_folder, {})):
+                write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)))
                 (game_folder / PUSH_MARKER).unlink(missing_ok=True)
             elif meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
                 write_json_atomic(game_folder / "meta.json", dict(meta, digest=digest))     # 15.7.0: the same save, today's fingerprint
@@ -2380,7 +2445,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     # 3. meta.json + Save Information.txt
     digest = digest_of(held)
-    write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest))
+    write_json_atomic(game_folder / "meta.json", backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)))
     marker.unlink(missing_ok=True)                         # the backup is complete: other devices may use it
 
     if not is_fallback:
@@ -2399,10 +2464,17 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     return "backed_up"
 
 
-def backup_record(name, device_name, platform, source, source_files, digest):
-    """What goes into meta.json next to Current."""
+def not_in(files, folders):
+    """These files without the ones in these top folders."""
+    return {name: path for name, path in files.items() if "/" not in name or name.split("/", 1)[0] not in folders} if folders else files
+
+
+def backup_record(name, device_name, platform, source, source_files, digest, not_counted):
+    """What goes into meta.json next to Current. not_counted (15.9.0): the folders in Current that the fingerprint leaves out, because
+    this device does not have that place of the save. Versions before 15.9.0 do not know it and go on calling such a copy "cut off"."""
     newest = max(p.stat().st_mtime for p in source_files.values())
     return {
+        **({"not_counted": not_counted} if not_counted else {}),
         "game": name,
         "last_device": device_name,
         "platform": platform,
@@ -2837,7 +2909,13 @@ def apply_restore(game, settings, platform, device_name, save_set,
     except (OSError, KeyError, ValueError, TypeError):
         pass
 
-    if dest_files and active_root:
+    known = kept_already(game_dir(active_root, game["Name"]) / "Versions", dest_files, game, settings) if dest_files and active_root else None
+
+    if known:                                               # 15.9.0: UNDO finds it through this note
+        note_undo(device_name, game["Name"], known)
+        print(f"The save from before is kept already: {known}")
+        flog.info("Pre-restore snapshot: the same save is in %s", known)
+    elif dest_files and active_root:
         snap = (game_dir(active_root, game["Name"]) / "Versions"
                 / make_stamp(safe_name(device_name) + "__PreRestore"))
 
@@ -2850,6 +2928,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
 
+        note_undo(device_name, game["Name"], None)
         print(f"Pre-restore snapshot saved: {snap}")
         flog.info("Pre-restore snapshot: %s", snap)
     elif dest_files:
@@ -2941,10 +3020,43 @@ def pin_version_menu(game, config, platform):
     return 0
 
 
+def undo_file(device_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-undo.json"
+
+
+def read_undo(device_name, name):
+    """15.9.0: (version folder, when) that the last restore of this game noted instead of storing the same save again, or None."""
+    try:
+        entry = json.loads(undo_file(device_name).read_text(encoding="utf-8"))[name]
+        return Path(entry["folder"]), datetime.fromisoformat(entry["when"]).timestamp()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def note_undo(device_name, name, folder):
+    try:
+        data = json.loads(undo_file(device_name).read_text(encoding="utf-8"))
+        data = data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        data = {}
+
+    if folder is None and name not in data:
+        return
+
+    data.pop(name, None)
+
+    if folder is not None:
+        data[name] = {"folder": str(folder), "when": datetime.now().isoformat(timespec="seconds")}
+
+    write_json_atomic(undo_file(device_name), data)
+
+
 def find_last_prerestore(game, settings, platform, device_name):
-    """The newest '<date>__<this device>__PreRestore' snapshot of a game (NAS first, then local), or None."""
+    """The save this device had before its last restore: the newest '<date>__<this device>__PreRestore' snapshot of a game (NAS first,
+    then local), or the version that held the same save already (read_undo); None when there is none, or it is gone."""
     tag = f"__{safe_name(device_name)}__PreRestore"
     best = None
+    noted = read_undo(device_name, game["Name"])
 
     for root in get_roots(settings, platform):
         versions = game_dir(root, game["Name"]) / "Versions" if root else None
@@ -2955,6 +3067,9 @@ def find_last_prerestore(game, settings, platform, device_name):
         for folder in versions.iterdir():
             if folder.is_dir() and folder.name.endswith(tag) and (best is None or version_time(folder) > version_time(best)):
                 best = folder
+
+    if noted and (best is None or version_time(best) <= noted[1]):
+        return noted[0] if noted[0].is_dir() else None      # gone: an older snapshot would be the wrong save
 
     return best
 
@@ -2980,10 +3095,11 @@ def undo_last_restore(game, config, platform, confirm=None):
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    restore_files = list_files(snapshot, [], [])
+    restore_files = {k: v for k, v in list_files(snapshot, [], []).items() if k != PIN_FILE}
     current_files = save_set.files(include, exclude)
     changes = describe_restore(restore_files, current_files)
-    when = format_time(version_time(snapshot))
+    noted = read_undo(device_name, game["Name"])
+    when = format_time(noted[1] if noted and noted[0] == snapshot else version_time(snapshot))
     print(f"\nUndo: put back the save {game['Name']} had on {device_name} before {when}.")
     print(f"  {len(restore_files)} file(s) from {snapshot.name}; your current save is kept as a new Pre-restore snapshot.")
 
@@ -3115,19 +3231,54 @@ def cmd_restore(args, config, platform):
     if copied is None:
         return 1
 
-    # Tell the sync logic we have deliberately chosen: the next backup may replace Current.
-    active_root, _ = choose_backup_root(settings, platform)
-
-    if active_root:
-        digest = read_meta(game_dir(active_root, game["Name"])).get("digest")
-
-        if digest:
-            set_base(device_name, game["Name"], digest)
-
     print(f"\nRestore complete: {copied} file(s) copied"
           + (f", {len(removes)} removed" if remove_extra else "") + ".")
-    print("Your next backup will see this as a change and keep the old Current as a version.")
+    choose_after_restore(game, settings, platform, device_name)
     return 0
+
+
+def choose_after_restore(game, settings, platform, device_name):
+    """
+    15.9.0: a restored save is this device's save now, but is it meant for the other devices too? It was left open: the next backup sent
+    it or called it "older than the shared copy", depending on the dates. Asked once; without a yes it waits in NEEDS YOU.
+    """
+    name = game["Name"]
+    primary, _ = get_roots(settings, platform)
+
+    if not primary and not holiday_mode(settings, platform):
+        print("The save it replaced is kept in Versions.")
+        return
+
+    if primary and reachable(primary):
+        try:
+            state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+        except OSError:
+            state, details = "unknown", {}
+
+        if state == "uptodate":
+            set_base(device_name, name, details["remote_digest"])
+            note_conflict(device_name, name, None)
+            print("This is the save that is on the NAS: your other devices have or get the same one.")
+            return
+
+        if state == "nocloud":
+            print("The NAS has no save of this game yet: the next backup or Sync all sends this one.")
+            return
+
+        if details.get("remote_digest"):                    # you know this shared copy; a newer one that comes later is asked about
+            set_base(device_name, name, details["remote_digest"])
+
+        print("The NAS holds another save of this game. Your other devices use that one.")
+    else:
+        print("The NAS cannot be asked now, so your other devices know nothing of this restore yet.")
+
+    if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y":
+        keep_this_save(game, settings, platform, device_name)
+        print("Noted: the next backup or Sync all sends it to the NAS (the save that is there now goes to Versions). If another device\n"
+              "saves before that, you are asked again.")
+    else:
+        note_conflict(device_name, name, RESTORED_HERE)
+        print("It stays on this device only and is not sent: it waits for your choice in NEEDS YOU / Sync all.")
 
 
 # ----------------------------------------------------------------------
@@ -3268,11 +3419,11 @@ def cmd_backup(args, config, platform):
     return 1 if failed else 0
 
 
-def copy_missing(src_dir, dst_dir):
-    """Copies files that do not exist on the other side yet. Never deletes or overwrites."""
+def copy_missing(src_dir, dst_dir, leave=()):
+    """Copies files that do not exist on the other side yet. Never deletes or overwrites. leave: as in mirror_folder."""
     copied = 0
 
-    for relative, src in list_files(src_dir, [], []).items():
+    for relative, src in not_in(list_files(src_dir, [], []), leave).items():
         target = Path(dst_dir) / relative
 
         if not target.exists():
@@ -3282,10 +3433,10 @@ def copy_missing(src_dir, dst_dir):
     return copied
 
 
-def copy_game_data(local_game, main_game):
+def copy_game_data(local_game, main_game, leave=()):
     """Current + Versions + meta + info only (NOT this device's shortcut / launcher files)."""
     if (local_game / "Current").exists():
-        copy_missing(local_game / "Current", main_game / "Current")
+        copy_missing(local_game / "Current", main_game / "Current", leave)
 
     main_game.mkdir(parents=True, exist_ok=True)
 
@@ -3504,7 +3655,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     if cut_off:
         replace_unfinished(local_game, nas_game, cut_off)
     else:
-        mirror_folder(local_game / "Current", nas_game / "Current")
+        mirror_folder(local_game / "Current", nas_game / "Current", read_meta(local_game).get("not_counted") if has_nas else ())
 
     for extra in ("Save Information.txt", "meta.json"):          # meta.json last
         if (local_game / extra).exists():
@@ -3597,8 +3748,8 @@ def sync_game_folder(local_game, primary, device_name):
 
         try:
             keep_shared_version(main_game)
-            mirror_folder(local_game / "Current", main_game / "Current")
-            copy_game_data(local_game, main_game)
+            mirror_folder(local_game / "Current", main_game / "Current", own.get("not_counted"))
+            copy_game_data(local_game, main_game, own.get("not_counted"))
         finally:
             marker.unlink(missing_ok=True)
 
@@ -3964,7 +4115,7 @@ def pre_launch_check(game, settings, platform, device_name):
         log.warning("The game has already started - not copying the cloud save in now (nothing was changed).")
         return True
 
-    changes = describe_restore(remote_files, local_files)
+    changes = describe_fetch(remote_files, local_files, current)
     copied = apply_restore(game, settings, platform, device_name, save_set,
                            remote_files, local_files, changes, True)
 
@@ -6418,12 +6569,13 @@ def nas_copy_complete(game_folder, remote_files):
     into a game save. False means an upload was cut off or the files were changed by hand: do not pull it.
     Old folders without a digest are trusted as before.
     """
-    expected = read_meta(game_folder).get("digest")
+    meta = read_meta(game_folder)
+    expected, leave = meta.get("digest"), meta.get("not_counted") or ()      # 15.9.0: a place the writing device does not have
 
     if not expected:
         return not (Path(game_folder) / PUSH_MARKER).exists()                             # 15.9.0: a first upload that was cut off
 
-    if remote_files and folder_digest(remote_files) == expected:
+    if remote_files and folder_digest(not_in(remote_files, leave)) == expected:
         return True
 
     everything = list_files(Path(game_folder) / "Current", [], [])     # the writing device may use other Include rules
@@ -6431,8 +6583,18 @@ def nas_copy_complete(game_folder, remote_files):
     if not everything:
         return False
 
-    found = folder_digest(everything)
+    found = folder_digest(not_in(everything, leave))
     return found == expected or found == record_digest(game_folder, expected)              # 15.7.0
+
+
+def describe_fetch(restore_files, local_files, current):
+    """
+    15.9.0: describe_restore for a shared copy (`current` = its Current folder). A place the writing device does not have is not part of
+    the save it sent: what is here of it is never removed because of that, and only replaced by something newer.
+    """
+    changes, leave = describe_restore(restore_files, local_files), read_meta(Path(current).parent).get("not_counted")
+    kept = lambda c: leave and not not_in({c["file"]: 0}, leave) and c["action"] != "ADD" and c["note"] != "backup is NEWER"
+    return [c for c in changes if not kept(c)]
 
 
 def do_pull(game, settings, platform, device_name, details):
@@ -6441,7 +6603,7 @@ def do_pull(game, settings, platform, device_name, details):
                     "Your save is unchanged; the next backup from the other device repairs the NAS copy.", game["Name"])
         return False
 
-    changes = describe_restore(details["remote_files"], details["local_files"])
+    changes = describe_fetch(details["remote_files"], details["local_files"], details["current"])
     copied = apply_restore(game, settings, platform, device_name, details["save_set"],
                            details["remote_files"], details["local_files"], changes, True)
 
@@ -8688,7 +8850,7 @@ def cmd_drill(args, config, platform):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
 
-            ok = folder_digest(list_files(Path(temp), [], [])) == meta["digest"]
+            ok = folder_digest(not_in(list_files(Path(temp), [], []), meta.get("not_counted"))) == meta["digest"]
 
         failed += 0 if ok else 1
         print(f"  {'PASS' if ok else 'FAIL'}  {folder.name}: {len(files)} file(s), {human_size(size)}"
@@ -9879,7 +10041,8 @@ def restore_version(game, version_path, config, platform):
     if not restore_files:
         return "That version holds no files - nothing was changed."
 
-    changes = describe_restore(restore_files, current_files)
+    changes = (describe_fetch(restore_files, current_files, version_path) if Path(version_path).name == "Current" else      # 15.9.0
+               describe_restore(restore_files, current_files))
     copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True)
     plog.info("BIGMENU  restored %s from %s: %s", game["Name"], Path(version_path).name, copied)
     return ("Nothing was changed." if copied is None else
@@ -11729,12 +11892,16 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
                             game["Name"], label)
                 continue
 
-            if target_files:
+            versions = game_dir(backup_root, game["Name"]) / "Versions" if backup_root else None
+
+            if target_files and versions and kept_already(versions, target_files, game, settings):
+                pass                                        # 15.9.0: this very save is in Versions
+            elif target_files:
                 if backup_root is None:
                     log.warning("%s: no backup folder for a safety copy - %s's copy was left alone.", game["Name"], label)
                     continue
 
-                snapshot = game_dir(backup_root, game["Name"]) / "Versions" / make_stamp(
+                snapshot = versions / make_stamp(
                     f"{safe_name(device_name)}__Unify-{label}")
 
                 for relative, path in target_files.items():

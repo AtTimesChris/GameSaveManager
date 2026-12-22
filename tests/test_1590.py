@@ -10,7 +10,14 @@
 18-20 Two different saves found by plain Sync (also the Deck's timer) must wait in NEEDS YOU, also for a game never synced here, and only
       when the save itself differs; choosing must settle it.
 21-24 Switch records from before 15.0 counted the emulator's own files: an untouched save looked changed ("both changed", once per game).
-25-26 Games.json: a save place that the other device removed is named on the screen and in the log; the merge itself goes on."""
+25-26 Games.json: a save place that the other device removed is named on the screen and in the log; the merge itself goes on.
+27-31 A game with two save places, one of them not on this device (card out, no path): the copy it sends was called "cut off" and never
+      fetched. The record names the place it does not count; nothing of that place is overwritten, removed or replaced by something older.
+32-36 The same content is not stored in Versions again and again, but only when the copy that is there stays for a while; UNDO must still
+      put back the right save, or none, never an older one.
+37-38 The package: every program file must be there, and the .sh files must have Unix line endings.
+39-43 After a restore one question: also for the other devices? Yes sends it whatever its date, no waits in NEEDS YOU, and with a
+      controller B is no."""
 import argparse, contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -291,4 +298,100 @@ def twenty6():
     out, logged, here, there = shared(change_here=lambda g: g[1]["Locations"][0].pop("CardSource")); same = shared(lambda g: g[0].update(Source="D:/y")); gone = shared(lambda g: g.pop(0))
     return "Two: Locations > Card > CardSource" in out and "NAS" in out and "save place" not in same[0] + gone[0] and not same[1], (out, same[0], gone[0])
 check("26 one inside Locations and one removed here too; a changed path or a removed game is no such message", twenty6)
+# ---------------------------------------------------------------- 327: one of two places is missing
+def places(dev, g, a=None, b=None): save(dev, g, {**({f"A/{k}": v for k, v in (a or {}).items()}), **({f"B/{k}": v for k, v in (b or {}).items()})})
+def card_out(g): shutil.rmtree(w / "saveDeck" / g / "B")
+def in_step(g): places("PC", g, {"s": "1"}, {"t": "1"}); played("PC", g); places("Deck", g, {"s": "1"}, {"t": "1"}); syncall("Deck"); played("Deck", g)
+G2, G3 = "Two places", "Two again"
+def twenty7():
+    in_step(G2); places("Deck", G2, {"s": "2"}); played("Deck", G2); note = meta(folder(nas, G2)); state = analyzed("PC", G2); syncall("PC")
+    return note.get("not_counted") == ["State"] and state == "pull" and live("PC", G2) == {"A/s": "2", "B/t": "1"} and cur(G2) == {"Save/s": "2", "State/t": "1"}, (note, state, live("PC", G2), cur(G2))
+check("27 a copy sent while one place was missing is whole, and fetched; the missing place is noted", twenty7)
+def twenty8():
+    calm = analyzed("PC", G2); (w / "savePC" / G2 / "B" / "t").write_text("2, played on the PC"); played("PC", G2); one = cur(G2)
+    (w / "saveDeck" / G2 / "A" / "s").write_text("3"); deck.set_base("Deck", G2, meta(folder(nas, G2))["digest"]); played("Deck", G2, False); later("Deck", G2, 3600); hush(deck.push_to_nas, G2, local("Deck", G2), folder(nas, G2), "Deck")
+    return calm == "uptodate" and one.get("State/t") == "2, played on the PC" and cur(G2) == {"Save/s": "3", "State/t": "2, played on the PC"}, (calm, one, cur(G2))
+check("28 the old files this device still has of the missing place never replace the newer ones on the NAS", twenty8)
+def twenty9():
+    (w / "savePC" / G2 / "B" / "t").write_text("3, newer than the NAS"); pc.note_conflict("PC", G2, "changed on both devices"); said = settle("PC", G2, "nas")
+    return live("PC", G2) == {"A/s": "3", "B/t": "3, newer than the NAS"}, (said, live("PC", G2))
+check("29 choosing that device's save takes its part only: the newer other place here stays", twenty9)
+def thirty():
+    in_step(G3); card_out(G3); (w / "saveDeck" / G3 / "A" / "s").write_text("2"); played("Deck", G3); f = folder(nas, G3); shutil.rmtree(f / "Current" / "State"); syncall("PC")
+    kept_here = live("PC", G3) == {"A/s": "2", "B/t": "1"}; (f / "Current" / "Save" / "s").write_text("damaged"); return kept_here and not pc.nas_copy_complete(f, {}), live("PC", G3)
+check("30 the missing place is not removed on the other device, and a copy that is really damaged is still refused", thirty)
+def thirty1():
+    f = w / "direct"; f.mkdir(exist_ok=True); g = games[G3]; places("Deck", G3, {"s": "5"}, {"t": "5"}); go = lambda: hush(deck.backup_one_game, g, st, plat, f, "Deck", False, True)[0]; go(); card_out(G3); (w / "saveDeck" / G3 / "A" / "s").write_text("6"); go()
+    part = meta(deck.game_dir(f, G3)); (w / "saveDeck" / G3 / "B").mkdir(); (w / "saveDeck" / G3 / "B" / "t").write_text("5"); go(); full = meta(deck.game_dir(f, G3))
+    return part.get("not_counted") == ["State"] and "not_counted" not in full and full["digest"] == deck.folder_digest(deck.list_files(deck.game_dir(f, G3) / "Current", [], [])), (part, full)
+check("31 the place is back: the record counts it again", thirty1)
+# ---------------------------------------------------------------- 321: the same content again and again
+def restore(g, version, dev="Deck", c=None): return hush(D[dev][0].restore_version, D[dev][4][g], version, c or D[dev][2], D[dev][1])[0]
+def thirty2():
+    save("Deck", "Quebec", {"s": "good"}); played("Deck", "Quebec"); aside = w / "aside"; aside.mkdir(); (aside / "s").write_text("older"); good = w / "good"; good.mkdir(); (good / "s").write_text("good")
+    for _ in range(4): restore("Quebec", aside); restore("Quebec", good)
+    have = [json.dumps(v, sort_keys=True) for v in kept(folder(nas, "Quebec"))]; restore("Quebec", aside); hush(deck.undo_last_restore, games["Quebec"], conf, plat, lambda t: True)
+    return len(have) == len(set(have)) and live("Deck", "Quebec") == {"s": "good"}, (have, live("Deck", "Quebec"))
+check("32 restoring to and fro stores each save once in Versions, and UNDO still finds the right one", thirty2)
+def thirty3():
+    a, b = w / "saveDeck" / "Romeo", w / "saveDeck" / "Romeo other"; g = dict(games["Romeo"], SwitchCopies=[{"path": fwd(b), "emulator": "B"}]); save("Deck", "Romeo", {"s": "newest"}); counts = []
+    for turn in range(5): b.mkdir(exist_ok=True); (b / "s").write_text("an old copy"); os.utime(b / "s", (1_700_000_000 + turn, ) * 2); hush(deck.keep_copies_in_step, g, st, plat, "Deck", nas); counts.append((b / "s").read_text())
+    vs = kept(folder(nas, "Romeo")); return counts == ["newest"] * 5 and vs == [{"s": "an old copy"}], (counts, vs)
+check("33 another emulator that brings the same old copy back each time: kept once", thirty3)
+def thirty4():
+    g = dict(games["Sierra"], VersionCount=4); v = folder(nas, "Sierra") / "Versions"
+    for n, text in enumerate(["old", "x1", "x2", "x3"]): f = v / f"2026-12-2{n}__10-00-00__PC"; f.mkdir(parents=True); (f / "s").write_text(text)
+    save("Deck", "Sierra", {"s": "old"}); aside = w / "aside"; hush(deck.restore_version, g, aside, conf, plat); same = [x for x in kept(folder(nas, "Sierra")) if x == {"s": "old"}]
+    return len(same) == 2, kept(folder(nas, "Sierra"))
+check("34 the same save, but in a version that is trimmed soon: stored again, so that it stays", thirty4)
+def thirty5():
+    one = deck.read_undo("Deck", "Quebec"); save("Deck", "Quebec", {"s": "good"}); restore("Quebec", w / "aside"); noted = deck.read_undo("Deck", "Quebec"); shutil.rmtree(noted[0]); said = hush(deck.undo_last_restore, games["Quebec"], conf, plat, lambda t: True)
+    return noted and said[0] == 1 and live("Deck", "Quebec") == {"s": "older"}, (noted, said)
+check("35 the version UNDO needs is gone: it says so and does not take an older one", thirty5)
+def thirty6():
+    save("Deck", "Tango", {"s": "mine"}); played("Deck", "Tango"); restore("Tango", w / "aside"); snap = deck.find_last_prerestore(games["Tango"], st, plat, "Deck"); (snap / "PINNED.txt").write_text("label"); save("Deck", "Tango", {"s": "mine"}); restore("Tango", w / "aside"); hush(deck.undo_last_restore, games["Tango"], conf, plat, lambda t: True)
+    return live("Deck", "Tango") == {"s": "mine"} and (snap / "PINNED.txt").exists(), live("Deck", "Tango")
+check("36 a pinned version serves too, stays pinned, and its label never gets into the save", thirty6)
+# ---------------------------------------------------------------- 328: the package
+def build(**change):
+    r = w / "build"; shutil.rmtree(r, ignore_errors=True); (r / "tools").mkdir(parents=True); shutil.copy2(Path(__file__).resolve().parent.parent / "tools" / "build_package.py", r / "tools")
+    for n, t in {"savemanager.py": '__version__ = "9.0"\nPROGRAM_FILES = ["savemanager.py", "Guide.txt", "Nas.sh", "CHANGES.txt"]\nREQUIRED_FILES = ["savemanager.py"]\n', "Guide.txt": "x", "Nas.sh": "#!/bin/sh\n", "CHANGES.txt": "9.0\n", **change}.items():
+        if t is not None: (r / n).write_bytes(t.encode())
+    run = subprocess.run([sys.executable, "-B", "-I", str(r / "tools" / "build_package.py")], capture_output=True, text=True, timeout=60); return run.returncode, run.stdout + run.stderr, (r / "GameSaveManager-v9.0.zip").exists()
+def thirty7(): a, b = build(**{"Guide.txt": None}), build(); return a[0] == 1 and "Guide.txt" in a[1] and not a[2] and b[0] == 0 and b[2], (a, b)
+check("37 a package without one of the program files is not built", thirty7)
+def thirty8(): a = build(**{"Nas.sh": "#!/bin/sh\r\n"}); return a[0] == 1 and "Nas.sh" in a[1] and "line endings" in a[1] and not a[2], a
+check("38 nor one with a .sh file that has Windows line endings", thirty8)
+# ---------------------------------------------------------------- 329: the question after a restore
+def ask_restore(g, answer, pick="first", online=True):      # restores the save "first" with the normal menu's questions
+    asked = []
+    def ask(prompt):
+        asked.append(prompt)
+        if "restore point" in prompt:
+            root = nas if online else w / "localDeck"; points = deck.collect_restore_points(games[g], [("Main", nas), ("Local", w / "localDeck")] if online else [("Local", w / "localDeck")])
+            return str(1 + next(n for n, p in enumerate(points) if rd(Path(p["path"])) == {"s": pick}))
+        return "YES" if "Type YES" in prompt else answer if "other devices" in prompt else ""
+    with swapped(deck, ask=ask), contextlib.nullcontext() if online else without_nas("Deck"): out = hush(deck.cmd_restore, argparse.Namespace(game=g), conf, plat)[1]
+    return out, [p for p in asked if "other devices" in p]
+def two_backups(g): save("Deck", g, {"s": "first"}); played("Deck", g); save("Deck", g, {"s": "second"}); played("Deck", g); save("PC", g, {"s": "second"}); syncall("PC"); save("PC", g, {"s": "third"}); played("PC", g); syncall("Deck")
+def thirty9():
+    two_backups("Uniform"); out, asked = ask_restore("Uniform", "y"); early = cur("Uniform"); sync("Deck"); syncall("Deck"); syncall("PC")
+    return len(asked) == 1 and early == {"s": "third"} and cur("Uniform") == live("PC", "Uniform") == live("Deck", "Uniform") == {"s": "first"} and {"s": "third"} in kept(folder(nas, "Uniform")) and "Uniform" not in deck.load_conflicts("Deck"), (asked, cur("Uniform"), live("PC", "Uniform"))
+check("39 yes: the restored save goes to the NAS and the other device, the one that was there to Versions", thirty9)
+def forty():
+    two_backups("Victor"); out, asked = ask_restore("Victor", ""); later("Deck", "Victor", 3600); sync("Deck"); syncall("Deck"); played("Deck", "Victor"); syncall("PC"); waits = "Victor" in deck.waiting_conflicts("Deck"); stay = cur("Victor") == live("PC", "Victor") == {"s": "third"} and live("Deck", "Victor") == {"s": "first"}
+    said = settle("Deck", "Victor", "mine"); sync("Deck"); syncall("PC"); return len(asked) == 1 and "NEEDS YOU" in out and waits and stay and said[1] == 1 and live("PC", "Victor") == {"s": "first"}, (asked, waits, stay, said, cur("Victor"))
+check("40 no: it is not sent by anything, waits in NEEDS YOU, and can still be chosen there", forty)
+def forty1():
+    two_backups("Whiskey"); save("Deck", "Whiskey", {"s": "something"}); out, asked = ask_restore("Whiskey", "y", "third"); return not asked and "that is on the NAS" in out and "next backup will see" not in out and "Whiskey" not in deck.load_conflicts("Deck"), (out[-300:], asked)
+check("41 the save that is on the NAS was restored: nothing to ask, and nothing untrue is said", forty1)
+def forty2():
+    two_backups("Xray"); base = deck.get_base("Deck", "Xray"); out, asked = ask_restore("Xray", "y", "first", False) if {"s": "first"} in kept(local("Deck", "Xray")) else ("no such version", []); same = deck.get_base("Deck", "Xray") == base; sync("Deck")
+    return len(asked) == 1 and same and cur("Xray") == {"s": "first"}, (out[-200:], asked, same, cur("Xray"))
+check("42 the NAS is away: asked as well, what was last in step is not forgotten, and yes is carried out later", forty2)
+def forty3():
+    text = "Restore complete: 1 file(s) copied.\nThe NAS holds another save of this game. Your other devices use that one.\n"; prompt = "Use the save you restored on your other devices too? [y/N]: "
+    q = deck.read_question(prompt, text); answers = [deck.big_ask(prompt, text, lambda k=iter(keys): next(k, "back"), "RESTORE") for keys in (["back"], ["select"], ["up", "select"])]
+    return [o[1] for o in q["options"]] == ["YES", "NO"] and answers == ["n", "n", "y"], (q["options"], answers)
+check("43 with a controller: YES and NO as lines, it stands on NO, and B is no", lambda: hush(forty3)[0])
 print("\n".join(res))
