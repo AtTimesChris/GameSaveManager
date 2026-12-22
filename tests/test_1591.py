@@ -9,7 +9,12 @@ that looks further and hides a loss, so most checks here are about NOT deciding.
 17-32 Two made-up devices and one made-up NAS: Sync all, its preview and the check before a game. The further save wins although it is OLDER by date,
       the other save is in Versions before anything is replaced, screen and log say which one won and why. When it cannot decide it asks exactly
       as Ask does, with one line more. Ask, AutoNewest and AlwaysLocal work as before.
-33-34 How long reading a 20 MB save takes, and that each file is read once: the start of a game must not get noticeably slower.
+33-34 How long reading a 20 MB save takes, and that no file is read more than once for its progress and once for its fingerprint (before a game that
+      one is known already): the start of a game must not get noticeably slower.
+35-41 Found by attacking the above (each went wrong before): a further save that was cut off or wiped by a crash replaced a good one; a few seconds
+      more were called further, "20:00 h against 20:00 h"; in A Link to the Past a new game (3 hearts, or another name) and a bow, sword or bottle
+      that only the other save has were not seen; "against nothing" was said of what could not be read; a slot that this device's rules leave out
+      disappeared from the NAS without a question.
 Everything is made up; no real save, no real NAS."""
 import argparse, contextlib, io, json, os, re, shutil, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +41,7 @@ if patch.is_file():
 
 tick = [0]
 def stamp(author): tick[0] += 1; return time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(time.time() - 9000 + tick[0])) + "__" + author
-NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa"]
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec"]
 for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
     d = w / dev; shutil.copytree(master, d); (w / f"local{dev}").mkdir()
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "ConflictPolicy": "Furthest", "BackupRoots": {plat: fwd(nas)},
@@ -239,6 +244,28 @@ policy("Ask"); conflict("November", pc, deck, newer="PC"); out = turn("November"
 policy("Furthest", "Oscar"); conflict("Oscar", pc, deck, newer="Deck"); turn("Oscar")
 report("32 AutoNewest goes by the date, AlwaysLocal keeps, Ask waits, as before; and Furthest for one game alone works", (one, two, three, live("Deck", "Oscar") == pc) == (True,) * 4, (one, two, three))
 
+# ---------------------------------------------------------------- found by attacking it
+rest = bytes(range(1, 251)) * 800; full, less = table(20 * H, 24, rest), table(18 * H, 24, rest)
+got = [both("zelda", zelda(full[:60000]), zelda(less)), both("zelda", zelda(full[:60000] + bytes(len(full) - 60000)), zelda(less)), both("lttp", {"game.srm": lttp((3, 7, 80, 3))["game.srm"][:0x500]}, lttp((1, 7, 72, 3))),
+       both("dread", more(dread((9000, 299)), {"profile0/samus.bmssv": b""}), more(dread((7200, 199)), {"profile0/samus.bmssv": rest})), both("dread", more(dread((9000, 299)), {"profile0/samus.bmssv": bytes(900)}), more(dread((7200, 199)), {"profile0/samus.bmssv": rest[:900]}))]
+fine = [both("zelda", zelda(full), zelda(less[:60000])), both("dread", more(dread((9000, 299)), {"profile0/samus.bmssv": rest[:900]}), more(dread((7200, 199)), {"profile0/samus.bmssv": rest}))]
+report("35 further, but cut off or wiped by a crash while the game saved: asked; the other way round, or another file that is only smaller: decided", [g[0] for g in got] == [None] * 5 and all("may be damaged" in g[1] for g in got) and [g[0] for g in fine] == ["mine"] * 2, (got, fine))
+got = [both("zelda", zelda(20 * H + 50), zelda(20 * H + 10)), both("dread", dread((9001, 99)), dread((9000, 99))), both("zelda", zelda(20 * H + 50, 6 * H), zelda(20 * H + 10, 5 * H))]
+report("36 a few seconds more is not further: never '20:00 h against 20:00 h'", [g[0] for g in got] == [None] * 3 and all("reads the same" in g[1] for g in got), got)
+part = lambda at, value, base=(1, 7, 72, 3): lttp_part(*base)[:at] + value + lttp_part(*base)[at + len(value):]
+got = [both("lttp", lttp((0, 7, 48, 2)), lttp((0, 0, 24, 0))), both("lttp", lttp(part(0x3d9, b"A\0B\0", (3, 7, 80, 3))), lttp(part(0x3d9, b"C\0D\0")))]
+report("37 A Link to the Past has no play time: a slot with the 3 hearts of a new game, or with another player's name, is asked about", [g[0] for g in got] == [None] * 2 and "a new game may have been started" in got[0][1] and "name" in got[1][1], got)
+got = [both("lttp", lttp((3, 7, 80, 3, 0x343)), lttp((1, 7, 72, 3)))] + [both("lttp", lttp((3, 7, 80, 3)), lttp(part(at, value))) for at, value in ((0x341, b"\2"), (0x344, b"\2"), (0x34c, b"\3"), (0x359, b"\4"), (0x35a, b"\3"), (0x35d, b"\2"), (0x37b, b"\1"))] + [both("lttp", lttp((3, 7, 72, 3)), lttp(part(0x36b, b"\3")))]
+used = [both("lttp", lttp(part(0x340, b"\1", (3, 7, 80, 3))), lttp(part(0x340, b"\2"))), both("lttp", lttp((3, 7, 80, 3)), lttp(part(0x36b, b"\3"))), both("lttp", lttp(part(0x35c, b"\2", (3, 7, 80, 3))), lttp(part(0x35c, b"\6")))]
+report("38 ... and so is a bow, boomerang, powder, flute, sword, shield, bottle, magic or piece of heart that only the other save has; arrows shot, a bottle emptied or pieces that became a heart are no loss", [g[0] for g in got] == [None] * 9 and [g[0] for g in used] == ["mine"] * 3, (got, used))
+got = [both("dread", dread((9000, 99)), dread((7200, 6000))), both("zelda", zelda(20 * H), zelda((18 * H, 200)))]
+report("39 what cannot be read in the other save is said so, never 'against nothing'", [g[0] for g in got] == [None] * 2 and all("cannot be read on" in g[1] for g in got), got)
+policy("Furthest"); conflict("Alpha", zelda(full[:60000]), zelda(less), newer="PC"); launch("Alpha")
+report("40 launch: a cut-off save from the NAS never replaces the good one here, though it is further; you are asked", live("Deck", "Alpha") == zelda(less) and len(asked) == 1 and "may be damaged" in asked[0][0], asked)
+conflict("Bravo", zelda(18 * H, 9 * H), zelda(20 * H), newer="PC"); G["Bravo"]["Exclude"] = ["slot_01/*"]; launch("Bravo"); first = asked[0][0] if asked else ""; played("Deck", "Bravo")
+conflict("Quebec", zelda(20 * H, 9 * H), zelda(18 * H), newer="PC"); G["Quebec"]["Exclude"] = ["slot_01/*"]; launch("Quebec")
+report("41 a slot that this device's Exclude rules leave out stays on the NAS until you choose; the further save from the NAS still comes", "slot_01/progress.sav is only on the NAS" in first and cur("Bravo") == zelda(18 * H, 9 * H) and not asked and live("Deck", "Quebec") == zelda(20 * H), (first, sorted(cur("Bravo")), asked))
+
 # ---------------------------------------------------------------- how long it takes
 def big(hour):                                              # six slots of 3.4 MB, the whole file one table: the worst case
     b = bytearray(3400000); b[:4] = b"\4\3\2\1"; struct.pack_into("<I", b, 8, len(b)); b[0x28:] = os.urandom(8) * ((len(b) - 0x28) // 8); struct.pack_into("<4I", b, 0x28, 0xE573F564, hour * H, 0xFBE01DA1, 40); return bytes(b)
@@ -246,10 +273,11 @@ same = [big(5 + n) for n in range(5)]; one, two = put(zelda(*same, big(30))), pu
 def clocked(kind, one, two): sm._HASH_CACHE.clear(); begin = time.perf_counter(); got = r.settles(sm, GAME[kind], one, two); return got, time.perf_counter() - begin
 got, seconds = clocked("zelda", one, two); size = sum(p.stat().st_size for p in one.values()) / 1e6
 report("33 a save of 20 MB, both copies read whole: well under the time a start may cost", got[0] == "mine" and seconds < 3, f"{size:.0f} MB twice: {seconds:.2f} s")
-opened, real = [], Path.read_bytes; Path.read_bytes = lambda p: (opened.append(str(p)), real(p))[1]
-try: got = r.settles(sm, GAME["zelda"], one, two)
-finally: Path.read_bytes = real
-report("33b every file is read once (the NAS is slow), and nothing of it is kept in memory afterwards", got[0] == "mine" and sorted(opened) == sorted(str(p) for s in (one, two) for p in s.values()) and r.READ_ONCE is None, (len(opened), len(one) + len(two)))
+opened, listen, every = [], [False], sorted(str(p) for s in (one, two) for p in s.values())      # every open of the program counts, not one way to read
+sys.addaudithook(lambda event, args: opened.append(str(args[0])) if listen[0] and event == "open" and str(args[0]) in every else None)
+def opens(): opened.clear(); listen[0] = True; got = r.settles(sm, GAME["zelda"], one, two); listen[0] = False; return got[0], sorted(opened)
+known = opens(); sm._HASH_CACHE.clear(); cold = opens()
+report("33b the fingerprints are known (before a game they are): every file is read once; not known: twice; nothing of it is kept in memory afterwards", known == ("mine", every) and cold == ("mine", sorted(every * 2)) and r.READ_ONCE is None, (len(known[1]), len(cold[1]), len(every)))
 one, two = put(scarlet(30, 5, 6000, 700)), put(scarlet(28, 5, 6000, 700)); got, seconds = clocked("scarlet", one, two)
 report("34 the slowest reader (Pokemon Scarlet, 4 MB in 6000 scrambled parts)", got[0] == "mine" and seconds < 3, f"{one['main'].stat().st_size / 1e6:.1f} MB twice: {seconds:.2f} s")
 print("\n".join(res))

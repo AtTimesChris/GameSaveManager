@@ -39,6 +39,10 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
 
         if nas_copy_complete(game_folder, remote_files):
             side, why = saveread.settles(sys.modules[__name__], game, local_files, remote_files)
+            unseen = sorted(set(list_files(Path(game_folder) / "Current", [], [])) - set(remote_files)) if side == "mine" else []
+
+            if unseen:                                      # the next backup would take it off the NAS, and then off the other device
+                side, why = None, f"{unseen[0]} is only on the NAS: the Include / Exclude rules of this device leave it out"
         else:
             side, why = None, "the copy on the NAS does not match its record"
     except Exception as error:
@@ -161,6 +165,7 @@ New:
 
 For the documents, when the blocks are in (not changed here):
 - `docs/ARCHITECTURE.md`, "conflict handled by ConflictPolicy": the fourth value, and that `saveread.SETTLES` lists which readers may decide.
-- `docs/SAVE_FORMATS.md`, A Link to the Past: each slot is kept twice (the second at + 0xF00); items at 0x342-0x35B. Both from the game's known layout,
-  not checked on a real save; `settles` uses them only to ask more often.
+- `docs/SAVE_FORMATS.md`, A Link to the Past: each slot is kept twice (the second at + 0xF00); items at 0x340-0x35F, pieces of heart 0x36B, magic 0x37B,
+  the player's name 0x3D9-0x3E4. All from the game's known layout, not checked on a real save; `settles` uses them only to ask more often.
+- Speed: before a game the copy on the NAS is read twice (once against its record, as AutoNewest does before a fetch, and once for the progress).
 - `docs/COMMANDS.md`: nothing, there is no new command. `V14-GUIDE.txt` on the device: as `examples/V14-GUIDE - Example.txt`, section 5.

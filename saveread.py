@@ -39,7 +39,7 @@ def fact(label, number, shown=None):
     return {"label": label, "number": number, "shown": str(number if shown is None else shown)}
 
 
-READ_ONCE = None                           # 15.9.0: {path: bytes} while settles() works: before a game starts each file is read once, not twice
+READ_ONCE = None                           # 15.9.0: {path: bytes} while settles() works: the readers and the slots share what was read
 
 
 def load(files, name):
@@ -692,13 +692,19 @@ def slots_scarlet(sm, files, reading):
     return {"the save": (reading["facts"], print_of(sm, files, own))}, own
 
 
-# Hookshot, rods, medallions, tools, gloves, boots, flippers, pearl, armour: never lost again. A wrong place in this list only makes it ask more.
-LTTP_ITEMS = (*range(0x345, 0x34c), 0x342, 0x34d, 0x34e, *range(0x350, 0x358), 0x35b)
+# Boomerang, hookshot, rods, medallions, tools, flute, gloves, boots, flippers, pearl, sword, shield, armour, magic: never lost again (the shield
+# can be). A wrong place in this list only makes it ask more. Bow, powder, bottles and pieces of heart go up and down: lttp_more counts those.
+LTTP_ITEMS = (*range(0x345, 0x34d), 0x341, 0x342, 0x34d, 0x34e, *range(0x350, 0x358), 0x359, 0x35a, 0x35b, 0x37b)
+
+
+def lttp_more(part):
+    return [("Bow", (part[0x340] + 1) // 2), ("Powder", part[0x344] // 2), ("Bottles", sum(1 for b in part[0x35c:0x360] if b)),
+            ("Pieces of heart", part[0x36c] // 8 * 4 + part[0x36b])]
 
 
 def slots_lttp(sm, files, reading):
     """Three slots, each kept twice by the game (the second one at + 0xF00 is used when the first is damaged). Two that differ: one of them
-    is damaged and it is not known which, so that slot cannot be read. A slot of one byte repeated was never used."""
+    is damaged and it is not known which, so that slot cannot be read. A slot of one byte repeated was never used. Third: the player's name."""
     slots, owned = {}, set()
 
     for name, path in files.items():
@@ -709,18 +715,32 @@ def slots_lttp(sm, files, reading):
             part, found = twice[0] if twice else data[at:at + 0x500], found or bool(twice)
             read = lttp_slot(part) if len(set(twice)) == 1 else None
             have = [(f"{what} {bit + 1}", part[where] >> bit & 1)                    # which ones, not only how many
-                    for what, where, count in (("Crystal", 0x37a, 7), ("Pendant", 0x374, 3)) for bit in range(count)] if read else []
+                    for what, where, count in (("Crystal", 0x37a, 7), ("Pendant", 0x374, 3)) for bit in range(count)] + lttp_more(part) if read else []
             have = [dict(fact(what, number), silent=True) for what, number in have + [(f"Item {at:x}", part[at]) for at in LTTP_ITEMS if read]]
 
             if read or len(set(part)) > 1:
                 here[f"{name}\0slot {number}"] = (lttp_facts(*read) + [fact("Part of the story", part[0x3c5])] + have if read else None,
-                                                  hashlib.sha256(part if read else data[at:at + 0x500] + data[at + 0xf00:at + 0x1400]).hexdigest())
+                                                  hashlib.sha256(part if read else data[at:at + 0x500] + data[at + 0xf00:at + 0x1400]).hexdigest(),
+                                                  part[0x3d9:0x3e5])
 
         if found:                                            # else it is another file, not a save of this game
             slots.update(here)
             owned.add(name)
 
     return slots, owned
+
+
+def cut_off(kept, lost, name, progress):
+    """Further, but damaged by a crash or a full disk while the game saved? The numbers stand at the start of a file, so they can still be read.
+    The file with the progress must not be smaller than the other one, nor end in zeroes where that one does not. Another file of the slot:
+    only when nothing is left in it."""
+    ours, other = load(kept, name), load(lost, name)
+
+    if ours is None or other is None:                        # too large to look at
+        return False
+
+    left, right = len(ours.rstrip(b"\0")), len(other.rstrip(b"\0"))
+    return (len(ours) < len(other) or left + 1024 < right) if progress else not left and right > 0
 
 
 # May a reader settle a conflict by itself? Only when it sees EVERY slot of the save, each by itself: with only the best or the sum of all
@@ -730,7 +750,7 @@ SETTLES = {
     read_zelda_table: (slots_zelda, ("option.sav",), "a folder for each slot, each with its own play time and hearts"),
     read_dread: (slots_dread, (), "a folder for each slot, each with its own play time and energy"),
     read_scarlet: (slots_scarlet, ("backup",), "the game has one save for each player, and its play time is read"),
-    read_lttp: (slots_lttp, (), "all three slots are read: which crystals, pendants and items, hearts, part of the story"),
+    read_lttp: (slots_lttp, (), "all three slots are read: the name, which crystals, pendants and items, hearts, part of the story"),
     read_echoes: (None, (), "only the hearts are read: hours of story without a new heart would be lost unseen"),
     read_kirby: (None, (), "only the highest percent in the file is read, not which save file of the game it belongs to"),
     read_rabbids: (None, (), "only the most chapters of all its files are read"),
@@ -824,8 +844,16 @@ def _settles(sm, game, here, there):
             continue
 
         ahead, behind = winner[key][0], {f["label"]: f for f in loser[key][0]}
-        more = [(f, behind.get(f["label"])) for f in ahead if not f.get("silent")       # silent: only stops a choice, never makes one
-                and (f["label"] not in behind or f["number"] > behind[f["label"]]["number"])]
+        unread = next((f["label"] for f in ahead if f["label"] not in behind), None)
+
+        if unread:                                           # "against nothing" would not be true
+            return None, f"{label(key, unread)} cannot be read {names[1 - best]}"
+
+        if winner[key][2:] != loser[key][2:]:
+            return None, f"{title(key)} has another player's name {names[0]} than {names[1]}: two different games"
+
+        more = [(f, behind[f["label"]]) for f in ahead if not f.get("silent")            # silent: only stops a choice, never makes one
+                and f["number"] > behind[f["label"]]["number"] and f["shown"] != behind[f["label"]]["shown"]]      # 20:00 h against 20:00 h is no reason
 
         if not more:
             return None, f"{title(key)} reads the same in both, but it is not the same"
@@ -833,10 +861,11 @@ def _settles(sm, game, here, there):
         far = next((f for what in ("Play time", "Hearts") for f in ahead if f["label"] == what), None)
         near = far and behind.get(far["label"])
 
-        if near and near["number"] * 2 < far["number"]:      # both went on from the same save: less than half of it is a new game in an old slot
+        # both went on from the same save: less than half of it is a new game in an old slot. Without a play time so is what a new game starts with
+        if near and (near["number"] * 2 < far["number"] or (far["label"] == "Hearts" and near["number"] <= 3)):
             return None, f"{label(key, far['label'])} {far['shown']} against {near['shown']}: a new game may have been started {names[1 - best]}"
 
-        shown += [f"{label(key, f['label'])} {f['shown']} against {other['shown'] if other else 'nothing'}" for f, other in more[:2]]
+        shown += [f"{label(key, f['label'])} {f['shown']} against {other['shown']}" for f, other in more[:2]]
 
     kept, lost, in_slots = (here, there)[best], (here, there)[1 - best], (own, others)[1 - best]
 
@@ -847,8 +876,14 @@ def _settles(sm, game, here, there):
         if name not in kept:                                 # also inside the folder of a slot
             return None, f"{name} is only {names[1 - best]}, and what it holds is not known"
 
-        if name not in in_slots and sm.files_differ(lost[name], kept[name]):
+        if not sm.files_differ(lost[name], kept[name]):
+            continue
+
+        if name not in in_slots:
             return None, f"{name} is not the same in them, and what it holds is not known"
+
+        if cut_off(kept, lost, name, slots_of is slots_lttp or name.split("/")[-1] in ("progress.sav", "common.bmssv", "main")):
+            return None, f"{name} {names[best]} may be damaged: it is further, but less is in it"
 
     text = ", ".join(shown[:3]) + (f" and {len(shown) - 3} more" if len(shown) > 3 else "")
     return ("mine", "nas")[best], text[:1].upper() + text[1:]
