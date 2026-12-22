@@ -11,7 +11,7 @@ v = Path(work) / "nas" / "G" / "Versions"
 def make(name, days_ago):
     f = v / name; f.mkdir(parents=True); (f / "save.dat").write_text(name)
     return f
-old = time.time() - 60 * 86400
+old = time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(time.time() - 60 * 86400)) + " 12", "%Y-%m-%d %H"))      # midday: in the evening the three hours below crossed midnight
 stamp = lambda d, h, tag: time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(old - d * 86400 + h * 3600)) + "__" + tag
 a = make(stamp(0, 1, "PC"), 0); b = make(stamp(0, 2, "PC__PreRestore"), 0); c = make(stamp(0, 3, "PC"), 0)
 p = make(stamp(5, 1, "PC"), 0); (p / sm.PIN_FILE).write_text("final boss\n")

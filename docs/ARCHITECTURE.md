@@ -94,7 +94,10 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - Restore always snapshots the current save first. Each Pre-restore snapshot gets its own folder (14.6.3); game menu 9 (`undo_last_restore`)
   puts the newest `__<device>__PreRestore` snapshot back, or the version noted in `State/<device>-undo.json` (15.9.0: that held the same save).
 - 15.9.0: `.push-in-progress.json` without a digest in meta.json = never whole (`unfinished_upload`), also in the local backup folder. meta.json:
-  `seeded` = the NAS's save, not this device's; `not_counted` = folders in Current the digest leaves out (a place this device does not have).
+  `seeded` = the NAS's save, not this device's; `not_counted` = folders in Current the digest leaves out (a place this device does not have);
+  `gone` / `returned` = places that were here before / are back (`place_history`, `places_gone`, `place_came_back`: asks when the NAS has another one).
+- 15.9.0: "nothing changed here" is decided in `unchanged_since_sync` only. A reason in `waits_for_choice` is never sent before a choice,
+  one in `never_by_date` never settled by AutoNewest; `upload_settled` clears a note after an upload.
 - Pull safety (14.6.4): `do_pull` and `pre_launch_check` copy a NAS save only when `nas_copy_complete` finds its files
   match meta.json's digest.
 - Settings copy (14.6.4): `backup_settings_to_nas` after Backup all / Sync all writes Games.json, MyIDs.json, the

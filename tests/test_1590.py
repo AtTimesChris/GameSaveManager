@@ -18,7 +18,10 @@
 37-38 The package: every program file must be there, and the .sh files must have Unix line endings.
 39-43 After a restore one question: also for the other devices? Yes sends it whatever its date, no waits in NEEDS YOU, and with a
       controller B is no.
-44-45 Switch 2 title IDs start with 04: a launch must know the game by its file name, and the comparison of one game must find its code."""
+44-45 Switch 2 title IDs start with 04: a launch must know the game by its file name, and the comparison of one game must find its code.
+46-58 What a reviewer broke in the first form of these fixes: a slow NAS that finishes its copy after the backup, progress in a place the
+      other device lacks, a card that comes back with an old save, one game that ends the whole Sync all, a second save of the same device,
+      a restore that is answered with no (or yes) and what happens to it later, and notes in NEEDS YOU that outlived their reason."""
 import argparse, contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -36,14 +39,15 @@ def stamp(author=None):                                     # each version its o
     tick[0] += 1; return time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(time.time() - 9000 + tick[0])) + "__" + (author or "x")
 NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar",
          "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey", "Xray", "Yankee", "Zulu"]
+MORE = [f"Later {i}" for i in range(1, 12)]
 SWITCH = ["Switch - Ape", "Switch - Bee", "Switch - Cat", "Switch - Dog", "Switch - Elk"]
 for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
     d = w / dev; shutil.copytree(progdir, d); (w / f"local{dev}").mkdir()
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "BackupRoots": {plat: fwd(nas)},
         "FallbackRoots": {plat: fwd(w / f"local{dev}")}}, "Games": [{"Name": n, "Source": fwd(w / "savePC" / n), "SourceSteamDeck": fwd(w / "saveDeck" / n)}
-        for n in NAMES + SWITCH] + [{"Name": n, "Locations": [{"Type": "Save", "Source": fwd(w / "savePC" / n / "A"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "A")},
-        {"Type": "State", "Source": fwd(w / "savePC" / n / "B"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "B")}]} for n in ("Two places", "Two again")]}))
-    sm = load(d, "t1590" + dev); quiet(sm); sm.make_stamp = stamp; c = sm.load_config(); D[dev] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]})
+        for n in NAMES + MORE + SWITCH] + [{"Name": n, "Locations": [{"Type": "Save", "Source": fwd(w / "savePC" / n / "A"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "A")},
+        {"Type": "State", "Source": fwd(w / "savePC" / n / "B"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "B")}]} for n in ["Two places", "Two again"] + [f"Card {i}" for i in range(1, 9)]]}))
+    sm = load(d, "t1590" + dev); quiet(sm); sm.make_stamp = stamp; sm.make_windows_shortcut = lambda *a: None; c = sm.load_config(); D[dev] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]})
 def hush(f, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): r = f(*a, **k)
@@ -406,4 +410,78 @@ def forty5():
     c = dict(conf, Games=[{"Name": "Switch - 0400486024DEC000", "SwitchTitleID": "0400486024DEC000", "SourceSteamDeck": fwd(w / "saveDeck" / "none")}])
     out = hush(deck.cmd_whereis, argparse.Namespace(game="0400486024DEC000"), c, plat)[1]; return "Old name [0400486024DEC000]" in out, out
 check("45 the look at one game finds another NAS folder with the same Switch 2 code", forty5)
+# ---------------------------------------------------------------- found by the reviewer
+def forty6():
+    g = MORE[0]; save("PC", g, {"s": "PC"}); played("PC", g); save("Deck", g, {"s": "Deck"}); real, go, end = shutil.copytree, threading.Event(), threading.Event()
+    def slow(src, dst, *a, **k): go.wait(10); r = real(src, dst, *a, **k); end.set(); return r
+    with swapped(shutil, copytree=slow): hush(deck.seed_before_backup, games[g], dict(st, NasPushSeconds=0.02), plat, nas, w / "localDeck")
+    hush(deck.backup_game, games[g], st, plat, w / "localDeck", "Deck", False, True); go.set(); end.wait(10); [x.join(10) for x in threading.enumerate() if x.daemon and x is not threading.current_thread()]
+    m = meta(local("Deck", g)); return m.get("last_device") == "Deck" and "seeded" not in m and rd(local("Deck", g) / "Current") == {"s": "Deck"}, m
+check("46 the NAS's copy arrives after the backup is made: it does not take the place of its record", forty6)
+def edit(dev, g, place, name, text, when=None): p = w / f"save{dev}" / g / place / name; p.parent.mkdir(parents=True, exist_ok=True); clock[0] += 100; p.write_text(text); os.utime(p, (when or clock[0],) * 2)
+def forty7():
+    g = "Card 1"; in_step(g); card_out(g); edit("Deck", g, "A", "s", "2"); played("Deck", g); edit("PC", g, "B", "t", "PC progress"); syncall("PC"); said = settle("PC", g, "nas"); have = live("PC", g); syncall("PC"); one = cur(g); syncall("PC")
+    return have == {"A/s": "2", "B/t": "PC progress"} and one == cur(g) == {"Save/s": "2", "State/t": "PC progress"} and g not in pc.load_conflicts("PC"), (said, have, one)
+check("47 progress in the place the other device lacks is kept here, and sent", forty7)
+def card_story(g, other=True):                              # the Deck's card is out; the PC may play in that place; the card comes back
+    in_step(g); card_out(g); edit("Deck", g, "A", "s", "2"); played("Deck", g); syncall("PC")
+    if other: edit("PC", g, "B", "t", "2, new"); edit("PC", g, "A", "s", "3"); played("PC", g); save("PC", MORE[1], {"s": g}); played("PC", MORE[1])
+    said = syncall("Deck"); between = live("Deck", g); edit("Deck", g, "B", "t", "1", 1_700_000_000); edit("Deck", g, "A", "s", "4"); return said, between, played("Deck", g)
+def forty8():
+    g = "Card 2"; said, between, how = card_story(g); waits = deck.waiting_conflicts("Deck").get(g, {}).get("why", ""); syncall("Deck"); sync("Deck"); syncall("PC"); there, on_pc = cur(g)["State/t"], live("PC", g)["B/t"]
+    s = settle("Deck", g, "nas"); return between == {"A/s": "3"} and how[1] == "nas_changed" and "missing here" in waits and there == on_pc == "2, new" and s[1] == 1 and live("Deck", g)["B/t"] == "2, new", (between, how, waits, there, on_pc, s, live("Deck", g))
+check("48 a card that comes back with an old save never goes over the newer one unasked", forty8)
+def forty9():
+    g = "Card 3"; card_story(g); s = settle("Deck", g, "mine"); sync("Deck"); one = cur(g); g2 = "Card 4"; how = card_story(g2, other=False)[2]
+    return s[1] == 1 and one == {"Save/s": "4", "State/t": "1"} and {"Save/s": "3", "State/t": "2, new"} in kept(folder(nas, g)) and how[1] == "pushed" and cur(g2) == {"Save/s": "4", "State/t": "1"}, (s, one, how, cur(g2))
+check("49 keeping the card's save works; and when nobody else played there, there is no question at all", forty9)
+def fifty():
+    a, b = MORE[2], MORE[3]
+    for g in (a, b): save("PC", g, {"s": "1"}); played("PC", g); save("Deck", g, {"s": "1"})
+    syncall("Deck")
+    for g in (a, b): save("PC", g, {"s": "2"}); played("PC", g)
+    real = deck.copy_atomic
+    def broken(src, dst):
+        if a in str(dst) and "saveDeck" in str(dst): raise OSError("the card is gone")
+        return real(src, dst)
+    with swapped(deck, copy_atomic=broken): syncall("Deck")
+    one = live("Deck", a), live("Deck", b); syncall("Deck"); return one == ({"s": "1"}, {"s": "2"}) and live("Deck", a) == {"s": "2"}, (one, live("Deck", a))
+check("50 a fetch that fails does not end Sync all: the next game is fetched, this one the next time", fifty)
+def fifty1():
+    g = "Card 5"; in_step(g); card_out(g); got = []
+    for n in "234": edit("Deck", g, "A", "s", n); played("Deck", g); syncall("PC"); got.append((live("PC", g), g in pc.load_conflicts("PC")))
+    return got == [({"A/s": n, "B/t": "1"}, False) for n in "234"], got
+check("51 every next save of a device that lacks one place is fetched, not only the first", fifty1)
+def fifty2():
+    g = MORE[4]; two_backups(g); ask_restore(g, ""); auto = dict(st, ConflictPolicy="AutoNewest"); go = hush(deck.pre_launch_check, games[g], auto, plat, "Deck")[0]; one = live("Deck", g)
+    real = deck.load_config
+    with swapped(deck, load_config=lambda: dict(real(), Settings=dict(real()["Settings"], ConflictPolicy="AutoNewest"))): syncall("Deck")
+    return go and one == live("Deck", g) == {"s": "first"} and cur(g) == {"s": "third"} and g in deck.waiting_conflicts("Deck"), (one, live("Deck", g), cur(g))
+check("52 a restore answered with no is not undone by the policy AutoNewest", fifty2)
+def fifty3():
+    g = MORE[5]; two_backups(g); ask_restore(g, ""); hush(deck.undo_last_restore, games[g], conf, plat, lambda t: True); gone = g not in deck.load_conflicts("Deck"); before_launch("Deck", g); save("Deck", g, {"s": "fourth"}); how = played("Deck", g)
+    return gone and how[1] == "pushed" and cur(g) == {"s": "fourth"}, (gone, how, cur(g))
+check("53 no, then UNDO, then play: the new save is sent", fifty3)
+def fifty4():
+    g = MORE[6]; two_saves(g, never=True); sync("Deck"); noted = g in deck.waiting_conflicts("Deck"); before_launch("Deck", g); played("Deck", g); later("Deck", g); hush(deck.push_to_nas, g, local("Deck", g), folder(nas, g), "Deck"); sent = cur(g); left = g in deck.load_conflicts("Deck")
+    save("Deck", g, {"s": "offline"}); played("Deck", g, False); later("Deck", g, 3600); return noted and sent == {"s": "Deck progress"} and not left and g in look(), (noted, sent, left)
+check("54 a conflict that is over is forgotten, and the sender sees the next backup", fifty4)
+def fifty5():
+    g = MORE[7]; save("Deck", g, {"s": "first"}); played("Deck", g); save("PC", g, {"s": "first"}); syncall("PC"); save("Deck", g, {"s": "unsent"}); played("Deck", g, False); out, asked = ask_restore(g, "y", "first", False)
+    if not asked: deck.keep_mine("Deck", g)
+    save("PC", g, {"s": "third"}); played("PC", g); state = analyzed("Deck", g); sync("Deck"); there = cur(g); waits = g in deck.waiting_conflicts("Deck"); s = settle("Deck", g, "mine"); sync("Deck")
+    return state == "conflict" and live("Deck", g) == {"s": "first"} and there == {"s": "third"} and waits and s[1] == 1 and cur(g) == {"s": "first"} and {"s": "third"} in kept(folder(nas, g)), (state, there, waits, s, cur(g))
+check("55 yes while the NAS was away, and another save came meanwhile: asked again, never replaced", fifty5)
+def fifty6():
+    g = MORE[8]; save("PC", g, {"s": "1"}); played("PC", g); save("Deck", g, {"s": "1"}); syncall("Deck"); m = pc.mark_busy(folder(nas, g), "PC"); save("Deck", g, {"s": "2"}); how = played("Deck", g)[1]; later("Deck", g); said = sync("Deck"); one = cur(g); m.unlink(); sync("Deck")
+    return how == "busy" and one == {"s": "1"} and [l for l in said if g in l and "uploading" in l] and cur(g) == {"s": "2"}, (how, one, said)
+check("56 another device is sending this game right now: this one waits instead of writing through it", fifty6)
+def fifty7():
+    g = MORE[9]; other = w / "saveDeck" / (g + " other"); two_saves(g); real = dict(games[g], SwitchCopies=[{"path": fwd(other), "emulator": "B"}]); held = dict(conf, Settings=dict(st, SwitchUnify=False), Games=[real])
+    other.mkdir(); (other / "s").write_text("Deck progress"); os.utime(other / "s", (clock[0] + 500,) * 2); save("Deck", g, {"s": "PC progress"}); os.utime(other / "s", (clock[0] + 500,) * 2); hush(deck.cmd_sync, None, held, plat); waits = g in deck.waiting_conflicts("Deck"); asked = []
+    said = hush(deck.settle_one, real, held, plat, lambda a, b: asked.append(1))[0]; hush(deck.cmd_sync, None, held, plat); return waits and len(asked) == 1 and cur(g) == {"s": "PC progress"}, (waits, asked, said, cur(g))
+check("57 two emulators kept apart: the choice shows the one that was backed up, and nothing is sent without it", fifty7)
+def fifty8():
+    g = "Card 6"; in_step(g); shutil.rmtree(w / "saveDeck" / g); syncall("Deck"); one = live("Deck", g); return one == {"A/s": "1", "B/t": "1"}, one
+check("58 a game that was removed here as a whole still comes back with both places", fifty8)
 print("\n".join(res))
