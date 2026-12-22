@@ -11,7 +11,7 @@ from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work); d = w / "PC"; shutil.copytree(progdir, d); res = []
 def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(str(detail).split(chr(10)))[:500]}")
-os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
+os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep; os.environ.setdefault("APPDATA", str(w))
 nas, home = w / "nas", w / "save"; nas.mkdir(); fwd = lambda p: str(p).replace("\\", "/")
 names = ["Alpha", "Beta", "Gamma", "Delta", "Switch - Old"]
 (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": "PC", "KeepInStep": False, "BackupRoots": {"Windows": fwd(nas), "Linux": fwd(nas)}},

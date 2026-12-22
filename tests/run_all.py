@@ -18,7 +18,7 @@ def main():
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
     os.environ["GSM_SWITCH_GAMES"] = os.pathsep                     # 15.3.0: the tests never read the real ROM folders
     os.environ["GSM_GAME_LISTS"] = os.pathsep                       # 15.4.0: nor the emulators' own game lists
-    temp = Path(tempfile.mkdtemp(prefix="gsm-tests-"))
+    temp = Path(tempfile.mkdtemp(prefix="gsm-tests-")).resolve()      # GitHub's Windows gives a short name (RUNNER~1)
     master = temp / "program"
     master.mkdir()
 

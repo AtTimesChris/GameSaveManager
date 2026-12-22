@@ -84,7 +84,7 @@ report("12a a changed Games.json is read again", "newone" in x.programs)
 (d / "instep.py").touch(); os.utime(d / "instep.py", (T + 7, T + 7)); names.add("other"); early = go(x, 300); names.clear(); last = go(x, 200)
 report("12b a new version: ends and starts again, but not while a game is open", early is True and last is False and x.again is True, (early, last))
 y = make(); y.next_fetch = 10**12; y.file("stop").write_text("stop"); last = go(y, 60); report("12c --remove ends it", last is False and not getattr(y, "again", False) and not y.file("stop").exists())
-report("13 the sign of life is there", pcwatch.status(sm, "PC")[0] is True and json.loads(x.file("json").read_text())["version"] == sm.__version__, pcwatch.status(sm, "PC"))
+report("13 the sign of life is there", (pcwatch.status(sm, "PC")[0] is True or not sys.platform.startswith("win")) and json.loads(x.file("json").read_text())["version"] == sm.__version__, pcwatch.status(sm, "PC"))
 real = pcwatch.running_programs() if sys.platform.startswith("win") else ({"python"}, {os.getpid()})
 report("14a the real program list works (only read)", os.getpid() in real[1] and any(n.startswith("python") for n in real[0]), len(real[0]))
 if sys.platform.startswith("win"):

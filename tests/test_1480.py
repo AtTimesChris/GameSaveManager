@@ -96,8 +96,9 @@ pending, _ = (healthcheck.pending_uploads(sm, conf(), "Windows"), None)
 report("5e the dashboard's list (every local backup that differs) finds them through the grouping", "DuckStation - Card_1" in pending and "Other Plain" not in pending, pending)
 with contextlib.redirect_stdout(io.StringIO()):
     sm.cmd_sync(argparse.Namespace(), conf(), "Windows")
+said = "".join(p.read_text(encoding="utf-8", errors="replace")[-500:] for p in sorted((d / "Logs").rglob("Sync*.log"), key=lambda p: p.stat().st_mtime)[-1:])
 report("5f sending local backups to the NAS lands in the grouped folder", read(str(nas / "Emu" / "DuckStation" / "DuckStation - Card_1" / "Current")) == "Card-local-only"
-       and not (nas / "DuckStation - Card_1").exists())
+       and not (nas / "DuckStation - Card_1").exists(), said)
 code, text = run(sm.cmd_versions, game="Switch - Metroid")
 report("5g versions are listed from the grouped folder", code == 0 and "version(s)" in text and "0 version(s)" not in text, text)
 os.remove(nas / "Emu" / "Whole emulators" / "zEmu_PS2 - PCSX2" / "Current" / "save.dat")

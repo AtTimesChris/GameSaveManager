@@ -22,9 +22,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
+        if: runner.os == 'Windows'
         with:
           python-version: "3.11"
-      - run: python -B -I tests/run_all.py
+      # Linux: the system's own Python, as on the Deck (launch looks for a game by its program and leaves /usr/bin alone)
+      - run: ${{ runner.os == 'Windows' && 'python' || '/usr/bin/python3' }} -B -I tests/run_all.py
         env:
           PYTHONUTF8: "1"
   deck:
@@ -43,4 +45,4 @@ jobs:
           sudo chown -R deck:deck /home/deck
           for i in $(seq 20); do [ -S "/run/user/$(id -u deck)/bus" ] && break; sleep 1; done
       - name: The Deck's own parts, for real
-        run: sudo -u deck env HOME=/home/deck XDG_RUNTIME_DIR="/run/user/$(id -u deck)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u deck)/bus" /usr/bin/python3 -B /home/deck/repo/tests/deck_real.py /home/deck/repo
+        run: sudo -u deck env DECK_REAL_TEST=1 HOME=/home/deck XDG_RUNTIME_DIR="/run/user/$(id -u deck)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u deck)/bus" /usr/bin/python3 -B /home/deck/repo/tests/deck_real.py /home/deck/repo
