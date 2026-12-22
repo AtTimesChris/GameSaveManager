@@ -9,14 +9,18 @@ Steam shortcut is gone, and nothing says that the save is not backed up any more
 18-22 Keep in step may not bring back an old save through a copy that returns: it asks. A copy that was played on simply goes to the others.
 23-27 A whole emulator (Switch, a folder per game, a file per card), several folders of one game, a single file.
 28-33 The Deck's own keys, a drive that is not connected, Steam shortcuts (listed, never changed), the limits (also with 1500 games that are
-      gone), the hooks of docs/PATCH_moved.md."""
+      gone), the hooks of docs/PATCH_moved.md.
+34-44 What a second reader broke, each with its own made-up games: "Sync all" made the old folder again and the moved game was not seen any more;
+      the folder of another game offered (Japanese names, the same Include, a second emulator, a link, a general folder name); more claimed than
+      there was ("9 of 9 files" for one file, empty files, an old copy with one new settings file); a crash on a NAS that stops answering, on a
+      strange port and on the key next to 1; games that were not found at all (a dot in the folder name, a save file without an ending)."""
 import argparse, contextlib, io, json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); d = w / "PC"; shutil.copytree(progdir, d); res = []
-def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(str(detail).split(chr(10)))[:600]}")
+def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(str(detail).split(chr(10)))[:600]}".encode("ascii", "backslashreplace").decode())
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
 home = w / "home"; (home / "Roaming").mkdir(parents=True); (home / "Local").mkdir()
 os.environ.update(APPDATA=str(home / "Roaming"), LOCALAPPDATA=str(home / "Local"), USERPROFILE=str(home), HOME=str(home))
@@ -27,10 +31,10 @@ if patch.is_file():
     blocks = re.findall(r"^## (.+?)\n\nFile: `(.+?)`.*?\n\nOld:\n```python\n(.*?)\n```\nNew:\n```python\n(.*?)\n```", patch.read_text(encoding="utf-8"), re.S | re.M)
     for title, name, old, new in blocks:
         text = (d / name).read_text(encoding="utf-8")
-        if new in text or new.split("\n")[0] in text: continue                          # also when another line came in between later
+        if new in text or all(line in text for line in new.split("\n") if line.strip() and line not in old.split("\n")): continue      # also when another line came in between later
         if text.count(old) != 1: misfits.append(title); continue
         (d / name).write_text(text.replace(old, new), encoding="utf-8")
-    report("0 every block of the patch fits (or is in already)", len(blocks) == 4 and not misfits, (len(blocks), misfits))
+    report("0 every block of the patch fits (or is in already)", len(blocks) == 6 and not misfits, (len(blocks), misfits))
 
 fwd = lambda p: str(p).replace("\\", "/")
 nas, local, disk = w / "nas", w / "local", w / "disk"; nas.mkdir(); local.mkdir(); disk.mkdir()
@@ -240,4 +244,89 @@ if patch.is_file() or "moved.py" in sm.PROGRAM_FILES:
     report("32b the command is there", helped.returncode == 0 and "--fix" in helped.stdout, helped.stdout + helped.stderr)
     out = hush(healthcheck.check_games, sm, sm.expand_games(sm.load_config(), P), P)[1]
     report("33 the health check says where to go", "Find moved games" in out, out)
+
+# ---------------------------------------------------------------- what a second reader broke: small worlds of their own
+lab, base_settings = disk / "Lab", dict(settings, StepGroups=[]); vdf.unlink()
+def small(entries, steps=(), **more):                       # new games, the same program, NAS and State; "Around" makes <New> a place it knows
+    book.write_text(json.dumps({"Settings": dict(base_settings, StepGroups=list(steps), **more), "Games": entries + [{"Name": "Around", "Source": str(lab / "New" / "Around" / "saves")}]}, indent=4, ensure_ascii=False), encoding="utf-8")
+    shutil.rmtree(lab, ignore_errors=True); put(lab / "New" / "Around" / "saves", {"around.bin": "1"}); return lab / "Old", lab / "New"
+def offered(text): return text.split("no new place was found")[0].split("Steam shortcuts")[0]
+sync_all = lambda: hush(sm.cmd_syncall, argparse.Namespace(only="", skip="", yes=True, preview=False), sm.expand_games(sm.load_config(), P), P)
+
+old, new = small([{"Name": "Yoshi", "Source": str(lab / "Old" / "Yoshi" / "saves")}, {"Name": "New Here", "Source": str(lab / "Old" / "NewHere" / "saves")}])
+put(old / "Yoshi" / "saves", FIVE); back_up(); move(old / "Yoshi", new / "Yoshi"); put(new / "Yoshi" / "saves", {"slot1.sav": "Yoshi played on"}, 1)
+other = sm.game_dir(nas, "New Here"); put(other / "Current", FIVE); (other / "meta.json").write_text(json.dumps({"last_device": "Deck", "digest": sm.folder_digest(sm.list_files(other / "Current", [], [])), "last_backup": "2026-01-01T10:00:00"}))
+sync_all(); code, text, asked = run(); one = block(text, "Yoshi")
+report("34 Sync all put the save in the old folder again: the moved game is still seen, and it says why the folder is there", (old / "Yoshi" / "saves").is_dir() and str(new / "Yoshi" / "saves") in one and "made the folder again" in one, text)
+report("34b a game that is fetched here for the first time is not one of them", (old / "NewHere" / "saves").is_dir() and "New Here" not in text and "NewHere" not in rd(d / "State").get("PC-madeagain.json", ""), text)
+run({"Yoshi": "1"}); how = back_up(); game = sm.game_dir(nas, "Yoshi")
+report("34c after the answer the first backup is an ordinary one", how["Yoshi"][0] == "backed_up" and rd(game / "Current")["slot1.sav"] == "Yoshi played on" and FIVE in [rd(v) for v in (game / "Versions").iterdir()] and "Yoshi" not in sm.load_conflicts("PC"), how)
+sm.write_json_atomic(d / "State" / "PC-madeagain.json", {str(Path(disk.anchor)): "2026-01-01T10:00:00"}); text = run()[1]
+report("34d a note that names a whole drive (it was not connected) means nothing", "made the folder again" not in text and "is still there" in text, text)
+
+old, new = small([{"Name": "ゼルダ", "Source": str(lab / "Old" / "One" / "Clubs" / "saves")}, {"Name": "カービィ", "Source": str(lab / "New" / "Clubs" / "saves")}, {"Name": "Ys Ⅰ", "Source": str(lab / "Old" / "Two" / "Ys" / "data")}, {"Name": "Ys Ⅱ", "Source": str(lab / "New" / "Ys" / "data")},
+                  {"Name": "Hockey", "Source": str(lab / "Old" / "Three" / "Rink" / "saves"), "Include": ["*.sav"]}, {"Name": "Skating", "Source": str(lab / "New" / "Rink" / "saves"), "Include": ["*.sav"]},
+                  {"Name": "Links", "Source": str(lab / "Old" / "Four" / "Course" / "saves")}, {"Name": "Rechts", "Source": str(lab / "Real" / "Rechts" / "saves")},
+                  {"Name": "zEmu_Switch - One", "SwitchSource": str(lab / "Old" / "one" / "nand" / "0123456789ABCDEF0123456789ABCDEF")}, {"Name": "zEmu_Switch - Two", "SwitchSource": str(lab / "New" / "two" / "nand" / "0123456789ABCDEF0123456789ABCDEF")}])
+for p in (old / "One" / "Clubs" / "saves", new / "Clubs" / "saves", old / "Two" / "Ys" / "data", new / "Ys" / "data", old / "Three" / "Rink" / "saves", new / "Rink" / "saves", old / "Four" / "Course" / "saves", lab / "Real" / "Rechts" / "saves"): put(p, {"save.sav": str(p)})
+for p in ("Old/one", "New/two"): put(lab / p / "nand" / "0123456789ABCDEF0123456789ABCDEF" / "0100000000000C00", {"main": "charlie"})
+back_up(); shutil.rmtree(old)
+if sys.platform.startswith("win"): import _winapi; _winapi.CreateJunction(str(lab / "Real" / "Rechts"), str(new / "Course"))
+else: os.symlink(lab / "Real" / "Rechts", new / "Course")
+code, text, asked = run()
+report("35 never the folder of another game: names without a-z, a number in one sign, the same Include, a link to it, a second emulator",
+       "now?" not in text and all(f'it is the folder of "{n}"' in text for n in ("カービィ", "Ys Ⅱ", "Skating", "Rechts", "zEmu_Switch - Two")), text)
+report("35b two games that share a folder with an Include of their own may have it", not search.refuse({"path": old, "places": [{"kind": "save", "name": "A", "label": "", "path": old, "entry": {"Include": ["a*"]}, "holder": {}}]}, new / "Around" / "saves"))
+
+old, new = small([{"Name": n, "Source": str(lab / "Old" / n / "saves")} for n in ("Nine", "Empty", "Settings")] + [{"Name": "Lines", "Source": str(lab / "Old" / "Lines" / "Content" / "saves")}, {"Name": "Sub", "Source": str(lab / "Old" / "Sub" / "saves")}])
+nine = {f"slot{n}.sav": f"nine {n}" for n in range(1, 10)}; put(old / "Nine" / "saves", nine); put(old / "Empty" / "saves", FIVE); put(old / "Settings" / "saves", FIVE); put(old / "Lines" / "Content" / "saves", {"save.dat": "lines"}); put(old / "Sub" / "saves", FIVE); back_up(); shutil.rmtree(old)
+put(new / "Nine" / "saves", {"slot1.sav": "a new game"}, 1); put(new / "Empty" / "saves", {k: "" for k in FIVE}, 1); put(new / "Settings" / "saves", {k: "far behind" for k in FIVE}, 90); put(new / "Settings" / "saves", {"settings/keys.bin": "new keys"}, 1)
+put(new / "Another" / "Content" / "saves", {"save.dat": "another game"}); put(new / "Sub" / "savedata", FIVE)
+code, text, asked = run({"Settings": "1"})
+report("36 one file is not nine: what is there is counted, not what looks like it", "1 of 9 files" in block(text, "Nine"), block(text, "Nine"))
+report("37 a folder with only empty files is no save", str(new / "Empty" / "saves") not in offered(text), text)
+report("38 an old copy with one new settings file is still an older save, and asks twice", "4 of them OLDER" in block(text, "Settings") and any("OLDER" in p for s, p in asked) and source("Settings") == str(old / "Settings" / "saves"), text)
+report("39 a general folder name (Content) does not lead to another game, and a folder is not called empty that was not looked into",
+       str(new / "Another") not in offered(text) and "without a save" not in text and f"there is a folder {new / 'Sub'}, but no saves in it" in text, text)
+
+old, new = small([{"Name": "From the Deck", "Source": str(lab / "Old" / "Fdeck" / "saves")}], FallbackRoots={}); put(old / "Fdeck" / "saves", FIVE, 20); back_up(); game = sm.game_dir(nas, "From the Deck"); put(game / "Current", {k: "the Deck, far ahead" for k in FIVE}, 5)
+stamp = lambda days: time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(NOW - days * DAY)); sm.write_json_atomic(game / "meta.json", dict(sm.read_meta(game), last_device="Deck", digest=sm.folder_digest(sm.list_files(game / "Current", [], [])), newest_save_time=stamp(5), last_backup=stamp(0)))
+sync_all(); here = rd(old / "Fdeck" / "saves").get("slot1.sav"); shutil.rmtree(old); put(new / "Fdeck" / "saves", {k: "a very old copy" for k in FIVE}, 60); code, text, asked = run({"From the Deck": "1"}); back_up()
+report("40 a save that was fetched from the other device is not replaced by an older copy without the second question", here == "the Deck, far ahead" and "OLDER than the last backup" in text and rd(game / "Current")["slot1.sav"] == here, (here, text))
+
+old, new = small([], [group("Lace", ("Recomp", lab / "Old" / "Lace" / "saves"), ("Emulator", lab / "New" / "LaceEmu"))]); put(old / "Lace" / "saves", FIVE); put(new / "LaceEmu", FIVE); step()
+shutil.rmtree(old); put(new / "Lace" / "saves", {k: "far behind" for k in FIVE}, 90); put(new / "Lace" / "saves", {"settings/keys.bin": "new keys"}, -0.01); code, text, asked = run({"Keep in step: Lace": "1"}); done = step()
+report("41 keep in step: an old copy with one new settings file does not go over the save of the emulator, it asks", copy_of("Lace", "Recomp") == str(new / "Lace" / "saves") and done["Lace"][0] == "ask" and rd(new / "LaceEmu") == FIVE, (done, rd(new / "LaceEmu")))
+
+old, new = small([{"Name": "Drops", "Source": str(lab / "Old" / "Drops" / "saves")}], FallbackRoots={}); put(old / "Drops" / "saves", FIVE); back_up(); move(old / "Drops", new / "Drops"); lost = str(sm.game_dir(nas, "Drops") / "Current").lower(); stat, scandir = os.stat, os.scandir
+def dead(real): return lambda p=".", *a, **k: (_ for _ in ()).throw(OSError(22, "The specified network name is no longer available", str(p), 64)) if isinstance(p, (str, os.PathLike)) and str(p).lower().startswith(lost) else real(p, *a, **k)
+try: os.stat = dead(stat); text = run()[1]
+except OSError as problem: text = f"stopped: {problem}"
+finally: os.stat = stat
+report("42 the NAS stops answering half way: no crash, and it does not say that every folder is still there", "The NAS is not reachable" in text and "is still there" not in text, text)
+try: os.scandir = dead(scandir); text = run()[1]
+finally: os.scandir = scandir
+report("42b a backup that cannot be read is not called a backup that looks different", "its backup could not be read" in text and "do not look like" not in text and "there is no backup" not in text, text)
+real = dict(moved.LIMITS); moved.LIMITS["files"] = 3; text = run()[1]; moved.LIMITS.update(real)
+report("42c nor one with too many files to compare", "too many to compare" in text and "do not look like" not in text and "there is no backup" not in text, text)
+
+old, new = small([{"Name": "Dr Mario", "Source": str(lab / "Old" / "Apps" / "Dr.Mario")}, {"Name": "One File", "Source": str(lab / "Old" / "OneFile" / "save")}, {"Name": "Both Keys", "Source": str(lab / "Old" / "Both" / "saves"), "Locations": [{"Type": "Save Folder", "Source": str(lab / "Old" / "Both" / "saves")}]},
+                  {"Name": "Parts", "Locations": [{"Type": "Save", "Source": str(lab / "New" / "Parts" / "s"), "SourceSteamDeck": str(w / "deck" / "s")}, {"Type": "States", "Source": str(lab / "Old" / "Parts" / "t"), "SourceSteamDeck": str(w / "deck" / "t")}]}])
+put(old / "Apps" / "Dr.Mario", FIVE); put(old / "OneFile", {"save": "one file"}); put(old / "Both" / "saves", FIVE); put(new / "Parts" / "s", {"p.sav": "1"}); back_up(); put(w / "deck" / "s", {"p.sav": "2"}, 1); put(w / "deck" / "t", {"p.st": "1"}); back_up("SteamDeck", "Deck")
+move(old / "Apps" / "Dr.Mario", new / "Dr.Mario"); move(old / "OneFile", new / "OneFile"); move(old / "Both", new / "Both")
+before = book.read_text(encoding="utf-8")
+try: code, text, asked = run({"Both Keys": "²"})
+except Exception as problem: text = f"stopped: {problem}"
+report("43 the key next to 1 on a Belgian keyboard is no answer, and no crash", "Left as it is" in text and book.read_text(encoding="utf-8") == before, text)
+report("43b a folder that only the other device ever had is not listed", "Parts" not in text, text)
+try: code, text, asked = run({"Dr Mario": "1", "One File": "1", "Both Keys": "1"})
+except Exception as problem: text = f"stopped: {problem}"
+report("43c a folder with a dot in its name and a save file without an ending are found", source("Dr Mario") == str(new / "Dr.Mario") and source("One File") == str(new / "OneFile" / "save"), text)
+report("43d a game with Source and Locations: the one that is used is changed", source("Both Keys", "Locations")[0]["Source"] == str(new / "Both" / "saves"), (source("Both Keys"), source("Both Keys", "Locations")))
+old, new = small([{"Name": "Strange Port", "Source": str(lab / "Old" / "Strange" / "saves")}]); put(old / "Strange" / "saves", FIVE); back_up(); shutil.rmtree(old); put(ports / "N64" / "Strange-Port", {"recomplauncher.json": '{"name": "Strange Port", "start": "run.exe"}'})
+try: text = run()[1]
+except Exception as problem: text = f"stopped: {type(problem).__name__} {problem}"
+report("43e a port with a strange list of its own does not stop the search", "Strange Port" in text.split("no new place was found")[-1] and "stopped:" not in text, text)
+shutil.rmtree(ports / "N64" / "Strange-Port"); put(new / "Other" / "tools", {"game.exe": "x"}); put(new / "Around" / "tools", {"game.exe": "x"}); vdf.write_bytes(steamsetup.dump_vdf([(0, "shortcuts", [entry("Gone Game", f'"{old / "GoneGame" / "tools" / "game.exe"}"')])])); text = run()[1]
+report("44 Steam: a program with a general name in another game's folder is a question, not a fact", "game.exe" in text and "is that the same game?" in text.split("Steam shortcuts")[-1], text)
 print("\n".join(res))

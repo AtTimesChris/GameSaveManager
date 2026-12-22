@@ -72,3 +72,49 @@ New:
 ```python
 do not exist on this device yet (normal for games not played here; one was moved? More tools: Find moved games)"
 ```
+
+## 5. A fetch into a folder that is gone: which part was gone?
+
+File: `savemanager.py`. "Sync all" and a start with the launch option put the save from the NAS in the old folder when that is gone: the folder is there again, and nothing shows any more that the game was moved.
+
+Old:
+```python
+    copied = 0
+
+    for change in changes:
+        if change["action"] not in ("ADD", "REPLACE"):
+```
+New:
+```python
+    copied = 0
+    gone = [next(p for p in [*reversed(path.parents), path] if not p.exists()) for _, path in save_set.locations if not path.exists()]      # 15.9.0
+
+    for change in changes:
+        if change["action"] not in ("ADD", "REPLACE"):
+```
+
+## 6. ... and it is remembered for `moved`
+
+File: `savemanager.py`. Written after the copy worked, so never for a drive that is not connected; only for a game that was here before.
+
+Old:
+```python
+        flog.info("COPIED %s -> %s", path, target)
+
+    if remove_extra:
+```
+New:
+```python
+        flog.info("COPIED %s -> %s", path, target)
+
+    if gone and copied and get_base(device_name, game["Name"]):      # 15.9.0: it was here before, so was the game moved? "moved" still asks
+        try:
+            note = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-madeagain.json"
+            known = json.loads(note.read_text(encoding="utf-8")) if note.exists() else {}
+            known.update({str(folder): datetime.now().isoformat(timespec="seconds") for folder in gone if folder.exists()})
+            write_json_atomic(note, known, ensure_ascii=False)
+        except (OSError, ValueError, AttributeError):
+            plog.debug("the note of a folder made again was not written", exc_info=True)
+
+    if remove_extra:
+```

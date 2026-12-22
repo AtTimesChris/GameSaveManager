@@ -5,12 +5,15 @@ that is gone. The save was silently not backed up any more.
     python savemanager.py moved --fix    asks about each one, then writes your answers to Games.json in one go (a copy is kept)
 Only folders that were used on this device count (a backup made here, or a start with the launch option): a game not played here is no
 moved game. With only the record of a sync it is not certain; then it is shown when a place that fits is found, and counted when not.
+A folder that was gone and was made again by a fetch (Sync all puts the save back in the old place) counts as gone when a place that fits is
+found; savemanager.apply_restore notes those in State/<device>-madeagain.json.
 Where it looks, cheap knowledge first: how a game you already answered moved, the folders of your other games and links, the Quiver
 library, and the names under the part of the old path that still exists. Never through a whole drive: LIMITS ends it, and says so.
 A place is only offered when its files look like the last backup, never a whole AppData / home / launcher / drive folder, and never
 another game's folder. No save, no backup and no Steam shortcut is changed.
 """
 import json, os, re, time
+from collections import Counter
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -20,7 +23,8 @@ SHARES = {"records": 0.3, "folders": 0.75}                  # of the seconds: un
 MANY = ("SwitchSource", "SwitchRyujinxSource", "PerGameSource", "PerFileSource")         # one entry = every game of an emulator
 EVERYWHERE = {"save", "saves", "savegame", "savegames", "savedata", "saved", "data", "config", "profile", "profiles", "user", "users", "nand",
               "sdmc", "memcards", "memorycards", "app", "apps", "game", "games", "port", "ports", "bin", "files", "remote", "default", "local",
-              "roaming", "locallow", "appdata", "documents", "mygames", "steamuser", "pfx", "drivec", "compatdata", "storage", "emulators", "roms"}
+              "roaming", "locallow", "appdata", "documents", "mygames", "steamuser", "pfx", "drivec", "compatdata", "storage", "emulators", "roms",
+              "content", "userdata", "udata", "binaries", "win64", "x64", "release", "build"}
 NOT_IN = {"$recycle.bin", "system volume information", "windows", "program files", "program files (x86)", "programdata", "node_modules", ".git",
           "cache", "shadercache", "temp", "tmp", "proc", "sys", "dev", "usr", "etc", "var", "steamapps"}
 
@@ -34,6 +38,11 @@ def squash(text):
 def shape(name):
     """Numbers and long codes do not count: slot1 = slot2, eden-0.0.3 = eden-0.0.4 (as savemanager.another_games_save)."""
     return re.sub(r"[0-9a-f]{8,}|\d+", "#", str(name).lower())
+
+
+def foreign(text):
+    """The letters squash leaves out: two Japanese titles are not the same because nothing is left of both, nor "Ys (I)" and "Ys (II)" in one sign."""
+    return re.sub(r"[\x00-\x7f]|\W", "", str(text).lower())
 
 
 def key_of(path):
@@ -87,6 +96,15 @@ def drive_of(path, platform):
     first = 4 if parts[1] == "run" else 3                   # /run/media/<card>, or /run/media/<user>/<card>
     card = Path(*parts[:first])
     return Path(*parts[:first + 1]) if len(parts) > first and card.is_dir() and not card.is_symlink() and not os.path.ismount(card) else card
+
+
+def made_again(sm, device):
+    """{folder: when}: folders that were gone and were made again by a fetch or restore (written by savemanager.apply_restore)."""
+    try:
+        data = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-madeagain.json").read_text(encoding="utf-8"))
+        return {str(k): str(v) for k, v in data.items()}
+    except (OSError, ValueError, AttributeError):
+        return {}
 
 
 class Limit:
@@ -227,6 +245,7 @@ class Known:
         self.sm, self.settings, self.platform = sm, settings, platform
         self.device = sm.get_device_name(settings, platform)
         self.state, self.steps, self.titles = sm.read_state(self.device), instep.load_state(sm, self.device), sm.load_switch_titles()
+        self.state = self.state if isinstance(self.state, dict) else {}
         primary, fallback = sm.get_roots(settings, platform)
         self.nas_away = bool(primary) and not sm.reachable(primary)
         self.local = fallback
@@ -242,6 +261,7 @@ class Known:
                 self.listed[str(root)] = {folder.name for folder in self.sm.game_folders(root)}
             except OSError:
                 self.listed[str(root)] = set()
+                self.nas_away = self.nas_away or root != self.local
 
         return self.listed[str(root)]
 
@@ -264,7 +284,10 @@ class Known:
                 except OSError:
                     pass
 
-                found = {"folder": folder, "meta": meta, "here": here, "current": (folder / "Current").is_dir()}
+                try:
+                    found = {"folder": folder, "meta": meta, "here": here, "current": (folder / "Current").is_dir()}
+                except OSError:                             # the NAS went away just now: go on with what the other records say
+                    self.nas_away = self.nas_away or root != self.local
 
             self.records[(str(root), name)] = found
 
@@ -297,11 +320,11 @@ class Known:
         return max(found, key=lambda r: str(r["meta"].get("last_backup") or ""), default=None)
 
     def own_newest(self, name):
-        """The date of the newest file this device backed up last (0 = not known, or another device wrote since)."""
+        """The date of the newest file this device backed up or fetched last (0 = not known, or another device wrote since)."""
         times = []
 
         for meta in (self.record(root, name)["meta"] for root in self.roots):
-            if meta.get("last_device") == self.device:
+            if meta.get("last_device") == self.device or meta.get("digest") and meta["digest"] == self.state.get(name):
                 try:
                     times.append(datetime.fromisoformat(meta["newest_save_time"]).timestamp())
                 except (KeyError, ValueError, TypeError):
@@ -314,6 +337,14 @@ class Known:
         last = self.last(name)
         mine = last and last["meta"].get("last_device") == self.device and self.local and below(last["folder"], self.local) is not None
         return max((f.stat().st_mtime for f in files.values()), default=0) if mine else 0
+
+    def older_files(self, name, files, known):
+        """The files that are another, older one than in the last backup: one new settings file does not make an old save a new one."""
+        if not self.part_newest(name, known):
+            return []
+
+        return [n for n, f in files.items() if n in known and f.stat().st_mtime + self.sm.TIME_TOLERANCE_SECONDS < known[n].stat().st_mtime
+                and self.sm.files_differ(f, known[n])]
 
     def many_names(self, place):
         """The games of an emulator entry that this device knows (as folder names)."""
@@ -332,7 +363,12 @@ def was_here(sm, known, place, places, files):
     """Was there ever a save at this path on this device? True, False, or None = cannot be said."""
     if place["kind"] == "save":
         sure = known.was_here(place["name"])
-        return sure if not sure or not place["label"] else bool(files(place))           # one of several folders: is it in the backup?
+
+        if not sure or not place["label"]:
+            return sure
+
+        mine = (known.last(place["name"]) or {"meta": {}})["meta"].get("last_device") == known.device
+        return (True if mine else None) if files(place) else False                      # one of several folders: is it in the backup, and from here?
 
     if place["kind"] == "many":
         seen = {n: known.was_here(n) for n in known.many_names(place).values()}
@@ -375,7 +411,8 @@ class Search:
                       home / ".config", home / ".local" / "share", home / ".var" / "app", home / "Emulation"]
         self.launcher = [self.library, self.library / "Ports"] if self.library else []
         self.ours = [Path(r) for r in sm.get_roots(settings, platform) if r] + [Path(sm.SCRIPT_DIR)]
-        gone = [p for p in self.places if not self.is_there(p["path"])]
+        self.again_at, self.cannot = {t: w for t, w in made_again(sm, self.known.device).items() if Path(t) != drive_of(t, platform)}, {}
+        gone = [p for p in self.places if not self.is_there(p["path"]) or self.remade(p["path"])]
         lost = {id(p) for p in gone}
         self.here, self.at, self.inside = [], {}, {}
         self.uses([dict(p, was=None) for p in self.places if id(p) not in lost])
@@ -410,6 +447,10 @@ class Search:
 
         return self.connected[str(drive)] and there(path)
 
+    def remade(self, path):
+        """When a fetch or restore made this folder again after it was gone ("" = it did not)."""
+        return next((when for top, when in self.again_at.items() if below(path, top) is not None), "")
+
     # ---- what is gone
     def group(self, gone):
         """One job per old path, whoever uses it; without the paths that were never used on this device."""
@@ -431,17 +472,21 @@ class Search:
             job["sure"], job["maybe"] = job["sure"] or near, job["maybe"] or near
             drive = drive_of(job["path"], self.platform)
             job["away"] = "" if self.connected.get(str(drive)) else str(drive)
+            job["back"] = self.remade(job["path"]) if self.is_there(job["path"]) else ""
 
-        self.unsure = sum(1 for j in jobs.values() if not j["maybe"] and not j["away"])
+        self.unsure = sum(1 for j in jobs.values() if not j["maybe"] and not j["away"] and not j["back"])
         return sorted((j for j in jobs.values() if j["maybe"]), key=lambda j: (j["places"][0]["kind"] in ("step", "folders"), j["places"][0]["name"].lower()))
 
     # ---- files
-    def files(self, folder, include=(), exclude=()):
-        """{relative name: Path} like savemanager.list_files, but it stops at LIMITS (None)."""
+    def files(self, folder, include=(), exclude=(), whole=False):
+        """{relative name: Path} like savemanager.list_files, but it stops at LIMITS (None). whole: None too when a part cannot be read."""
         folder, found, level = Path(folder), {}, [Path(folder)]
 
-        if folder.is_file():
-            return {folder.name: folder}
+        try:
+            if folder.is_file():
+                return {folder.name: folder}
+        except OSError:                                     # a NAS that went away: the listing below says so
+            pass
 
         while level:
             if not self.limit.ok():
@@ -458,10 +503,15 @@ class Search:
                                 and self.sm.is_wanted(relative, include, exclude)):
                             found[relative] = Path(entry.path)
             except OSError:
+                if whole:
+                    self.cannot[key_of(folder)] = "its backup could not be read just now"
+                    return None
+
                 continue
 
             if len(found) > LIMITS["files"]:
                 self.limit.hit = self.limit.hit or f"{LIMITS['files']} files in {folder}"
+                self.cannot[key_of(folder)] = f"it has more than {LIMITS['files']} files, too many to compare"
                 return None
 
         return found
@@ -474,7 +524,7 @@ class Search:
             return {}
 
         if str(last["folder"]) not in self.read:
-            files = self.files(last["folder"] / "Current")
+            files = self.files(last["folder"] / "Current", whole=True)
 
             if files is None:                               # stopped half way: not known, and tried again next time
                 return {}
@@ -484,15 +534,22 @@ class Search:
         head = place["label"] + "/" if place["label"] else ""
         return {n[len(head):]: p for n, p in self.read[str(last["folder"])].items() if n.startswith(head)}
 
+    def no_backup(self, place):
+        """Why the last backup of this game could not be compared with ("" = it could, or there is none)."""
+        last = self.known.last(place["name"]) if place["kind"] == "save" else None
+        return self.cannot.get(key_of(last["folder"] / "Current"), "") if last else ""
+
     # ---- does it fit?
     def compare(self, files, known):
-        """How many of the known files are here too, by name without numbers; None when it is not this save."""
+        """How many of the known files are here too; None when it is not this save (half of the names, without numbers, must be here)."""
         if not files or not known or self.sm.layout_clash(files, known):
             return None
 
-        shapes = {shape(n) for n in files}
-        hits = sum(1 for n in known if shape(n) in shapes)
-        return hits if hits and hits * 2 >= len(known) else None
+        if not any(f.stat().st_size for f in files.values()) and any(f.stat().st_size for f in known.values()):
+            return None                                     # nothing in any of them: a copy that went wrong is no save
+
+        mine, last = Counter(shape(n) for n in files), Counter(shape(n) for n in known)
+        return sum(min(many, mine[s]) for s, many in last.items()) if sum(many for s, many in last.items() if s in mine) * 2 >= len(known) else None
 
     def fits(self, place, path):
         """{"text", "score", "newest", "older"} when the content of path is this save, else None."""
@@ -503,8 +560,8 @@ class Search:
             if place["kind"] == "save":
                 game, known = place["entry"], self.backup_files(place)
                 files = self.files(path, game.get("Include", []), list(self.settings.get("GlobalExclude", [])) + list(game.get("Exclude", [])))
-                one_file = set(known) == {place["path"].name} and bool(place["path"].suffix)
-                hits = self.compare(files, known) if one_file == path.is_file() else None
+                one_file = set(known) == {place["path"].name}                            # or a folder with a file that is called the same
+                hits = self.compare(files, known) if (one_file if path.is_file() else not (one_file and place["path"].suffix)) else None
 
                 if hits is None:
                     return None
@@ -514,10 +571,12 @@ class Search:
                 late = bool(own) and mine + self.sm.TIME_TOLERANCE_SECONDS < own
                 same = ((late or len(self.jobs) <= 50) and not place["label"] and set(files) == set(known) and sum(f.stat().st_size for f in files.values()) < 8 * 1024 * 1024
                         and self.sm.folder_digest(files) == last["meta"].get("digest"))
-                older = late and not same
+                behind = [] if late or same else self.known.older_files(place["name"], files, known)
+                older = (late or bool(behind)) and not same
                 text = f"{hits} of {len(known)} files, newest {when(mine)}" + (", exactly the last backup" if same else "")
                 text += f", and {len(files) - hits} others" if len(files) > 2 * len(known) + 10 else ""
-                return {"text": text + (f", OLDER than the last backup ({when(own)})" if older else ""), "score": hits / len(known), "newest": mine, "older": older}
+                note = f", {len(behind)} of them OLDER than in the last backup" if behind else f", OLDER than the last backup ({when(own)})" if older else ""
+                return {"text": text + note, "score": hits / len(known), "newest": mine, "older": older}
 
             if place["kind"] == "many":
                 return self.fits_many(place, path, newest, when)
@@ -546,9 +605,12 @@ class Search:
             mine, own = newest(files), self.known.own_newest(name)
             latest = max(latest, mine)
 
-            if self.compare(files, self.backup_files({"name": name, "label": ""})) is not None:
+            known = self.backup_files({"name": name, "label": ""})
+
+            if self.compare(files, known) is not None:
                 good += 1
-                old += bool(own and mine + self.sm.TIME_TOLERANCE_SECONDS < own and self.sm.folder_digest(files) != self.known.last(name)["meta"].get("digest"))
+                late = own and mine + self.sm.TIME_TOLERANCE_SECONDS < own
+                old += bool(self.sm.folder_digest(files) != self.known.last(name)["meta"].get("digest") if late else self.known.older_files(name, files, known))
 
         if not good or good * 2 < len(both[:40]):
             return None
@@ -591,16 +653,19 @@ class Search:
         return {"text": f"{hits} of {len(known)} files, newest {when(newest(files))}", "score": hits / len(known), "newest": newest(files), "older": False} if hits else None
 
     # ---- may it be offered?
+    def same_name(self, mine, other):
+        """Are these two called the same?"""
+        a, b = (re.sub(r"^(yRecomp_|Switch - |zEmu_)", "", p["name"]) for p in (mine, other))
+        title = lambda p: str(p["entry"].get("SwitchTitleID") or p["entry"].get("SwitchTitle") or "").upper()
+        return bool(title(mine) and title(mine) == title(other) or foreign(a) == foreign(b) and (squash(a) == squash(b) or (
+            self.words(a) and self.words(a) == self.words(b)) or "step" in (mine["kind"], other["kind"]) and self.alike(a, b)))
+
     def same_game(self, mine, other, path):
         """Is `other` (an entry or copy that uses `path`) the game of `mine`?"""
         if other["was"] is not None and touch(other["was"], mine["path"]):
             return True                                     # they shared the old folder too
 
-        clean = lambda p: re.sub(r"^(yRecomp_|Switch - |zEmu_)", "", p["name"])
-        words = lambda p: self.words(clean(p))
-        title = lambda p: str(p["entry"].get("SwitchTitleID") or p["entry"].get("SwitchTitle") or "").upper()
-
-        if squash(clean(mine)) == squash(clean(other)) or (words(mine) and words(mine) == words(other)) or (title(mine) and title(mine) == title(other)):
+        if self.same_name(mine, other):
             return True
 
         if "step" not in (mine["kind"], other["kind"]):
@@ -608,12 +673,27 @@ class Search:
 
         programs = lambda p: {re.sub(r"\.exe$", "", n.lower()) for n in self.sm.process_names(p["holder"])}
         tail = mine["path"].parts[last_telling(mine["path"]):]
-        return bool(self.alike(clean(mine), clean(other)) or programs(mine) & programs(other)
+        return bool(programs(mine) & programs(other)
                     or (last_telling(mine["path"]) and [os.path.normcase(x) for x in path.parts[-len(tail):]] == [os.path.normcase(x) for x in tail]))
+
+    def share(self, mine, other, path):
+        """Two entries with an Include of their own may use one folder, as long as no file is wanted by both."""
+        rules = lambda p: (p["entry"].get("Include") or [], list(self.settings.get("GlobalExclude", [])) + list(p["entry"].get("Exclude") or []))
+
+        if not mine["entry"].get("Include") or not other["entry"].get("Include"):
+            return False
+
+        for file in (self.files(path, *rules(mine)) or {}).values():
+            rest = below(file, other["path"])
+
+            if rest is not None and (not rest or self.sm.is_wanted("/".join(rest), *rules(other))):
+                return False
+
+        return True
 
     def refuse(self, job, path):
         """Why a place may not be offered ("" = it may). Never a whole AppData / home / launcher / drive folder, our own backups, another game's folder."""
-        if path == Path(path.anchor) or any(below(b, path) is not None for b in self.broad + self.launcher + self.ours) or any(below(path, o) for o in self.ours):
+        if path in (Path(path.anchor), drive_of(path, self.platform)) or any(below(b, path) is not None for b in self.broad + self.launcher + self.ours) or any(below(path, o) for o in self.ours):
             return "too broad"
 
         if self.port_folders is None:
@@ -622,17 +702,27 @@ class Search:
         if split(str(path))[1] in self.port_folders:        # Ports/N64: a folder full of ports
             return "too broad"
 
-        if all(p["name"].startswith("zEmu_") for p in job["places"]):                    # a copy of a whole emulator holds its games
-            return ""
+        whole, first = all(p["name"].startswith("zEmu_") for p in job["places"]), job["places"][0]
+        real = Path(os.path.realpath(path))                 # a link to the folder of another game is that folder
+        users = self.users(path) + (self.users(real) if split(str(real))[1] != split(str(path))[1] else [])
 
-        for other in self.users(path):
-            if other["name"].startswith("zEmu_") or any(self.same_game(mine, other, path) for mine in job["places"]):
+        for other in users:
+            emulator = other["name"].startswith("zEmu_")
+            exact = split(str(other["path"]))[1] in (split(str(path))[1], split(str(real))[1])
+
+            if any(self.same_game(mine, other, path) for mine in job["places"]):
                 continue
 
-            if job["places"][0]["kind"] == "many" and other["kind"] in ("step", "folders"):
+            if whole and not (emulator and exact):
+                continue                                    # a copy of a whole emulator holds its games
+
+            if emulator and not whole and not (exact and first["kind"] == "save" and not first["entry"].get("Include")):
+                continue                                    # the same from the other side; but not the saves of every game for one of them
+
+            if first["kind"] == "many" and other["kind"] in ("step", "folders"):
                 continue                                    # a linked copy inside an emulator's folder is normal
 
-            if all(p["entry"].get("Include") for p in job["places"]) and other["entry"].get("Include"):
+            if all(self.share(mine, other, path) for mine in job["places"]):
                 continue                                    # these share a folder on purpose
 
             return f'it is the folder of "{other["name"]}"'
@@ -691,13 +781,17 @@ class Search:
     def parent_of(self, path):
         """The deepest folder of the old path that still exists, or None."""
         if str(path) not in self.left:
-            self.left[str(path)] = next((p for p in path.parents if self.is_there(p) and p.is_dir()), None)
+            self.left[str(path)] = next((p for p in path.parents if self.is_there(p) and p.is_dir() and not self.remade(p)), None)
 
         return self.left[str(path)]
 
-    def candidates(self, path):
-        """[(order, path, why)]"""
+    def candidates(self, path, names=()):
+        """[(order, path, why)]. names: what the game is called."""
         parts, last, found = path.parts, last_telling(path), []
+        last = max(last, len(parts) - 1 if telling(parts[-1]) else 0)                    # Dr.Mario is a folder, not a file
+        names = [re.sub(r"^(yRecomp_|Switch - |zEmu_)", "", name) for name in names]
+        called = lambda part: any(squash(n) and squash(n) == squash(part) or self.alike(n, part) for n in names)
+        own = next((n for n in range(last, 0, -1) if called(parts[n])), 0)                # the folder that is called like the game
 
         for old, new, name in self.rules:
             rest = below(path, old)
@@ -707,7 +801,8 @@ class Search:
 
         for start in range(1, last + 1):                    # the longest end of the old path that exists somewhere else
             for folder in self.index.where.get(parts[start].lower(), []):
-                found.append(((1, start), folder.joinpath(*parts[start + 1:]), ""))
+                other = own and start > own and not any(called(part) for part in folder.parts)
+                found.append(((1, start), folder.joinpath(*parts[start + 1:]), f"it was in {parts[own]}, this is in {folder.parent.name}: is that the same game?" if other else ""))
 
         for drive in [d for d, on in self.connected.items() if on and self.platform == "Windows"] if last else []:
             found.append(((1, 0), Path(drive).joinpath(*parts[1:]), ""))                 # the same path on another drive
@@ -756,7 +851,7 @@ class Search:
         keys = {key for name in names for key in self.words(name) | {squash(name)}} | set(folders)
         near = {id(port): port for key in sorted(keys) for port in self.by_word.get(key, [])}
         return [(install, name) for install, name in near.values() if install.name.lower() in folders
-                or any(squash(n) == squash(name) or self.alike(n, name) for n in names)]
+                or any(foreign(n) == foreign(name) and (squash(n) == squash(name) or self.alike(n, name)) for n in names)]
 
     def from_quiver(self, job):
         """What the Quiver library says about a port of this game (its own list of save places)."""
@@ -764,7 +859,10 @@ class Search:
 
         for install, _ in self.ports_like({re.sub(r"^(yRecomp_|Switch - )", "", p["name"]) for p in job["places"]}, old):
             if self.limit.ok():
-                found += [((2,), place, "") for place, exists, _ in self.quiver.describe(self.library, install)["places"] if exists]
+                try:
+                    found += [((2,), place, "") for place, exists, _ in self.quiver.describe(self.library, install)["places"] if exists]
+                except Exception as problem:                # one port with a damaged list of its own must not stop the others
+                    self.sm.plog.info("MOVED    %s: its list of save places cannot be read (%s)", install, problem)
 
         return found
 
@@ -786,14 +884,15 @@ class Search:
                 tried += not bar
 
                 if fit:
-                    user = next((o["name"] for o in self.at.get(split(str(path))[1], [])), "")
-                    extra = [x for x in (why, f'also the save folder of "{user}"' if user else "") if x]
+                    user = next(iter(self.at.get(split(str(path))[1], [])), None)
+                    same = user and any(self.same_name(mine, user) or user["was"] is not None or mine["entry"].get("Include") for mine in job["places"])
+                    extra = [x for x in (why, f'also the save folder of "{user["name"]}"' + ("" if same else ": is that the same game?") if user else "") if x]
                     found.append(dict(fit, path=path, order=order, text=fit["text"] + (f"   ({'; '.join(extra)})" if extra else "")))
                 elif not job["why"] and bar != "too broad" and order < (3,) and self.limit.ok():
-                    job["why"] = f"not offered: {path}, {bar or 'its files do not look like the last backup'}"
+                    job["why"] = f"not offered: {path}, {bar or self.cannot.get(key_of(path)) or self.no_backup(first) or 'its files do not look like the last backup'}"
 
         if self.limit.ok():
-            consider(self.candidates(job["path"]))
+            consider(self.candidates(job["path"], [p["name"] for p in job["places"]]))
 
         if not any(f["order"] < (3,) for f in found) and first["kind"] in ("save", "step") and self.limit.ok():
             consider(self.from_quiver(job))                 # reads every save backup of Quiver: only when it is needed
@@ -804,10 +903,11 @@ class Search:
         if not found and not self.limit.ok():
             job["why"] = "not looked at any more (see below)"
         elif not found and not job["why"] and first["kind"] == "save" and not self.backup_files(first):
-            job["why"] = "there is no backup to compare a new place with"
+            job["why"] = self.no_backup(first) or "there is no backup to compare a new place with"
         elif not found and not job["why"] and last and last < len(job["path"].parts) - 1:
-            empty = next((f for f in self.index.where.get(job["path"].parts[last].lower(), []) if not touch(f, job["path"])), None)
-            job["why"] = f"there is a folder {empty}, without a save in it" if empty else ""
+            rest = Path(*job["path"].parts[last + 1:])
+            empty = next((f for f in self.index.where.get(job["path"].parts[last].lower(), []) if not touch(f, job["path"]) and not there(f / rest)), None)
+            job["why"] = f"there is a folder {empty}, but no {rest} in it: does the game keep its saves somewhere else now?" if empty else ""
 
     def again(self, job):
         """After an answer: what moved the same way comes first, and what is taken now is not offered any more."""
@@ -877,17 +977,18 @@ class Search:
 
     def find_program(self, job):
         old = job["path"]
-        options = [(o, p) for o, p, _ in self.candidates(old)] + [((2,), install / old.name) for install, _ in self.ports_like({job["name"]})]
-        found = [p for _, p in sorted(options, key=lambda o: o[0]) if key_of(p) != key_of(old) and self.is_there(p) and p.is_file()]
+        options = self.candidates(old, [job["name"]]) + [((2,), install / old.name, "") for install, _ in self.ports_like({job["name"]})]
+        found = [(p, "" if o == (0,) else why) for o, p, why in sorted(options, key=lambda o: (o[2] != "" and o[0] != (0,), o[0]))
+                 if key_of(p) != key_of(old) and self.is_there(p) and p.is_file()]
 
         if not found and self.is_there(old.parent):         # Eden-v0.0.3.AppImage became Eden-v0.0.4.AppImage
             try:
                 alike = [p for p in old.parent.iterdir() if shape(p.name) == shape(old.name) and p.is_file()]
-                found = sorted(alike, key=lambda p: -p.stat().st_mtime)
+                found = [(p, "") for p in sorted(alike, key=lambda p: -p.stat().st_mtime)]
             except OSError:
                 pass
 
-        job["new"] = found[0] if found else None
+        job["new"], job["note"] = found[0] if found else (None, "")
 
     def start(self):
         self.programs_gone = self.steam()
@@ -906,8 +1007,8 @@ class Search:
             for job in missing:
                 self.look(job)
 
-        self.unsure += sum(1 for j in self.jobs if not j["sure"] and not j["found"] and not j["away"])
-        self.jobs = [j for j in self.jobs if j["sure"] or j["found"]]                    # not sure it was ever there: only with a place that fits
+        self.unsure += sum(1 for j in self.jobs if not j["sure"] and not j["found"] and not j["away"] and not j["back"])
+        self.jobs = [j for j in self.jobs if j["found"] or j["sure"] and not j["back"]]  # not sure it was ever there: only with a place that fits
 
 
 # ---------------------------------------------------------------- on the screen
@@ -927,6 +1028,10 @@ def show(search, job, numbers=False):
 
     for place in job["places"][1:]:
         print(f"      also: {title_of(place)}")
+
+    if job["back"]:
+        print(f"      note: it was gone, and fetching or restoring a save made the folder again on {job['back'][:16].replace('T', ' ')}.\n"
+              "            Do you play this game from there? Then leave this as it is.")
 
     if job["away"]:
         print(f"      note: {job['away']} is not connected now. If it comes back, leave this as it is.")
@@ -957,7 +1062,7 @@ def show_rest(search):
         print(f"\n Steam shortcuts whose program is gone: {len(steam)}. They are not changed here.")
 
         for job in known:
-            print(f"   {job['name']}{'   (the path is in LAUNCH OPTIONS, after the --)' if job['managed'] else ''}\n      was:  {job['path']}\n      now:  {job['new']}")
+            print(f"   {job['name']}{'   (the path is in LAUNCH OPTIONS, after the --)' if job['managed'] else ''}\n      was:  {job['path']}\n      now:  {job['new']}{'   (' + job['note'] + ')' if job['note'] else ''}")
 
         if known:
             print("   In Steam: right-click the game > Properties, and put the new place in Target and Start In (or in LAUNCH OPTIONS, where it says so).\n"
@@ -995,7 +1100,7 @@ def put_in(data, place, text):
         holders = [c for g in (data.get("Settings") or {}).get("StepGroups") or [] if isinstance(g, dict) and g.get("Name") == place["name"] for c in g.get("Copies") or []]
     else:
         games = [g for g in data.get("Games") or [] if isinstance(g, dict) and str(g.get("Name")) == place["name"]]
-        holders = [one for g in games for one in ([g] + (g["Locations"] if isinstance(g.get("Locations"), list) else []))]
+        holders = [one for g in games for one in (g["Locations"] if place["label"] and isinstance(g.get("Locations"), list) else [g])]
 
     for holder in holders:
         if holder.get(place["key"]) == place["text"]:
@@ -1027,16 +1132,29 @@ def write(sm, search, picks):
         return copy, changed, ask_again(sm, search, before, changed) if copy else []
 
 
+def step_list(sm, settings, platform):
+    """instep.groups, one entry at a time: a folder that cannot be read does not stop the others."""
+    import instep
+    found = []
+
+    for group in settings.get("StepGroups") or []:
+        try:
+            found += instep.groups(sm, dict(settings, StepGroups=[group]), platform)
+        except OSError as problem:
+            sm.plog.info("MOVED    keep in step: %s", problem)
+
+    return found
+
+
 def steps_now(sm, settings, platform):
     """The groups that keep in step brought in step until now: those with two copies or more that exist."""
-    import instep
-    return {g["name"] for g in instep.groups(sm, settings, platform) if sum(1 for c in g["copies"] if c["path"].exists()) > 1}
+    return {g["name"] for g in step_list(sm, settings, platform) if sum(1 for c in g["copies"] if c["path"].exists()) > 1}
 
 
 def ask_again(sm, search, before, changed):
     """
     Keep in step copies the one save that differs from the last common one over the others. That is wrong for a copy that comes back after
-    the others went on without it, and for one that is older than the last time: it would bring back an old save. For those the record
+    the others went on without it, and for one that is older than the last time, or of which a part is: it would bring back an old save. For those the record
     of the last common save is forgotten, so keep in step asks which one goes on (instep: "not in step before and different").
     """
     import instep
@@ -1044,7 +1162,7 @@ def ask_again(sm, search, before, changed):
     new = {key_of(path) for place, path in changed if place["kind"] in ("step", "folders")}
     state, asks = instep.load_state(sm, search.known.device), []
 
-    for group in instep.groups(sm, settings, search.platform):
+    for group in step_list(sm, settings, search.platform):
         entry = (state.get("groups") or {}).get(group["name"]) or {}
 
         for copy in group["copies"] if entry.get("digest") else []:
@@ -1053,10 +1171,12 @@ def ask_again(sm, search, before, changed):
 
             try:
                 seen, last = instep.look(sm, copy, group["exclude"]), datetime.fromisoformat(entry["when"]).timestamp()
+                others = [instep.files_of(sm, c, group["exclude"]) for c in group["copies"] if c is not copy] if seen["digest"] not in (None, entry["digest"]) else []
+                stale = any(n in other and f.stat().st_mtime <= last and sm.files_differ(f, other[n]) for other in others for n, f in seen["files"].items())
             except (OSError, KeyError, ValueError, TypeError):
-                seen, last = {"digest": "?", "newest": 0}, 0
+                seen, last, stale = {"digest": "?", "newest": 0}, 0, True
 
-            if seen["digest"] not in (None, entry["digest"]) and (group["name"] in before or seen["newest"] <= last or not last):
+            if seen["digest"] not in (None, entry["digest"]) and (group["name"] in before or stale or seen["newest"] <= last or not last):
                 entry.pop("digest")
                 asks.append(group["name"])
                 break
@@ -1081,7 +1201,7 @@ def fix(sm, config, search):
         show(search, job, numbers=True)
         asked = time.monotonic()
         pick = sm.ask("\n  Which one is it now? (number, Enter = leave it as it is): ").strip()
-        found = job["found"][int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(job["found"]) else None
+        found = job["found"][int(pick) - 1] if pick.isdecimal() and 1 <= int(pick) <= len(job["found"]) else None
 
         if found and found["older"] and sm.ask("  What is in it is OLDER than your last backup. The next backup would put it in the place of the newer one\n"
                                                "  (which stays in Versions; Restore brings it back). Use this folder all the same? [y/N]: ").strip().lower() != "y":
@@ -1145,7 +1265,8 @@ def run(sm, config, platform, args):
     code = 0
 
     if not search.jobs and not search.programs_gone:
-        print(" Every save folder that was used on this device is still there.")
+        print(" No save folder is known to be gone, but not everything could be looked at:" if search.known.nas_away or search.limit.hit
+              else " Every save folder that was used on this device is still there.")
     elif found:
         print(f"\n {len(found)} of the {len(search.jobs)} folder(s) that are gone may be somewhere else now:")
 
