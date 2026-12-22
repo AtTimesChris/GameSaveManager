@@ -156,3 +156,11 @@ New:
             elif interactive:
                 message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}{said}\n\n"
 ```
+
+---
+
+For the documents, when the blocks are in (not changed here):
+- `docs/ARCHITECTURE.md`, "conflict handled by ConflictPolicy": the fourth value, and that `saveread.SETTLES` lists which readers may decide.
+- `docs/SAVE_FORMATS.md`, A Link to the Past: each slot is kept twice (the second at + 0xF00); items at 0x342-0x35B. Both from the game's known layout,
+  not checked on a real save; `settles` uses them only to ask more often.
+- `docs/COMMANDS.md`: nothing, there is no new command. `V14-GUIDE.txt` on the device: as `examples/V14-GUIDE - Example.txt`, section 5.

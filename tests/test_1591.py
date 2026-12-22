@@ -4,12 +4,12 @@ that looks further and hides a loss, so most checks here are about NOT deciding.
 1-2   docs/PATCH_furthest.md still fits savemanager.py; the setting has a fourth value and the default is still Ask.
 3-13  saveread.settles: it names a copy only when every slot was read by itself and none is lower, missing or different without being further. A
       further slot 1 must never hide a lost slot 2, a new game in an old slot, an unknown file or a save that cannot be read.
-14-16 Readers that guess, or see only the best or the sum of all slots, never decide; every reader stands in the one list with its reason; the
+14-16 Readers that guess, see only the best or the sum of all slots, or only one small thing (Echoes: hearts), never decide; every reader stands in the one list with its reason; the
       screens still show what they showed.
 17-32 Two made-up devices and one made-up NAS: Sync all, its preview and the check before a game. The further save wins although it is OLDER by date,
       the other save is in Versions before anything is replaced, screen and log say which one won and why. When it cannot decide it asks exactly
       as Ask does, with one line more. Ask, AutoNewest and AlwaysLocal work as before.
-33-34 How long reading a 20 MB save takes: the start of a game must not get noticeably slower.
+33-34 How long reading a 20 MB save takes, and that each file is read once: the start of a game must not get noticeably slower.
 Everything is made up; no real save, no real NAS."""
 import argparse, contextlib, io, json, os, re, shutil, struct, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,7 +56,7 @@ def zelda(*slots, **files): return {**{f"slot_{n:02}/progress.sav": s if isinsta
 def dread(*slots): return {f"profile{n}/common.bmssv": b"xx" + b"PlayTime\0" + b"12345678" + struct.pack("<f", t) + b"ITEM_MAX_LIFE\0" + b"12345678" + struct.pack("<f", e) for n, (t, e) in enumerate(slots)}
 def echo_line(hearts, place=b"Field", when=5): b = bytearray(208); b[:4] = b"Sm\x01\0"; struct.pack_into("<I", b, 0x18, when); b[0x26] = hearts; b[0x30:0x30 + len(place)] = place; return bytes(b)
 def echoes(*slots): return {"save.meta": b"head" + b"".join(echo_line(*(s if isinstance(s, tuple) else (s,))) if s is not None else echo_line(0, b"", 0) for s in slots), **{f"slot{n:02}/data.bin": f"{s}".encode() for n, s in enumerate(slots) if s is not None}}
-def lttp_part(crystals, pendants, health, story): b = bytearray(0x500); b[0x3e5:0x3e7] = b"\xaa\x55"; b[0x37a], b[0x374], b[0x36c], b[0x3c5] = crystals, pendants, health, story; return bytes(b)
+def lttp_part(crystals, pendants, health, story, item=0x340): b = bytearray(0x500); b[item] = 1; b[0x3e5:0x3e7] = b"\xaa\x55"; b[0x37a], b[0x374], b[0x36c], b[0x3c5] = crystals, pendants, health, story; return bytes(b)
 def lttp(*slots, name="game.srm", mirror=True):
     b = bytearray(8192)
     for n, s in enumerate(slots):
@@ -88,29 +88,29 @@ def both(kind, one, two):                                   # asked in both dire
     return a[0] if turned else f"NOT TURNED {a} {b}", a[1], plain
 
 # ---------------------------------------------------------------- settles: when it may decide
-got = [both(k, a, b) for k, a, b in (("zelda", zelda(76200), zelda((64920, 24))), ("dread", dread((9000, 299)), dread((7200, 199))), ("echoes", echoes(11), echoes(9)),
+got = [both(k, a, b) for k, a, b in (("zelda", zelda(76200), zelda((64920, 24))), ("dread", dread((9000, 299)), dread((7200, 199))),
        ("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3))), ("scarlet", scarlet(30, 5), scarlet(28, 50)))]
-report("3 one slot, further here: this device's save, and from the other side the NAS one; the reason names both numbers", [g[0] for g in got] == ["mine"] * 5 and got[0][1] == "Play time 21:10 h against 18:02 h"
-       and got[2][1] == "Hearts 11 against 9" and got[3][1] == "Crystals 2 against 1, Hearts 10 against 9" and got[4][1] == "Play time 30:05 h against 28:50 h", got)
-got = [both("zelda", zelda(20 * H, 5 * H), zelda(18 * H, 5 * H)), both("dread", dread((9000, 199), (5000, 99)), dread((7200, 199), (5000, 99))), both("echoes", echoes(11, 4), echoes(9, 4)), both("lttp", lttp((3, 7, 80, 3), None, (1, 1, 24, 2)), lttp((1, 7, 72, 3), None, (1, 1, 24, 2)))]
-report("4 the other slots are the same: decided, and it says which slot", [g[0] for g in got] == ["mine"] * 4 and got[0][1] == "Slot_00: play time 20:00 h against 18:00 h" and got[2][1].startswith("Slot 1: hearts 11"), got)
-got = [both("zelda", zelda(20 * H, 5 * H), zelda(20 * H)), both("zelda", zelda(20 * H, 5 * H), zelda(18 * H)), both("echoes", echoes(9, 4), echoes(9)), both("dread", dread((9000, 199), (50, 99)), dread((7200, 199)))]
+report("3 one slot, further here: this device's save, and from the other side the NAS one; the reason names both numbers", [g[0] for g in got] == ["mine"] * 4 and got[0][1] == "Play time 21:10 h against 18:02 h"
+       and got[2][1] == "Crystals 2 against 1, Hearts 10 against 9" and got[3][1] == "Play time 30:05 h against 28:50 h", got)
+got = [both("zelda", zelda(20 * H, 5 * H), zelda(18 * H, 5 * H)), both("dread", dread((9000, 199), (5000, 99)), dread((7200, 199), (5000, 99))), both("lttp", lttp((3, 7, 80, 3), None, (1, 1, 24, 2)), lttp((1, 7, 72, 3), None, (1, 1, 24, 2)))]
+report("4 the other slots are the same: decided, and it says which slot", [g[0] for g in got] == ["mine"] * 3 and got[0][1] == "Slot_00: play time 20:00 h against 18:00 h" and got[2][1].startswith("Slot 1: crystals 2 against 1"), got)
+got = [both("zelda", zelda(20 * H, 5 * H), zelda(20 * H)), both("zelda", zelda(20 * H, 5 * H), zelda(18 * H)), both("lttp", lttp((3, 7, 80, 3), (1, 1, 24, 2)), lttp((3, 7, 80, 3))), both("dread", dread((9000, 199), (50, 99)), dread((7200, 199)))]
 report("5 a slot that only the further save has is no reason to ask", [g[0] for g in got] == ["mine"] * 4 and "only there" in got[0][1], got)
 
 # ---------------------------------------------------------------- settles: when it may not
-pairs = [("zelda", zelda(30 * H, 5 * H), zelda(28 * H, 6 * H)), ("dread", dread((9000, 199), (3600, 99)), dread((7200, 199), (5000, 99))), ("echoes", echoes(11, 5), echoes(9, 7)), ("lttp", lttp((3, 7, 80, 3), (1, 1, 24, 2)), lttp((1, 7, 72, 3), (1, 1, 32, 2)))]
+pairs = [("zelda", zelda(30 * H, 5 * H), zelda(28 * H, 6 * H)), ("dread", dread((9000, 199), (3600, 99)), dread((7200, 199), (5000, 99))), ("lttp", lttp((3, 7, 80, 3), (1, 1, 24, 2)), lttp((1, 7, 72, 3), (1, 1, 32, 2)))]
 got = [both(*p) for p in pairs]
-report("6 a further slot 1 never hides a lost slot 2 - the best of all slots says 'further' in all of them", [g[0] for g in got] == [None] * 4 and all(g[2] == 0 for g in got) and got[0][1] == "slot_00 is further on this device, slot_01 on the NAS", got)
-got = [both("zelda", zelda(30 * H), zelda(28 * H, 6 * H)), both("dread", dread((9000, 199)), dread((7200, 199), (5000, 99))), both("echoes", echoes(11), echoes(9, 7)), both("echoes", echoes(11, None), echoes(9, 7)), both("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3), (1, 1, 32, 2)))]
-report("7 a slot that only the other save has", [g[0] for g in got] == [None] * 5 and all(g[2] == 0 for g in got) and "slot_01 on the NAS" in got[0][1], got)
+report("6 a further slot 1 never hides a lost slot 2 - the best of all slots says 'further' in all of them", [g[0] for g in got] == [None] * 3 and all(g[2] == 0 for g in got) and got[0][1] == "slot_00 is further on this device, slot_01 on the NAS", got)
+got = [both("zelda", zelda(30 * H), zelda(28 * H, 6 * H)), both("dread", dread((9000, 199)), dread((7200, 199), (5000, 99))), both("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3), (1, 1, 32, 2)))]
+report("7 a slot that only the other save has", [g[0] for g in got] == [None] * 3 and all(g[2] == 0 for g in got) and "slot_01 on the NAS" in got[0][1], got)
 more = lambda s, extra: {**s, **extra}
 got = [both("zelda", zelda(20 * H), zelda(table(20 * H, 24, b"else"))), both("zelda", zelda(20 * H, 5 * H), zelda(18 * H, table(5 * H, 24, b"else"))), both("scarlet", scarlet(30, 5), scarlet(30, 5, other=b"y")),
-       both("echoes", echoes(9, 5), echoes(9, (5, b"Castle"))), both("echoes", echoes(11, 5), more(echoes(9, 5), {"slot01/data.bin": b"played on, not one heart more"})), both("lttp", lttp((3, 7, 80, 3)), lttp((5, 7, 80, 3)))]
-report("8 the same numbers but another content, in the whole save or in one slot beside a further one", [g[0] for g in got] == [None] * 6 and got[1][2] == 0, got)
-got = [both("zelda", zelda(20 * H, 30), zelda(18 * H, 5 * H)), both("zelda", zelda(30 * H), zelda(H / 2)), both("dread", dread((90000, 899)), dread((1200, 99))), both("echoes", echoes(11), echoes((20, b"OP_Dungeon"))), both("scarlet", scarlet(30, 5), scarlet(0, 40))]
+       both("lttp", lttp((3, 7, 80, 3)), lttp((3, 7, 80, 3, 0x342))), both("lttp", lttp((3, 7, 80, 3)), lttp((5, 7, 80, 3)))]
+report("8 the same numbers but another content, in the whole save or in one slot beside a further one", [g[0] for g in got] == [None] * 5 and got[1][2] == 0, got)
+got = [both("zelda", zelda(20 * H, 30), zelda(18 * H, 5 * H)), both("zelda", zelda(30 * H), zelda(H / 2)), both("dread", dread((90000, 899)), dread((1200, 99))), both("lttp", lttp((3, 7, 80, 3)), lttp((0, 0, 24, 0))), both("scarlet", scarlet(30, 5), scarlet(0, 40))]
 report("9 a new game started in an old slot, on the further or on the other device", [g[0] for g in got] == [None] * 5 and "a new game may have been started on the NAS" in got[1][1] and all(g[2] == 0 for g in got), got)
-got = [both("zelda", zelda(20 * H, (18 * H, 40)), zelda(20 * H, (17 * H, 44))), both("lttp", lttp((6, 7, 80, 3)), lttp((1, 7, 72, 3))), both("dread", dread((9000, 199)), dread((7200, 299)))]
-report("10 more of one thing and less of another in one slot; more crystals but one of them missing", [g[0] for g in got] == [None] * 3 and got[1][2] == 0, got)
+got = [both("zelda", zelda(20 * H, (18 * H, 40)), zelda(20 * H, (17 * H, 44))), both("lttp", lttp((6, 7, 80, 3)), lttp((1, 7, 72, 3))), both("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3, 0x342))), both("dread", dread((9000, 199)), dread((7200, 299)))]
+report("10 more of one thing and less of another in one slot; more crystals but one of them missing, or without the hookshot the other one has", [g[0] for g in got] == [None] * 4 and got[2][2] == 0 and got[1][2] == 0, got)
 a, b = zelda(20 * H), zelda(18 * H); note = {"extra.sav": b"1"}
 got = [both("zelda", a, more(b, note)), both("zelda", more(a, note), more(b, {"extra.sav": b"2"})), both("zelda", more(a, note), b), both("zelda", more(a, note), more(b, note)), both("zelda", more(a, {"option.sav": b"1"}), more(b, {"option.sav": b"22"})), both("zelda", a, more(b, {"slot_01/other.sav": b"1"})),
        both("scarlet", more(scarlet(30, 5), {"backup": b"1"}), more(scarlet(28, 5), {"backup": b"2"})), both("dread", dread((9000, 299)), more(dread((7200, 199)), {"system.bmssv": b"1"})),
@@ -120,8 +120,8 @@ report("11 a file the reader does not know: only the other save has it (also in 
 def torn(crystals): s = bytearray(lttp((crystals, 7, 72, 3))["game.srm"]); s[0xf00:0x1400] = lttp_part(crystals, 7, 160, 3); return {"game.srm": bytes(s)}
 cut = table(18 * H)[:-9]; damaged = bytes(range(1, 251)) * 5 + bytes(30)
 got = [both("zelda", zelda(20 * H, 5 * H), zelda(18 * H, b"junk" * 30)), both("zelda", zelda(20 * H, 5 * H), zelda(18 * H, cut)), both("dread", dread((9000, 199), (5000, 99)), more(dread((7200, 199)), {"profile1/common.bmssv": b"nothing"})),
-       both("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3), damaged, mirror=False)), both("echoes", echoes(11), more(echoes(9), {"slot04/data.bin": b"1"})), both("echoes", echoes(11), {k: v for k, v in echoes(9, 4).items() if "slot01" not in k}), both("lttp", lttp((3, 7, 80, 3)), torn(1)), both("lttp", torn(3), torn(1))]
-report("12 one slot that cannot be read, was cut off, or is not the same in its two copies or in the list and its folder, stops it", [g[0] for g in got] == [None] * 8 and all("cannot be read" in g[1] for g in got) and got[0][2] == 0, got)
+       both("lttp", lttp((3, 7, 80, 3)), lttp((1, 7, 72, 3), damaged, mirror=False)), both("lttp", lttp((3, 7, 80, 3)), torn(1)), both("lttp", torn(3), torn(1))]
+report("12 one slot that cannot be read, was cut off, or is not the same in the two copies the game keeps, stops it", [g[0] for g in got] == [None] * 6 and all("cannot be read" in g[1] for g in got) and got[0][2] == 0, got)
 same_bad = [both("zelda", zelda(20 * H, b"junk" * 30), zelda(18 * H, b"junk" * 30)), both("lttp", lttp((3, 7, 80, 3), (1, 1, 24, 2)), lttp((1, 7, 72, 3), (1, 1, 24, 2), mirror=False))]
 gone = put(a); [p.unlink() for p in gone.values()]; before = sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in (w / "r").rglob("*") if p.is_file())
 got = [r.settles(sm, GAME["zelda"], put(a), {"Save0.dat": put({"x": b"1"})["x"]}), r.settles(sm, GAME["zelda"], put(a), {}), r.settles(sm, GAME["zelda"], put(a), gone), r.settles(sm, GAME["zelda"], put({"a": b"1"}), put({"a": b"2"})), r.settles(sm, GAME["lttp"], put(lttp((3, 7, 80, 3), name="a.srm")), put(lttp((1, 7, 72, 3), name="b2.srm")))]
@@ -132,7 +132,7 @@ report("13 another game's save, no save, a file that went away, a game nobody ca
 # ---------------------------------------------------------------- readers that never decide
 known = {reader for _, reader, _ in r.READERS} | {reader for reader, _ in r.FAMILIES} | {memcards.facts}; guessing = {reader for _, reader, guess in r.READERS if guess} | {reader for reader, guess in r.FAMILIES if guess} | {memcards.facts}
 report("14 every reader stands in the one list with its reason, and none that guesses may decide", set(r.SETTLES) == known and all(why for _, _, why in r.SETTLES.values()) and not any(r.SETTLES[g][0] for g in guessing)
-       and {f.__name__ for f, (slots, _, _) in r.SETTLES.items() if slots} == {"read_zelda_table", "read_dread", "read_scarlet", "read_echoes", "read_lttp"}, [f.__name__ for f in known ^ set(r.SETTLES)])
+       and {f.__name__ for f, (slots, _, _) in r.SETTLES.items() if slots} == {"read_zelda_table", "read_dread", "read_scarlet", "read_lttp"}, [f.__name__ for f in known ^ set(r.SETTLES)])
 def card(text): b = bytearray(131072); b[:2] = b"MC"; b[127] = 0x0e; b[128] = 0x51; b[136:138] = b"\xff\xff"; b[138:150] = b"BASLUS-00067"; b[8192:8194] = b"SC"; b[8196:8196 + len(text)] = text; return bytes(b)
 kirby = lambda n: {"file0": bytes([0x81]) + b"\xa4root" + bytes([0x82, 1]) + bytes([0xa0 + 17]) + b"ClearPercentCache" + bytes([4, n])}
 timed = lambda t: {"save.json": json.dumps({"totalPlayTime": t}).encode()}
@@ -141,10 +141,10 @@ def blood(t): return {"userdata0000": struct.pack("<QII", 0, t, 0)}
 def cap(n): b = bytearray(8192); b[:8] = b"AGBZELDA"; b[0x80 + 0xab] = n * 8; b[0x580 + 0xab] = b[0xa80 + 0xab] = 255; return {"cap.sav": bytes(b)}
 GAME.update(kirby={"Name": "Kirby", "SwitchTitleID": "01004D300C5AE000"}, rabbids={"Name": "Rabbids", "SwitchTitleID": "010067300059A000"}, kart={"Name": "Kart", "SwitchTitleID": "0100152000022000"}, blood={"Name": "Bloodborne"}, cap={"Name": "The Minish Cap"})
 got = [both(k, x, y) for k, x, y in (("Guess", timed(76000), timed(65000)), ("Card", {"a.mcd": card(b"CASTLEVANIA 37%")}, {"a.mcd": card(b"CASTLEVANIA 30%")}), ("kirby", kirby(42), kirby(40)), ("kart", cups(9), cups(8)), ("blood", blood(9000000), blood(8000000)), ("cap", cap(9), cap(8)),
-       ("rabbids", {"a.SAVE": b'"myMaxChapterCompletedCount": 4'}, {"a.SAVE": b'"myMaxChapterCompletedCount": 3'}))]
+       ("echoes", echoes(11, 4), echoes(9, 4)), ("rabbids", {"a.SAVE": b'"myMaxChapterCompletedCount": 4'}, {"a.SAVE": b'"myMaxChapterCompletedCount": 3'}))]
 mixed = both("zelda", zelda(20 * H), {"slot_00/progress.sav": b"junk" * 30, "slot_00/note.json": b'{"playTime": 60000}'})
 report("15b read exactly on one side and guessed on the other: asked, and the reason is the right one", mixed[0] is None and "not of the same kind" in mixed[1], mixed)
-report("15 a guess, a memory card, and readers that see only the best or the sum: asked, though the comparison screen names one", [g[0] for g in got] == [None] * 7 and all(g[2] == 0 for g in got), got)
+report("15 a guess, a memory card, readers that see only the best or the sum, and Echoes (only hearts are read): asked, though the comparison screen names one", [g[0] for g in got] == [None] * 8 and all(g[2] == 0 for g in got), got)
 look = lambda kind, named: r.short(r.read_game(sm, GAME[kind], put(named)))
 got = [look("zelda", zelda((5 * H, 40), (20 * H, 28), b"junk", option_dot_sav=b"1")), look("dread", dread((5000, 499), (9000, 299))), look("echoes", echoes((20, b"OP_Dungeon"), 11, None, 7)), look("lttp", lttp((1, 7, 160, 3), (3, 1, 72, 3))), look("scarlet", scarlet(30, 5))]
 report("16 what the screens show is unchanged: the best slot", got == ["Play time 20:00 h, Hearts 7", "Play time 2:30 h, Energy 299", "Hearts 11, Place Field", "Crystals 2, Pendants 1, Hearts 9", "Play time 30:05 h"], got)
@@ -245,7 +245,11 @@ def big(hour):                                              # six slots of 3.4 M
 same = [big(5 + n) for n in range(5)]; one, two = put(zelda(*same, big(30))), put(zelda(*same, big(28)))
 def clocked(kind, one, two): sm._HASH_CACHE.clear(); begin = time.perf_counter(); got = r.settles(sm, GAME[kind], one, two); return got, time.perf_counter() - begin
 got, seconds = clocked("zelda", one, two); size = sum(p.stat().st_size for p in one.values()) / 1e6
-report("33 a save of 20 MB, both copies read whole: well under the time a start may cost", got[0] == "mine" and seconds < 5, f"{size:.0f} MB twice: {seconds:.2f} s")
+report("33 a save of 20 MB, both copies read whole: well under the time a start may cost", got[0] == "mine" and seconds < 3, f"{size:.0f} MB twice: {seconds:.2f} s")
+opened, real = [], Path.read_bytes; Path.read_bytes = lambda p: (opened.append(str(p)), real(p))[1]
+try: got = r.settles(sm, GAME["zelda"], one, two)
+finally: Path.read_bytes = real
+report("33b every file is read once (the NAS is slow), and nothing of it is kept in memory afterwards", got[0] == "mine" and sorted(opened) == sorted(str(p) for s in (one, two) for p in s.values()) and r.READ_ONCE is None, (len(opened), len(one) + len(two)))
 one, two = put(scarlet(30, 5, 6000, 700)), put(scarlet(28, 5, 6000, 700)); got, seconds = clocked("scarlet", one, two)
-report("34 the slowest reader (Pokemon Scarlet, 4 MB in 6000 scrambled parts)", got[0] == "mine" and seconds < 5, f"{one['main'].stat().st_size / 1e6:.1f} MB twice: {seconds:.2f} s")
+report("34 the slowest reader (Pokemon Scarlet, 4 MB in 6000 scrambled parts)", got[0] == "mine" and seconds < 3, f"{one['main'].stat().st_size / 1e6:.1f} MB twice: {seconds:.2f} s")
 print("\n".join(res))

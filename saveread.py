@@ -57,29 +57,19 @@ def load(files, name):
 
 
 # ---------------------------------------------------------------- one game each (docs/SAVE_FORMATS.md)
-def echoes_blocks(data):
-    """save.meta lists the slots: 208 bytes for each."""
-    return [data[found.start():found.start() + 208] for found in re.finditer(rb"Sm\x01\0", data or b"")]
-
-
-def echoes_slot(block):
-    """(hearts, place, hearts in words) of one slot, or None when it is not in use."""
-    if len(block) < 208 or not struct.unpack_from("<I", block, 0x18)[0]:
-        return None
-
-    place = block[0x30:0x70].split(b"\0")[0].decode("utf-8", "replace")
-    hearts = block[0x26]                                         # 15.6.0: in the opening Link has 20 hearts; that is the start, not the end
-    return (0, place, f"{hearts} (only the opening)") if place.startswith("OP_") else (hearts, place, str(hearts))
-
-
 def read_echoes(files):
-    best = None
+    data, best = load(files, "save.meta"), None
 
-    for block in echoes_blocks(load(files, "save.meta")):
-        found_here = echoes_slot(block)
+    for found in re.finditer(rb"Sm\x01\0", data or b""):
+        at = found.start()
 
-        if found_here and (best is None or found_here[0] > best[0]):
-            best = found_here
+        if at + 208 <= len(data) and struct.unpack_from("<I", data, at + 0x18)[0]:
+            place = data[at + 0x30:at + 0x70].split(b"\0")[0].decode("utf-8", "replace")
+            hearts = data[at + 0x26]
+            found_here = (0, place, f"{hearts} (only the opening)") if place.startswith("OP_") else (hearts, place, str(hearts))
+
+            if best is None or found_here[0] > best[0]:          # 15.6.0: in the opening Link has 20 hearts; that is the start, not the end
+                best = found_here
 
     return best and [fact("Hearts", best[0], best[2]), fact("Place", None, best[1])]
 
@@ -696,31 +686,14 @@ def slots_dread(sm, files, reading):
     return slots_in_folders(sm, files, "common.bmssv", facts_of)
 
 
-def slots_echoes(sm, files, reading):
-    """save.meta lists the slots in their order; slot00, slot01 ... are the folders with the saves themselves."""
-    blocks, slots, folders = echoes_blocks(load(files, "save.meta")), {}, {}
-
-    for name in files:
-        number = re.match(r"slot_?(\d+)(?=/|$)", name)
-
-        if number:
-            folders.setdefault(int(number[1]), []).append(name)
-
-    for number in sorted(set(range(len(blocks))) | set(folders)):
-        block = blocks[number] if number < len(blocks) else bytes(208)
-        here = echoes_slot(block)
-
-        if here or number in folders or len(block) < 208:    # a folder without its line in the list, or the reverse: "cannot be read"
-            slots[f"slot {number + 1}"] = (here and number in folders and [fact("Hearts", here[0], here[2])],
-                                           hashlib.sha256(block if here else b"").hexdigest() + print_of(sm, files, folders.get(number, [])))
-
-    return slots, {"save.meta"} | {name for names in folders.values() for name in names}
-
-
 def slots_scarlet(sm, files, reading):
     """One save for each player: main, and backup = the game's own earlier copy of it."""
     own = {name for name in ("main", "backup") if name in files}
     return {"the save": (reading["facts"], print_of(sm, files, own))}, own
+
+
+# Hookshot, rods, medallions, tools, gloves, boots, flippers, pearl, armour: never lost again. A wrong place in this list only makes it ask more.
+LTTP_ITEMS = (*range(0x345, 0x34c), 0x342, 0x34d, 0x34e, *range(0x350, 0x358), 0x35b)
 
 
 def slots_lttp(sm, files, reading):
@@ -735,8 +708,9 @@ def slots_lttp(sm, files, reading):
             twice = [p for p in (data[at:at + 0x500], data[at + 0xf00:at + 0x1400]) if lttp_slot(p)]
             part, found = twice[0] if twice else data[at:at + 0x500], found or bool(twice)
             read = lttp_slot(part) if len(set(twice)) == 1 else None
-            have = [dict(fact(f"{what} {bit + 1}", part[where] >> bit & 1), silent=True)          # which ones, not only how many
+            have = [(f"{what} {bit + 1}", part[where] >> bit & 1)                    # which ones, not only how many
                     for what, where, count in (("Crystal", 0x37a, 7), ("Pendant", 0x374, 3)) for bit in range(count)] if read else []
+            have = [dict(fact(what, number), silent=True) for what, number in have + [(f"Item {at:x}", part[at]) for at in LTTP_ITEMS if read]]
 
             if read or len(set(part)) > 1:
                 here[f"{name}\0slot {number}"] = (lttp_facts(*read) + [fact("Part of the story", part[0x3c5])] + have if read else None,
@@ -756,8 +730,8 @@ SETTLES = {
     read_zelda_table: (slots_zelda, ("option.sav",), "a folder for each slot, each with its own play time and hearts"),
     read_dread: (slots_dread, (), "a folder for each slot, each with its own play time and energy"),
     read_scarlet: (slots_scarlet, ("backup",), "the game has one save for each player, and its play time is read"),
-    read_echoes: (slots_echoes, (), "save.meta lists every slot with its own hearts"),
-    read_lttp: (slots_lttp, (), "all three slots are read: which crystals and pendants, hearts, part of the story"),
+    read_lttp: (slots_lttp, (), "all three slots are read: which crystals, pendants and items, hearts, part of the story"),
+    read_echoes: (None, (), "only the hearts are read: hours of story without a new heart would be lost unseen"),
     read_kirby: (None, (), "only the highest percent in the file is read, not which save file of the game it belongs to"),
     read_rabbids: (None, (), "only the most chapters of all its files are read"),
     read_sparks: (None, (), "only the longest play time in one list is read, not every save of the game"),
@@ -850,7 +824,8 @@ def _settles(sm, game, here, there):
             continue
 
         ahead, behind = winner[key][0], {f["label"]: f for f in loser[key][0]}
-        more = [(f, behind.get(f["label"])) for f in ahead if f["label"] not in behind or f["number"] > behind[f["label"]]["number"]]
+        more = [(f, behind.get(f["label"])) for f in ahead if not f.get("silent")       # silent: only stops a choice, never makes one
+                and (f["label"] not in behind or f["number"] > behind[f["label"]]["number"])]
 
         if not more:
             return None, f"{title(key)} reads the same in both, but it is not the same"
@@ -861,7 +836,7 @@ def _settles(sm, game, here, there):
         if near and near["number"] * 2 < far["number"]:      # both went on from the same save: less than half of it is a new game in an old slot
             return None, f"{label(key, far['label'])} {far['shown']} against {near['shown']}: a new game may have been started {names[1 - best]}"
 
-        shown += [f"{label(key, f['label'])} {f['shown']} against {other['shown'] if other else 'nothing'}" for f, other in more if not f.get("silent")][:2]
+        shown += [f"{label(key, f['label'])} {f['shown']} against {other['shown'] if other else 'nothing'}" for f, other in more[:2]]
 
     kept, lost, in_slots = (here, there)[best], (here, there)[1 - best], (own, others)[1 - best]
 
