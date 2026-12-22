@@ -845,20 +845,27 @@ class Watcher:
 
     def send_waiting(self, primary):
         """15.7.0: backups made while the NAS was away, or too big for the upload after a game, are sent by Sync. Each one is tried once."""
-        waits = {n: d for n, d in self.waiting_here(primary).items() if self.sent.get(n) != d}
+        import sendwaiting
+        mine = sendwaiting.kept_mine(self.sm, self.device)  # 15.9.0: "keep mine" chosen after a refusal: tried again at once
+        waits = {n: d for n, d in self.waiting_here(primary).items() if self.sent.get(n) != (d, n in mine)}
 
         if not waits:
             return
 
-        self.sent.update(waits)
+        self.sent.update({n: (d, n in mine) for n, d in waits.items()})
         self.log(f"{len(waits)} backup(s) are only on this PC, sending: {', '.join(sorted(waits)[:5])}")
         self.hung = False
-        code, left = self.command("sync"), [n for n in self.waiting_here(primary) if n in waits]
+        code = self.command("sync")
+        left, asks = sendwaiting.not_sent(self.sm, self.settings, self.platform, self.device, primary, waits)
+
+        if asks:                                            # 15.9.0: refused by Sync, was logged as sent
+            self.log(f"not sent, waits for your choice (NEEDS YOU): {', '.join(asks[:5])}")
+            self.needs_you()
 
         if left or code not in (0, None):
             self.problem("sync", f"Still only on this PC: {', '.join(left[:3]) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
-        else:
-            self.log(f"{len(waits)} waiting backup(s) sent to the NAS")
+        elif len(waits) > len(asks):
+            self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
     def fetch(self):
         """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU."""

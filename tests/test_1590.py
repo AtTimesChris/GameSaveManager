@@ -4,7 +4,13 @@
       whole by the next backup or Sync, and a real backup from before version 14 (no record either) must still be adopted.
 8     A file over 16 MB that the game writes during the copy: the record must describe what is in the backup, not the save of later.
 9-13  Two programs that send the same game: each copy has a temporary name of its own, a launch waits only shortly for the other one and
-      then goes on without sending, and no turn is held once the game runs."""
+      then goes on without sending, and no turn is held once the game runs.
+14-17 What the sender of waiting backups says: refused is not "sent", "keep mine" waits and is sent at once, and a send that is stopped in
+      the middle is noted, or it began again every quarter of an hour.
+18-20 Two different saves found by plain Sync (also the Deck's timer) must wait in NEEDS YOU, also for a game never synced here, and only
+      when the save itself differs; choosing must settle it.
+21-24 Switch records from before 15.0 counted the emulator's own files: an untouched save looked changed ("both changed", once per game).
+25-26 Games.json: a save place that the other device removed is named on the screen and in the log; the merge itself goes on."""
 import argparse, contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -189,4 +195,100 @@ def thirteen():
     with deck.save_turn("backup") as mine: go.set(); t.join(5); still = "backup" in deck.TURNS
     return free and mine and still and "backup" not in deck.TURNS, (free, mine, still)
 check("13 checks that take too long give their turn back when the game starts, and do not take a later one away", thirteen)
+# ---------------------------------------------------------------- 317: what the sender says
+sys.modules["savemanager"] = deck; sys.path.insert(0, str(w / "Deck")); [sys.modules.pop(m, None) for m in ("sendwaiting", "pcwatch", "instep")]; import sendwaiting, pcwatch
+def two_saves(g, never=False):                              # both devices changed it; the Deck's backup is only on the Deck
+    save("PC", g, {"s": "start"}); played("PC", g); save("Deck", g, {"s": "start"})
+    if not never: syncall("Deck")
+    save("PC", g, {"s": "PC progress"}); played("PC", g); save("Deck", g, {"s": "Deck progress"}); played("Deck", g, False); later("Deck", g)
+def look(): return sendwaiting.look(deck, conf, plat, wait=lambda s: None)
+def send(found): said = []; return hush(sendwaiting.send, deck, conf, plat, found, said.append)[0], " ".join(said)
+def fourteen():
+    two_saves("Juliet"); found = look(); code, said = send(found); again = look(); text = hush(sendwaiting.run, deck, conf, plat, argparse.Namespace(status=True))[1]
+    return "Juliet" in found and code == 1 and "sent to the NAS" not in said and "Juliet" in said and "NEEDS YOU" in said and not again and "Juliet" in text, (found, code, said, again, text)
+check("14 a refused backup is not called sent; it waits for your choice and is not tried at every look", fourteen)
+def fifteen():
+    settle("Deck", "Juliet", "mine"); found = look(); text = hush(sendwaiting.run, deck, conf, plat, argparse.Namespace(status=True))[1]; code, said = send(found)
+    return "Juliet" in found and "Only on this device: Juliet" in text and code == 0 and said.startswith("1 waiting") and cur("Juliet") == {"s": "Deck progress"} and {"s": "PC progress"} in kept(folder(nas, "Juliet")), (found, text, code, said, cur("Juliet"))
+check("15 after 'keep mine' it is listed as waiting, sent at the next look, and the other save is in Versions", fifteen)
+def sixteen():
+    save("Deck", "Kilo", {"s": "big"}); played("Deck", "Kilo", False); later("Deck", "Kilo"); found = look()
+    def stopped(*a): raise PowerCut()
+    with swapped(deck, cmd_sync=stopped):
+        try: send(found)
+        except PowerCut: pass
+    again = look(); sync("Deck")
+    return "Kilo" in found and not again and cur("Kilo") == {"s": "big"}, (found, again)
+check("16 a send that systemd stops in the middle does not start again at the next look", sixteen)
+def seventeen():
+    two_saves("Lima"); x = pcwatch.Watcher.__new__(pcwatch.Watcher); logs, problems = [], []
+    x.sm, x.settings, x.platform, x.device, x.sent, x.hung = deck, st, plat, "Deck", {}, False
+    x.log = lambda text, problem=False: logs.append(text); x.problem = lambda key, text: problems.append(text); x.needs_you = lambda: logs.append("asked"); x.command = lambda *a: hush(deck.cmd_sync, None, conf, plat)[0]
+    x.send_waiting(nas); one, logs[:] = list(logs), []; x.send_waiting(nas); none = list(logs); settle("Deck", "Lima", "mine"); x.send_waiting(nas)
+    return "asked" in one and not [l for l in one if "sent to the NAS" in l] and not none and not problems and [l for l in logs if "1 waiting backup(s) sent" in l] and cur("Lima") == {"s": "Deck progress"}, (one, none, logs, problems)
+check("17 the watcher says the same: refused is not sent, a choice made since then is sent", seventeen)
+# ---------------------------------------------------------------- 318: NEEDS YOU after plain Sync
+def eighteen():
+    two_saves("Mike"); sync("Deck"); waits = "Mike" in deck.waiting_conflicts("Deck"); said = settle("Deck", "Mike", "nas"); sync("Deck")
+    return waits and said[1] == 1 and live("Deck", "Mike") == cur("Mike") == {"s": "PC progress"} and "Mike" not in deck.waiting_conflicts("Deck") and {"s": "Deck progress"} in kept(local("Deck", "Mike")) + kept(folder(nas, "Mike")), (waits, said, cur("Mike"))
+check("18 two different saves found by plain Sync wait in NEEDS YOU, and choosing settles it", eighteen)
+def nineteen():
+    out = []
+    for g, pick, want in (("November", "nas", "PC progress"), ("Oscar", "mine", "Deck progress")):
+        two_saves(g, never=True); sync("Deck"); waits = g in deck.waiting_conflicts("Deck"); said = settle("Deck", g, pick); sync("Deck"); syncall("Deck")
+        out.append((waits, said[1], live("Deck", g) == cur(g) == {"s": want}, g in deck.load_conflicts("Deck"), deck.get_base("Deck", g) == meta(folder(nas, g))["digest"]))
+    return out == [(True, 1, True, False, True)] * 2, out
+check("19 the same for a game that was never in step here (no base): both answers work", nineteen)
+def twenty():
+    two_saves("Papa", never=True); save("Deck", "Papa", {"s": "PC progress"}); said = sync("Deck")
+    return "Papa" not in deck.load_conflicts("Deck") and not [l for l in said if "Papa" in l] and rd(local("Deck", "Papa") / "Current") == cur("Papa") == {"s": "PC progress"} and {"s": "Deck progress"} in kept(local("Deck", "Papa")), (said, deck.load_conflicts("Deck"))
+check("20 the save here is the NAS's by now, only the local backup is another: nothing to choose, the backup follows", twenty)
+# ---------------------------------------------------------------- 320: Switch records from before 15.0
+def old_record(f):                                          # as a version before 15.0 wrote it: the emulator's own file is in the backup and counted
+    (f / "Current" / "ExtraData0").write_text("emulator"); every = {p.relative_to(f / "Current").as_posix(): p for p in (f / "Current").rglob("*") if p.is_file()}
+    m = meta(f); m["digest"] = deck.folder_digest(every); (f / "meta.json").write_text(json.dumps(m)); return m["digest"]
+def from_before_15(g, here):                                # both in step with old records
+    save("PC", g, {"s": "old"}); played("PC", g); save("Deck", g, {"s": "old", **here}); played("Deck", g, False)
+    old_record(folder(nas, g)); base = old_record(local("Deck", g)); deck.set_base("Deck", g, base); pc.set_base("PC", g, base); shutil.rmtree(w / "localPC" / g, ignore_errors=True)
+def twenty1():
+    out = []
+    for g, here in ((SWITCH[0], {"ExtraData0": "emulator"}), (SWITCH[1], {})):
+        from_before_15(g, here); save("PC", g, {"s": "PC plays on"}); played("PC", g); out.append((analyzed("Deck", g), g in syncall("Deck") and g in deck.load_conflicts("Deck"), live("Deck", g).get("s")))
+    return out == [("pull", False, "PC plays on")] * 2, out
+check("21 a save nobody touched since then is not 'both changed': the other device's save is fetched", twenty1)
+def twenty2():
+    g = SWITCH[2]; from_before_15(g, {}); save("PC", g, {"s": "PC plays on"}); played("PC", g); save("Deck", g, {"s": "Deck plays on"}); state = analyzed("Deck", g)
+    return state == "conflict", state
+check("22 a save that really changed since then still asks", twenty2)
+def twenty3():
+    g = SWITCH[3]; from_before_15(g, {}); save("PC", g, {"s": "PC plays on"}); played("PC", g); sync("Deck"); hush(deck.backup_game, games[g], st, plat, w / "localDeck", "Deck", False, True)
+    state = sync("Deck"); noted = g in deck.load_conflicts("Deck"); go = before_launch("Deck", g)
+    return not noted and not [l for l in state if g in l] and go and live("Deck", g).get("s") == "PC plays on", (state, noted, live("Deck", g))
+check("23 Sync and the check before a launch know it as well", twenty3)
+def twenty4():
+    g = SWITCH[4]; from_before_15(g, {}); deck.set_base("Deck", g, "something else"); hush(deck.backup_game, games[g], st, plat, w / "localDeck", "Deck", False, True)
+    how = hush(deck.push_to_nas, g, local("Deck", g), folder(nas, g), "Deck")[0]
+    return how == "same" and deck.get_base("Deck", g) == meta(folder(nas, g))["digest"], how
+check("24 the same save on both sides, one with an old record: nothing to choose", twenty4)
+# ---------------------------------------------------------------- 326: a save place that disappears from Games.json
+def shared(change_there=None, change_here=None, say=True):
+    d = w / "PC" / "Games.json"; keep = d.read_text(); s = dict(D["PC"][3], SharedConfig=True); f = nas / "_GameSaveManager shared"
+    both = {"Settings": {"DeviceName": "PC"}, "Games": [{"Name": "Longshot", "Source": "D:/x", "SwitchSourceSteamDeck": "/home/deck/x"}, {"Name": "Two", "Locations": [{"Type": "Card", "CardSource": "D:/c"}]}]}
+    d.write_text(json.dumps(both)); shutil.rmtree(pc.SHARED_BASE, ignore_errors=True); shutil.rmtree(f, ignore_errors=True); hush(pc.share_settings, s, "Windows")
+    for path, change in ((f / "Games.json", change_there), (d, change_here)):
+        if change: data = json.loads(path.read_text()); change(data["Games"]); path.write_text(json.dumps(data))
+    logged = []
+    try:
+        with swapped(pc.plog, warning=lambda text, *a, **k: logged.append(text % a if a else text)): out = hush(pc.share_settings, s, "Windows", False, not say)[1]
+        return out, " ".join(logged), json.loads(d.read_text())["Games"], json.loads((f / "Games.json").read_text())["Games"]
+    finally: d.write_text(keep)
+def twenty5():
+    def swap(g): g[0]["SwitchSource"] = g[0].pop("SwitchSourceSteamDeck")
+    out, logged, here, there = shared(swap); quietly = shared(swap, say=False)
+    return "Longshot: SwitchSourceSteamDeck" in out and "/home/deck/x" in out and "SwitchSourceSteamDeck" in logged and "SwitchSourceSteamDeck" not in here[0] and not quietly[0] and "Longshot" in quietly[1], (out, logged, here)
+check("25 a save place removed by the other device is named, on the screen and in the log; the merge goes on", twenty5)
+def twenty6():
+    out, logged, here, there = shared(change_here=lambda g: g[1]["Locations"][0].pop("CardSource")); same = shared(lambda g: g[0].update(Source="D:/y")); gone = shared(lambda g: g.pop(0))
+    return "Two: Locations > Card > CardSource" in out and "NAS" in out and "save place" not in same[0] + gone[0] and not same[1], (out, same[0], gone[0])
+check("26 one inside Locations and one removed here too; a changed path or a removed game is no such message", twenty6)
 print("\n".join(res))

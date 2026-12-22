@@ -1608,16 +1608,45 @@ def record_digest(game_folder, digest):
     files of a Switch save (ExtraData0 / 1); now they are left out, so a complete copy looked "cut off" and was refused for ever.
     Only when the copy really holds what the record says; otherwise `digest` comes back as it is. Reads only.
     """
-    current = Path(game_folder) / "Current"
+    return old_fingerprint(Path(game_folder) / "Current", digest) or digest
 
+
+def old_fingerprint(folder, digest):
+    """The fingerprint of today of the save in this folder, when `digest` is the one a version before 15.0 gave it; else None."""
     try:
-        if not digest or not any((current / name).is_file() for name in EMULATOR_RECORDS):
-            return digest
+        if not digest or not any((folder / name).is_file() for name in EMULATOR_RECORDS):
+            return None
 
-        everything = {p.relative_to(current).as_posix(): p for p in current.rglob("*") if p.is_file() and not p.name.endswith(COPY_TEMP)}
-        return folder_digest(list_files(current, [], [])) if folder_digest(everything) == digest else digest
+        everything = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*")
+                      if p.is_file() and not p.name.endswith(COPY_TEMP) and p.name != PIN_FILE}
+        return folder_digest(list_files(folder, [], [])) if folder_digest(everything) == digest else None
     except OSError:
-        return digest
+        return None
+
+
+def same_as_base(base, digest, backups, save_folders=()):
+    """
+    15.9.0: is this still the save that was last in step (the base)? A base from before 15.0 counted the emulator's own files, so a
+    save nobody touched looked changed, and with a new save of the other device each such game said "both changed" once. The old
+    fingerprint is made again from the places that may still hold that save: the save folder, the backups and their newest versions.
+    """
+    if not base or not digest or base == digest:
+        return bool(base) and base == digest
+
+    def places():
+        yield from map(Path, save_folders)
+
+        for folder in backups:
+            yield Path(folder) / "Current"
+
+        for folder in backups:
+            try:
+                yield from sorted((v for v in (Path(folder) / "Versions").iterdir() if v.is_dir() and not v.name.endswith(".partial")),
+                                  key=version_time, reverse=True)[:10]
+            except OSError:
+                continue
+
+    return any(old_fingerprint(place, base) == digest for place in places())
 
 
 # What THIS device last synced with the NAS, per game. It lets us tell
@@ -1996,6 +2025,9 @@ def settle_one(game, config, platform, choose):
     pick = choose(game, details) if choose else None
 
     if pick == "mine":
+        if meta.get("digest"):
+            set_base(device_name, name, meta["digest"])     # 15.9.0: chosen against this copy; a newer one from there is asked again
+
         keep_this_save(game, settings, platform, device_name)
         return "Kept this device's save. It replaces the shared copy at the next backup (the shared one stays in Versions)."
 
@@ -2247,7 +2279,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         local_newest = max(p.stat().st_mtime for p in source_files.values())
         # This device's save is exactly what it last synced: the backup's difference is the other device's work
         # (or a restore it chose), whatever the file dates say.
-        unchanged_here = base is not None and base == folder_digest(source_files)
+        fallback = get_roots(settings, platform)[1]
+        unchanged_here = same_as_base(base, folder_digest(source_files), [game_folder] + ([game_dir(fallback, name)] if fallback else []),
+                                      save_set.folders())
 
         if unchanged_here:
             log.warning("CONFLICT: %s changed this save since this device last synced, and nothing changed here.",
@@ -3434,6 +3468,10 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     if nas_digest and read_meta(local_game).get("part_of") == nas_digest:
         return "same"                # 15.8.1: the part of the NAS copy that this device can hold, unchanged
 
+    if nas_digest and nas_digest != base and record_digest(nas_game, nas_digest) == local_digest:
+        set_base(device_name, game_name, nas_digest)        # 15.9.0: the same save, its record is from before 15.0
+        return "same"
+
     if nas_digest and nas_digest != base and nas_meta.get("last_device") != device_name:
         return "nas_changed"         # another device saved since we last synced - launch / restore decides
 
@@ -3572,13 +3610,45 @@ def sync_game_folder(local_game, primary, device_name):
 
         return "pushed", game_name
 
-    if local_digest and local_digest == base:
+    if main_digest and record_digest(main_game, main_digest) == local_digest:
+        set_base(device_name, game_name, main_digest)       # 15.9.0: the same save, its record is from before 15.0
+        return "same", game_name
+
+    if same_as_base(base, local_digest, [local_game, main_game]):
         return "nas_newer", game_name
 
     if local_time is None:
         return "stale_local", game_name          # an old v12 folder: nothing to decide
 
     return "conflict", game_name
+
+
+def conflict_state(game, settings, platform, device_name, primary):
+    """
+    15.9.0: Sync (also the Deck's timer and the watcher) found two different backups. It only said so in its log; now the game waits in
+    NEEDS YOU, unless the save itself is the NAS's by now ("uptodate": then only the local backup was behind, and it is made again).
+    """
+    if game is None:
+        return None                                         # not in Games.json any more: there is no save here to choose
+
+    name = game["Name"]
+
+    try:
+        state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+    except Exception:
+        log.exception("%s: could not compare the save with the NAS copy", name)
+        return None
+
+    if state == "uptodate" and not game.get("SwitchCopies"):      # emulators kept apart: the backup may be the other one's save
+        set_base(device_name, name, details["remote_digest"])
+        renew_local_backup(game, settings, platform, device_name, read_meta(details["game_folder"]))
+        note_conflict(device_name, name, None)
+        return state
+
+    if state not in ("nopath", "nocloud", "busy") and name not in waiting_conflicts(device_name):
+        note_conflict(device_name, name, "changed on both devices")
+
+    return "conflict" if state == "uptodate" else state
 
 
 @in_turn
@@ -3650,7 +3720,14 @@ def cmd_sync(args, config, platform):
                 not_now.append((game_name, "another device is uploading this game right now" if status == "busy" else
                                 "its last local backup stopped halfway. Back the game up again"))
             elif status == "conflict":
-                conflicts.append(game_name)
+                state = conflict_state(by_folder.get(local_game.name), settings, platform, device_name, primary)      # 15.9.0
+
+                if state == "uptodate":
+                    log.info("    the save here is the one on the NAS: the local backup was brought up to date")
+                elif state == "busy":
+                    not_now.append((game_name, "another device is uploading this game right now"))
+                else:
+                    conflicts.append(game_name)
 
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
@@ -3665,7 +3742,7 @@ def cmd_sync(args, config, platform):
         log.warning("Not sent now: %s (%s)", game_name, why)
 
     for game_name in conflicts:
-        log.warning("CONFLICT - both changed, left alone: %s  (use Restore and pick the one you want)", game_name)
+        log.warning("CONFLICT - both changed, left alone: %s  (choose in NEEDS YOU, or use Restore and pick the one you want)", game_name)
 
     if failed:
         log.warning("COULD NOT SYNC (see the log above, they are tried again next time): %s", "; ".join(failed))
@@ -3823,7 +3900,8 @@ def pre_launch_check(game, settings, platform, device_name):
     if not local_files:
         use_remote = True
         log.info("No local save found - pulling the save from %s.", remote_device)
-    elif base is not None and base == local_digest:          # nothing changed here since the last sync
+    elif same_as_base(base, local_digest, [game_folder, game_dir(get_roots(settings, platform)[1] or root, name)], save_set.folders()):
+        # nothing changed here since the last sync
         use_remote = True
         log.info("%s saved a newer version and nothing changed here - pulling it.", remote_device)
     else:
@@ -6323,7 +6401,7 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     if details["behind"]:
         return "conflict", details
 
-    if base is not None and base == local_digest:
+    if same_as_base(base, local_digest, [game_folder, game_dir(get_roots(settings, platform)[1] or root, name)], save_set.folders()):
         # Nothing changed HERE since we last synced, so the NAS copy is the other device's newer work (or a restore
         # it chose on purpose), whatever the file dates say. Safe: apply_restore keeps a Pre-restore snapshot first.
         return "pull", details
@@ -9409,6 +9487,9 @@ def pull_now(game, config, platform, choose=None):
         return "The NAS is not reachable - nothing fetched."
 
     state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+
+    if state == "local_ahead" and details.get("remote_files") and name in waiting_conflicts(device_name):
+        state = "conflict"                                  # 15.9.0: never synced here, so newer by date only: Sync refused it and you choose
 
     if state == "uptodate":
         set_base(device_name, name, details["remote_digest"])
@@ -12837,6 +12918,26 @@ def one_sided(mine, theirs, where=()):
     return found
 
 
+def lost_paths(before, after):
+    """15.9.0: [(game, key, value)] of the save places (Source, SwitchSourceSteamDeck, a Locations entry ...) that games both lists
+    have no longer name."""
+    def places(value, where=""):
+        if isinstance(value, dict):
+            for key, inside in value.items():
+                if isinstance(inside, str) and inside and "Source" in key:
+                    yield where + key, inside
+                elif isinstance(inside, (dict, list)):
+                    yield from places(inside, f"{where}{key} > ")
+        elif isinstance(value, list):
+            for number, item in enumerate(value, start=1):
+                yield from places(item, f"{where}{item.get('Type') or item.get('Name') or number if isinstance(item, dict) else number} > ")
+
+    games = lambda data: {str(g["Name"]).lower(): g for g in data.get("Games", [])} if isinstance(data, dict) and _named_list(data.get("Games", [])) else {}
+    new = games(after)
+    return [(game["Name"], key, value) for name, game in games(before).items() if name in new
+            for there in [dict(places(new[name]))] for key, value in places(game) if key not in there]
+
+
 def _drop_path(data, path):
     """Removes one setting named by a one_sided path from merged data (games are found by Name)."""
     for step in path[:-1]:
@@ -13173,6 +13274,25 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
 
         print(f"   The other value is in {folder / 'history'} if you want it back.")
 
+    gone = []
+
+    if name == "Games.json":                                # 15.9.0: said, never stopped: the merge may be right
+        gone = [("here, because the other device removed it", *g) for g in lost_paths(mine, merged)]
+        gone += [("on the NAS, because this device removed it", *g) for g in lost_paths(nas, merged)]
+
+    def say_gone():
+        for where, game, key, value in gone:
+            plog.warning("SHARED   %s: %s lost its save place %s %s (it was %s)", name, game, key, where, _short(value))
+
+        if gone and not quiet:
+            print(f"\nShared settings: a save place is gone from {name}:")
+
+            for where, game, key, value in gone[:8]:
+                print(f"   {game}: {key} is removed {where} (it was {_short(value)})")
+
+            print(f"   {f'... and {len(gone) - 8} more. ' if len(gone) > 8 else ''}Not meant? The copy from before is in "
+                  f"{BACKUP_GAMES} and {folder / 'history'}.")
+
     result = ""
 
     if merged != mine and had_notes and not _notes_ok(interactive):
@@ -13196,6 +13316,7 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
         plog.info("SHARED   %s sent to the NAS", name)
 
     write_json_atomic(base_path, merged, ensure_ascii=False)
+    say_gone()
     return result
 
 

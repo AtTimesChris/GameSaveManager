@@ -43,7 +43,7 @@ def not_synced(sm, settings, platform, device):
     if not fallback or not sm.reachable(fallback):
         return found
 
-    synced, asks = sm.read_state(device), sm.load_conflicts(device)
+    synced, asks = sm.read_state(device), sm.waiting_conflicts(device)      # 15.9.0: not the ones where you chose "keep mine"
 
     for folder in sm.game_folders(fallback):
         mine = sm.read_meta(folder) if (folder / "Current").is_dir() else {}
@@ -55,10 +55,28 @@ def not_synced(sm, settings, platform, device):
     return found
 
 
+def kept_mine(sm, device):
+    """The games where you chose "keep this device's save" and it was not sent yet."""
+    return set(sm.load_conflicts(device)) - set(sm.waiting_conflicts(device))
+
+
 def waiting(sm, settings, platform, device, primary, local=None):
-    """{game: fingerprint} of the backups that are only on this device and newer than the NAS copy. The NAS must be reachable."""
+    """{game: fingerprint} of the backups that are only on this device and newer than the NAS copy, or that you chose over it. The NAS
+    must be reachable."""
     local = not_synced(sm, settings, platform, device) if local is None else local
-    return {name: digest for name, (folder, digest) in local.items() if sm.local_backup_waiting(folder, sm.game_dir(primary, folder.name))}
+    mine = kept_mine(sm, device)
+    return {name: digest for name, (folder, digest) in local.items() for there in [sm.game_dir(primary, folder.name)]
+            if sm.local_backup_waiting(folder, there) or name in mine and sm.read_meta(there).get("digest") != digest}
+
+
+def not_sent(sm, settings, platform, device, primary, names):
+    """15.9.0, after a Sync: (still only here, refused because you have to choose) of these games. All others are on the NAS."""
+    asks = sorted(set(names) & set(sm.waiting_conflicts(device)))
+
+    if not sm.reachable(primary):
+        return sorted(set(names) - set(asks)), asks
+
+    return [n for n in waiting(sm, settings, platform, device, primary) if n in names and n not in asks], asks
 
 
 def game_runs(sm, device):
@@ -81,9 +99,9 @@ def look(sm, config, platform, wait=time.sleep):
     if not primary or sm.holiday_mode(settings, platform) or game_runs(sm, device):
         return {}
 
-    notes, now = read_notes(sm, device), time.time()
-    known = lambda name, digest: notes.get(name, {}).get("digest") == digest and (
-        notes[name].get("old") or 0 <= now - notes[name].get("when", 0) < AGAIN)
+    notes, now, mine = read_notes(sm, device), time.time(), kept_mine(sm, device)
+    known = lambda name, digest: notes.get(name, {}).get("digest") == digest and bool(notes[name].get("mine")) == (name in mine) and (
+        notes[name].get("old") or 0 <= now - notes[name].get("when", 0) < AGAIN)      # 15.9.0: a choice made since then counts at once
     local = {n: v for n, v in not_synced(sm, settings, platform, device).items() if not known(n, v[1])}
 
     if not local:
@@ -103,7 +121,7 @@ def look(sm, config, platform, wait=time.sleep):
     if not sm.reachable(primary):                           # went away while looking: nothing is known for sure
         return {}
 
-    old = {n: {"digest": v[1], "when": now, "old": True} for n, v in local.items() if n not in found}
+    old = {n: {"digest": v[1], "when": now, "old": True, "mine": n in mine} for n, v in local.items() if n not in found}
 
     if old:
         sm.write_json_atomic(notes_file(sm, device), {**notes, **old})
@@ -117,20 +135,28 @@ def send(sm, config, platform, found, say=print):
     device = sm.get_device_name(settings, platform)
     primary, _ = sm.get_roots(settings, platform)
     sm.plog.info("SENDER   %d backup(s) are only on this device: %s", len(found), ", ".join(sorted(found)[:5]))
+    # 15.9.0: noted before Sync: systemd stops a send after 45 minutes, and it then began again at every look
+    mine = kept_mine(sm, device)
+    tried = {n: {"digest": d, "when": time.time(), "mine": n in mine} for n, d in found.items()}
+    sm.write_json_atomic(notes_file(sm, device), {**read_notes(sm, device), **tried})
     code = sm.cmd_sync(None, config, platform)
-    left = [n for n in waiting(sm, settings, platform, device, primary) if n in found] if sm.reachable(primary) else sorted(found)
-    notes = {n: e for n, e in read_notes(sm, device).items() if n not in found}
-    notes.update({n: {"digest": found[n], "when": time.time()} for n in left})
-    sm.write_json_atomic(notes_file(sm, device), notes)
+    left, asks = not_sent(sm, settings, platform, device, primary, found)
+    sent = len(found) - len(left) - len(asks)
+    sm.write_json_atomic(notes_file(sm, device), {n: e for n, e in read_notes(sm, device).items() if n not in found or n in left or n in asks})
+
+    if sent:
+        sm.plog.info("SENDER   %d waiting backup(s) sent to the NAS", sent)
+        say(f"{sent} waiting backup(s) sent to the NAS.")
+
+    if asks:                                                # 15.9.0: was counted as sent
+        sm.plog.warning("SENDER   not sent, waits for your choice: %s", ", ".join(asks[:5]))
+        say(f"Not sent, two different saves: {', '.join(asks[:5])}. Choose under NEEDS YOU.")
 
     if left:
         sm.plog.warning("SENDER   still only on this device: %s", ", ".join(left[:5]))
         say(f"Still only on this device: {', '.join(left[:5])}. Status or Sync all shows why.")
-        return 1
 
-    sm.plog.info("SENDER   %d waiting backup(s) sent to the NAS", len(found))
-    say(f"{len(found)} waiting backup(s) sent to the NAS.")
-    return code
+    return 1 if left or asks else code
 
 
 # ---------------------------------------------------------------- the timer
@@ -236,7 +262,12 @@ def run(sm, config, platform, args):
         found = {}
     else:
         found = waiting(sm, settings, platform, device, primary)
-        print(f"Only on this device: {', '.join(sorted(found))}" if found else "Nothing waits: every backup is on the NAS.")
+        asks = sorted(sm.waiting_conflicts(device))         # 15.9.0
+        print(f"Only on this device: {', '.join(sorted(found))}" if found else
+              "Nothing waits to be sent." if asks else "Nothing waits: every backup is on the NAS.")
+
+        if asks:
+            print(f"Not sent before you choose (NEEDS YOU): {', '.join(asks)}")
 
     if platform != "Windows":
         on, text = timer_state()
