@@ -8,7 +8,7 @@ differently" wins over the older text) merged with the 15.1.x line built on 14 D
 - 15.2.1: a start without a window counts as `--auto`, and a 15.1.x shortcut (no `--auto`, `PcWatch` never written) counts as on.
 - 15.2.2: the check every minute uses the same rule (`watch_on`); 15.2.1 stopped a few seconds after its start on the user's PC.
 The user installed it with `pcwatch --install` on 14 Dec (15.1.1) and tested Longshot -> Lichii -> Longshot (13g.2, 13g.3 passed).
-The Deck's `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
+The Deck has its own watcher since 2026-12-22 ("The Deck" below). Its `launchwatch` (14.8.17) is something else: it belongs to one launch and ends with it.
 
 ## What it is for
 
@@ -62,6 +62,58 @@ fetch while nothing is open (below), and keep telling the user that the launch o
 - A save file dated in the future no longer keeps a closed program waiting for ever: after 10 minutes it is backed up anyway (`STILL_WRITING`).
 
 15.7.0: every half hour, with nothing open, it also sends backups that are only on this PC (`send_waiting`, through `sync`, each one tried once per run).
+
+## The Deck (built 2026-12-22, TODO 322 and 323; not yet tried on a real Deck)
+
+The same `Watcher`, with other hands:
+
+| | PC | Deck |
+|---|---|---|
+| program list | Windows' own list | `/proc/<n>/cmdline` (`proc_programs`) |
+| one at a time | a Windows mutex | `fcntl.flock` on `State/pcwatch.turn` |
+| starts with | Startup shortcut, setting `PcWatch` | service `game-save-manager-watcher.service` of the user; enabled = on. `PcWatch` is shared by all devices, so it is not asked |
+| new version / month | starts itself again | ends with code 75, `Restart=on-failure` starts it |
+| notices | balloon of its icon | `sm.notify`; gaming mode may show none |
+| fetching, sending what waits | every half hour | never; `launch` fetches, the timer of `sendwaiting.py` sends |
+
+- **What counts as a program:** the first word of the command line, any word that ends in `.exe` (Proton), the script behind an interpreter. Not the
+  15-character `comm`, and not other arguments: a folder called `eden` is not eden. Command lines with `savemanager.py` in them give no names (Steam's
+  `reaper` line around our own `launch` names the game), but their numbers stay in the list: `launched()` compares the launch locks with them.
+- **`launch` was ended with the game (323, both devices):** the lock still names a program that is gone. On the Deck its helper `launchwatch` is looked
+  for in `/proc` (`launch_helper`): while it runs the backup is its work. No helper and the lock still there: the watcher backs up, then clears the lock.
+  While `launch` is still saving, the watcher waits for its end, at most 30 minutes; other games of the same program do not wait.
+- **A launcher that hands over:** `launch` on the Deck ends with the launcher. A save that changed after that belongs to the watcher.
+- **`--remove`** writes `.stop` first; the service is then only disabled, so a backup that runs is finished. When the Deck is switched off, the
+  watcher gets half a minute for the same reason (`KillMode=mixed`).
+- **Problems** (a backup or keep in step that failed) stay in `State/<device>-pcwatch-problems.json` until the same thing works, on both devices.
+  `--status` shows them; NEEDS YOU does after `docs/DECK_WATCHER_PATCH.md`.
+- **Not done:** play time after a killed `launch` on the PC (`launchwatch` does it on the Deck); flatpak ids as program names (use the program's own name).
+
+### Fetching on the Deck: what a safe one would need
+
+Without it a game started without `launch` can open an older save. Then both devices have changed, and the backup keeps both and asks (nothing is lost). To
+fetch while nothing is open, all of this must hold:
+1. **Every game with a save on the Deck is recognised while it runs.** Today a game without a `Process` name is invisible, and a wrong name looks the same as
+   "not open". A name should count only after the watcher has seen it open and close once on this device.
+2. **"Nothing is open" also from Steam's side:** no `reaper SteamLaunch AppId=...` in `/proc`. That covers unknown games started by Steam, not emulators started on the desktop.
+3. **No game may start during the copy.** The PC looks again before each game's fetch, and a small gap stays. On the Deck a game can be started seconds after
+   waking up, which is also when the first fetch would run: wait some minutes after waking, and look again just before the files are replaced.
+4. **The PC's rules as they are:** only when one side changed, through `pull_now` and `save_turn("backup")`, a refused copy not tried again, the old save kept first.
+5. **`send_waiting` taken out of `fetch()`**, or the timer of `sendwaiting.py` would do the same work twice.
+6. **Steam Cloud:** a game that Steam syncs itself must be left out, or two programs replace the same save.
+7. A sleeping Deck fetches nothing. So "played on the PC, woke the Deck, started at once" stays unsafe whatever the watcher does.
+
+### What a thin Decky plugin could add later
+
+Point 7 needs something that knows *before* the game starts. A plugin could be only a window on this program:
+- show `status --json` in the side menu (watcher, waiting backups, problems, NEEDS YOU);
+- a "Back up now" button that runs `savemanager.py backup "<game>"`;
+- pass on Steam's own start and stop events. The stop event gives the watcher the exact moment and the game (by AppId), also for games without a program name.
+  The start event could run the check that `launch` does now. Whether a plugin can hold the game back until that is done must be tried first; if it cannot,
+  the start event only warns ("the PC has a newer save") and the launch option stays necessary for a fetch.
+
+Only with a start event that can wait could the launch options go. Everything that touches saves stays in Python here, so a Steam update that breaks the plugin
+costs the buttons and not the backups. Open: it hangs on Steam's undocumented interface, needs a JavaScript tool chain, and Decky 4.0 (2026-12-16) is still settling.
 
 ## The draft (`Testing/15.1.0/`, git-ignored, only on this PC)
 

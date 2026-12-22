@@ -379,6 +379,22 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
 
+### 13r. The Deck watcher (after the version that brings it is installed on the Deck; 13q first)
+
+It backs up games started without the launch option when they close. Before a game it fetches nothing: for the newest save of the PC first,
+the launch option is still needed, or Sync all before you play. Tested only with made-up program lists on the PC, never on a real Deck.
+
+Each step: what to do → *what you should see*.
+- [ ] **13r.1** Deck, desktop mode, in a terminal in the program folder: `python savemanager.py pcwatch --install` → *"Done: the watcher runs now and starts with the Deck"; `pcwatch --status` then says "running".* %%t 13r.1%%
+- [ ] **13r.2** Deck: `python savemanager.py pcwatch --status` → *Under it the games that cannot be watched because Games.json has no program name for them. Tell Claude which of them you want watched.* %%t 13r.2%%
+- [ ] **13r.3** Deck, gaming mode: start a game that has no launch option (one emulator game, then one Windows game), save, close it, wait a minute → *Its last backup (Details, 4) is from now; the program log has `PCWATCH  ... backed up`, once for each game.* %%t 13r.3%%
+- [ ] **13r.4** Deck: a game with the launch option, closed from the game's own menu → *Backed up by the launch option; the watcher's line says "started through the program, nothing to do".* %%t 13r.4%%
+- [ ] **13r.5** Deck: the same game, now Steam button > Exit game → *One line `WATCHED`, and no `PCWATCH ... backed up` for that game.* %%t 13r.5%%
+- [ ] **13r.6** Restart the Deck, then `pcwatch --status`; the same after a night asleep → *"running".* %%t 13r.6%%
+- [ ] **13r.7** After the next Upgrade on the Deck, with no game open, wait three minutes → *The log has "starts again (new version or month)" and then "started"; `--status` names the new version.* %%t 13r.7%%
+- [ ] **13r.8** Only if you want it gone: `python savemanager.py pcwatch --remove` → *"Done"; `--status` says "Starts with the Deck: no" and "not running".* %%t 13r.8%%
+- [ ] **13r.9** PC, with the watcher running: start a game through its launch option, save, then end it from Steam (Stop) → *The game is backed up. When Steam ended `launch` as well, the log says "'launch' was ended together with the game" (once); otherwise `launch` did it.* %%t 13r.9%%
+
 ### 13q. 15.8.1: the save you chose stays, and RomM saves are whole
 
 Each step: what to do → *what you should see*.
