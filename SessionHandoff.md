@@ -50,7 +50,9 @@ Newest entry first. "Current state" below is rewritten each time.
 ### 2026-12-22 16:10 — 15.8.1 built and tested (not installed): RomM zips, rejected saves, "keep mine"
 
 **What was done**
-- Branch `fix/15.8.1` in the worktree `Testing/wt-15.8.1`. Fixes for TODO 311-313, `tests/test_1581.py` (22 checks; 16 of them fail on the old code).
+- Branch `fix/15.8.1` in the worktree `Testing/wt-15.8.1`. Fixes for TODO 311-313, `tests/test_1581.py` (31 checks). Suite: 912 passed on the package.
+- Two reviewers broke the first form in eight ways (a NAS that drops out emptied the local backup, one kept version, emulators kept apart ...): all fixed but a
+  missing save folder (TODO 327, safe, also in 15.8.0). Package: `Testing/15.8.1/GameSaveManager-v15.8.1.zip`, built from the installed files plus four changed ones.
 - `renew_local_backup` (after every fetch and restore), `renew_before_sending` (Sync, launch), `keep_this_save`; `romm.unwrap` / `own_zip`; health: `check_damage`.
 - Games.json traced through the shared history: the merge was right; the Longshot entry was changed by hand on the Deck on 21 December (TODO 326).
 - Lost Odyssey "18 minutes": no fault. Its launcher handed over to a second program; `launch` ended 30 seconds after the game.
@@ -64,7 +66,7 @@ Newest entry first. "Current state" below is rewritten each time.
 - Not tried on a real Deck or with a real RomM.
 
 **Errors**
-- None known in 15.8.1.
+- A package built inside a worktree lacks three files and breaks the `.sh` line endings (TODO 328): always build from the main folder with `--overlay`.
 
 ### 2026-12-22 15:20 — Review of 15.7 / 15.8 and of the Deck's logs: saves wrapped in a zip by RomM; no code changed
 

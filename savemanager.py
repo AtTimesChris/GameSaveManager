@@ -1370,6 +1370,10 @@ def mirror_folder(src_dir, dst_dir):
     """
     copied = 0
     removed = 0
+
+    if not Path(src_dir).is_dir():                          # 15.8.1: a NAS that went away is not an empty folder: nothing is removed
+        raise FileNotFoundError(f"{src_dir} is not there")
+
     UPLOAD["stage"] = "reading the file list on both sides"
     src_files = list_files(src_dir, [], [])
     dst_files = list_files(dst_dir, [], [])
@@ -1792,33 +1796,34 @@ def keep_mine(device_name, name):
         pass
 
 
-def renew_local_backup(game, settings, platform, device_name, source_files=None):
+def renew_local_backup(game, settings, platform, device_name, shared_meta=None):
     """
     15.8.1: a fetch, a restore or a choice put another save in place, but the local backup folder still held the one from before. That one
     was the newer of the two by date, so Sync, the watchers and the next launch sent it to the NAS, over the save you chose. Now the local
     backup follows the save (what it held goes into its Versions). Only when there is one already: without it nothing can be sent.
-    source_files: what was just put in place; when that is the NAS copy, the local backup ends as exactly that copy.
+    shared_meta: the record of the NAS copy that was just put in place. When this device could take only a part of it (a folder it does not
+    have, a file it leaves out), the local backup is noted as that part: the same save, never newer work.
     Never stops what called it. Returns True when the local backup is right.
     """
-    primary, fallback = get_roots(settings, platform)
+    _, fallback = get_roots(settings, platform)
 
     if not fallback or not reachable(fallback):
         return True
 
-    folder, shared = game_dir(fallback, game["Name"]), game_dir(primary, game["Name"]) if primary else None
+    folder = game_dir(fallback, game["Name"])
 
     if not (folder / "Current").is_dir():
         return True
 
-    try:
-        result = backup_one_game(game, settings, platform, fallback, device_name, False, True, quiet=True)
-        done = result in ("backed_up", "unchanged")
-        from_shared = shared is not None and any(shared / "Current" in Path(p).parents for p in (source_files or {}).values())
+    try:                                                    # nothing is trimmed: the Pre-restore snapshot was made a moment ago
+        done = backup_one_game(game, settings, platform, fallback, device_name, False, True, quiet=True, trim=False) in ("backed_up", "unchanged")
+        meta = read_meta(folder)
+        whole = (shared_meta or {}).get("digest")
 
-        if done and from_shared and read_meta(folder).get("digest") != read_meta(shared).get("digest"):
-            # e.g. a folder this device does not have: the save here is a part of the NAS copy and must not replace it
-            mirror_folder(shared / "Current", folder / "Current")
-            copy_atomic(shared / "meta.json", folder / "meta.json")
+        if done and whole and whole != meta.get("digest"):
+            write_json_atomic(folder / "meta.json", dict(meta, part_of=whole, last_backup=shared_meta.get("last_backup") or meta.get("last_backup")))
+        elif done and not meta.get("last_backup"):          # an earlier refresh failed and took the time away
+            write_json_atomic(folder / "meta.json", dict(meta, last_backup=datetime.now().isoformat(timespec="milliseconds")))
     except Exception:
         log.exception("%s: the local backup could not be brought up to date", game["Name"])
         done = False
@@ -1833,13 +1838,25 @@ def renew_local_backup(game, settings, platform, device_name, source_files=None)
     return done
 
 
+def holds_part(name, settings, platform, local_digest, shared_digest):
+    """15.8.1: is the save here the part of this NAS copy that this device can hold, and unchanged since it was fetched?"""
+    _, fallback = get_roots(settings, platform)
+
+    if not fallback or not local_digest or not shared_digest:
+        return False
+
+    own = read_meta(game_dir(fallback, name))
+    return own.get("part_of") == shared_digest and own.get("digest") == local_digest
+
+
 def renew_before_sending(game, settings, platform, device_name):
     """
     15.8.1: before a local backup goes to the NAS: is it still this device's save? Not when
       - the save here is the one last in step with the NAS: the local backup is then a save that was replaced (versions before 15.8.1 left it), or
       - you chose "keep this device's save": that is the save here, not what the local backup happens to hold, or
       - the NAS copy came from another device and was fetched here: the save here counts, played on or not.
-    Then the local backup is made again from the save. Without a save here nothing is done.
+    Then the local backup is made again from the save. Without a save here nothing is done, and neither when one of the emulators of a Switch
+    game still holds exactly the backup (their copies may be kept apart on purpose: SwitchUnifyHold).
     """
     primary, fallback = get_roots(settings, platform)
     name = game["Name"]
@@ -1849,27 +1866,47 @@ def renew_before_sending(game, settings, platform, device_name):
     if not kept or kept == base:
         return
 
-    chosen = (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
-    game = newest_switch_copy(game, platform)
-    save_set = get_save_set(game, settings, platform)
-    files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
-    here = folder_digest(files) if files else None
+    def digest_of_save(one):
+        save_set = get_save_set(one, settings, platform)
+        files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+        return folder_digest(files) if files else None
 
-    if here in (None, kept):
+    key = "Source" + ("" if platform == "Windows" else platform)
+    newest = newest_switch_copy(game, platform)
+    here = digest_of_save(newest)
+
+    if here in (None, kept) or any(digest_of_save(dict(game, **{key: str(copy["path"])})) == kept for copy in
+                                   [{"path": game.get(key, "")}] * bool(game.get("SwitchCopies")) + list(game.get("SwitchCopies") or [])):
         return
 
+    chosen = (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
     shared = read_meta(game_dir(primary, name))
     fetched = shared.get("digest") == base and shared.get("last_device") != device_name
 
     if here == base or chosen or fetched:
         log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
-        renew_local_backup(game, settings, platform, device_name)
+        renew_local_backup(newest, settings, platform, device_name)
 
 
 def keep_this_save(game, settings, platform, device_name):
     """15.8.1: keep_mine, and the local backup becomes the save you were shown: Sync sends the local backup, not the save."""
     keep_mine(device_name, game["Name"])
-    renew_local_backup(newest_switch_copy(game, platform), settings, platform, device_name)
+    renew_local_backup(game, settings, platform, device_name)
+
+
+def keep_shared_version(nas_game):
+    """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1)."""
+    author = safe_name(read_meta(nas_game).get("last_device") or "unknown")
+    stamp = make_stamp(author)
+
+    while (nas_game / "Versions" / stamp).exists():
+        time.sleep(1)
+        stamp = make_stamp(author)
+
+    temp = nas_game / "Versions" / "replaced-copy.partial"
+    shutil.rmtree(temp, ignore_errors=True)
+    shutil.copytree(nas_game / "Current", temp)
+    os.replace(temp, nas_game / "Versions" / stamp)
 
 
 OLDER_THAN_SHARED = "older than the shared copy"
@@ -1927,7 +1964,7 @@ def settle_one(game, config, platform, choose):
                "remote_newest": newest(remote), "remote_files": remote}
 
     if local and remote and meta.get("digest") in (folder_digest(local), record_digest(folder, folder_digest(local))):
-        renew_local_backup(game, settings, platform, device_name, remote)      # 15.8.1: two equal saves were shown to choose from
+        renew_local_backup(game, settings, platform, device_name, meta)      # 15.8.1: two equal saves were shown to choose from
         set_base(device_name, name, meta["digest"])
         note_conflict(device_name, name, None)
         return "Settled: this device already has the same save as the NAS."
@@ -2044,7 +2081,7 @@ def keep_conflict_copy(game_folder, source_files, device_name, why):
         return None
 
 
-def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False):
+def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, trim=True):
     """
     Layout:  <backup root>/<Game>/Current          the newest save (shared by all devices)
                                   /Versions/...    older saves (named by when + who wrote them)
@@ -2302,8 +2339,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
 
     # 4. Trim old versions.
-    trim_versions(versions, int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT)),
-                  int(settings.get("VersionThinAfterDays", 30)))
+    if trim:
+        trim_versions(versions, int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT)),
+                      int(settings.get("VersionThinAfterDays", 30)))
 
     log.info("Backup complete - files updated")
     return "backed_up"
@@ -2708,6 +2746,9 @@ def apply_restore(game, settings, platform, device_name, save_set,
     """
     removes = [c for c in changes if c["action"] == "REMOVE"]
     active_root, _ = choose_backup_root(settings, platform)
+    primary, _ = get_roots(settings, platform)
+    shared = game_dir(primary, game["Name"]) if primary else None      # 15.8.1: is it the NAS copy itself that is put in place?
+    shared_meta = read_meta(shared) if shared and any(shared / "Current" in Path(p).parents for p in restore_files.values()) else None
 
     try:                                                    # 14.8.8: refuse a restore that would not fit
         copies = [c["file"] for c in changes if c["action"] in ("ADD", "REPLACE")]
@@ -2788,7 +2829,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
     step_now(settings, platform, "after a fetch or restore")          # 15.0.0
-    renew_local_backup(game, settings, platform, device_name, restore_files)      # 15.8.1
+    renew_local_backup(game, settings, platform, device_name, shared_meta)      # 15.8.1
     return copied
 
 
@@ -3311,6 +3352,9 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
 
         return "same"
 
+    if nas_digest and read_meta(local_game).get("part_of") == nas_digest:
+        return "same"                # 15.8.1: the part of the NAS copy that this device can hold, unchanged
+
     if nas_digest and nas_digest != base and nas_meta.get("last_device") != device_name:
         return "nas_changed"         # another device saved since we last synced - launch / restore decides
 
@@ -3335,6 +3379,10 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
 
     with open(marker, "w", encoding="utf-8") as f:
         json.dump({"device": device_name, "started": datetime.now().isoformat(timespec="seconds")}, f)
+
+    if chosen and has_nas and nas_meta.get("last_device") != device_name:      # 15.8.1: "the one you do not pick is kept in Versions"
+        UPLOAD["stage"] = "keeping the other device's save"
+        keep_shared_version(nas_game)
 
     mirror_folder(local_game / "Current", nas_game / "Current")
 
@@ -3389,15 +3437,19 @@ def sync_game_folder(local_game, primary, device_name):
 
         return "pushed", game_name
 
+    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
+
     if local_digest and local_digest == main_digest:
         push_versions(local_game, main_game)
         set_base(device_name, game_name, local_digest)
+
+        if chosen:
+            note_conflict(device_name, game_name, None)
+
         return "same", game_name
 
     local_time = backup_time(read_meta(local_game))
     main_time = backup_time(read_meta(main_game))
-
-    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
 
     if main_digest and main_digest == base and (local_time is None or (not chosen and main_time is not None and local_time <= main_time + 1)):
         return "stale_local", game_name          # an older local copy: leave the NAS alone
@@ -3407,17 +3459,10 @@ def sync_game_folder(local_game, primary, device_name):
 
     if main_digest and main_digest == base:
         # Keep the NAS's old Current as a version first, like a normal backup does.
-        author = safe_name(read_meta(main_game).get("last_device") or "unknown")
-        stamp = make_stamp(author)
-
-        while (main_game / "Versions" / stamp).exists():
-            time.sleep(1)
-            stamp = make_stamp(author)
-
         marker = mark_busy(main_game, device_name)
 
         try:
-            shutil.copytree(main_game / "Current", main_game / "Versions" / stamp)
+            keep_shared_version(main_game)
             mirror_folder(local_game / "Current", main_game / "Current")
             copy_game_data(local_game, main_game)
         finally:
@@ -3651,7 +3696,8 @@ def pre_launch_check(game, settings, platform, device_name):
     local_digest = folder_digest(local_files) if local_files else None
     base = get_base(device_name, name)
 
-    if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest):       # 15.7.0
+    if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest) or holds_part(
+            name, settings, platform, local_digest, remote_digest):       # 15.7.0, 15.8.1
         log.info("This device already has the latest save.")
         set_base(device_name, name, remote_digest)
         return True
@@ -6128,6 +6174,9 @@ def analyze_for_pull(game, settings, platform, device_name, root):
                "game_folder": game_folder, "current": current, "include": include, "exclude": exclude}
 
     if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest):       # 15.7.0
+        return "uptodate", details
+
+    if holds_part(name, settings, platform, local_digest, remote_digest):       # 15.8.1
         return "uptodate", details
 
     details["behind"] = bool(local_files) and base == remote_digest and behind_shared(      # 14.8.20

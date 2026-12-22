@@ -28,7 +28,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 314. [ ] **A first upload that was cut off counts as a real save** (S-M). `current_digest` adopts a NAS folder without a record; `copy_missing` leaves half a file.
 315. [ ] **A first backup that stops halfway sets the base to the NAS copy** (S). `seed_local_from_nas`; the next backup then replaces the other device's save.
 316. [ ] **Files over 16 MB: a save written during the copy still gets a wrong record** (S). `check_copies`: look at `steady` too.
-317. [ ] **What the sender says** (S). "sent" when the upload was refused; "nothing waits" after "keep mine" (`load_conflicts` instead of `waiting_conflicts`; only
+317. [ ] (15.8.1: a version made by Sync is renamed when it is whole, `keep_shared_version`) **What the sender says** (S). "sent" when the upload was refused; "nothing waits" after "keep mine" (`load_conflicts` instead of `waiting_conflicts`; only
        together with 313); the 'tried' note is written after Sync, so a send stopped at 45 minutes starts again every quarter of an hour.
 318. [ ] **A conflict found by plain Sync or the Deck's timer is not put in NEEDS YOU** (S); choosing must then work for a game without a base.
 319. [ ] **Two programs write the same `.gsm-part`** (S, rare): `launch` uploads without `save_turn("backup")` while Sync sends the same game.
@@ -49,6 +49,12 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 326. [ ] **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
        the Deck (between 10:55 and 11:57) with a Windows path under `SwitchSourceSteamDeck`; the merge passed that on, as it must. Say so when a
        merge removes a `Source...` key. The health check names the wrong path since 15.8.1. The entry itself: the user's yes.
+
+327. [ ] **A save folder that is missing on one device** (S-M, found by the 15.8.1 reviewers; 15.8.0 has it too). A game with two labelled locations, one of them not
+       there (SD card out): the backup keeps the old files of that location but the record does not count them, so the other device calls the copy
+       "cut off" and never fetches it. Nothing is lost. Idea: note the names that are not counted in meta.json and let `nas_copy_complete` leave them out.
+328. [ ] **`tools/build_package.py` in a worktree** (S): the guide and the two NAS scripts are not in git, so the package lacks them, and `.sh` files get Windows
+       line endings. Stop with a clear message unless every file of `PROGRAM_FILES` is there and the `.sh` files have Unix endings.
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items

@@ -10,7 +10,9 @@ GAME SAVE MANAGER - CHANGES
           follows every fetch, restore and choice (the save you gave up is in Versions), and before anything is sent the local backup is
           compared with the save that is really here. This also ends the "both changed" warnings that came back at every Sync all.
   FIX     "Keep this device's save" sends the save you were shown, not an older local backup, also when the clocks of the devices differ. Two
-          saves that are the same by now are settled without asking.
+          saves that are the same by now are settled without asking. Sent by a launch or the backup after a game, the other device's save now
+          goes into Versions first, as the question says.
+  SAFER   A NAS folder that is gone is never taken for an empty one: nothing is removed from a backup because of it.
   NEW     The health check names a Windows path under a Deck key in Games.json.
 
 15.8.0

@@ -6,6 +6,8 @@
       launch sent it over the chosen one, and the other device took it. It may never come back, also when 15.8.0 left it there or the
       refresh fails; it must stay in Versions; honest offline work must still be sent.
 15-18 "Keep this device's save" must send the save that was shown, not what the local backup folder happens to hold.
+23-30 What two reviewers broke in the first form of these fixes: a NAS that goes away or changes during the refresh, one kept version, a failed
+      refresh and an undo, "keep mine" sent by a launch, two emulators kept apart on purpose.
 19-20 The health check names a wrapped save and a Windows path under a Deck key (both were found by hand on 2026-12-22)."""
 import argparse, contextlib, hashlib, io, json, os, re, shutil, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,7 +21,7 @@ fwd = lambda p: str(p).replace("\\", "/")
 tick = [0]
 def stamp(author):                                          # each version its own second, without waiting for it
     tick[0] += 1; return time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(time.time() - 9000 + tick[0])) + "__" + author
-NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet"]
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa"]
 for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
     d = w / dev; shutil.copytree(progdir, d); (w / f"local{dev}").mkdir()
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "BackupRoots": {plat: fwd(nas)},
@@ -124,9 +126,10 @@ report("12 no room for the refresh: the old local backup is still never the newe
 save("Deck", "Bravo", {"s": "Deck plays on"}); played("Deck", "Bravo", False); later("Deck", "Bravo"); sync("Deck")
 report("13 work done afterwards without the NAS is sent as before", cur("Bravo") == {"s": "Deck plays on"} and {"s": "PC progress"} in kept(folder(nas, "Bravo")), cur("Bravo"))
 save("PC", "Golf", {"s": "1", "skip.me": "a"}); played("PC", "Golf"); save("Deck", "Golf", {"s": "0"}); played("Deck", "Golf", False)
-save("PC", "Golf", {"s": "2", "skip.me": "b"}); played("PC", "Golf"); settle("Deck", "Golf", "nas"); D["Deck"][0].set_base("Deck", "Golf", json.loads((folder(nas, "Golf") / "meta.json").read_text())["digest"])
-g = games["Golf"]; files = deck.list_files(folder(nas, "Golf") / "Current", [], []); hush(deck.renew_local_backup, g, st, plat, "Deck", files); sync("Deck")
-report("14 a file this device leaves out is not lost on the NAS by the refresh", cur("Golf") == {"s": "2", "skip.me": "b"}, cur("Golf"))
+save("PC", "Golf", {"s": "2", "skip.me": "b"}); played("PC", "Golf"); syncall("Deck"); settle("Deck", "Golf", "nas"); part = live("Deck", "Golf"); sync("Deck"); syncall("Deck"); again = played("Deck", "Golf")
+report("14 a file this device leaves out is not lost on the NAS by the refresh, by Sync, Sync all or a backup without a change", part == {"s": "2"} and cur("Golf") == {"s": "2", "skip.me": "b"} and again[1] == "same" and "Golf" not in deck.waiting_conflicts("Deck"), (part, cur("Golf"), again))
+save("Deck", "Golf", {"s": "3 Deck plays on"}); played("Deck", "Golf"); syncall("PC")
+report("14b work done afterwards reaches the other device: the record fits the copy", live("PC", "Golf").get("s") == "3 Deck plays on" and {"s": "2", "skip.me": "b"} in kept(folder(nas, "Golf")) + kept(local("PC", "Golf")), (live("PC", "Golf"), cur("Golf")))
 
 # ---------------------------------------------------------------- keep mine
 both_changed("Echo"); save("Deck", "Echo", {"s": "Deck, the one shown"}); said = settle("Deck", "Echo", "mine"); sync("Deck")
@@ -153,6 +156,37 @@ try: settle("Deck", "Juliet", "mine"); step2 = deck.push_to_nas("Juliet", local(
 finally: deck.backup_one_game = real
 before = cur("Juliet"); sync("Deck")
 report("21 'keep mine' without room for a new local backup: nothing wrong is sent, and the choice is carried out once there is room", step2 == "stale_local" and before == {"s": "PC progress"} and cur("Juliet") == {"s": "Deck, the one shown"}, (step2, before, cur("Juliet")))
+# ---------------------------------------------------------------- found by the reviewers of 15.8.1, before it was installed
+def fetching(g, meanwhile):                                 # something happens on the NAS after the files are in place, before the refresh
+    save("PC", g, {"s": "start"}); played("PC", g); save("Deck", g, {"s": "start"}); syncall("Deck"); played("Deck", g); save("PC", g, {"s": "PC 1", "sub/b": "3"}); played("PC", g)
+    real = deck.step_now; deck.step_now = lambda s, p, when="", *a, **k: (meanwhile() if "fetch" in when else None) and [] or []
+    try: syncall("Deck")
+    finally: deck.step_now = real
+gone = w / "gone"; fetching("Kilo", lambda: folder(nas, "Kilo").rename(gone)); held = rd(local("Deck", "Kilo") / "Current"); gone.rename(folder(nas, "Kilo")); sync("Deck")
+report("23 the NAS goes away during the refresh: the local backup is not emptied", held == live("Deck", "Kilo") == cur("Kilo") == {"s": "PC 1", "sub/b": "3"}, (held, cur("Kilo")))
+try: deck.mirror_folder(w / "not there", local("Deck", "Kilo") / "Current"); refused = False
+except OSError: refused = True
+report("24 a folder that is not there never counts as an empty one", refused and rd(local("Deck", "Kilo") / "Current") == held)
+fetching("Lima", lambda: (save("PC", "Lima", {"s": "PC 2 newest"}), played("PC", "Lima"))); save("Deck", "Lima", {"s": "Deck plays on from PC 1"}); sync("Deck"); syncall("Deck")
+report("25 the other device uploads during the refresh: its newer save is not replaced, you are asked", cur("Lima") == {"s": "PC 2 newest"} and "Lima" in deck.waiting_conflicts("Deck"), (cur("Lima"), deck.waiting_conflicts("Deck")))
+one = dict(games["Mike"], VersionCount=1); alone = dict(st, BackupRoots={plat: fwd(w / "no nas")})
+for text in ("v1", "v2"): save("Deck", "Mike", {"s": text}); hush(deck.backup_one_game, one, st, plat, w / "localDeck", "Deck", False, True)
+v1 = next(v for v in (local("Deck", "Mike") / "Versions").iterdir()); aside = w / "v1"; shutil.copytree(v1, aside); save("Deck", "Mike", {"s": "v3 not backed up"})
+said = hush(deck.restore_version, one, aside, dict(conf, Settings=alone), plat)[0]; versions = kept(local("Deck", "Mike")); snap = deck.find_last_prerestore(one, alone, plat, "Deck")
+report("26 keeping one version: a restore does not throw away the snapshot it has just made", live("Deck", "Mike") == {"s": "v1"} and {"s": "v3 not backed up"} in versions and snap is not None, (said, versions))
+both_changed("November"); real = deck.backup_one_game; deck.backup_one_game = lambda *a, **k: "refused"
+try: settle("Deck", "November", "nas")
+finally: deck.backup_one_game = real
+hush(deck.undo_last_restore, games["November"], conf, plat, lambda text: True); later("Deck", "November"); sync("Deck")
+report("27 a refresh that failed, then an undo: the work that waited is sent after all", live("Deck", "November") == cur("November") == {"s": "Deck rejected"}, (live("Deck", "November"), cur("November")))
+both_changed("Oscar"); settle("Deck", "Oscar", "mine"); later("Deck", "Oscar"); how = played("Deck", "Oscar")[1]
+report("28 'keep mine' sent by the backup after a game: the other device's save is in Versions, as promised", how == "pushed" and cur("Oscar") == {"s": "Deck rejected"} and {"s": "PC progress"} in kept(folder(nas, "Oscar")) and not list((folder(nas, "Oscar") / "Versions").glob("*.partial")), (how, kept(folder(nas, "Oscar"))))
+deck.keep_mine("Deck", "Oscar"); sync("Deck")
+report("29 both copies are the same: a 'keep mine' from before is used up", "Oscar" not in deck.load_conflicts("Deck"), deck.load_conflicts("Deck"))
+other = w / "saveDeck" / "Papa other emulator"; switch = dict(games["Papa"], SwitchCopies=[{"path": fwd(other), "emulator": "B"}]); held_conf = dict(conf, Games=[switch])
+save("PC", "Papa", {"s": "start"}); played("PC", "Papa"); save("Deck", "Papa", {"s": "start"}); syncall("Deck"); save("Deck", "Papa", {"s": "A, played offline"}); played("Deck", "Papa", False); later("Deck", "Papa")
+other.mkdir(); (other / "s").write_text("B, kept apart"); os.utime(other / "s", (clock[0] + 500, clock[0] + 500)); hush(deck.cmd_sync, None, held_conf, plat)
+report("30 two emulators kept apart on purpose: the backup that waits is sent, not the other emulator's save", cur("Papa") == {"s": "A, played offline"}, cur("Papa"))
 out = hush(healthcheck.health, deck, dict(conf, Games=[]), plat)[1]
 report("22 the whole health check runs with the new check in it", "crashed" not in out and "HEALTH CHECK" in out, [l for l in out.splitlines() if "crash" in l])
 print("\n".join(res))
