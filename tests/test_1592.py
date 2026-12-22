@@ -6,11 +6,18 @@
 10-17 The check took about 50 seconds, mostly the NAS. Every NAS folder may be asked once, several at a time; nothing may be asked folder after
       folder; the parts stay in the same order on the screen, and an upload marker or an unreadable folder is still seen, also on a NAS whose
       games are in group folders. Verify looks for the backups the same way, only for the games you named, and still finds a changed copy.
+13b-c, 18-19b  Found by an attack on this part: a NAS that does not answer for a second made games "not on the NAS yet"; "everything is on the NAS" was
+      said while folders could not be read; folders Windows or the NAS keeps for itself were called backups; and a NAS that was put back to an older
+      state was "everything is on the NAS" while the newest save was only here (Sync all then fetches the old one). A save the Deck made offline, with
+      an old backup date, must not be called that.
 20-32 TODO 32: games whose save Steam Cloud keeps too are named, as information. Only certain ones: installed, cloud on, the file that Steam lists
       is there and is backed up, the profile logged in last. Many games are one line. Nothing is changed. A Steam file that is cut off or
       damaged may cost a name, never the check.
 40-50 TODO 180 / 183: PS1 cards per game on one device and the shared card on the other; one GameCube game under USA here and EUR there. Only by
-      the names and records on the NAS: with a doubt nothing is said, and the line goes away when it is put right."""
+      the names and records on the NAS: with a doubt nothing is said, and the line goes away when it is put right.
+52-57 Found by the same attack: the time of a BACKUP decided which card a device uses, and one "Back up all" sends today's card and a shared card of
+      2024 together, so the PC was said to use the shared card. Now the time the game saved it decides. A computer you no longer have, a record that
+      is cut off, Versions that cannot be read and a card not saved for half a year may not lead to a warning either."""
 import argparse, builtins, contextlib, hashlib, io, json, os, shutil, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -107,8 +114,23 @@ def shut(path=".", *a, **k):
 (local / "Many 09" / "Current").mkdir(parents=True); (local / "Many 09" / "meta.json").write_text(json.dumps({"digest": "y", "last_backup": "2026-05-01T00:00:00"})); os.scandir = shut
 try: text = out(healthcheck.check_pending, sm, conf(), "Windows")[1]
 finally: os.scandir = real_scan
-report("13 a NAS folder that cannot be read is said to be that, not 'not on the NAS yet'", "1 backup folder(s) on the NAS could not be read" in text and "are not on the NAS yet" not in text, text)
+report("13 a NAS folder that cannot be read is said to be that, not 'not on the NAS yet'", "1 backup folder(s) on the NAS could not be read" in text and "are not on the NAS yet" not in text and "Everything saved locally" not in text, text)
 shutil.rmtree(local / "Many 09")
+def away(path=".", *a, **k):
+    if Path(str(path)).parent == nas and Path(str(path)).name in ("Same", "Direct"): raise FileNotFoundError(2, "The network path was not found")
+    if Path(str(path)).name in ("System Volume Information", "$RECYCLE.BIN"): raise PermissionError(13, "closed")
+    return real_scan(path, *a, **k)
+now = conf(); os.scandir = away
+try: text, dash = out(healthcheck.check_pending, sm, now, "Windows")[1], out(healthcheck.dashboard, sm, now, "Windows")[1]
+finally: os.scandir = real_scan
+report("13b a NAS that does not answer for a second: these folders are unknown, not 'not on the NAS yet', and not 'everything is there' (the dashboard too)", "2 backup folder(s) on the NAS could not be read" in text
+       and "not on the NAS yet" not in text + dash and "Everything saved locally" not in text and "Nothing waiting, as far as could be seen" in dash, (text, dash.split("Uploads still")[-1][:200]))
+for name in ("System Volume Information", "$RECYCLE.BIN"): (nas / name).mkdir()
+os.scandir = lambda path=".", *a, **k: real_scan(path, *a, **k) if Path(str(path)).name in ("Same", "Direct") else away(path, *a, **k)
+try: text = out(healthcheck.check_pending, sm, now, "Windows")[1]
+finally: os.scandir = real_scan
+for name in ("System Volume Information", "$RECYCLE.BIN"): (nas / name).rmdir()
+report("13c folders that Windows or the NAS keeps for itself are not called backups", "could not be read" not in text and "Everything saved locally is on the NAS" in text, text)
 text = watch(healthcheck.health, sm, conf(), "Windows")
 listed = [c for c in calls if "Many" in c[1]]
 heads = [a for a, b in zip(text.splitlines(), text.splitlines()[1:]) if b and set(b) == {"-"}]
@@ -126,6 +148,15 @@ text = watch(healthcheck.health, sm, conf(), "Windows"); listed = [c for c in ca
 report("17 a NAS with group folders: the marker in one is seen, nothing is called waiting, one question per folder", "Everything saved locally is on the NAS" in text and "Many 07" in text and "Many 08" not in text
        and len([c for c in listed if c[0] == "scandir"]) == MANY and not [c for c in listed if c[2]], (len(listed), text))
 layout.unlink(); sm._LAYOUT_CACHE.clear(); shutil.rmtree(nas / "Emu")
+out(sm.cmd_sync, argparse.Namespace(), conf(), "Windows"); shutil.copytree(nas / "Same", w / "snapshot"); save("Same", "newest", 500); backup("Same", local); backup("Same", nas); shutil.rmtree(nas / "Same"); shutil.copytree(w / "snapshot", nas / "Same")
+text = out(healthcheck.check_pending, sm, conf(), "Windows")[1]
+report("18 the NAS was put back to an older state: said, and not 'everything is on the NAS'", "1 save(s) on the NAS are older than what this device had sent before" in text and "Same." in text and "Everything saved" not in text, text)
+out(sm.cmd_syncall, argparse.Namespace(yes=True, only="Same", skip="", preview=False), conf(), "Windows")
+kept = [(p / "s").read_text() for root in (nas, local) for p in (root / "Same" / "Versions").glob("*PreRestore*")]
+report("19 what it says is so: Sync all fetches the older save and keeps the one here as a Pre-restore copy", (saves / "Same" / "s").read_text() == "start" and "newest" in kept, kept)
+m = nas / "Direct" / "meta.json"; whole = m.read_text(); mine = json.loads(whole); ago = lambda seconds: time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - seconds))
+m.write_text(json.dumps(dict(mine, digest="deck", last_device="Deck", last_backup=ago(90000), newest_save_time=ago(5)))); text = out(healthcheck.check_pending, sm, conf(), "Windows")[1]; m.write_text(whole)
+report("19b a newer save that the Deck made offline (an old backup date) is not called older", "older than" not in text and "Everything saved locally is on the NAS" in text, text)
 
 # ---------------------------------------------------------------- 20 Steam Cloud
 cloud = getattr(healthcheck, "check_steam_cloud", None); said = lambda plat="Windows": out(cloud, sm, conf(plat), plat)[1] if cloud else ""
@@ -173,7 +204,7 @@ report("28 many games: a number and the first names, not a line for each", "34 g
 broken = []
 for path in (me / "10/remotecache.vdf", me / "7/remote/sharedconfig.vdf", me / "config/localconfig.vdf", steam / "steamapps/libraryfolders.vdf", steam / "steamapps/appmanifest_10.acf", steam / "config/loginusers.vdf"):
     whole = path.read_text(encoding="utf-8"); key = whole.split('"')[1]
-    for bad in ("", whole[:len(whole) // 3], whole[:-4], "{" + whole, f'"{key}" "x"', f'"{key}" {{ {{ "path" "x" }} "0" {{ "path" {{ }} }} }}'):
+    for bad in ("", whole[:len(whole) // 3], whole[:-4], "{" + whole, whole.replace('"12"', '"\u00b2"'), f'"{key}" "x"', f'"{key}" {{ {{ "path" "x" }} "0" {{ "path" {{ }} }} }}'):
         path.write_text(bad, encoding="utf-8")
         try: cloud and out(cloud, sm, {"Settings": st, "Games": rows}, "Windows")
         except Exception as error: broken.append((path.name, bad[:40], repr(error)))
@@ -199,15 +230,15 @@ ENTRIES = [{"Name": "PS1 cards", "PerFileSource": folder("duck"), "PerFileSource
            {"Name": "GC USA", "PerFileSource": folder("GC/USA/Card A"), "PerFileSourceSteamDeck": "/deck/dolphin-emu/GC/USA/Card A", "PerFileGlob": "*.gci", "PerFileLabel": "Dolphin GC USA"},
            {"Name": "GC EUR", "PerFileSourceSteamDeck": "/deck/cards", "PerFileGlob": "*.gci", "PerFileLabel": "Dolphin GC EUR"}]
 games_file(ENTRIES)
-def copy_of(name, device, day, versions=()):                # what a device's backup leaves on the NAS; versions: (who, day it was replaced)
+def copy_of(name, device, day, versions=(), saved=None):    # what a device's backup leaves on the NAS; versions: (who, day it was replaced)
     f = nas / name; shutil.rmtree(f, ignore_errors=True); (f / "Current").mkdir(parents=True)
-    (f / "meta.json").write_text(json.dumps({"digest": name, "game": name, "last_device": device, "last_backup": f"2026-{day}T10:00:00"}))
+    (f / "meta.json").write_text(json.dumps({"digest": name, "game": name, "last_device": device, "last_backup": f"2026-{day}T10:00:00", "newest_save_time": saved or f"2026-{day}T09:00:00"}))
     for who, when in versions: (f / "Versions" / f"2026-{when}__10-00-00__{who}").mkdir(parents=True)
 own, shared, usa, eur = "DuckStation - Crash_1", "DuckStation - shared_card_1", "Dolphin GC USA - 01-GZLE-gczelda", "Dolphin GC EUR - 01-GZLP-gczelda"
 copy_of(own, "PC", "11-20"); copy_of("DuckStation - Tekken_1", "PC", "10-01"); copy_of(usa, "PC", "11-01")
 text = look(); report("41 one kind only: no difference seen", "no difference seen" in text and "[WARN]" not in text, text)
 copy_of(shared, "Deck", "12-01"); text = look()
-report("42 the PC a card per game, the Deck the shared card: said with both dates and what to do", "PS1 memory card 1: a card per game on PC (last backup 20/11/26), the shared card on Deck (last backup 01/12/26)" in text and "Settings, Memory Cards" in text and "[WARN]" in text, text)
+report("42 the PC a card per game, the Deck the shared card: said with both dates and what to do", "PS1 memory card 1: a card per game on PC (last save 20/11/26), the shared card on Deck (last save 01/12/26)" in text and "Settings, Memory Cards" in text and "[WARN]" in text, text)
 copy_of("DuckStation - Tekken_1", "Deck", "12-05"); text = look()
 report("43 the Deck has changed to a card per game: the line is gone", cards and "[WARN]" not in text, text)
 copy_of("DuckStation - Tekken_1", "PC", "12-10", [("Deck", "12-10")]); text = look()
@@ -226,5 +257,27 @@ games_file(ENTRIES); sm.reachable = lambda p, *a, **k: Path(p) != nas and real(p
 try: text = look()
 finally: sm.reachable = real
 report("50 without the NAS: said, no guess", "could not be compared" in text and "[WARN]" not in text and "[ OK ]" not in text, text)
+for name in (own, shared, "DuckStation - shared_card_2", "DuckStation - Tekken_1"): shutil.rmtree(nas / name, ignore_errors=True)
+duck = w / "emu" / "duck"; duck.mkdir(parents=True)
+for name, age in (("Crash_1", 60), ("shared_card_1", 700 * 86400)): (duck / f"{name}.mcd").write_text(name); os.utime(duck / f"{name}.mcd", (time.time() - age,) * 2)
+games_file(ENTRIES); copy_of("DuckStation - Tekken_1", "Deck", "12-01")
+for g in conf()["Games"]: out(sm.backup_one_game, g, st, "Windows", nas, "PC", False, False) if "Crash" in g["Name"] or "shared" in g["Name"] else None
+text = look(); report("52 the PC's first 'Back up all' sends today's card and a shared card of 2024 together: no difference", (nas / shared / "Current").is_dir() and "[WARN]" not in text and "no difference seen" in text, text)
+copy_of(own, "PC", "12-10"); copy_of(shared, "Old laptop", "01-05"); text = look()
+report("53 a computer you no longer have is no other device", cards and "[WARN]" not in text and "Old laptop" not in text, text)
+copy_of(own, "PC", "12-10", [("Deck", "12-10")]); shutil.rmtree(nas / "DuckStation - Tekken_1"); copy_of(shared, "Deck", "12-01"); real_scan = os.scandir; plain = look()
+def closed(path=".", *a, **k):
+    if Path(str(path)).name == "Versions": raise PermissionError(13, "closed")
+    return real_scan(path, *a, **k)
+os.scandir = closed
+try: text = look()
+finally: os.scandir = real_scan
+report("54 Versions that cannot be read: not certain, so no warning and no 'no difference'", cards and "[WARN]" not in plain + text and "Not every memory card could be compared" in text and "[ OK ]" not in text, (plain, text))
+copy_of(own, "PC", "12-10"); copy_of("DuckStation - Tekken_1", "Deck", "12-12"); (nas / "DuckStation - Tekken_1" / "meta.json").write_text('{"game": "Duck'); text = look()
+report("55 the record of the Deck's newest card is cut off: the same", cards and "[WARN]" not in text and "Not every memory card could be compared" in text and "[ OK ]" not in text, text)
+shutil.rmtree(nas / "DuckStation - Tekken_1"); (nas / "DuckStation - Tekken_1").mkdir(); text = look()
+report("56 an empty folder is no backup: the real difference is still said", "a card per game on PC (last save 10/12/26), the shared card on Deck (last save 01/12/26)" in text, text)
+copy_of(own, "Deck", "12-12", [("Deck", "12-11"), ("Deck", "12-10")]); copy_of(shared, "PC", "12-01", saved="2024-02-01T09:00:00"); text = look()
+report("57 both use a card per game, the PC's versions of it are thinned out, its shared card is of 2024: not certain, so nothing is said", cards and "[WARN]" not in text, text)
 report("51 the check only looked: no file of names was written", not (d / "GameIDs.json").exists())
 print("\n".join(res))

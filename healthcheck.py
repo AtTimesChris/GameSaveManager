@@ -320,10 +320,8 @@ def look_into(sm, root, label, records=True):
         try:
             with os.scandir(folder) as entries:
                 inside = {entry.name: entry for entry in entries}
-        except (FileNotFoundError, NotADirectoryError):
-            return None
-        except OSError:
-            return {}, None, None
+        except OSError:                                     # a loose file is no backup; a folder that was listed a moment ago is unknown, not gone
+            return None if os.path.isfile(folder) else ({}, None, None)
 
         try:
             marker = inside[sm.PUSH_MARKER].stat().st_mtime if sm.PUSH_MARKER in inside else None
@@ -349,6 +347,12 @@ def look_into(sm, root, label, records=True):
 
 
 LOOKED = None                                               # a dict while a health check runs
+
+
+def not_read(seen):
+    """15.9.0: the backup folders in a look_into() that did not open. The folders a NAS or Windows keeps for itself do not count."""
+    return [name for name, facts in seen.items() if facts[1] is None and name[:1] not in "_.#@$"
+            and name.lower() not in ("system volume information", "lost+found")]
 
 
 def read_records(sm, root, label):
@@ -414,41 +418,71 @@ def pending_uploads(sm, config, platform, records=None):
         for part in pool.map(lambda one: sending.waiting(sm, settings, platform, device, primary, one), differ):
             found.update(part)
 
-    if found and not sm.reachable(primary):                 # it went away while looking: nothing is known for sure
+    if (found or None in there.values()) and not sm.reachable(primary):       # it went away while looking: nothing is known for sure
         return None
 
     return sorted(found, key=str.lower)
+
+
+def gone_back(sm, config, platform, seen):
+    """
+    15.9.0: the saves this device had in step with the NAS while the NAS holds an OLDER one now (its folder was put back by hand or from a
+    snapshot). Nothing waits then, yet the newest save is only here, and Sync all would fetch the old one. Older by both dates, the backup's
+    and the save's own: a save the other device made without the NAS has an old backup date as well.
+    """
+    settings = config.get("Settings", {})
+    primary, fallback = sm.get_roots(settings, platform)
+    device = sm.get_device_name(settings, platform)
+    synced, asks = sm.read_state(device), sm.load_conflicts(device)
+    there = {name.lower() for name, facts in seen.items() if facts[1]}
+    saved = lambda record: sm.backup_time({"last_backup": record.get("newest_save_time")}) or 0
+
+    def one(folder):
+        mine = sm.read_meta(folder) if folder.name.lower() in there and (folder / "Current").is_dir() else {}
+        name = mine.get("game") or folder.name
+
+        if not mine.get("digest") or mine["digest"] != synced.get(name) or name in asks:
+            return None
+
+        shared = sm.game_dir(primary, folder.name)
+        return name if sm.local_backup_waiting(folder, shared) and 0 < saved(sm.read_meta(shared)) < saved(mine) else None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return sorted(filter(None, pool.map(one, sm.game_folders(fallback))), key=str.lower)
 
 
 def check_pending(sm, config, platform):
     title("Uploads and markers")
     settings = config.get("Settings", {})
     pending = pending_uploads(sm, config, platform)
+    primary, _ = sm.get_roots(settings, platform)
+    seen = (look_into(sm, primary, "Looking for upload markers", records=False) or {}) if primary and sm.reachable(primary) else {}
+    unread = not_read(seen)
+    older = [] if pending is None else gone_back(sm, config, platform, seen)
 
     if pending is None:
         say("info", "Pending uploads could not be checked (the NAS or the local folder is not reachable)")
     elif pending:
         say("warn", f"{len(pending)} game(s) saved locally are not on the NAS yet", ", ".join(pending[:6]) + " (menu Y or the next launch sends them)")
-    else:
+    elif not unread and not older:                          # 15.9.0: only when every folder answered
         say("ok", "Everything saved locally is on the NAS")
+
+    if older:
+        say("warn", f"{len(older)} save(s) on the NAS are older than what this device had sent before", some(older) + ". Was the NAS put back to an "
+            "older state? Sync all and the next launch fetch that older save; the one here is then kept as a Pre-restore copy (Restore, game menu 3).")
 
     choice = sorted(sm.waiting_conflicts(sm.get_device_name(settings, platform)), key=str.lower)
 
     if choice:                                              # 15.9.0: these were counted as "not on the NAS yet", but Sync does not send them
         say("info", f"{len(choice)} save(s) changed in two places and wait for your choice (NEEDS YOU, main menu X)", some(choice))
 
-    primary, _ = sm.get_roots(settings, platform)
+    stuck = [name for name, (_, _, marker) in seen.items() if marker is not None and time.time() - marker > 7200]
 
-    if primary and sm.reachable(primary):
-        seen = look_into(sm, primary, "Looking for upload markers", records=False) or {}
-        stuck = [name for name, (_, _, marker) in seen.items() if marker is not None and time.time() - marker > 7200]
-        unread = [name for name, (_, has, _) in seen.items() if has is None and name[:1] not in "_.#@"]
+    if stuck:
+        say("warn", f"{len(stuck)} upload(s) look stuck (marker older than 2 hours)", ", ".join(stuck[:4]))
 
-        if stuck:
-            say("warn", f"{len(stuck)} upload(s) look stuck (marker older than 2 hours)", ", ".join(stuck[:4]))
-
-        if unread:
-            say("warn", f"{len(unread)} backup folder(s) on the NAS could not be read, so nothing is known about them", some(unread))
+    if unread:
+        say("warn", f"{len(unread)} backup folder(s) on the NAS could not be read, so nothing is known about them", some(unread))
 
 
 def check_switch(sm, config, platform):
@@ -682,7 +716,7 @@ def cloud_files(user, platform):
             number = str(vdf_part(entry, "root") or 0)
 
             if number not in places:
-                known = cloud_places(int(number), platform, folder.name, *installed[folder.name], remote) if number.isdigit() else []
+                known = cloud_places(int(number), platform, folder.name, *installed[folder.name], remote) if number.isdecimal() else []
                 places[number] = list({os.path.normcase(os.path.realpath(p)): os.path.realpath(p) for p in known}.values())
 
             spots = [os.path.normpath(os.path.join(base, *re.split(r"[\\/]+", name.strip("\\/")))) for base in places[number]]
@@ -757,13 +791,14 @@ REGION = r"USA|EUR|JAP|JPN"
 
 def last_kinds(rows):
     """
-    {device: (kind, when)}: the kind each device used last. rows = [(kind, who wrote Current, when, [(who, when) of the kept versions])].
+    {device: (kind, when)}: the kind each device used last. rows = [(kind, who wrote Current, when the game saved it, when it was backed up,
+    [(who, when) of the kept versions])]. The backup's time says little: one "Back up all" sends today's card and one of years ago together.
     A kept version is dated by when it was REPLACED, not made: it can only take the certainty away. Not certain = not in the answer.
     """
     sure, maybe = {}, {}
 
-    for kind, device, when, versions in rows:
-        for who, at, box in [(device, when, sure), (device, when, maybe)] + [(who, at, maybe) for who, at in versions]:
+    for kind, device, saved, sent, versions in rows:
+        for who, at, box in [(device, saved, sure), (device, saved or sent, maybe)] + [(who, at, maybe) for who, at in versions]:
             if who and at:
                 box[(who, kind)] = max(at, box.get((who, kind), 0))
 
@@ -804,17 +839,23 @@ def card_entries(sm, games):
 
 
 def who_wrote(sm, primary, name):
-    """(who wrote the NAS copy, when, [(who, until when) of the kept versions]) of one game."""
+    """(who wrote the NAS copy, when the game saved it, when it was backed up, [(who, until when) of the kept versions]); None = not readable."""
     folder = sm.game_dir(primary, name)
     meta, versions = sm.read_meta(folder), []
+    saved, sent = (sm.backup_time({"last_backup": meta.get(key)}) for key in ("newest_save_time", "last_backup"))
+
+    if not meta.get("last_device") or not sent:
+        return None
 
     try:
         with os.scandir(folder / "Versions") as kept:       # 2026-12-01__10-00-00__Deck; snapshots have a fourth part
             versions = [(sm.version_device(v.name), sm.version_time(Path(v.path))) for v in kept if len(v.name.split("__")) == 3]
-    except OSError:
+    except FileNotFoundError:                               # never replaced yet
         pass
+    except OSError:
+        return None
 
-    return sm.safe_name(str(meta.get("last_device") or "")), sm.backup_time(meta), versions
+    return sm.safe_name(str(meta["last_device"])), saved, sent, versions
 
 
 def check_cards(sm, config, platform):
@@ -843,8 +884,9 @@ def check_cards(sm, config, platform):
         return
 
     groups, codes = {}, {}                                  # {one card slot or one game: {kind: [NAS folder names]}}
+    ours = {sm.safe_name(str(name)) for name in (config.get("Settings", {}).get("DeviceNames") or {}).values()}
 
-    for name in names:
+    for name in (name for name, facts in names.items() if facts[1] is not False):       # an empty folder is no backup
         for start in cards:
             slot = re.search(r"_([12])$", name)
 
@@ -866,10 +908,17 @@ def check_cards(sm, config, platform):
     with ThreadPoolExecutor(max_workers=8) as pool:         # only the backups that could be such a pair
         facts = dict(zip(wanted, pool.map(lambda name: who_wrote(sm, primary, name), wanted)))
 
-    split_games, split_cards = [], 0
+    split_games, split_cards, doubt = [], 0, 0
 
     for key, kinds in sorted(groups.items()):
+        if None in [facts[name] for found in kinds.values() for name in found]:         # the one that cannot be read may be the newest
+            doubt += 1
+            continue
+
         last = last_kinds([(kind, *facts[name]) for kind, found in kinds.items() for name in found])
+        last = {who: kind for who, kind in last.items() if who in ours or len(ours) < 2}       # not a computer you no longer have
+        newest = max((at for _, at in last.values()), default=0)       # half a year older says nothing about today: the versions since are thinned out
+        last = {who: (kind, at) for who, (kind, at) in last.items() if newest - at < 183 * 86400}
 
         if len({kind for kind, _ in last.values()}) < 2:
             continue
@@ -882,7 +931,7 @@ def check_cards(sm, config, platform):
             continue
 
         split_cards += 1
-        users = {kind: " and ".join(f"{who} (last backup {datetime.fromtimestamp(at):%d/%m/%y})" for who, (k, at) in sorted(last.items()) if k == kind)
+        users = {kind: " and ".join(f"{who} (last save {datetime.fromtimestamp(at):%d/%m/%y})" for who, (k, at) in sorted(last.items()) if k == kind)
                  for kind in ("own", "shared")}
         say("warn", f"PS1 memory card {key[2]}: a card per game on {users['own']}, the shared card on {users['shared']}",
             "A save made on one does not reach the other. In DuckStation on both: Settings, Memory Cards, the same card type. Changed already? "
@@ -892,7 +941,9 @@ def check_cards(sm, config, platform):
         say("warn", f"{len(split_games)} GameCube game(s) saved under another region on the other device", some(split_games) +
             ". A save made on one does not reach the other: play the same version of the game (USA or EUR) on both.")
 
-    if not (crossed or split_cards or split_games):
+    if doubt:
+        say("info", "Not every memory card could be compared (a record on the NAS could not be read)")
+    elif not (crossed or split_cards or split_games):
         say("ok", "PS1 and GameCube saves: no difference seen between your devices")
 
 
@@ -1143,6 +1194,8 @@ def dashboard(sm, config, platform):
     elif pending:
         for name in pending[:15]:
             say("warn", f"{name} is saved locally but not on the NAS yet")
+    elif not_read(records.get("NAS", {})):                  # 15.9.0
+        say("warn", "Nothing waiting, as far as could be seen: these folders on the NAS could not be read", some(not_read(records["NAS"])))
     else:
         say("ok", "Nothing waiting")
 
