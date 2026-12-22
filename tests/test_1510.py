@@ -54,8 +54,8 @@ did.clear(); names.add("lichii"); go(x, 20); names.clear(); go(x, 60); report("6
 # started through launch
 did.clear(); lock = sm.launch_lock_path("PC", "Steam Game"); lock.write_text("77"); pids.add(77); names.add("steamgame"); go(x, 20); put(plainsave, {"s": "three"}, now[0]); names.clear(); go(x, 60)
 report("7a started through 'launch': left to it", did == [], did)
-pids.discard(77); names.add("steamgame"); go(x, 20); put(plainsave, {"s": "four"}, now[0]); names.clear(); go(x, 60); lock.unlink()
-report("7b an old lock of a launch that is gone does not count", did == ["backup Steam Game"], did)
+pids.discard(77); names.add("steamgame"); go(x, 20); put(plainsave, {"s": "four"}, now[0]); names.clear(); go(x, 60); kept = lock.exists(); lock.unlink(missing_ok=True)
+report("7b a launch that ended with the game (its lock is still there): the watcher backs up once and clears the lock (TODO 323)", did == ["backup Steam Game"] and not kept, (did, kept))
 # still writing
 did.clear(); names.add("steamgame"); go(x, 20); names.clear()
 for _ in range(6): put(plainsave, {"s": "w"}, now[0] + 5); go(x, 5)

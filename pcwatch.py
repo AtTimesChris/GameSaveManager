@@ -1,5 +1,5 @@
 """
-15.1.0: the PC watcher. Notices when a game, emulator or recomp that was opened WITHOUT this program is closed, and then does
+15.1.0: the watcher (first for the PC, now also for the Deck). Notices when a game, emulator or recomp that was opened WITHOUT this program is closed, and then does
 what 'launch' does after a game: keep in step, backup, NAS. While nothing is open it fetches newer saves from the NAS.
 
   python savemanager.py pcwatch            try it in this window (Ctrl+C ends it)
@@ -8,12 +8,16 @@ what 'launch' does after a game: keep in step, backup, NAS. While nothing is ope
   python savemanager.py pcwatch --status
 Windows starts it with 'pcwatch --auto' (pythonw, no window): that one only runs while the setting PcWatch is on.
 
-It only compares names of running programs (every 5 seconds, from Windows itself). Backups run as a separate savemanager.py, so a
+On the Deck the same commands use a service of your own user (systemd, no password; a SteamOS update keeps it). There the service itself
+is the switch, not PcWatch, which all devices share. It does keep in step and the backup, and never fetches: launchwatch (after Steam's
+Exit game) and the timer of sendwaiting.py keep their own work. --status also lists the games that cannot be watched there.
+
+It only compares names of running programs (every 5 seconds, from Windows itself, on the Deck from /proc). Backups run as a separate savemanager.py, so a
 fault there cannot stop the watcher. It never asks: what needs a choice goes to NEEDS YOU, with a notice in the corner.
 A game started through 'launch' is left to 'launch'. A game without a program name (Process) in Games.json cannot be seen: it is
 not fetched either, because nobody could tell that it is open; Sync all does those. Design: docs/WATCHER_PLAN.md.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
 
@@ -23,12 +27,92 @@ QUIET = 10                  # a save that changed less than this many seconds ag
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
 STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
 FETCH = 1800                # newer saves from the NAS while nothing is open
+LAUNCH_LIMIT = 1800         # a 'launch' that is still busy this long after its game closed is not waited for any more
 LINK = "Game Save Manager watcher.lnk"
+UNIT = "game-save-manager-watcher.service"      # the Deck. Not "...-watch-<number>": those are the helpers of 'launch'
+AGAIN_CODE = 75             # "start me again" (new version or month): systemd's Restart=on-failure does it
+
+
+def on_windows():
+    """The system this runs on (the platform in Games.json can be another one in a test)."""
+    return sys.platform.startswith("win")
+
+
+def running_programs():
+    """({program names, small letters, without .exe}, {process numbers}); no other program is started for it."""
+    return windows_programs() if on_windows() else proc_programs()
+
+
+# ---------------------------------------------------------------- the Deck / Linux
+INTERPRETER = re.compile(r"(python|pypy)[\d.]*|bash|sh|dash|zsh|perl|ruby|node|mono|java|env|ld-linux.*")
+
+
+def proc_commands(proc="/proc"):
+    """[(process number, its command line as a list of words)]. Kernel threads and ended programs nobody cleared away have none: left out."""
+    found = []
+
+    for entry in os.scandir(proc):
+        if not entry.name.isdigit():
+            continue
+
+        try:
+            data = (Path(entry.path) / "cmdline").read_bytes()
+        except PermissionError:
+            found.append((int(entry.name), []))             # it runs, more we may not know
+            continue
+        except OSError:
+            continue                                        # ended just now
+
+        if data.strip(b"\0"):
+            found.append((int(entry.name), [w for w in data.decode("utf-8", "replace").split("\0") if w]))
+
+    return found
+
+
+def command_names(words):
+    """
+    The names one command line stands for: the program itself, a Windows program anywhere on it (Proton), the script behind an
+    interpreter. Never another word: a folder called 'eden' is not the program eden. The save manager's own command lines, and
+    Steam's around them, name the game without being it: they give nothing.
+    """
+    if not words or any("savemanager.py" in w.lower() for w in words):
+        return set()
+
+    base = lambda word: plain(word.replace("\\", "/").rsplit("/", 1)[-1])
+    names = {base(words[0])} | {base(w) for w in words[1:] if w.strip().lower().endswith(".exe")}
+
+    if INTERPRETER.fullmatch(base(words[0])):
+        for word in words[1:]:
+            if word in ("-c", "-m"):
+                break                                       # a line of code or a module, no script
+
+            if not word.startswith("-"):
+                names.add(base(word))
+                break
+
+    return names - {""}
+
+
+def proc_programs(proc="/proc"):
+    """running_programs() for Linux. The numbers of the save manager's own programs are in it: launched() needs them."""
+    commands = proc_commands(proc)
+
+    if not commands:
+        raise OSError("/proc gave no list of programs")     # never "everything was closed"
+
+    return set().union(*(command_names(words) for _, words in commands)), {number for number, _ in commands}
+
+
+def launch_helper(pid, proc="/proc"):
+    """The Deck: does the helper of this 'launch' (launchwatch) still run? Then the backup is its work, also while it makes it."""
+    if on_windows() and proc == "/proc":
+        return False                                        # the PC has none
+
+    return any(("launchwatch", str(pid)) in zip(words, words[1:]) for _, words in proc_commands(proc))
 
 
 # ---------------------------------------------------------------- Windows
-def running_programs():
-    """({program names, small letters, without .exe}, {process numbers}) straight from Windows: no other program is started."""
+def windows_programs():
     import ctypes
     from ctypes import wintypes
 
@@ -65,7 +149,19 @@ def running_programs():
 
 
 def only_one(folder):
-    """Windows keeps this name while the watcher lives (also after a crash or a restart nothing is left over). None = one runs already."""
+    """The system keeps this name while the watcher lives (also after a crash or a restart nothing is left over). None = one runs already."""
+    if not on_windows():
+        import fcntl                                        # as save_turn does; programs started from here do not inherit the file
+        (Path(folder) / "State").mkdir(parents=True, exist_ok=True)
+        file = open(Path(folder) / "State" / "pcwatch.turn", "a+b")
+
+        try:
+            fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return file
+        except OSError:
+            file.close()
+            return None
+
     import ctypes, hashlib
     from ctypes import wintypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -83,7 +179,7 @@ def only_one(folder):
 
 
 def lives(folder):
-    """15.7.0: does a watcher of this folder hold its name right now? None = Windows could not say."""
+    """15.7.0: does a watcher of this folder hold its name right now? None = the system could not say."""
     try:
         mine = only_one(folder)
     except Exception:
@@ -96,6 +192,10 @@ def lives(folder):
 
 
 def let_go(handle):
+    if hasattr(handle, "close"):                            # Linux: closing the file gives the lock back
+        handle.close()
+        return
+
     import ctypes
     from ctypes import wintypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -344,15 +444,18 @@ def plain(name):
 class Watcher:
     """Everything that touches the outside (program list, clock, other programs, notices) is handed in, so tests need none of it."""
 
-    def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False):
-        self.sm, self.platform, self.running, self.clock = sm, platform, running, clock
+    def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False,
+                 helper=launch_helper):
+        self.sm, self.platform, self.running, self.clock, self.helper = sm, platform, running, clock, helper
         self.command, self.notice = command or self.run_command, notice
         self.open, self.closed = {}, {}                     # program -> {"since", "ours", "saved"}; program -> that + "at"
         self.told, self.stamp, self.next_minute, self.next_fetch = {}, None, 0, 0
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
         self.month, self.waiting = f"{datetime.now():%m}", set()
         self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
+        self.troubles = {}
         self.load()
+        self.troubles = read_problems(sm, self.device)
 
     # ---- settings
     def files_stamp(self):
@@ -416,23 +519,27 @@ class Watcher:
         try:
             self.load()
             self.broken = None
+            self.solved("settings")
         except Exception as error:
             if getattr(self, "broken", None) != str(error):
                 self.broken = str(error)
                 self.problem("settings", f"Games.json could not be read, the games known before are still watched ({error}).")
 
+    def launch_file(self, leaf):
+        return self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-launch-{leaf}.lock"
+
+    @staticmethod
+    def holder(lock):
+        """The process number in a launch lock; None when there is no lock (any more)."""
+        try:
+            return int(lock.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            return None
+
     def launched(self, numbers):
         """{name in the lock file} of every 'launch' that is busy now (its process number is in use)."""
-        start, found = f"{self.sm.safe_name(self.device)}-launch-", set()
-
-        for lock in (self.sm.SCRIPT_DIR / "State").glob(start + "*.lock"):
-            try:
-                if int(lock.read_text(encoding="utf-8").strip()) in numbers:
-                    found.add(lock.name[len(start):-5])
-            except (OSError, ValueError):
-                continue
-
-        return found
+        start = self.launch_file("").name[:-5]
+        return {lock.name[len(start):-5] for lock in (self.sm.SCRIPT_DIR / "State").glob(start + "*.lock") if self.holder(lock) in numbers}
 
     def owned_by_launch(self, program, launched):
         """The games of this program that 'launch' looks after itself."""
@@ -447,6 +554,39 @@ class Watcher:
             owned |= {n for n in mine if self.sm.safe_name(n) == leaf} | (self.covers.get(leaf, set()) & mine)
 
         return owned
+
+    def note_launch(self, program, session, launched, now, known=False):
+        """session["ours"] = {game: {"leaf": its launch lock, "pid": its number, "seen": when it was last seen}}. known: only what is in it already."""
+        for leaf in launched:
+            pid = self.holder(self.launch_file(leaf))
+
+            for name in self.owned_by_launch(program, {leaf}):
+                if not known or name in session["ours"]:
+                    session["ours"][name] = {"leaf": leaf, "pid": pid, "seen": now}
+
+    def launches(self, session, numbers):
+        """
+        TODO 323. What became of the launches that looked after these games:
+          done    {game}  it ended by itself, and the save did not change after that: backed up
+          busy    {game}  it, or its helper on the Deck (launchwatch), is still at work
+          killed  {game: (lock, number)}  its lock names a program that is gone (launch_was_killed): Steam's Exit game ended it with
+                          the game, and nobody else makes the backup
+        A game in none of them changed after its launch had ended (a launcher handed over to a second program): it is the watcher's.
+        """
+        done, busy, killed = set(), set(), {}
+
+        for name, own in session["ours"].items():
+            lock = self.launch_file(own["leaf"])
+            number = self.holder(lock)
+
+            if number is None:
+                done |= {name} if self.newest(name) <= own["seen"] else set()
+            elif number != own["pid"] or number in numbers or self.helper(number) or self.holder(lock) != number:
+                busy.add(name)                              # also a new launch just now, or a helper that ended while we looked
+            else:
+                killed[name] = (lock, number)
+
+        return done, busy, killed
 
     def newest(self, name, paths=None):
         newest = 0
@@ -478,11 +618,20 @@ class Watcher:
     def problem(self, key, text):
         """In the log each time; a notice once a day for the same thing."""
         self.log("problem: " + text, True)
+
+        if key.split()[0] in KEPT:                          # gaming mode may show no notice: Status and NEEDS YOU show it
+            self.troubles[key] = {"text": text, "when": datetime.now().isoformat(timespec="seconds")}
+            write_problems(self.sm, self.device, self.troubles)
+
         today = f"{datetime.now():%Y-%m-%d}"
 
         if self.told.get(key) != today:
             self.told[key] = today
             self.notice("Game Save Manager", text)
+
+    def solved(self, key):
+        if self.troubles.pop(key, None):
+            write_problems(self.sm, self.device, self.troubles)
 
     def needs_you(self):
         """A notice for each choice that is new since the last time."""
@@ -492,18 +641,27 @@ class Watcher:
             return
 
         for name in sorted(waiting - self.waiting):
-            self.problem("choice " + name, f"{name}: two different saves. Open Game Save Manager and press X to choose.")
+            self.problem("choice " + name, f"{name}: two different saves. Open Game Save Manager and "
+                         + ("press X to choose." if self.platform == "Windows" else "choose under NEEDS YOU."))
 
         self.waiting = waiting
 
     def save(self, program, games, step):
-        if step and self.command("instep", "--yes") not in (0, None):
-            self.problem("instep", "Emulators and recomps could not be brought in step (see the log).")
+        """Returns the games that are backed up now."""
+        good = set()
+
+        if step:
+            if self.command("instep", "--yes") not in (0, None):
+                self.problem("instep", "Emulators and recomps could not be brought in step (see the log).")
+            else:
+                self.solved("instep")
 
         for name in games:
             self.hung = False
 
             if self.command("backup", name) in (0, None):
+                good.add(name)
+                self.solved("backup " + name)
                 waits = name in self.sm.waiting_conflicts(self.device)
                 self.log(f"{program}: {name} {'waits for your choice (NEEDS YOU)' if waits else ('in step, ' if step else '') + 'backed up'}")
             elif self.hung:
@@ -512,12 +670,13 @@ class Watcher:
                 self.problem("backup " + name, f"{name} could not be backed up (see the log).")
 
         self.needs_you()
+        return good
 
     def changed(self, program, since):
         return sorted(n for n in self.programs.get(program, ()) if n in self.games and self.newest(n) > since)
 
-    def after(self, program, session, names, now):
-        """A watched program is gone. True = dealt with."""
+    def after(self, program, session, names, now, numbers, parts):
+        """A watched program is gone. True = dealt with. parts = {program: session} that this one was made of (a launcher and its game)."""
         wait = float(self.settings.get("WaitAfterGameExitSeconds", 5))
 
         if now - session["at"] < wait or (self.friends.get(program, set()) - {program}) & (names & set(self.open)):
@@ -529,10 +688,17 @@ class Watcher:
         if self.files_stamp()[:2] != self.stamp[:2]:
             self.reload()
 
-        games = [n for n in self.changed(program, session["since"]) if n not in session["ours"]]
+        done, busy, killed = self.launches(session, numbers)
+        waits = bool(busy) and now - session["at"] < LAUNCH_LIMIT
+        theirs = done | (busy if waits else set())
+        games = [n for n in sorted(set().union(*(self.changed(p, session["since"]) for p in parts))) if n not in theirs]
+        fresh = [n for n in games if self.newest(n) > session["saved"] or n in killed]
         step = program in self.friends and self.newest(None, self.linked.get(program, ())) > session["since"]   # 15.1.1
 
-        if session["ours"] and not games:
+        if waits and not fresh:
+            return False                                    # 'launch' is still saving: its end shows whether it got there
+
+        if theirs and not games:
             self.log(f"{program} closed: started through the program, nothing to do")
             return True
 
@@ -542,9 +708,21 @@ class Watcher:
         if not games and not step:
             return True
 
-        self.log(f"{program} closed: {', '.join(games) or 'no save changed'}")
-        self.save(program, [n for n in games if self.newest(n) > session["saved"]], step)
-        return True
+        ended = " ('launch' was ended together with the game, so the backup is made here)" if set(fresh) & set(killed) else ""
+        self.log(f"{program} closed: {', '.join(games) or 'no save changed'}{ended}")
+        good = self.save(program, fresh, step)
+
+        for lock, number in set(killed.values()):
+            mine = {n for n in fresh if killed.get(n) == (lock, number)}
+
+            if mine and mine <= good and self.holder(lock) == number:       # as launchwatch: else it stays listed as not saved
+                lock.unlink(missing_ok=True)
+
+        for part in parts.values() if waits else ():                 # the rest is for when that 'launch' has ended
+            part["saved"] = now
+            part["ours"] = {n: own for n, own in part["ours"].items() if n not in killed}
+
+        return not waits
 
     def busy(self):
         """Is another Game Save Manager backing up or syncing? Its turn is never taken away."""
@@ -566,11 +744,11 @@ class Watcher:
             if program in names and program not in self.open:
                 back = self.closed.pop(program, None)       # opened again before we were done: one session
                 self.open[program] = {"since": back["since"] if back else now - LOOK - 1,
-                                      "ours": back["ours"] if back else set(), "saved": back["saved"] if back else 0}
+                                      "ours": back["ours"] if back else {}, "saved": back["saved"] if back else 0}
 
         for program, session in list(self.open.items()):
             if program in names:
-                session["ours"] |= self.owned_by_launch(program, launched) if launched else set()
+                self.note_launch(program, session, launched, now)
             else:
                 self.closed[program] = dict(self.open.pop(program), at=now)
 
@@ -580,13 +758,22 @@ class Watcher:
             if session is None:
                 continue                                    # went together with a friend
 
+            self.note_launch(program, session, launched, now, known=True)
             friends = [p for p in self.closed if p != program and p in self.friends.get(program, ())]
-            together = [session] + [self.closed[p] for p in friends]        # a launcher and its game: one session
+            parts = {p: self.closed[p] for p in [program] + friends}        # a launcher and its game: one session, the games of both
+            together = list(parts.values())
+            ours = {}
+
+            for name, own in (item for t in together for item in t["ours"].items()):
+                if name not in ours or own["seen"] > ours[name]["seen"]:
+                    ours[name] = own
+
             session = {"since": min(t["since"] for t in together), "at": max(t["at"] for t in together),
-                       "saved": max(t["saved"] for t in together), "ours": set().union(*(t["ours"] for t in together))}
+                       "saved": max(t["saved"] for t in together), "ours": ours}
 
             try:
-                done = self.after(program, session, names, now)
+                done = self.after(program, session, names, now, numbers, parts)
+                self.solved("after " + program)
             except Exception as error:                      # one game's problem: the others go on
                 self.sm.plog.exception("PCWATCH  problem: %s", error)
                 self.problem("after " + program, f"{program} closed, but its save could not be looked after (see the log).")
@@ -598,18 +785,18 @@ class Watcher:
 
         if now >= self.next_minute:
             self.next_minute = now + MINUTE
-            return self.every_minute(now)
+            return self.every_minute(now, numbers)
 
         return True
 
-    def every_minute(self, now):
+    def every_minute(self, now, numbers=()):
         sm, stamp = self.sm, self.files_stamp()
 
         if stamp[:2] != self.stamp[:2]:
             self.reload()
 
-        if self.auto and not watch_on(self.settings):
-            self.log("switched off in the settings")
+        if self.auto and not watch_on(self.settings, self.platform):
+            self.log("switched off" + (" in the settings" if self.platform == "Windows" else ": its service is not enabled any more"))
             return False
 
         if stamp[2:] != self.stamp[2:] or self.month != f"{datetime.now():%m}":
@@ -623,20 +810,25 @@ class Watcher:
 
         for program, session in self.open.items():          # e.g. Lichii's window stays open after the game
             if not self.busy():
+                done, busy, _ = self.launches(session, numbers) if session["ours"] else (set(), set(), {})
                 ready = [n for n in self.changed(program, max(session["since"], session["saved"]))
-                         if n not in session["ours"] and now - self.newest(n) > QUIET_OPEN]
+                         if n not in done | busy and now - self.newest(n) > QUIET_OPEN]
 
                 if ready:
                     self.log(f"{program} is still open, its save has rested: {', '.join(ready)}")
                     self.save(program, ready, False)
                     session["saved"] = now
 
-        if not self.open and not self.closed and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
+        # Never on the Deck: a game there may be open without the watcher knowing it (docs/WATCHER_PLAN.md, "Fetching on the Deck").
+        if self.platform == "Windows" and not self.open and not self.closed and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
             self.next_fetch = now + FETCH
             self.fetch()
 
+        self.solved("watcher")
+
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
+                                                     "problems": [f"{t['text']}" for t in self.troubles.values()],
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:
             pass
@@ -728,11 +920,63 @@ class Watcher:
         self.needs_you()
 
 
+# ---------------------------------------------------------------- problems that stay visible
+KEPT = ("backup", "after", "instep", "settings", "watcher")     # a choice that waits is in NEEDS YOU already
+
+
+def problems_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch-problems.json"
+
+
+def read_problems(sm, device):
+    try:
+        data = json.loads(problems_file(sm, device).read_text(encoding="utf-8"))
+        return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("text") and v.get("when")} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_problems(sm, device, problems):
+    try:
+        if problems:
+            sm.write_json_atomic(problems_file(sm, device), problems)
+        else:
+            problems_file(sm, device).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def problems(sm, device):
+    """{key: {"text", "when"}} for Status and NEEDS YOU: what the watcher could not do. A later backup of that game settles it."""
+    found = read_problems(sm, device)
+
+    if found:
+        later = {(name, where): when for when, name, where in reversed(sm.load_recent(device))}
+        found = {k: v for k, v in found.items() if not (k.startswith("backup ") and str(later.get((k[7:], device), "")) > v["when"])}
+
+    return found
+
+
+def forget_problem(sm, device, key):
+    """You saw it (NEEDS YOU)."""
+    write_problems(sm, device, {k: v for k, v in read_problems(sm, device).items() if k != key})
+
+
 # ---------------------------------------------------------------- command
-def watch_on(settings):
+def watch_on(settings, platform="Windows"):
     """15.2.2: the setting PcWatch. A shortcut made by 15.1.x has no --auto and its device never wrote the setting: while that
-    shortcut is there and the setting is missing, it counts as on (at the start AND in the check every minute)."""
-    return bool(settings.get("PcWatch", startup_link().is_file()))
+    shortcut is there and the setting is missing, it counts as on (at the start AND in the check every minute).
+    The Deck: the enabled service is the switch. PcWatch is shared by all devices, so it says nothing about this one."""
+    if platform != "Windows":
+        return service_on()
+
+    if "PcWatch" in settings:
+        return bool(settings["PcWatch"])
+
+    try:
+        return startup_link().is_file()
+    except KeyError:                                        # no APPDATA
+        return False
 
 
 def startup_link():
@@ -751,12 +995,15 @@ def status(sm, device):
         data = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8"))
         age = (datetime.now() - datetime.fromisoformat(data["beat"])).total_seconds()
     except (OSError, ValueError, KeyError):
-        return False, "not running (More tools > PC watcher, or: pcwatch --install)"
+        return False, "not running (More tools > PC watcher, or: pcwatch --install)" if on_windows() else "not running (switch it on: pcwatch --install)"
 
-    if age > 4 * MINUTE + 1800 * bool(data.get("open")):
+    held = lives(sm.SCRIPT_DIR)
+
+    # The Deck: the lock alone says it; after a night asleep the last sign is hours old while the watcher is fine.
+    if age > 4 * MINUTE + 1800 * bool(data.get("open")) and (on_windows() or not held):
         return False, f"not running (last sign {data['beat'].replace('T', ' ')})"
 
-    if lives(sm.SCRIPT_DIR) is False and not sm.pid_alive(data.get("pid")):      # 15.7.0: after a power cut the sign stays behind
+    if held is False and (not on_windows() or not sm.pid_alive(data.get("pid"))):      # 15.7.0: after a power cut the sign stays behind
         return False, f"not running (it stopped without a word after {data['beat'].replace('T', ' ')})"
 
     return True, f"running (v{data.get('version')}), last: {data.get('last')}"
@@ -783,21 +1030,147 @@ def switch(sm, on):
     return bool(sm.load_config().get("Settings", {}).get("PcWatch", False)) == on
 
 
-def run(sm, config, platform, args):
-    if platform != "Windows":
-        print("The watcher is for the PC. On the Deck every game goes through the launch option.")
+# ---------------------------------------------------------------- the Deck's service
+def service_on():
+    """Is the service enabled? (`systemctl --user enable` makes this link; no program is started to ask)"""
+    import sendwaiting
+    return os.path.lexists(sendwaiting.unit_folder() / "default.target.wants" / UNIT)
+
+
+def service_text(python, script):
+    from sendwaiting import quoted
+    return ("[Unit]\nDescription=Game Save Manager: back up games that are closed\nStartLimitIntervalSec=600\nStartLimitBurst=5\n\n"
+            f"[Service]\nType=simple\nExecStart={quoted(python)} {quoted(script)} pcwatch --auto\n"
+            # It ends with AGAIN_CODE after an Upgrade, and with 0 when it should stay away.
+            "Restart=on-failure\nRestartSec=10\n"
+            # When the Deck is switched off the watcher is told first, and a backup that runs gets half a minute.
+            "KillMode=mixed\nTimeoutStopSec=30\nNice=10\nIOSchedulingClass=idle\n\n[Install]\nWantedBy=default.target\n")
+
+
+def install_service(sm, stop):
+    import sendwaiting
+    unit = sendwaiting.unit_folder() / UNIT
+
+    if lives(sm.SCRIPT_DIR) and sendwaiting.systemctl("is-active", UNIT)[0]:
+        print("A watcher runs in another window. End that one first (Ctrl+C), then try again.")
         return 1
 
+    try:
+        unit.parent.mkdir(parents=True, exist_ok=True)
+
+        with open(unit, "w", encoding="utf-8", newline="\n") as file:
+            file.write(service_text(sys.executable or "/usr/bin/python3", sm.SCRIPT_DIR / "savemanager.py"))
+
+        stop.unlink(missing_ok=True)
+    except OSError as error:
+        print(f"The service could not be written: {error}")
+        return 1
+
+    sendwaiting.systemctl("reset-failed", UNIT)             # after too many faults systemd would refuse the start
+
+    for words in (("daemon-reload",), ("enable", UNIT), ("start", UNIT)):
+        code, text = sendwaiting.systemctl(*words)
+
+        if code:
+            print(f"systemd did not take it ({' '.join(words)}): {text}\nTake it away with: pcwatch --remove")
+            return 1
+
+    sm.plog.info("PCWATCH  starts with the Deck from now on")
+    print("Done: the watcher runs now and starts with the Deck, in gaming mode and on the desktop. A game that is closed is backed up,\n"
+          "also when it was started without the launch option. Before a game it fetches nothing: only the launch option does that.\n"
+          "Which games it cannot see: pcwatch --status. Take it away with: pcwatch --remove")
+    return 0
+
+
+def remove_service(sm, stop):
+    """The .stop file first: the watcher ends after the backup it is making. systemd would cut that off."""
+    import sendwaiting
+    stop.parent.mkdir(parents=True, exist_ok=True)
+    stop.write_text("stop", encoding="utf-8")
+    runs = lives(sm.SCRIPT_DIR) is not False                # not sure counts as yes
+    code, text = sendwaiting.systemctl("disable", *([] if runs else ["--now"]), UNIT)
+
+    if code and service_on():
+        print(f"systemd did not take it away: {text}")
+        return 1
+
+    (sendwaiting.unit_folder() / UNIT).unlink(missing_ok=True)
+    sendwaiting.systemctl("daemon-reload")
+    sm.plog.info("PCWATCH  removed from the Deck's start")
+    print("Done: it does not start with the Deck any more" + (", and the running one ends within a few seconds (after its backup, if it is making one)."
+                                                               if runs else "."))
+    return 0
+
+
+def not_watched(watcher):
+    """Games with a save on this device and no program name (Process): nobody can see them close."""
+    seen = set().union(*watcher.programs.values()) if watcher.programs else set()
+    return sorted(n for n in watcher.games if n not in seen and any(p.exists() for p in watcher.paths[n]))
+
+
+def show_status(sm, config, platform, device):
+    """Only reads."""
+    settings = config.get("Settings", {})
+
+    try:                                                    # 15.7.0
+        did = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8")).get("history") or []
+    except (OSError, ValueError, AttributeError):
+        did = []
+
+    windows = platform == "Windows"
+    lines = [f"  {'PC' if windows else 'Deck'} watcher: " + status(sm, device)[1]] + [f"    {line}" for line in did]
+    lines += [f"  Starts with {'Windows' if windows else 'the Deck'}: {'yes' if (startup_link().is_file() if windows else service_on()) else 'no'}"]
+    lines += ["  Icon by the clock: click it to stop the watcher"] if windows and settings.get("PcWatchTray", True) else []
+    lines += [f"  Not solved yet: {t['text']}  ({t['when'].replace('T', ' ')})" for t in problems(sm, device).values()]
+
+    if not windows:
+        names = not_watched(Watcher(sm, platform))
+        lines += [f"  Cannot be watched here, no program name (Process) in Games.json: {len(names)}"] if names else ["  Every game with a save here has a program name."]
+        lines += [f"    {sm.shown_name(watched)}" for watched in ({"Name": n} for n in names)]
+        lines += ["  These need the launch option, or Sync all."] if names else []
+
+    print("\n".join(lines))
+
+
+def run_linux_command(sm, config, platform, args, device, stop):
+    """--status / --install / --remove on the Deck, and the line in More tools (ask). None = none of these."""
+    menu = getattr(args, "ask", False)
+
+    if getattr(args, "status", False) or menu:
+        show_status(sm, config, platform, device)
+
+        if not menu or not shutil.which("systemctl"):
+            return 0
+
+        on = service_on()
+
+        if sm.ask(f"{'Switch the watcher off' if on else 'Watch for closed games from now on'}? [y/N]: ").strip().lower() != "y":
+            return 0
+
+        return remove_service(sm, stop) if on else install_service(sm, stop)
+
+    if getattr(args, "install", False) or getattr(args, "remove", False):
+        if not shutil.which("systemctl"):
+            print("This system has no systemd, so nothing can start the watcher by itself.")
+            return 1
+
+        return install_service(sm, stop) if getattr(args, "install", False) else remove_service(sm, stop)
+
+    return None
+
+
+def run(sm, config, platform, args):
     device = sm.get_device_name(config.get("Settings", {}), platform)
+    windows = platform == "Windows"
+
+    if not windows:
+        code = run_linux_command(sm, config, platform, args, device, sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.stop")
+
+        if code is not None:
+            return code
 
     if getattr(args, "status", False):
-        try:                                                # 15.7.0
-            did = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8")).get("history") or []
-        except (OSError, ValueError, AttributeError):
-            did = []
-
-        print("  PC watcher: " + status(sm, device)[1] + "".join(f"\n    {line}" for line in did) + f"\n  Starts with Windows: {'yes' if startup_link().is_file() else 'no'}"
-              + ("\n  Icon by the clock: click it to stop the watcher" if config.get("Settings", {}).get("PcWatchTray", True) else ""))
+        show_status(sm, config, platform, device)
         return 0
 
     if getattr(args, "install", False):
@@ -827,8 +1200,8 @@ def run(sm, config, platform, args):
     # --auto and its device no PcWatch setting: while that shortcut is there and the setting was never written, it counts as on.
     auto = getattr(args, "auto", False) or Path(sys.executable).name.lower() == "pythonw.exe"
 
-    if auto and not watch_on(config.get("Settings", {})):
-        sm.plog.info("PCWATCH  not started: switched off in the settings")
+    if auto and not watch_on(config.get("Settings", {}), platform):
+        sm.plog.info("PCWATCH  not started: switched off" + (" in the settings" if windows else ", its service is not enabled"))
         return 0
 
     mine = None
@@ -850,15 +1223,19 @@ def run(sm, config, platform, args):
         if getattr(sys, name) is None:
             setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
 
-    watcher = Watcher(sm, platform, auto=auto)
+    watcher = Watcher(sm, platform, auto=auto, notice=show_notice if windows else sm.notify)
     watcher.file("stop").unlink(missing_ok=True)            # left by a --remove when none was running
     watcher.next_fetch = time.time() + 2 * MINUTE            # let Windows and the network come up first
     watcher.waiting = set(sm.waiting_conflicts(device)) | set(sm.step_waiting(device))
     watcher.log(f"started, {len(watcher.programs)} programs known")
     faults = 0
-    tray = None
+    tray, told, code = None, [], 0
 
-    if config.get("Settings", {}).get("PcWatchTray", True):     # 15.1.2
+    if not on_windows():                                    # the Deck goes off: end after the backup that runs, not in it
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: told.append(1))
+
+    if windows and config.get("Settings", {}).get("PcWatchTray", True):     # 15.1.2
         try:
             import artwork
             icon = artwork.unpack(sm).get("ico")
@@ -873,11 +1250,11 @@ def run(sm, config, platform, args):
             tray = None
 
     if not auto:
-        print("The PC watcher runs in this window. Open and close a game, then read the PCWATCH lines in the program log.\nCtrl+C ends it.")
+        print(f"The {'PC' if windows else 'Deck'} watcher runs in this window. Open and close a game, then read the PCWATCH lines in the program log.\nCtrl+C ends it.")
 
     while True:
         try:
-            if tray and tray.stop:
+            if told or tray and tray.stop:
                 break
 
             if not watcher.look():
@@ -898,6 +1275,7 @@ def run(sm, config, platform, args):
 
             if faults >= 10:
                 watcher.problem("watcher", "The watcher had to stop (see the log).")
+                code = 0 if windows else 1                  # the Deck: systemd tries again, at most five times in ten minutes
                 break
 
         time.sleep(LOOK)
@@ -909,9 +1287,12 @@ def run(sm, config, platform, args):
 
     let_go(mine)                                            # before the next one starts, or that one would find this one
 
+    if watcher.again and auto and not windows:
+        return AGAIN_CODE                                   # systemd starts it again; a program started from here would end with this one
+
     if watcher.again and auto:
         start_hidden(sm)
     elif watcher.again:
         print("The program was updated (or a new month began): start the watcher again.")
 
-    return 0
+    return code

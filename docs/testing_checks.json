@@ -141,5 +141,14 @@
 {"id": "13q.1", "where": "PC", "say": "no save is a zip of itself", "ask": "Does the health check show no line 'is not a save but a zip of it'?", "topic": "RomM"},
 {"id": "13q.2", "where": "PC", "say": "the three repaired Switch games load", "ask": "Do Mario Kart 8 Deluxe, Mario Tennis Aces and Super Mario 3D World show your own progress?", "topic": "RomM"},
 {"id": "13q.3", "where": "Deck", "say": "RomM does not fetch the same save again", "ask": "Does a second RomM sync on the Deck say that everything is in step?", "topic": "RomM"},
-{"id": "13q.4", "where": "PC", "say": "the save you chose stays", "ask": "After choosing the other device's save and a Sync all: is the chosen save still there on both devices?", "topic": "Conflicts"}
+{"id": "13q.4", "where": "PC", "say": "the save you chose stays", "ask": "After choosing the other device's save and a Sync all: is the chosen save still there on both devices?", "topic": "Conflicts"},
+{"id": "13r.1", "where": "Deck", "say": "the Deck watcher is switched on", "see": "PCWATCH +starts with the Deck", "after": "15.8.1"},
+{"id": "13r.2", "where": "Deck", "say": "the list of games the Deck watcher cannot see", "ask": "Does pcwatch --status on the Deck list games you want watched but that have no program name? Which?", "topic": "Deck watcher"},
+{"id": "13r.3", "where": "Deck", "say": "a game started without the launch option is backed up", "see": "PCWATCH +.*: .* backed up", "after": "15.8.1"},
+{"id": "13r.4", "where": "Deck", "say": "a start through the launch option is left to it", "see": "PCWATCH +.*started through the program, nothing to do", "after": "15.8.1"},
+{"id": "13r.5", "where": "Deck", "say": "Steam's Exit game: one backup, not two", "ask": "After Steam button > Exit game (with the launch option): one line WATCHED and no PCWATCH line 'backed up' for that game?", "topic": "Deck watcher"},
+{"id": "13r.6", "where": "Deck", "say": "the watcher runs again after a restart of the Deck", "ask": "After restarting the Deck: does pcwatch --status say 'running'?", "topic": "Deck watcher"},
+{"id": "13r.7", "where": "Deck", "say": "the watcher changes to a new version by itself", "see": "PCWATCH +starts again \\(new version", "after": "15.8.1"},
+{"id": "13r.8", "where": "Deck", "say": "the watcher is switched off", "see": "PCWATCH +removed from the Deck's start", "after": "15.8.1"},
+{"id": "13r.9", "where": "PC", "say": "Steam's Exit game on the PC: the watcher makes the backup", "see": "PCWATCH +.*was ended together with the game", "after": "15.8.1"}
 ]

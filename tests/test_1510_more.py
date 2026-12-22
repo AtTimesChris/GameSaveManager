@@ -113,8 +113,8 @@ c, t = cmd(remove=True); off = json.loads(conf.read_text())["Settings"].get("PcW
 report("9b --remove: no shortcut, the setting off, a running one is told to stop", c == 0 and off is False and there and not pcwatch.startup_link().exists() and "Starts with Windows: no" in stat, (c, t, off, stat))
 c, t = cmd(auto=True); report("9c started by Windows while switched off: it ends at once", c == 0 and stop.exists()); stop.unlink(missing_ok=True)
 o = io.StringIO()
-with contextlib.redirect_stdout(o): c = pcwatch.run(sm, sm.load_config(), "SteamDeck", NS())
-report("9d on the Deck it only says what it is for", c == 1 and "for the PC" in o.getvalue())
+with contextlib.redirect_stdout(o): c = pcwatch.run(sm, sm.load_config(), "SteamDeck", NS(status=True))
+report("9d on the Deck --status speaks of the Deck, not of Windows (the rest: test_deck_watcher.py)", c == 0 and "Deck watcher: not running" in o.getvalue() and "Windows" not in o.getvalue(), o.getvalue())
 pcwatch.hidden, pcwatch.start_hidden = real_hidden, real_start
 # ---- 'launch' waits for a recomp behind a launcher, not for an emulator that was open before
 busy, asked, real_any, real_sleep, flag = {"gsmtestemu"}, [], sm.process_running_any, time.sleep, sys.platform
