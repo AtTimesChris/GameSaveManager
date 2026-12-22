@@ -247,5 +247,15 @@
   "what": "`furthest` on a made-up PS1 memory card with two games. First only Parasite Eve differs (2:04:55 on the NAS, 1:36:01 here), then Crash Bandicoot 2 differs as well.",
   "why": "A card holds many games in one file: taking the whole card because one game is further could lose progress in another game.",
   "expected": "First: the NAS copy is further, 'probably', with the play time. Then: not sure, because Crash differs and cannot be read. The card is untouched."
+ },
+ "13o.1": {
+  "what": "Sync all on the made-up games, twice.",
+  "why": "The answer was at the end of a long list; one line says what was sent, fetched or needs you.",
+  "expected": "The summary starts with 'In short:'; the second time it says there is nothing to do or names what waits."
+ },
+ "13o.3": {
+  "what": "A backup is made while the made-up NAS folder is away, then the folder comes back and the watcher takes its look at the NAS.",
+  "why": "Such a backup stayed on the PC until someone thought of Sync; the Deck then had an older save.",
+  "expected": "The watcher names the backup, sends it through Sync, and the save on the NAS is the new one."
  }
 }

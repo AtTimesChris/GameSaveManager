@@ -221,7 +221,12 @@ class Api:
 
             raise RommError(f"RomM answered {error.code} to {method} {path} {detail}".strip()) from None
         except (urllib.error.URLError, OSError, ValueError) as error:
-            raise RommError(f"RomM is not reachable at {self.address} ({getattr(error, 'reason', error)})") from None
+            why = str(getattr(error, "reason", error))
+
+            if self.token:                                  # 15.7.0: a token with a line break in it came back in Python's own message
+                why = why.replace(repr(self.token)[1:-1], "(token)").replace(self.token, "(token)")
+
+            raise RommError(f"RomM is not reachable at {self.address} ({why})") from None
 
         if raw:
             return content

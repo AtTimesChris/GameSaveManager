@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.6.0
+# CLAUDE.md — Game Save Manager 15.7.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -79,7 +79,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Keep in step (`instep.py`): `Settings.StepGroups` links folders of one game on this device; the base fingerprint in
   `State/<device>-instep.json` decides which copy changed, never the date; unsure = NEEDS YOU. Only through `step_now`.
 - PC watcher (`pcwatch.py`): started with Windows (Startup shortcut, `pythonw`, `--auto`; setting `PcWatch`, which a 15.1.x shortcut
-  counts as on while it is never written), one per folder (a Windows mutex), an icon by the clock with a menu to stop it. It never asks; it runs `instep --yes` / `backup <game>` as a separate program, leaves a game owned
+  counts as on while it is never written), one per folder (a Windows mutex), an icon by the clock with a menu to stop it. It never asks; it runs `instep --yes` / `backup <game>` / `sync` (15.7.0: backups only on this PC, each once) as a separate program, leaves a game owned
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.
 - Deck: Steam's Exit game kills `launch` with the game, so what must happen after a game also belongs in `cmd_launchwatch`
   (`launchgroup` the same: `watched_group`, lock `Group - <name>`).
@@ -93,6 +93,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   (SWITCH_ALSO, else the ROM file names in the emulators' game folders, `switch_names`, `State/switch-names.json`). Never rename them.
 - `quiver.py` (15.3.0): Quiver ports against Games.json; save places from `recomplauncher.json` "saves" and Quiver's backups
   (`<Quiver>/Saves/*/quiver-save.json`); a whole AppData / home / Quiver folder is never a save place; changes only via `edit_games_json`.
+- A backup's record (15.7.0): meta.json's digest is what `check_copies` found in Current, never a fingerprint taken from the save afterwards. Compare a
+  record with `record_digest` (records from before 15.0 counted ExtraData0 / 1). Files go into a game's folder only through `copy_atomic`.
 - RomM: Sync all links by itself only certain matches (`romm.sure_links`: a Switch title ID, also in RomM's file name; a GameCube code,
   which RomM may keep as hex; a PS2 / PS1 disc code); name matches wait for `romm link --all` or `romm update` (More tools).
 - Gaming mode runs the normal menus too (FULL MENU, MORE TOOLS, SET UP; 15.4.0): every question must go through `ask()` (a module that

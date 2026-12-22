@@ -61,6 +61,8 @@ fetch while nothing is open (below), and keep telling the user that the launch o
 - `launch` waits only for linked programs that were not open before the game.
 - A save file dated in the future no longer keeps a closed program waiting for ever: after 10 minutes it is backed up anyway (`STILL_WRITING`).
 
+15.7.0: every half hour, with nothing open, it also sends backups that are only on this PC (`send_waiting`, through `sync`, each one tried once per run).
+
 ## The draft (`Testing/15.1.0/`, git-ignored, only on this PC)
 
 | File | What |

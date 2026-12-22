@@ -133,182 +133,194 @@
  },
  "2.3": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:44",
   "note": "🖥️ off screen (no picture): Problems: 6, exit code 1 (as it should)."
  },
  "4.3": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
   "note": "🖥️ off screen (no picture): 2 versions; the comparison printed: Added, Removed, Changed, The same."
  },
  "4.4": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
-  "note": "🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-16__03-53-10__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, "
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
+  "note": "🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-22__01-23-17__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, "
  },
  "4.5": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
-  "note": "🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-16__03-53-10__PC to D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandbox\\tem"
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
+  "note": "🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-22__01-23-17__PC to D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandbox\\tem"
  },
  "4.6": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
-  "note": "🖥️ off screen (no picture): Alpha-20261216-035313.zip: 3 file(s), the save is in it."
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
+  "note": "🖥️ off screen (no picture): Alpha-20261222-012319.zip: 3 file(s), the save is in it."
  },
  "4.7": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
   "note": "🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local)."
  },
  "4.8": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:24",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:45",
   "note": "🖥️ off screen (no picture): After F Details says Finished: yes; after A it is automatic again: yes."
  },
  "6.3": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
-  "note": "🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797393190-2'; after undo: 'alpha before the restore'."
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
+  "note": "🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797902597-2'; after undo: 'alpha before the restore'."
  },
  "7.2": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
-  "note": "🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-16 03:54   Playing' (minutes counted: yes; 'Playing': yes)."
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
+  "note": "🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:24   Playing' (minutes counted: yes; 'Playing': yes)."
  },
  "13f.5": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
   "note": "🖥️ off screen (no picture): NEEDS YOU said: yes; both saves untouched: yes.    Zelda test                                    NEEDS YOU: these have not been in step before and are different"
  },
  "13g.14": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
   "note": "🖥️ off screen (no picture): Watcher log 'started through the program, nothing to do': yes; a second backup by the watcher: no."
  },
  "13g.2": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
   "note": "🖥️ off screen (no picture): Watcher: 'gsmfakegame: Fake Game ... backed up' in the log: yes; versions 1 -> 2."
  },
  "13g.15": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
   "note": "🖥️ off screen (no picture): TIP: for this game choose  Switch - 0400486024DEC000  instead: that entry is shared with your other device and checks its save too."
  },
  "13g.16": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:46",
   "note": "🖥️ off screen (no picture): whereis ocarina found 'Switch - 0400486024DEC000': yes."
  },
  "16.1": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:25",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
   "note": "🖥️ off screen (no picture):       1.3 KB     1.2 KB      185 B     5  Alpha |       1.2 KB     1.2 KB       27 B     2  Fake Game |   Fewer versions: VersionCount / VersionThinAfterDays (p"
  },
  "16.2": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
   "note": "🖥️ off screen (no picture): Counted / left out shown, the log file named as one to leave out, nothing changed: yes."
  },
  "16.3": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
-  "note": "🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-16 03:54   Playing |        2026-12-16 03:53  PC       1 min"
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
+  "note": "🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:24   Playing |        2026-12-22 01:23  PC       1 min"
  },
  "16.7": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
   "note": "🖥️ off screen (no picture): A folder no game uses is listed and kept: yes."
  },
  "16.8": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
   "note": "🖥️ off screen (no picture): log: exit 0; log --all --count 10: 10 log line(s) shown."
  },
  "16.14": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:47",
   "note": "🖥️ off screen (no picture):   NAS backup folder: Alpha |   Local backup folder: Alpha |   3 found for 'alpha'."
  },
  "16.15": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): pinned: No pinned versions. Pin one from the game menu (Versions) to keep it for good. / idle: Games with no backup for more than 365 day(s): 0"
  },
  "16.17": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): space --versions:   Fewer versions: VersionCount / VersionThinAfterDays (per game or in Settings). / playtime --days 7:        1 min  Fake Game  (PC 1 min)"
  },
  "16.20c": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture):      no Current copy (the folder exists) |   Nothing was changed. If the other device's save is not in the NAS Current copy, that device did not back it |   up "
  },
  "13i.1": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:26",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): 5. Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)  [Emulator]  D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandbox\\saves\\lichii\\01004D300C5AE0"
  },
  "13i.3": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): MISSING Delta Port reported: yes; Games.json unchanged: yes."
  },
  "13i.4": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): Added: {\"Name\": \"yRecomp_Delta Port\", \"Source\": \"D:\\\\Program Files - Mine\\\\GameSaveManager\\\\AutoTester\\\\sandbox\\\\quiver\\\\Ports\\\\PS3\\\\DeltaGame-DeltaPort\\\\save\","
  },
  "13k.6": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:48",
   "note": "🖥️ off screen (no picture): SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition]   (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brack"
  },
  "13m.1": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:49",
   "note": "🖥️ off screen (no picture): Beta NAS backup, from PC (play time 10:00 h against 1:00 h), probably; the save here unchanged: yes."
  },
  "13m.2": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:49",
   "note": "🖥️ off screen (no picture): Shown: how far, two columns, further, newer, cancelled; missing: nothing; save unchanged: yes."
  },
  "13n.1": {
   "result": "ok",
-  "version": "15.6.0",
-  "when": "2026-12-16 03:55:27",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:49",
   "note": "🖥️ off screen (no picture): Crash the same: Beta NAS backup, from PC (Parasite Eve (Disc 1) PE-03/02:04:55/DAY2 against PE-03/01:36:01/DAY2), probably. Crash different: not sure, Beta furt"
+ },
+ "13o.1": {
+  "result": "ok",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:49",
+  "note": "🖥️ off screen (no picture): First: '5 sent.' Second: 'nothing to do, everything is the same on both sides.'"
+ },
+ "13o.3": {
+  "result": "ok",
+  "version": "15.7.0",
+  "when": "2026-12-22 01:25:49",
+  "note": "🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:25 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:25 1 waiting backup(s) sent to the NAS /"
  }
 }

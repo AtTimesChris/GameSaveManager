@@ -4,11 +4,12 @@ Runs every test_*.py here against a temporary copy of the program (never the pro
 Each test gets a fresh copy of the program files only (no Games.json, State, Logs or Backups) and its own work
 folder in a temporary directory. Prints one line per test file and ends with code 1 if any check failed.
 """
-import os, re, shutil, subprocess, sys, tempfile
+import os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+SLOW = ("test_1510_more", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
          "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
@@ -34,6 +35,7 @@ def main():
     bad_files = []
 
     def run_one(test):                                      # 15.5.0: four at a time; each has its own copy and work folder
+        begin = time.monotonic()
         copy = temp / f"p_{test.stem}"
         shutil.copytree(master, copy)
         try:
@@ -44,18 +46,18 @@ def main():
         except subprocess.TimeoutExpired:
             out = "Traceback: timed out"
             run_code = 1
-        return test, out, run_code
+        return test, out, run_code, time.monotonic() - begin
 
     pool = ThreadPoolExecutor(4)
 
-    for test, out, run_code in pool.map(run_one, sorted(HERE.glob("test_*.py"))):
+    for test, out, run_code, seconds in pool.map(run_one, sorted(HERE.glob("test_*.py"), key=lambda p: (p.stem not in SLOW, p.name))):
         passed = len(re.findall(r"^PASS", out, re.M))
         failed = len(re.findall(r"^FAIL", out, re.M))
         crashed = "Traceback" in out or run_code != 0           # 14.8.3: a syntax error prints no Traceback
         total_pass += passed
         total_fail += failed + int(crashed)
         state = "CRASHED" if crashed else ("FAIL" if failed else "ok")
-        print(f"{state:<8} {test.name:<26} pass {passed:>3}  fail {failed:>2}")
+        print(f"{state:<8} {test.name:<26} pass {passed:>3}  fail {failed:>2}  {seconds:>5.1f} s")
 
         if failed or crashed:
             bad_files.append(test.name)

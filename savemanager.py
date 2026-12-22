@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.6.0"
+__version__ = "15.7.0"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1469,24 +1469,132 @@ def folder_digest(files):
     One fingerprint for a whole save: file names + file contents (not dates).
     files = { "relative/path": Path }.  Two saves with the same digest are identical.
     """
+    return digest_of({relative: file_hash(path) for relative, path in files.items()})
+
+
+def digest_of(hashes):
+    """The same fingerprint from { "relative/path": sha256 of the file }."""
     sha = hashlib.sha256()
 
-    for relative in sorted(files):
+    for relative in sorted(hashes):
         sha.update(relative.encode("utf-8"))
         sha.update(b"\0")
-        sha.update(file_hash(files[relative]).encode("ascii"))
+        sha.update(hashes[relative].encode("ascii"))
         sha.update(b"\n")
 
     return sha.hexdigest()
 
 
+READ_BACK_BYTES = 16 * 1024 * 1024   # a copy up to this size is read again after a backup; a bigger one: size and date
+
+
+def same_copy(source, target):
+    """15.7.0: is this copy what the save holds now?"""
+    one, two = source.stat(), target.stat()
+
+    if one.st_size != two.st_size:
+        return False
+
+    if one.st_size > READ_BACK_BYTES:
+        return abs(one.st_mtime - two.st_mtime) <= TIME_TOLERANCE_SECONDS
+
+    return file_hash(source) == file_hash(target)
+
+
+def check_copies(name, source_files, current, before, copied):
+    """
+    15.7.0, after a backup copied its files: does Current hold the save? The fingerprint used to be taken from the save AFTER the
+    copying, so a game that saved in between got a record of a save that was never copied, and later backups said "no changes".
+    A file that changed meanwhile is copied again (3 times). Returns { file: sha256 of what Current really holds }; a copy that
+    stays wrong while the save does not change is a disk or NAS fault and raises OSError.
+    """
+    held = {relative: digest for relative, digest in before.items() if relative not in copied}
+    todo, steady = list(copied), {}
+
+    for attempt in range(4):
+        wrong = []
+
+        for relative in todo:
+            source, target = source_files[relative], current / relative
+            start = file_hash(source) if attempt else before[relative]
+
+            if attempt:
+                copy_atomic(source, target)
+
+            now = file_hash(source)
+            steady[relative] = start == now                 # the save itself did not change while it was copied
+
+            if same_copy(source, target):
+                held[relative] = now
+            else:
+                wrong.append(relative)
+
+        todo = wrong + [r for r in source_files if r not in wrong and file_hash(source_files[r]) != held.get(r)]
+
+        if not todo:
+            return held
+
+        if attempt < 3:
+            time.sleep(1)
+
+    for relative in todo:
+        held[relative] = file_hash(current / relative)
+
+        if relative in wrong and steady[relative]:
+            raise OSError(f"the copy of {relative} is not the same as the save, also after copying it again")
+
+    log.warning("%s was still saving during the backup (%s): the next backup takes the rest.", name, ", ".join(todo[:3]))
+    return held
+
+
+DAMAGED_RECORDS = set()              # said once per run
+
+
 def read_meta(game_folder):
     """meta.json in the game's backup folder: who wrote Current last, when, and its digest."""
+    path = Path(game_folder) / "meta.json"
+
+    for attempt in range(3):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+
+            if isinstance(data, dict):
+                return data
+
+            raise ValueError("not a record")
+        except PermissionError:                             # 15.7.0: the other device is just putting a new one in its place
+            if attempt < 2:
+                time.sleep(0.2)
+        except OSError:
+            return {}
+        except ValueError as error:                         # 15.7.0: a damaged record was taken for "no record" without a word
+            if str(path) not in DAMAGED_RECORDS:
+                DAMAGED_RECORDS.add(str(path))
+                log.warning("DAMAGED RECORD: %s cannot be read (%s). The saves next to it are not touched; the next backup of this "
+                            "game writes a new record.", path, error)
+
+            return {}
+
+    return {}
+
+
+def record_digest(game_folder, digest):
+    """
+    15.7.0: the fingerprint `digest` of a backup, as this version would make it. Versions before 15.0 counted the emulator's own
+    files of a Switch save (ExtraData0 / 1); now they are left out, so a complete copy looked "cut off" and was refused for ever.
+    Only when the copy really holds what the record says; otherwise `digest` comes back as it is. Reads only.
+    """
+    current = Path(game_folder) / "Current"
+
     try:
-        with open(game_folder / "meta.json", "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+        if not digest or not any((current / name).is_file() for name in EMULATOR_RECORDS):
+            return digest
+
+        everything = {p.relative_to(current).as_posix(): p for p in current.rglob("*") if p.is_file() and not p.name.endswith(COPY_TEMP)}
+        return folder_digest(list_files(current, [], [])) if folder_digest(everything) == digest else digest
+    except OSError:
+        return digest
 
 
 # What THIS device last synced with the NAS, per game. It lets us tell
@@ -1933,14 +2041,21 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         log.info("Nothing to back up (no files found)")
         return "unchanged"
 
+    before = {relative: file_hash(path) for relative, path in source_files.items()}         # 15.7.0, see check_copies
     differences = compare(source_files, backup_files)
 
     if not differences:
         log.info("No changes detected")
 
         if not dry_run:
+            digest = folder_digest(source_files)
+
+            if meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
+                write_json_atomic(game_folder / "meta.json", dict(meta, digest=digest))     # 15.7.0: the same save, today's fingerprint
+                log.info("The record of this backup was brought up to date (the save is the same).")
+
             if not is_fallback:
-                set_base(device_name, name, folder_digest(source_files))
+                set_base(device_name, name, digest)
 
             ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
 
@@ -2070,10 +2185,11 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             copy_atomic(source_files[relative], target)    # temp name then rename (copy2 keeps modified time)
 
     remove_empty_folders(current)
+    held = check_copies(name, source_files, current, before, [d["file"] for d in differences if d["result"] != R_REMOVE])
 
     # 3. meta.json + Save Information.txt
     newest = max(p.stat().st_mtime for p in source_files.values())
-    digest = folder_digest(source_files)
+    digest = digest_of(held)
 
     meta = {
         "game": name,
@@ -2563,8 +2679,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
         if home is not None:                                # 14.8.12: a folder that must become a file, or the reverse
             make_room(target, home)
 
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
+        copy_atomic(path, target.resolve() if target.is_symlink() else target)   # 15.7.0: a NAS that drops out never leaves half a save
         copied += 1
         flog.info("COPIED %s -> %s", path, target)
 
@@ -3439,7 +3554,7 @@ def pre_launch_check(game, settings, platform, device_name):
     local_digest = folder_digest(local_files) if local_files else None
     base = get_base(device_name, name)
 
-    if local_digest == remote_digest:
+    if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest):       # 15.7.0
         log.info("This device already has the latest save.")
         set_base(device_name, name, remote_digest)
         return True
@@ -5909,7 +6024,7 @@ def analyze_for_pull(game, settings, platform, device_name, root):
                "device": read_meta(game_folder).get("last_device") or "another device",
                "game_folder": game_folder, "current": current, "include": include, "exclude": exclude}
 
-    if local_digest == remote_digest:
+    if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest):       # 15.7.0
         return "uptodate", details
 
     details["behind"] = bool(local_files) and base == remote_digest and behind_shared(      # 14.8.20
@@ -5955,7 +6070,12 @@ def nas_copy_complete(game_folder, remote_files):
         return True
 
     everything = list_files(Path(game_folder) / "Current", [], [])     # the writing device may use other Include rules
-    return bool(everything) and folder_digest(everything) == expected
+
+    if not everything:
+        return False
+
+    found = folder_digest(everything)
+    return found == expected or found == record_digest(game_folder, expected)              # 15.7.0
 
 
 def do_pull(game, settings, platform, device_name, details):
@@ -6514,6 +6634,13 @@ def cmd_repair(args, config, platform):
     return 0
 
 
+def syncall_in_short(uploaded, pulled, later, conflicts, failed):
+    """15.7.0: what Sync all did, in one line."""
+    parts = [f"{len(names)} {text}" for names, text in ((uploaded, "sent"), (pulled, "fetched"), (later, "still to be uploaded"),
+                                                       (conflicts, "NEED YOUR CHOICE"), (failed, "with a problem")) if names]
+    return "In short: " + (", ".join(parts) if parts else "nothing to do, everything is the same on both sides") + "."
+
+
 def syncall_preview(args, config, platform, primary, fallback):
     """
     14.7.5  'syncall --preview': what Sync all would do for every game, without copying, asking or recording
@@ -6790,6 +6917,7 @@ def cmd_syncall(args, config, platform):
     log.info("")
     log.info("=" * 45)
     log.info("Sync all finished")
+    log.info("  %s", syncall_in_short(uploaded, pulled, later, conflicts, failed))              # 15.7.0
     log.info("  Already up to date : %d", results["uptodate"])
     log.info("  Uploaded (newer here / not on the NAS yet): %d", len(uploaded))
 

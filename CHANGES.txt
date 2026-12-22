@@ -1,5 +1,21 @@
 GAME SAVE MANAGER - CHANGES
 
+15.7.0
+  FIX     A game that saved while its backup was running could get a record of a save that was never copied; later backups then said "no
+          changes". Now every copied file is read again and compared (files over 16 MB: size and date), a file that changed meanwhile is
+          copied again, and the record always describes what is really in the backup. A copy that stays wrong stops with a clear message.
+  FIX     Switch saves backed up by a version before 15.0 (Metroid Prime 4 from the Deck): the NAS copy was called "cut off" and refused,
+          every half hour, although it was complete. Old records are understood now; the next backup brings the record up to date.
+  FIX     PC watcher: a save on the NAS that cannot be fetched was tried every half hour and only the log knew. It now tells you once and
+          tries again only when the NAS copy changes. A backup that hangs for 30 minutes is named as that.
+  SAFER   Fetch and Restore put each file in place in one go: a NAS that drops out half way never leaves half a file in the game's folder.
+  SAFER   A damaged meta.json is named instead of silently taken for "no record"; one that the other device is just writing is read again.
+  SAFER   RomM: an error message can no longer show the token.
+  NEW     PC watcher: backups that are only on this PC (the NAS was away, or the save was too big for the upload after the game) are sent
+          to the NAS by the watcher when no game is open, with the same checks as Sync. A save that needs your choice is left alone.
+  NEW     pcwatch --status shows the last five things the watcher did, and knows at once that it stopped after a power cut.
+  NEW     Sync all starts its summary with one line: what was sent, fetched, or needs you.
+
 15.6.0
   NEW     Memory cards can be read (memcards.py): PS1 (.mcd, .mcr, .srm ...), PS2 (.ps2, folder cards, one game of a card) and GameCube
           (.gci, .raw). For each game on a card: the play time, percent or level that the game writes in the name of its save (Metal Gear

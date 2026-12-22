@@ -132,5 +132,8 @@
 {"id": "13m.5", "where": "PC", "say": "romm list is fast", "see": "args: romm list", "after": "15.5.0"},
 {"id": "13n.1", "where": "PC", "say": "furthest reads memory cards", "see": "FURTHEST all:", "after": "15.6.0"},
 {"id": "13n.2", "where": "PC", "say": "Parasite Eve: the right card", "ask": "Parasite Eve (USA) (Disc 1): do you want the 2:04:55 save (DAY2 Museum) back instead of the one with 1:36?", "topic": "Restore"},
-{"id": "13n.3", "where": "PC", "say": "Ocarina of Time: play time and hearts are right", "ask": "Does Ocarina of Time (Switch 2) show the play time and hearts that the game shows?", "topic": "Restore"}
+{"id": "13n.3", "where": "PC", "say": "Ocarina of Time: play time and hearts are right", "ask": "Does Ocarina of Time (Switch 2) show the play time and hearts that the game shows?", "topic": "Restore"},
+{"id": "13o.1", "where": "any", "say": "Sync all says it in one line first", "ask": "Does the Sync all summary start with a clear 'In short' line?", "topic": "Menus"},
+{"id": "13o.2", "where": "PC", "say": "pcwatch --status shows the last things", "see": "args: pcwatch --status", "after": "15.7.0"},
+{"id": "13o.3", "where": "PC", "say": "the watcher sends waiting backups", "see": "PCWATCH .*waiting backup\\(s\\) sent to the NAS", "after": "15.7.0"}
 ]

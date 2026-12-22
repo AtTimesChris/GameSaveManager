@@ -26,6 +26,20 @@ TAG = re.compile(r"%%t ([^%]+)%%\s*$")
 STEPS = []
 
 
+def obsidian_safe(line):
+    """Obsidian reads a bare <word> as an HTML tag and hides it (and can break what follows): wrap each one in backticks.
+    Text already inside backticks is left as it is."""
+    parts = line.split("`")                                 # even parts are outside backticks (an odd count of ticks: left alone)
+
+    if len(parts) % 2 == 0:
+        return line
+
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"<(?!!--)[^<>]*>", lambda m: f"`{m.group(0)}`", parts[i])
+
+    return "`".join(parts)
+
+
 def step(check_id, title, area="", where="both"):
     """A test step. where: "both", "offscreen" (Qt-level only) or "onscreen" (needs the real screen, mouse or keyboard).
     The function gets the project object from autotest_project.start(ctx) and returns (result, note, [pictures]);
@@ -303,7 +317,7 @@ def report(root, results, mode):
               "(a step covers a line that ends with %%t <its id>%%)."]
     for doc, n, text, ids in untested[:200]:
         lines.append(f"- {doc.name}:{n} {('[' + ' '.join(ids) + '] ') if ids else ''}{text[:140]}")
-    (HERE / "results" / f"report_{mode}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (HERE / "results" / f"report_{mode}.md").write_text("\n".join(obsidian_safe(x) for x in lines) + "\n", encoding="utf-8")
     print(f"Report: {HERE / 'results' / f'report_{mode}.md'}  ({len(untested)} open items have no test yet)")
 
 

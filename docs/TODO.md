@@ -1,8 +1,16 @@
-# To do — Game Save Manager 15.3.0
+# To do — Game Save Manager 15.7.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
-for a night run.
+for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
+
+## Open, best first (2026-12-22, every open item checked against the code)
+1. **221** why the Deck believed Zelda was in step · **213** fewer NAS reads before a launch and in Sync all
+2. On the Deck, with your yes: **3** / **55** send waiting saves by itself (a timer, on wake) · **25** remount the NAS before giving up
+3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
+4. **310** find and fix moved games · **14** edit a game from the menu · **301** ask before leaving with backups waiting
+5. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
+6. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
@@ -11,7 +19,7 @@ emulators, the Deck or an answer are never taken at night: they go to "Questions
 The 50 ideas 260-309 from the 13 Dec run are below (merged into `main` with 15.2.1 on 2026-12-14).
 
 ## Planned
-- [ ] **Switch phase 2**: `SwitchUnify: true` (emulator copies kept in step). Needs the user's answer first (see
+- [~] 🤖 ✍️ (already built: 14.8.19) **Switch phase 2**: `SwitchUnify: true` (emulator copies kept in step). Needs the user's answer first (see
       DESIGN_NOTES "Switch phase 2"), then a separate live-change proposal. **Full plan: `docs/SWITCH_UNIFY_PLAN.md`**
       (a "Switch save transfer" screen, building on Grahf Azura's Ryujinx/Yuzu transfer script, that answers the
       open question per game and then switches unify on per title).
@@ -19,8 +27,8 @@ The 50 ideas 260-309 from the 13 Dec run are below (merged into `main` with 15.2
       14.7.0. 14.7.1 waits in the NAS updates folder: menu U on the Deck. Deck paths untested (DuckStation `saves/duckstation/saves` must hold the `.mcd` files; Ryujinx
       auto-link expected to work the same).
 - [ ] **Manic Emu (iOS) iCloud sync**: design in DESIGN_NOTES; transport depends on the NAS model / Docker answer.
-- [ ] **PCSX2 per-game saves**: after the user checks Folder memory cards (DESIGN_NOTES "PCSX2").
-- [ ] **Steam Deck gaming mode with controller**: detect gamescope, big-text controller menu (D-pad/A/B), Steam Input
+- [~] 🤖 ✍️ (repeat of 107) **PCSX2 per-game saves**: after the user checks Folder memory cards (DESIGN_NOTES "PCSX2").
+- [~] 🤖 ✍️ (already built: 14.7.7) **Steam Deck gaming mode with controller**: detect gamescope, big-text controller menu (D-pad/A/B), Steam Input
       layout or stdlib evdev reading.
 - [ ] **Export / import setup + merge** of two Games.json files (add missing games, never overwrite).
 - [x] (14.7.6: 36 s -> 6 s; records read once and 8 at a time, sizes from the folder listing) **Dashboard speed**: reads every meta.json twice and walks local backups up to 15 s; read once, make the size
@@ -103,7 +111,7 @@ outside service or system change (AGENTS.md §2.2).
        conflicts). Each device keeps only its own paths locally.
 2. [x] (14.6.3) **"Playing on another device" warning** (S–M). While `launch` runs, a heartbeat file on the NAS says
        "PC is playing X"; the Deck's launch asks before starting the same game. Stops the classic two-device conflict.
-3. [ ] **Send waiting saves as soon as the NAS is back** (M, approval: scheduled task / systemd user timer). Today a
+3. [~] 🤖 ~ (15.7.0 on the PC: the watcher sends them; the Deck still needs a timer, which needs your yes) **Send waiting saves as soon as the NAS is back** (M, approval: scheduled task / systemd user timer). Today a
        save made on holiday sits on the SD card until the next launch or a manual Sync.
 4. [x] (14.6.4) **Check the NAS copy before pulling it** (S). Compare `Current` with meta.json's digest before a pull or
        restore; refuse (and say why) if they differ, instead of copying a damaged or half-written backup in.
@@ -135,7 +143,7 @@ outside service or system change (AGENTS.md §2.2).
 19. [ ] **Scheduled verify** (S, approval for the schedule): re-check every backup's digest weekly and report problems.
 20. [x] (14.7.1 free space in Status, 14.7.2 warning before Backup all / Sync all, 14.7.3 `space` report) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
 21. [x] (14.6.8) **Remember file hashes during a run** (S): a changed save is hashed up to 3 times per backup today.
-22. [ ] **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
+22. [~] 🤖 ✍️ (repeat of 213) **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
 23. [ ] (14.7.6: the checks run 6 at a time; uploads and fetches still one by one) **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
 24. [x] (14.6.8) **Retry all NAS writes, not just renames** (S): short retries for copies too (Deck Wi-Fi drops).
 25. [ ] **Try to remount the NAS on the Deck before giving up** (S): call NasAutoMount once if the share is missing.
@@ -152,7 +160,7 @@ outside service or system change (AGENTS.md §2.2).
 32. [ ] **Warn about Steam Cloud double sync** (S): flag games where Steam Cloud also syncs the same folder.
 
 ### Friendlier and sturdier program
-33. [ ] **Check the Python version at start with a friendly message** (S), important for the Deck.
+33. [~] 🤖 ✍️ (already built: 14.8.7) **Check the Python version at start with a friendly message** (S), important for the Deck.
 34. [x] (14.7.1 near-miss keys, 14.7.2 placeholders / bad types / duplicates, all in Status rather than at start) **Check Games.json for mistakes at start** (S): unknown keys, misspellings, paths with `YOUR_`, bad types.
 35. [ ] **Keep `#` note lines when saving Games.json from the menu** (M): today saving from a menu removes them.
 36. [x] (14.6.3) **Delete old logs** (S): `KeepLogDays` setting at the end of `SETTING_ITEMS`, default 0 = keep all.
@@ -161,21 +169,21 @@ outside service or system change (AGENTS.md §2.2).
 39. [x] (14.7.3, `tests/` + `run_all.py`; the first GameSaveManager-Testing harness is not moved) **Put the automated tests in the repo** (M): the GameSaveManager-Testing harness + the 14.6.2 tests, so every
        change is checked the same way.
 40. [ ] **GitHub Actions checks** (S, approval): compile + tests on Windows and Linux for every push.
-41. [ ] **Split savemanager.py into modules** (L): 7,100 lines (14.7.0) is hard to change safely; keep the `sm` interface.
+41. [~] 🤖 ✍️ (repeat of 306) **Split savemanager.py into modules** (L): 7,100 lines (14.7.0) is hard to change safely; keep the `sm` interface.
 42. [x] (14.7.1 and 14.7.2: damaged zip / broken file refused, older package announced, changed files listed) **Safer upgrade** (S): show what changes, refuse a downgrade unless asked, check the zip before installing.
 
 ### Space
-43. [ ] **Compress old versions** (M): zip versions older than N days; Restore unpacks them.
-44. [ ] **Store identical files once across versions** (L): big saving for large saves with many versions.
+43. [~] 🤖 ✍️ (repeat of 118) **Compress old versions** (M): zip versions older than N days; Restore unpacks them.
+44. [~] 🤖 ✍️ (repeat of 118) **Store identical files once across versions** (L): big saving for large saves with many versions.
 
 ### Nice to have
 45. [x] (14.7.6) **Play time and play history** per game and device, from the launch wrapper (S).
-46. [ ] (14.7.6: status, automatic from the last play date or set in game menu 13; notes open) **Per-game notes and status** (playing / finished / dropped) in the menu (S).
-47. [ ] **Status page on the NAS** (M): a small HTML page after each sync (last backup per game per device), readable
+46. [~] 🤖 ✍️ (repeat of 138) (14.7.6: status, automatic from the last play date or set in game menu 13; notes open) **Per-game notes and status** (playing / finished / dropped) in the menu (S).
+47. [~] 🤖 ✍️ (repeat of 125) **Status page on the NAS** (M): a small HTML page after each sync (last backup per game per device), readable
        on a phone.
 48. [ ] **Phone alerts** (S, approval: outside service such as ntfy or a Discord webhook) when a conflict needs you
        or a backup fails.
-49. [ ] **Desktop window version of the menu** (L): tkinter, for Windows and Deck desktop mode.
+49. [~] 🤖 ✍️ (repeat of 121) **Desktop window version of the menu** (L): tkinter, for Windows and Deck desktop mode.
 50. [ ] **Steam artwork for non-Steam shortcuts** (M, approval: SteamGridDB account/API).
 
 ## More improvements, second batch, most helpful first (added 2026-12-06, not built, none agreed yet)
@@ -195,7 +203,7 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
        slot 2 from the Deck instead of all-or-nothing.
 57. [x] (14.7.0) **Share SwitchTitles / Categories / EmulatorTitles between devices** (S–M). Names and links made on one device
        show up on the other (merge, never overwrite).
-58. [ ] **"Save folder moved?" helper** (M). When a source goes missing (game update, emulator reinstall), look for the
+58. [~] 🤖 ✍️ (repeat of 310) **"Save folder moved?" helper** (M). When a source goes missing (game update, emulator reinstall), look for the
        same files nearby and offer the new path.
 59. [ ] **Record the game / emulator version with each backup** (M). Warn before restoring a save made by a newer
        emulator or game version into an older one.
@@ -204,14 +212,14 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
 61. [x] (14.7.5) **Sync all preview** (S). Show what Sync all would upload, fetch or ask about, before it does anything.
 62. [ ] **Helper container on the DS920+** (L, approval: Docker). Run the status page, scheduled verify and phone
        alerts on the NAS itself (always on), instead of on the PC or Deck.
-63. [ ] **RomM link** (M–L). Treat RomM's stored saves as another copy of an emulator game (like the Manic Emu plan),
+63. [~] 🤖 ✍️ (repeat of 109) **RomM link** (M–L). Treat RomM's stored saves as another copy of an emulator game (like the Manic Emu plan),
        so saves follow the ROM between devices and the web player.
-64. [ ] **PCSX2 per-game cards without Folder cards** (M). 2.8.2 shows only the two `.ps2` files: check the "Create"
+64. [~] 🤖 ✍️ (repeat of 107) **PCSX2 per-game cards without Folder cards** (M). 2.8.2 shows only the two `.ps2` files: check the "Create"
        memory-card dialog for the Folder type; otherwise assign one `.ps2` card per game in Game Properties and back up
        each card as its own game (the per-file split already exists).
 65. [ ] **Decky plugin** (L). Sync status and conflict choices in the gaming-mode Quick Access menu.
 66. [ ] **Windows tray icon** (M). Last sync, waiting uploads and conflicts at a glance.
-67. [ ] **Free-space check before a backup or restore** (S), mainly for the Deck's SD card.
+67. [~] 🤖 ✍️ (repeat of 195) **Free-space check before a backup or restore** (S), mainly for the Deck's SD card.
 68. [ ] **Second backup target** (M). Mirror the backups to a USB drive or another share as well as the NAS.
 
 ## Recommended order from here (Claude's view, 2026-12-06)
@@ -230,15 +238,15 @@ What would help this program most, in order. Item numbers refer to the lists in 
 ## Third batch of improvements (added 2026-12-06, not built, none agreed yet)
 Not in the lists above or in `docs/SWITCH_UNIFY_PLAN.md`. Most helpful first.
 
-69. [ ] **Status marks in the game list** (S–M): ✓ in sync, ↑ waiting to upload, ↓ newer on the NAS, ! conflict, next to
+69. [~] 🤖 ✍️ (repeat of 128) **Status marks in the game list** (S–M): ✓ in sync, ↑ waiting to upload, ↓ newer on the NAS, ! conflict, next to
        each game in the menu, so you see problems without running anything.
-70. [ ] **Conflict inbox** (M): one screen listing every game that needs a decision, both sides side by side, choose
+70. [~] 🤖 ✍️ (repeat of 129) **Conflict inbox** (M): one screen listing every game that needs a decision, both sides side by side, choose
        per line (instead of meeting them one at a time during Sync all).
-71. [ ] **"Get the other device's save now"** (S): one game-menu item that pulls the latest save from the NAS for this
+71. [~] 🤖 ✍️ (repeat of 126) **"Get the other device's save now"** (S): one game-menu item that pulls the latest save from the NAS for this
        game, with the usual snapshot, without going through Restore's list.
-72. [ ] **Recover an unfinished session** (S): if the program or PC crashed while a game ran (a stale 14.6.7 launch
+72. [~] 🤖 ✍️ (repeat of 127) **Recover an unfinished session** (S): if the program or PC crashed while a game ran (a stale 14.6.7 launch
        lock), the next start says "Game X's last session was not backed up - back up now?".
-73. [ ] **First-run setup wizard for a new device** (M): device name, NAS folder, local fallback on the SD card,
+73. [~] 🤖 ✍️ (repeat of 135) **First-run setup wizard for a new device** (M): device name, NAS folder, local fallback on the SD card,
        test the NAS, fetch the shared settings (item 51 copy) - so setting up a Deck or a new PC takes minutes.
 74. [ ] **Gaming-mode shortcuts for the tools** (S–M): non-Steam shortcuts "Save Manager - Sync all" / "Backup all"
        on the Deck, so they run from gaming mode with the controller.
@@ -251,11 +259,11 @@ Not in the lists above or in `docs/SWITCH_UNIFY_PLAN.md`. Most helpful first.
        "Catagory" or "SourceSteamdeck".
 79. [ ] (14.7.3: `tools/build_package.py` builds and checks the zip; version bump and NAS copy still by hand) **Release script** (S–M): bump the version everywhere, run all tests, build the zip and CHANGES.txt, copy to
        `Backups\Packages` and the NAS updates folder - the steps done by hand for 14.6.2-14.6.8.
-80. [ ] **EmuDeck / RetroDECK presets on the Deck** (M): know the standard emulator save folders of those installs, so
+80. [~] 🤖 ✍️ (repeat of 120) **EmuDeck / RetroDECK presets on the Deck** (M): know the standard emulator save folders of those installs, so
        adding emulators on the Deck is a pick from a list.
-81. [ ] **Steam ROM Manager awareness** (M): read SRM's shortcuts so emulator games it created get the launch line and
+81. [~] 🤖 ✍️ (repeat of 120) **Steam ROM Manager awareness** (M): read SRM's shortcuts so emulator games it created get the launch line and
        the right per-game save automatically.
-82. [ ] **Background upload of big saves** (M): after a game, keep uploading a large save after the NAS time limit
+82. [~] 🤖 ✍️ (repeat of 132) **Background upload of big saves** (M): after a game, keep uploading a large save after the NAS time limit
        instead of leaving it for the next launch (resume where it stopped).
 83. [ ] (low priority: the user no longer needs Holiday mode, 2026-12-08) **Home network detection** (S–M): switch Holiday mode on and off by itself from the Wi-Fi name or from the NAS
        being reachable for a few minutes.
@@ -303,7 +311,7 @@ Items 88-90 built in 14.7.1 (`Testing/14.7.1/`); the others are not built and no
 
 97. [x] (14.7.3) **Pasted paths: more than one value on a line** (S): `repair_pasted_paths` handles one text value per line
        (how the program and editors lay Games.json out); `"Locations": ["C:", "D:"]` on one line is left alone.
-98. [ ] **Two Pokopia entries overlap** (user data, 2026-12-08): `Pokopia` now points at `...\PokopiaRecomp\saveccount`
+98. [~] 🤖 ✍️ (repeat of 253) **Two Pokopia entries overlap** (user data, 2026-12-08): `Pokopia` now points at `...\PokopiaRecomp\saveccount`
        and `Pokemon Pokopia Recomp` at `...\PokopiaRecomp\save` (its parent). Ask which one stays.
 
 ## Fourth batch: 20 implementations offered 2026-12-08 (13 built in 14.7.3, 1 in 14.7.5, 6 open)
@@ -315,15 +323,15 @@ Open, most helpful first:
 99. [x] (14.7.6) **First share shows what only one side has** (M): before a first share takes keys or games that exist on one
        device only, list them and ask (prevents item 95 happening again on a new device).
 100. [x] (14.7.5) **Sync all preview** (S, item 61): what would be uploaded, fetched or asked, before anything is copied.
-101. [ ] **Get the other device's save now** (S, item 71): one game-menu item, with the usual snapshot.
-102. [ ] **Recover an unfinished session** (S, item 72): after a crash, offer the backup that was missed.
-103. [ ] **Status marks in the game list** (S-M, item 69): in step / waiting / newer on the NAS / conflict.
-104. [ ] **Edit a game from the menu** (M, item 14): paths (pasted as they are), Include / Exclude, process.
-105. [ ] **Free-space check before a restore** (S, item 67): refuse when the save would not fit.
+101. [~] 🤖 ✍️ (repeat of 126) **Get the other device's save now** (S, item 71): one game-menu item, with the usual snapshot.
+102. [~] 🤖 ✍️ (repeat of 127) **Recover an unfinished session** (S, item 72): after a crash, offer the backup that was missed.
+103. [~] 🤖 ✍️ (repeat of 128) **Status marks in the game list** (S-M, item 69): in step / waiting / newer on the NAS / conflict.
+104. [~] 🤖 ✍️ (repeat of 14) **Edit a game from the menu** (M, item 14): paths (pasted as they are), Include / Exclude, process.
+105. [~] 🤖 ✍️ (repeat of 195) **Free-space check before a restore** (S, item 67): refuse when the save would not fit.
 Holiday mode is no longer needed by the user (2026-12-08): it stays in the program, and anything that builds on it
 (items 83, 84, the reminder in Status) is low priority.
 
-106. [ ] **Seen in the first real preview** (PC, 2026-12-08): about 60 per-title Switch and per-card DuckStation games
+106. [~] 🤖 ✍️ (repeat of 122) **Seen in the first real preview** (PC, 2026-12-08): about 60 per-title Switch and per-card DuckStation games
        have never been backed up ("first backup"), and `Sonic 4 ep2` and `Super Mario Sunshine` would be fetched
        from a NAS copy this PC itself wrote. Look at those two before the first real Sync all.
 
@@ -331,13 +339,13 @@ Holiday mode is no longer needed by the user (2026-12-08): it stays in the progr
 Needs an answer from the user first:
 107. [x] (2026-12-09: entry added for `Mcd001_converted.ps2`, 14 games) **PCSX2 folder memory card** (S, no new code expected): add the `PerGameSource` entry in DESIGN_NOTES "PCSX2";
        the card is empty until PCSX2 saves to it or the old card is converted. Waits for a yes (Games.json edit).
-108. [ ] (14.8.0: built and installed. Preview on 2026-12-09: 71 of 276 folders would move on the NAS and in the PC's local
+108. [~] 🤖 ✍️ (already built: 14.8.0) (14.8.0: built and installed. Preview on 2026-12-09: 71 of 276 folders would move on the NAS and in the PC's local
        folder. To do: upgrade the Deck to 14.8.0 or newer, start its menu once, then `layout --apply` on the PC and on the
        Deck) **Backup folder layout `Emu/Switch/<game>`** (M-L, moves existing backups): today every game, Switch titles
        included, is one folder directly in the backup root (`Switch - <name>`, `DuckStation - <card>` ...). A
        per-entry `BackupSubfolder` would nest them; existing folders on the NAS and both devices' local folders
        must be moved in one go and both devices upgraded together. Needs a written plan and a yes.
-109. [ ] (14.8.1: built two ways for single-file saves, user chose two-way on 2026-12-09; never run against the real RomM
+109. [~] 🤖 ✍️ (already built: 14.8.6) (14.8.1: built two ways for single-file saves, user chose two-way on 2026-12-09; never run against the real RomM
        with a token: the user must `romm pair`, `romm link`, `romm list`. Folder saves, sync after each backup and the Deck
        are open) **RomM link** (M-L, item 63; RomM runs in Docker on the NAS, port 8080). To decide: RomM's own API with a
        token (the supported way to add a save to a ROM) against writing into its assets folder. Check RomM's API
@@ -345,13 +353,13 @@ Needs an answer from the user first:
 110. [x] (dropped: it was for another project of the user's) **"Tab moves to the next field"**: unclear which editor is meant (the menu's prompts, a future edit-a-game
        screen, or Visual Studio). Ask.
 Buildable, safest first:
-111. [ ] **Status page on the NAS** (M, item 47): one HTML file after each sync, readable on a phone.
-112. [ ] **Recover an unfinished session** (S, items 72 / 102).
-113. [ ] **Get the other device's save now** (S, items 71 / 101).
-114. [ ] **Status marks in the game list** (S-M, items 69 / 103): cheap now that the records are read 8 at a time.
-115. [ ] **Conflict inbox** (M, item 70).
-116. [ ] **"Save folder moved?" helper** (M, item 58).
-117. [ ] **First-run setup wizard** (M, item 73).
+111. [~] 🤖 ✍️ (repeat of 125) **Status page on the NAS** (M, item 47): one HTML file after each sync, readable on a phone.
+112. [~] 🤖 ✍️ (repeat of 127) **Recover an unfinished session** (S, items 72 / 102).
+113. [~] 🤖 ✍️ (repeat of 126) **Get the other device's save now** (S, items 71 / 101).
+114. [~] 🤖 ✍️ (repeat of 128) **Status marks in the game list** (S-M, items 69 / 103): cheap now that the records are read 8 at a time.
+115. [~] 🤖 ✍️ (repeat of 129) **Conflict inbox** (M, item 70).
+116. [~] 🤖 ✍️ (repeat of 310) **"Save folder moved?" helper** (M, item 58).
+117. [~] 🤖 ✍️ (repeat of 135) **First-run setup wizard** (M, item 73).
 118. [ ] **Compress old versions** (M, item 43), then **store identical files once** (L, item 44): both change how
        versions are stored, so Restore, pin, compare and extract must read both forms; build behind a setting, off
        by default, with the old form always readable.
@@ -371,7 +379,7 @@ Seen on the real data on 2026-12-09:
        EMPTY Current folder on the NAS since 2026-10-19 while their record says otherwise: `repair --fix` refills them, waiting
        for the user's yes) **Five local backups stay listed as waiting** after a full Sync all (Blue Dragon Recomp, Prince of Persia -
        The Lost Crown, Smash N64, Sonic 4 ep1, Super Mario Sunshine): find out why the NAS record stays older.
-124. [ ] **Large Switch saves time out** (Zelda Tears of the Kingdom: 666 files, the album; "upload too slow" at file
+124. [~] 🤖 ✍️ (repeat of 132) **Large Switch saves time out** (Zelda Tears of the Kingdom: 666 files, the album; "upload too slow" at file
        140): item 82 (carry on uploading in the background), or leave the album out with an Exclude.
 
 ## Fifteen more, offered 2026-12-09 (none built; order = Claude's suggestion)
@@ -379,16 +387,16 @@ Seen on the real data on 2026-12-09:
 126. [x] (14.8.1) **Get the other device's save now** (S, item 113), also as a line in the gaming-mode menu.
 127. [x] (14.8.1) **Recover an unfinished session** (S, item 112).
 128. [ ] **Status marks in the game list** (S-M, item 114).
-129. [ ] (14.8.1: in gaming mode, one game at a time; the desktop menu still meets them during Sync all) **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
+129. [~] 🤖 ✍️ (already built: 14.8.12) (14.8.1: in gaming mode, one game at a time; the desktop menu still meets them during Sync all) **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
 130. [x] (14.8.1, RECENT GAMES) **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
 131. [x] (14.8.1, steps 1-4 of the plan for single-file saves) **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.
-132. [ ] **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
+132. [~] 🤖 ~ (15.7.0 on the PC: the watcher finishes the upload, up to 30 minutes; the Deck is open) **Big saves keep uploading** (M, items 82 / 124): Zelda Tears of the Kingdom's 666 files time out today.
 133. [ ] **Group normal games too** (S): `layout` option to group by Platform (Steam, Recomp, ...), since 205 folders stay
        in the root after the emulator grouping.
-134. [ ] **"Save folder moved?" helper** (M, item 116).
+134. [~] 🤖 ✍️ (repeat of 310) **"Save folder moved?" helper** (M, item 116).
 135. [ ] **First-run setup wizard** (M, item 117), including pairing the first share.
-136. [ ] **Compress old versions** (M, item 118), off by default.
-137. [ ] **EmuDeck presets** (M, item 120).
+136. [~] 🤖 ✍️ (repeat of 118) **Compress old versions** (M, item 118), off by default.
+137. [~] 🤖 ✍️ (repeat of 120) **EmuDeck presets** (M, item 120).
 138. [ ] **Per-game notes** (S, rest of item 46).
 139. [ ] **RetroAchievements** (M, outside service: needs the user's RA user name and web API key): show a game's
        achievement progress in Details and on the status page. It reads from RetroAchievements only; it does not sync
@@ -487,7 +495,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 180. [ ] **DuckStation card mode check** (S): warn when one device uses per-game cards and the other a shared card.
 181. [ ] **PCSX2 Folder card vs file card** (M): warn when the PC and the Deck use different PCSX2 card types for the
        same game.
-182. [ ] **Emulator update notice** (S): record the emulator's version at each backup and say so when it changes.
+182. [~] 🤖 ✍️ (repeat of 59) **Emulator update notice** (S): record the emulator's version at each backup and say so when it changes.
 183. [ ] **Dolphin region check** (S): warn when a GameCube save is under USA on one device and EUR on the other.
 
 ### Devices and NAS
@@ -505,7 +513,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 190. [x] (14.8.8) **Test every command's `-h`** (S): each command prints its help without crashing.
 191. [x] (14.8.8) **Command reference** (S): generate `docs/COMMANDS.md` from the command-line definitions.
 192. [x] (14.8.8) **Upgrade dry run** (S): `upgrade --check <zip>` lists what would change without installing.
-193. [ ] **Rollback command** (S): put back the previous program version from `Backups/Program versions`.
+193. [~] 🤖 ✍️ (already built: 14.7.3) **Rollback command** (S): put back the previous program version from `Backups/Program versions`.
 194. [x] (14.8.8) **Crash report hint** (S): after a crash, the next start offers to write the support bundle.
 195. [x] (14.8.8) **Free-space check before a restore** (S, items 67 / 105): refuse a restore that would not fit.
 
@@ -526,11 +534,11 @@ holds only two `version.json` files and the user may delete it by hand.
 201. [ ] **Desktop menu redraws in place too** (S-M): the same clear-and-redraw for the numbered menu, with the last
        result kept on screen until the next choice.
 202. [~] (15.2.0: [NEEDS YOU]; the NAS marks would need a NAS read per game in every list) **Status marks in the game list** (S-M, item 128): in step / waiting / newer on the NAS / both changed.
-203. [ ] **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
+203. [~] 🤖 ✍️ (repeat of 9) **Notifications in gaming mode** (M, item 9): a Steam-overlay-friendly result after a launch backup.
 204. [~] 🤖 ✅ (15.2.0, item 163) **Typed search in the desktop game list** (S, item 163).
 205. [~] (15.2.0: the health check / doctor) **Colour for problems** (S): red/yellow lines on screens that support it; plain text in logs.
 206. [~] (15.2.0: waiting uploads and NEEDS YOU, in More tools > Status; the others need you anyway) **One "Fix it" choice per problem in Status** (M): e.g. "waiting uploads - send now?", "read-only NAS - how".
-207. [ ] **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
+207. [~] 🤖 ✍️ (already built: 15.3.1) **Gaming mode on the PC with a controller** (M): XInput reading on Windows (today: keyboard only there).
 
 
 ## Review 2026-12-10 (performance, security, bugs) — fixed in 14.8.10 unless marked open
@@ -674,7 +682,7 @@ holds only two `version.json` files and the user may delete it by hand.
        `Settings\NAND\...\01008CF01BAAC000\Zelda Echos Save Folders to check furthes`; the user loads it and says if it is the one. Then: clear the two
        test folders out of that save folder (ask), put the save in every emulator and on the NAS. Safe copy: `Backups/Zelda Echoes found on the Deck (2024-11-13)`.
 
-243. [ ] **The furthest save of every Switch game** (user, 2026-12-12). `D:\NAS\emu saves\ryujinx\save` is an old copy of the Deck's Ryujinx. Read from
+243. [~] 🤖 ✍️ (already built: 15.5.0) **The furthest save of every Switch game** (user, 2026-12-12). `D:\NAS\emu saves\ryujinx\save` is an old copy of the Deck's Ryujinx. Read from
        the files: Kirby 01004D300C5AE000 there 8% (folder `...1c`), in use 2%; Mario + Rabbids Kingdom Battle there 22 chapters (`...16`), in use 1;
        Metroid Dread 010093801237C000 there 11 hours, last area (`...0a`), in use a blank start. Done 2026-12-12 18:47 for these three
        (the user still loads them). Pokemon Scarlet: there `main` is of 2023-05-03 (`...2f`), in use 2023-03-25: the user looks.
@@ -687,7 +695,7 @@ holds only two `version.json` files and the user may delete it by hand.
        that first. OpenSmash: `OpenSmash\save\<user>\save_data` (written by 13.0.5; the emulators' by 13.0.0). FE3HRecomp `save/`, ReTri `save/` (both empty yet).
 245. [x] (15.0.0) **`RYUJINX` log lines are lost** (Claude): `ryujinx_folders_changed` runs while Games.json is loaded, before the program log is open. Seen on the
        Deck 2026-12-12 19:01: two games in NEEDS YOU (Xenoblade 2, 01004AD014BF0000), no line saying which folders.
-246. [ ] **Where Switch saves are kept** (search only here): emulators' `save` folders (Ryujinx, `Settings\NAND`, yuzu, Citron old, Citron-Nightly),
+246. [~] 🤖 ✍️ (repeat of 243) **Where Switch saves are kept** (search only here): emulators' `save` folders (Ryujinx, `Settings\NAND`, yuzu, Citron old, Citron-Nightly),
        `Settings\Save Data`, old `eden` / `eglantine` NANDs in AppData, `D:\NAS\emu saves\ryujinx\save` and `...\yuzu`, NAS `Emu\Switch` and
        `Emu\Whole emulators\zEmu_Switch - *`, local `D:\Games\Crack Games\Crack Saves\Emu` (copies of the NAS ones).
        Read 2026-12-12: Scarlet 2 hours in every copy; Sparks of Hope 84 minutes = in use; Link's Awakening in use is the furthest of three early runs;
@@ -697,7 +705,7 @@ holds only two `version.json` files and the user may delete it by hand.
        worked out from 13 different saves, not documented anywhere): November 2023 = 21 gold (`D:\NAS\emu saves\yuzu`, also the old `eden` NAND),
        in use = 18 gold, all others 0 to 4. The user loads the 2023 one (`Testing\Saves to try`) and says which is kept.
 
-248. [ ] **Recomp links, what was found 2026-12-12** (for 244). Xenoblade 2: works recomp -> Lichii (the user loaded it). Pokopia: Recompia
+248. [~] 🤖 ✍️ (repeat of 252) **Recomp links, what was found 2026-12-12** (for 244). Xenoblade 2: works recomp -> Lichii (the user loaded it). Pokopia: Recompia
        `D:\Quiver Launcher\Ports\Switch 2\PokopiaRecomp\save\account\<user>` is byte for byte Lichii's `0400A3A01EE4C000` (7 November). The save really in use is in
        `...\PokopiaRecomp\account\<user>` (no `save\`): 12 December, `STGDAT01.BIN` 3443400 bytes; copy in `Backups/Pokopia recomp save 2026-12-12`.
        Fortune's Weave: `...\FireEmblemFortunesWeave-FefwRecomp\save\account\<user>` has the same files and header as Lichii's `04007EF01F8AE000`, and is
@@ -771,22 +779,22 @@ holds only two `version.json` files and the user may delete it by hand.
 263. [~] 🤖 ✅ (15.2.0: `.gsm-part`, skipped by `list_files`; found with it: `remove_leftovers` deleted games' own old `.part` / `.tmp` files from Current, fixed by `is_our_temp`) **A `.part` left by a crash is backed up as if it were a save file** (S): `copy_atomic`'s temporary name ends in `.part`, which some games use
        themselves (Zelda's `slot00.part`), so it cannot simply be skipped: give the temporary file a name of its own and skip only that.
 264. [x] (15.5.0) **Free space before a backup** (S): a backup that would fill the local disk or the NAS stops at once with a clear line (restore has it since 14.8.8).
-265. [ ] **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.
+265. [~] 🤖 ✅ (15.7.0; found with it: a save made during its own backup got a record of files that were never copied) **Check the copy of every backed-up file** (M): compare size (and for small files the hash) of Current with the save after a backup.
 266. [ ] **Lock files of a launch that never ended** (S): `unfinished_sessions` offers them; also show their age and tidy ones older than 30 days.
-267. [ ] **The watcher's sign of life can stay behind after a power cut** (S): Status says "running" up to 4 minutes; use the mutex to tell for sure.
+267. [~] 🤖 ✅ (15.7.0, by the watcher's Windows name, else its process number) **The watcher's sign of life can stay behind after a power cut** (S): Status says "running" up to 4 minutes; use the mutex to tell for sure.
 268. [ ] **Turn files on the NAS-free device** (S): `State/*.turn` are never removed; harmless, but `folders` could list and remove them when no program runs.
-269. [ ] **Upgrade while the PC watcher runs** (S): stop it (stop file), install, start it again, instead of waiting for it to notice.
-270. [ ] **Rollback also stops / restarts the PC watcher** (S).
-271. [ ] **A damaged meta.json** (S): one bad record stops nothing today, but say once per game which file is damaged and what to do.
+269. [~] 🤖 ✍️ (not needed: the watcher ends and starts itself when the program files changed, since 15.1.3) **Upgrade while the PC watcher runs** (S): stop it (stop file), install, start it again, instead of waiting for it to notice.
+270. [~] 🤖 ✍️ (not needed: as 269, a rollback changes the same files) **Rollback also stops / restarts the PC watcher** (S).
+271. [~] 🤖 ✅ (15.7.0) **A damaged meta.json** (S): one bad record stops nothing today, but say once per game which file is damaged and what to do.
 272. [~] 🤖 ✅ (15.2.0) **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
-273. [ ] **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
-274. [ ] **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
+273. [~] 🤖 ✍️ (already built: 15.2.0) **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
+274. [~] 🤖 ✅ (15.7.0: named as a backup that hung) **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
 275. [ ] **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.
 
 ### Security and privacy
-276. [ ] **RomM token in memory dumps / logs** (S): make sure exceptions from `romm.Api` never print the token or the full address.
+276. [~] 🤖 ✅ (15.7.0: a token with a line break came back in Python's message; the address is still shown, on your own screen and log only) **RomM token in memory dumps / logs** (S): make sure exceptions from `romm.Api` never print the token or the full address.
 277. [x] (15.5.0) **Support bundle: also blank the RomM address and Steam ids** (S): `cmd_bundle` blanks user names and IP addresses, not host names or Steam ids.
-278. [ ] **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
+278. [~] 🤖 ✅ (15.7.0, test only) **The notice text goes through PowerShell** (S): already passed by environment (safe); add a test that quotes and `$()` in a game name stay text.
 279. [ ] **Startup shortcut points at the right python** (S): `pcwatch --status` names the Python and the program folder the shortcut uses.
 280. [~] 🤖 ✅ (15.2.0, in `build_package.py`, which `release.py` uses) **Release script refuses a package with user data** (S): stop when the zip holds Games.json, MyIDs.json, RomM.json, State, Logs or Backups.
 281. [~] 🤖 ✅ (15.2.0, `tests/test_public_repo.py`: program files and tests only; the documents name your user folder and Steam account, see the overnight report) **Public repository check** (S): a test that fails when a tracked file holds an IP address, a Steam id64 or a home folder path.
@@ -795,7 +803,7 @@ holds only two `version.json` files and the user may delete it by hand.
 ### Functionality
 283. [ ] **PC watcher: a log-only week** (S, planned): `PcWatch: "log"` writes what it would do, nothing else.
 284. [ ] **PC watcher in the gaming menu's PROGRAM folder** (S): status line (Windows only).
-285. [ ] **`pcwatch --status` shows the last five things it did** (S).
+285. [~] 🤖 ✅ (15.7.0) **`pcwatch --status` shows the last five things it did** (S).
 286. [ ] **Watcher: games with no Process name** (M): offer to add one, from the running programs seen when the save changed.
 287. [ ] **Backup after a recomp's own launcher** (S): the recomps that have no entry of their own are listed in health as "only kept in step".
 288. [ ] **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
@@ -810,20 +818,20 @@ holds only two `version.json` files and the user may delete it by hand.
 295. [ ] **Main menu: one line "everything OK" or the number of problems** (S): from the same facts as Status, without the NAS reads.
 296. [ ] **Typed search also in More tools** (S): type part of a tool's name.
 297. [ ] **Remember the last page of a game list** (S).
-298. [ ] **Clearer "nothing to do" after Sync all** (S): one summary line first.
-299. [ ] **Dates in one style everywhere** (S, item 171): the same day/month/year in menus, Status and Details.
+298. [~] 🤖 ✅ (15.7.0) **Clearer "nothing to do" after Sync all** (S): one summary line first.
+299. [~] 🤖 ✍️ (repeat of 171) **Dates in one style everywhere** (S, item 171): the same day/month/year in menus, Status and Details.
 300. [ ] **Help line for each setting** (S): the Settings list shows what each value means when chosen.
 301. [ ] **Confirm before leaving with backups waiting** (S): Q asks once when a backup waits for the NAS.
 
 ### Other
 302. [x] (15.5.0) **Tests run in parallel** (M): the suite takes about 4 minutes; four at a time would make it about one.
 303. [ ] **`tools/release.py --check`**: build and test, then say what Upgrade would change (`upgrade --check`) without installing.
-304. [ ] **CHANGES.txt checked by a test** (S): every version's entry names its files, and every `PROGRAM_FILES` entry exists in the package.
-305. [ ] **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.
+304. [~] 🤖 ✅ (15.7.0, `tests/test_repo_docs.py`) **CHANGES.txt checked by a test** (S): every version's entry names its files, and every `PROGRAM_FILES` entry exists in the package.
+305. [~] 🤖 ✅ (15.7.0, `tests/test_repo_docs.py`) **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.
 306. [ ] **Split savemanager.py** (L): it has passed 12,000 lines; move status, menus and launch into their own files (the installer copies flat files).
 307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
 308. [ ] **One place for every State file name** (S): today each function builds its own path.
-309. [ ] **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
+309. [~] 🤖 ✍️ (not needed now: December's program log is 0.2 MB after three weeks with the watcher) **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
 310. [ ] **Find and fix moved games** (M, 2026-12-15): Steam shortcuts, Games.json sources and `StepGroups` whose folder is gone, matched to the new place and asked
        one by one. `quiver --fix` found 2 of 14 moved games and offered `profile` instead of `save` for Lost Odyssey; it never looks at `StepGroups`.
        `steamsetup --relink` only fixes the path of Game Save Manager itself. See also 257 and 288.

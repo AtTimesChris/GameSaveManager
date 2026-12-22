@@ -82,6 +82,19 @@ def only_one(folder):
     return handle or None
 
 
+def lives(folder):
+    """15.7.0: does a watcher of this folder hold its name right now? None = Windows could not say."""
+    try:
+        mine = only_one(folder)
+    except Exception:
+        return None
+
+    if mine:
+        let_go(mine)
+
+    return not mine
+
+
 def let_go(handle):
     import ctypes
     from ctypes import wintypes
@@ -338,6 +351,7 @@ class Watcher:
         self.told, self.stamp, self.next_minute, self.next_fetch = {}, None, 0, 0
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
         self.month, self.waiting = f"{datetime.now():%m}", set()
+        self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
         self.load()
 
     # ---- settings
@@ -450,11 +464,15 @@ class Watcher:
         """savemanager.py as a program of its own. Returns its exit code."""
         try:
             return hidden([python_exe(), str(self.sm.SCRIPT_DIR / "savemanager.py"), *words], cwd=str(self.sm.SCRIPT_DIR), timeout=1800).returncode
-        except (subprocess.TimeoutExpired, OSError):
+        except subprocess.TimeoutExpired:
+            self.hung = True                                # 15.7.0: said as what it is
+            return -1
+        except OSError:
             return -1
 
     def log(self, text, problem=False):
         self.last = f"{datetime.now():%d-%m %H:%M} {text}"
+        self.history = (self.history + [self.last])[-5:]
         (self.sm.plog.warning if problem else self.sm.plog.info)("PCWATCH  %s", text)
 
     def problem(self, key, text):
@@ -483,9 +501,13 @@ class Watcher:
             self.problem("instep", "Emulators and recomps could not be brought in step (see the log).")
 
         for name in games:
+            self.hung = False
+
             if self.command("backup", name) in (0, None):
                 waits = name in self.sm.waiting_conflicts(self.device)
                 self.log(f"{program}: {name} {'waits for your choice (NEEDS YOU)' if waits else ('in step, ' if step else '') + 'backed up'}")
+            elif self.hung:
+                self.problem("backup " + name, f"{name}: the backup was stopped after 30 minutes. Does the NAS answer?")
             else:
                 self.problem("backup " + name, f"{name} could not be backed up (see the log).")
 
@@ -614,7 +636,7 @@ class Watcher:
             self.fetch()
 
         try:
-            sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last,
+            sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:
             pass
@@ -624,6 +646,43 @@ class Watcher:
     def file(self, ending):
         return self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-pcwatch.{ending}"
 
+    def waiting_here(self, primary):
+        """{game: fingerprint} of the backups that are only on this PC and newer than the NAS copy. A save that waits for your choice is not one."""
+        sm, found = self.sm, {}
+        _, fallback = sm.get_roots(self.settings, self.platform)
+
+        if not fallback or not sm.reachable(fallback):
+            return found
+
+        synced, asks = sm.read_state(self.device), sm.load_conflicts(self.device)
+
+        for folder in sm.game_folders(fallback):
+            mine = sm.read_meta(folder) if (folder / "Current").is_dir() else {}
+            name = mine.get("game") or folder.name
+
+            if mine.get("digest") and mine["digest"] != synced.get(name) and name not in asks and sm.local_backup_waiting(
+                    folder, sm.game_dir(primary, folder.name)):
+                found[name] = mine["digest"]
+
+        return found
+
+    def send_waiting(self, primary):
+        """15.7.0: backups made while the NAS was away, or too big for the upload after a game, are sent by Sync. Each one is tried once."""
+        waits = {n: d for n, d in self.waiting_here(primary).items() if self.sent.get(n) != d}
+
+        if not waits:
+            return
+
+        self.sent.update(waits)
+        self.log(f"{len(waits)} backup(s) are only on this PC, sending: {', '.join(sorted(waits)[:5])}")
+        self.hung = False
+        code, left = self.command("sync"), [n for n in self.waiting_here(primary) if n in waits]
+
+        if left or code not in (0, None):
+            self.problem("sync", f"Still only on this PC: {', '.join(left[:3]) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
+        else:
+            self.log(f"{len(waits)} waiting backup(s) sent to the NAS")
+
     def fetch(self):
         """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU."""
         sm = self.sm
@@ -631,6 +690,8 @@ class Watcher:
 
         if sm.holiday_mode(self.settings, self.platform) or not primary or not sm.reachable(primary):
             return
+
+        self.send_waiting(primary)
 
         if not sm.load_recent(self.device):                 # 15.4.0: the first time: what the NAS knows (later saves are noted as they come)
             sm.recent_saves(self.config, self.platform)
@@ -647,6 +708,9 @@ class Watcher:
 
                 if not meta.get("digest") or meta.get("last_device") in (None, self.device) or meta["digest"] == sm.get_base(self.device, name):
                     continue
+
+                if self.refused.get(name) == meta["digest"]:
+                    continue                                # 15.7.0: this same copy was refused before; a new one is tried again
 
                 names, numbers = self.running()
 
@@ -665,6 +729,9 @@ class Watcher:
                 if text.startswith("Fetched"):
                     fetched += 1
                     self.log(f"{name}: {text.split('.')[0]}")
+                elif text.startswith("Could not fetch"):
+                    self.refused[name] = meta["digest"]
+                    self.problem("fetch " + name, f"{name}: the newer save on the NAS could not be fetched. More tools > Repair shows why.")
                 elif text.startswith("Both devices"):
                     sm.note_conflict(self.device, name, "changed on both devices")
             except Exception as error:
@@ -704,6 +771,9 @@ def status(sm, device):
     if age > 4 * MINUTE + 1800 * bool(data.get("open")):
         return False, f"not running (last sign {data['beat'].replace('T', ' ')})"
 
+    if lives(sm.SCRIPT_DIR) is False and not sm.pid_alive(data.get("pid")):      # 15.7.0: after a power cut the sign stays behind
+        return False, f"not running (it stopped without a word after {data['beat'].replace('T', ' ')})"
+
     return True, f"running (v{data.get('version')}), last: {data.get('last')}"
 
 
@@ -736,7 +806,12 @@ def run(sm, config, platform, args):
     device = sm.get_device_name(config.get("Settings", {}), platform)
 
     if getattr(args, "status", False):
-        print("  PC watcher: " + status(sm, device)[1] + f"\n  Starts with Windows: {'yes' if startup_link().is_file() else 'no'}"
+        try:                                                # 15.7.0
+            did = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8")).get("history") or []
+        except (OSError, ValueError, AttributeError):
+            did = []
+
+        print("  PC watcher: " + status(sm, device)[1] + "".join(f"\n    {line}" for line in did) + f"\n  Starts with Windows: {'yes' if startup_link().is_file() else 'no'}"
               + ("\n  Icon by the clock: click it to stop the watcher" if config.get("Settings", {}).get("PcWatchTray", True) else ""))
         return 0
 

@@ -546,6 +546,33 @@ def furthest_card(ctx):
     return ("ok" if ok else "fail"), f"Crash the same: {one or 'not listed'}. Crash different: {'not sure, ' if unsure else 'WRONG, '}{two or tail(out)}. The card unchanged: {'yes' if same else 'NO'}.", []
 
 
+@step("13o.1", "Sync all: the summary starts with one line", area="15.7.0", where="offscreen")
+def syncall_line(ctx):
+    line = lambda out: next((l.split("In short:")[1].strip() for l in out.splitlines() if "In short:" in l), "")
+    one, two = line(gsm(ctx, "syncall", "--yes")[1]), line(gsm(ctx, "syncall", "--yes")[1])
+    return ("ok" if one and two and "sent" not in two else "fail"), f"First: '{one}' Second: '{two}'", []
+
+
+@step("13o.3", "The watcher sends a backup that never reached the NAS", area="15.7.0", where="offscreen")
+def watcher_sends_waiting(ctx):
+    nas, away, text = BOX / "nas", BOX / "nas-away", f"made without the NAS {time.time():.0f}"
+    gsm(ctx, "backup", "Alpha")
+    put(BOX / "saves" / "Alpha", {"slot1.sav": text})
+    nas.rename(away)
+    try:
+        gsm(ctx, "backup", "Alpha")
+    finally:
+        away.rename(nas)
+    on_nas = lambda: (nas / "Alpha" / "Current" / "slot1.sav").read_text(encoding="utf-8") == text
+    before = on_nas()
+    look = ("import savemanager as sm, pcwatch; sm.start_program_log('PC', 'pcwatch'); "
+            "w = pcwatch.Watcher(sm, running=lambda: (set(), set()), notice=lambda *a: None); w.fetch(); print('LAST ' + ' / '.join(w.history))")
+    out = ctx.run_cli([sys.executable, "-B", "-c", look], keys="", timeout=120, cwd=PROG)[1]
+    after = on_nas()
+    said = next((l for l in out.splitlines() if l.startswith("LAST")), tail(out))
+    return ("ok" if not before and after and "sent to the NAS" in said else "fail"), f"New save on the NAS before: {'yes' if before else 'no'}, after: {'yes' if after else 'NO'}. {said}", []
+
+
 # ---------------------------------------------------------------- on screen
 def monitors():
     """[(left, top, width, height, primary)] of every monitor, in real pixels."""
