@@ -379,6 +379,13 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
 
+### 13s. 15.9.0: cut-off uploads, NEEDS YOU and the question after a restore
+
+Each step: what to do → *what you should see*.
+- [ ] **13s.1** PC: Restore an older version of a game you do not mind, type YES, answer `n` → *One question "on your other devices too?"; the game is then in NEEDS YOU and is not sent.* %%t 13s.1%%
+- [ ] **13s.2** The same game in NEEDS YOU: keep this device's save, then Sync all → *It is sent; the save that was on the NAS is in Versions.* %%t 13s.2%%
+- [ ] **13s.3** Gaming mode, FULL MENU, Restore: at that question press B → *YES and NO as lines, it stands on NO; B sends nothing.* %%t 13s.3%%
+
 ### 13r. The Deck watcher (after the version that brings it is installed on the Deck; 13q first)
 
 It backs up games started without the launch option when they close. Before a game it fetches nothing: for the newest save of the PC first,

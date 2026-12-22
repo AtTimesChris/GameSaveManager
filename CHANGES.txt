@@ -8,6 +8,23 @@ GAME SAVE MANAGER - CHANGES
   FIX     PC and Deck watcher: when Steam's Exit game ended "launch" together with the game, nobody made the backup. Now the watcher does.
   FIX     Deck: a folder or another word on a command line that is called like an emulator was taken for the open emulator, and keep in step
           waited for nothing. Only the program itself counts now (also a Windows program under Proton, or a script).
+  FIX     A first upload that was cut off (NAS gone, power cut) counted as a real save. It counts for nothing now and is made whole by the
+          next backup or Sync. A first backup that stopped halfway no longer lets the next one replace the other device's save unasked.
+  FIX     A save file over 16 MB that the game wrote during the backup is copied again, so its record is right.
+  FIX     Two different saves found by Sync, the watcher or the Deck's timer now wait in NEEDS YOU, also for a game never synced here.
+  FIX     The sender said "sent" for a save that was refused, and "nothing waits" after "keep this device's save".
+  FIX     Switch saves from before 15.0 no longer say "both changed" once although nobody played.
+  FIX     A game with two save places, one of them missing on a device (card out): its copy was called "cut off" and never fetched. The
+          other device takes it now (both need 15.9.0), and nothing of the missing place is removed or replaced by something older. A card
+          that comes back with an old save asks first when another device played there meanwhile.
+  FIX     A fetch that fails (a drive that is gone) no longer ends the whole Sync all: the other games go on.
+  FIX     Two devices that send the same game at the same moment: the second one waits. A conflict that is over leaves NEEDS YOU.
+  FIX     Versions no longer fills up with the same save: a safety copy that is already kept is not stored again.
+  FIX     A launch now knows a Switch 2 game (title ID 04...) by its file name, as it did for Switch games.
+  SAFER   Two programs that send the same game never share a temporary file; a launch waits at most 10 seconds for another one.
+  NEW     Restore asks once whether your other devices should get the save too. No = it stays here and waits in NEEDS YOU,
+          also with the policy AutoNewest.
+  NEW     When the other device removed a save place from Games.json, the program names the game and the setting.
 
 15.8.1
   FIX     RomM: a game linked as one file on one device and sent as a folder by the other got RomM's whole zip written as its save, and each

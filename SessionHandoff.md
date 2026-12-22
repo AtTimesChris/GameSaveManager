@@ -47,6 +47,25 @@ switch the timer on (13p) only after it. Then yes or no: may the double Ocarina 
 
 ## Journal
 
+### 2026-12-22 — 15.9.0: thirteen faults fixed on `claude/faults-15-9-0-4f9de2` (not installed, not merged)
+
+**What was done**
+- TODO 314-321, 326-329 and 330, each with checks in `tests/test_1590.py` (58). A reviewer then proved seven faults in the first form of these fixes and
+  three older ones next to them; all ten are fixed (checks 46-57), its own scripts and 49 more random rounds with cut-off copies found nothing after that.
+- Test 14819 2b changed: two equal emulator copies are kept once (321). Test 1465 failed after 21:00 (its three hours crossed midnight): now at midday.
+
+**Decisions made**
+- After a restore, no answer means no: the save waits in NEEDS YOU. A safety copy is left out only when the same save stays in Versions for a while yet.
+- A place that was here and is gone (card out) is not made anew by a fetch. When it comes back and the NAS has another one, the user is asked.
+
+**Open threads**
+- `docs/PATCH_faults.md`: one line for `healthcheck.py`, which is changed in another worktree. Without it the check of all backups calls a copy without one place damaged.
+- Not done: gaming mode's own RESTORE and UNDO do not ask the new question; `push_versions` can still bring a version whose content is on the NAS under another
+  name; a place renamed in Games.json still makes the copy "cut off"; with VersionCount 1, UNDO can find an older save after one more backup.
+
+**Errors**
+- None open. Nothing was tried on a screen, a real NAS or a Deck.
+
 ### 2026-12-22 17:40 — 15.8.1 installed and pushed, three Mario saves repaired, the Longshot entry put back
 
 **What was done**

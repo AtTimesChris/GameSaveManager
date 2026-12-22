@@ -150,5 +150,8 @@
 {"id": "13r.6", "where": "Deck", "say": "the watcher runs again after a restart of the Deck", "ask": "After restarting the Deck: does pcwatch --status say 'running'?", "topic": "Deck watcher"},
 {"id": "13r.7", "where": "Deck", "say": "the watcher changes to a new version by itself", "see": "PCWATCH +starts again \\(new version", "after": "15.8.1"},
 {"id": "13r.8", "where": "Deck", "say": "the watcher is switched off", "see": "PCWATCH +removed from the Deck's start", "after": "15.8.1"},
-{"id": "13r.9", "where": "PC", "say": "Steam's Exit game on the PC: the watcher makes the backup", "see": "PCWATCH +.*was ended together with the game", "after": "15.8.1"}
+{"id": "13r.9", "where": "PC", "say": "Steam's Exit game on the PC: the watcher makes the backup", "see": "PCWATCH +.*was ended together with the game", "after": "15.8.1"},
+{"id": "13s.1", "where": "PC", "say": "no after a restore: the save waits", "ask": "After Restore and answer n: is the game in NEEDS YOU and not sent?", "topic": "Restore question"},
+{"id": "13s.2", "where": "PC", "say": "keep mine sends the restored save", "ask": "After keeping this device's save and Sync all: was it sent, with the old one in Versions?", "topic": "Restore question"},
+{"id": "13s.3", "where": "PC", "say": "B at the restore question sends nothing", "ask": "Gaming mode: does the question stand on NO, and does B send nothing?", "topic": "Restore question"}
 ]

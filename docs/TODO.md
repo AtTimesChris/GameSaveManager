@@ -25,15 +25,15 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        timer and step 2/3 of `launch` upload it. Fix: bring an existing local backup up to date after every fetch / restore, and in Sync all step 2 when the
        live save equals the NAS copy. Also ends the warnings that came back at every Sync all (Sparks of Hope, Xenoblade Chronicles 2).
 313. [~] 🤖 ✅ (15.8.1) **"Keep this device's save" sends the local backup, not the save shown** (S, with 312). `settle_one` / `wrong_save`: can put another game's save on the NAS.
-314. [ ] **A first upload that was cut off counts as a real save** (S-M). `current_digest` adopts a NAS folder without a record; `copy_missing` leaves half a file.
-315. [ ] **A first backup that stops halfway sets the base to the NAS copy** (S). `seed_local_from_nas`; the next backup then replaces the other device's save.
-316. [ ] **Files over 16 MB: a save written during the copy still gets a wrong record** (S). `check_copies`: look at `steady` too.
-317. [ ] (15.8.1: a version made by Sync is renamed when it is whole, `keep_shared_version`) **What the sender says** (S). "sent" when the upload was refused; "nothing waits" after "keep mine" (`load_conflicts` instead of `waiting_conflicts`; only
+314. [~] 🤖 ✅ (15.9.0) **A first upload that was cut off counts as a real save** (S-M). `current_digest` adopts a NAS folder without a record; `copy_missing` leaves half a file.
+315. [~] 🤖 ✅ (15.9.0) **A first backup that stops halfway sets the base to the NAS copy** (S). `seed_local_from_nas`; the next backup then replaces the other device's save.
+316. [~] 🤖 ✅ (15.9.0) **Files over 16 MB: a save written during the copy still gets a wrong record** (S). `check_copies`: look at `steady` too.
+317. [~] 🤖 ✅ (15.9.0) (15.8.1: a version made by Sync is renamed when it is whole, `keep_shared_version`) **What the sender says** (S). "sent" when the upload was refused; "nothing waits" after "keep mine" (`load_conflicts` instead of `waiting_conflicts`; only
        together with 313); the 'tried' note is written after Sync, so a send stopped at 45 minutes starts again every quarter of an hour.
-318. [ ] **A conflict found by plain Sync or the Deck's timer is not put in NEEDS YOU** (S); choosing must then work for a game without a base.
-319. [ ] **Two programs write the same `.gsm-part`** (S, rare): `launch` uploads without `save_turn("backup")` while Sync sends the same game.
-320. [ ] **Switch records from before 15.0: one false "both changed" per game** (S).
-321. [ ] **Version history fills up with the same save** (S): `trim_versions` counts every `__Unify-` / PreRestore copy. Mario Kart 8 Deluxe: 20 versions, 5
+318. [~] 🤖 ✅ (15.9.0) **A conflict found by plain Sync or the Deck's timer is not put in NEEDS YOU** (S); choosing must then work for a game without a base.
+319. [~] 🤖 ✅ (15.9.0) **Two programs write the same `.gsm-part`** (S, rare): `launch` uploads without `save_turn("backup")` while Sync sends the same game.
+320. [~] 🤖 ✅ (15.9.0) **Switch records from before 15.0: one false "both changed" per game** (S).
+321. [~] 🤖 ✅ (15.9.0) **Version history fills up with the same save** (S): `trim_versions` counts every `__Unify-` / PreRestore copy. Mario Kart 8 Deluxe: 20 versions, 5
        different saves; real older versions go first. Fix: no second copy of a content that is already kept.
 322. [~] 🤖 ✅ (15.9.0) **Deck watcher** (M, about 150-180 lines and tests; after 311-313). `pcwatch.Watcher` with a `/proc` program list, one systemd --user service, backup and keep
        in step after a program closed, no fetch in the first version, off until `--install`. First a read-only list of Deck games without a fitting program
@@ -46,19 +46,21 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 325. [ ] **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
        AlwaysLocal. Only when `saveread.judge` names one copy, both were read by an exact reader (never `guess`, never `unread`), and it is the same game
        (`odd`); else it asks as now. The other save stays in Versions, the log says why. Default stays Ask until the user has seen it.
-326. [ ] **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
+326. [~] 🤖 ✅ (15.9.0) **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
        the Deck (between 10:55 and 11:57) with a Windows path under `SwitchSourceSteamDeck`; the merge passed that on, as it must. Say so when a
        merge removes a `Source...` key. The health check names the wrong path since 15.8.1. The entry itself was put back on 2026-12-22.
 
-327. [ ] **A save folder that is missing on one device** (S-M, found by the 15.8.1 reviewers; 15.8.0 has it too). A game with two labelled locations, one of them not
+327. [~] 🤖 ✅ (15.9.0) **A save folder that is missing on one device** (S-M, found by the 15.8.1 reviewers; 15.8.0 has it too). A game with two labelled locations, one of them not
        there (SD card out): the backup keeps the old files of that location but the record does not count them, so the other device calls the copy
        "cut off" and never fetches it. Nothing is lost. Idea: note the names that are not counted in meta.json and let `nas_copy_complete` leave them out.
-328. [ ] **`tools/build_package.py` in a worktree** (S): the guide and the two NAS scripts are not in git, so the package lacks them, and `.sh` files get Windows
+328. [~] 🤖 ✅ (15.9.0) **`tools/build_package.py` in a worktree** (S): the guide and the two NAS scripts are not in git, so the package lacks them, and `.sh` files get Windows
        line endings. Stop with a clear message unless every file of `PROGRAM_FILES` is there and the `.sh` files have Unix endings.
-329. [ ] **A version you restored is called a conflict at the next backup** (S, met during the repair of 2026-12-22). `cmd_restore` says "Your next backup will see this
+329. [~] 🤖 ✅ (15.9.0) **A version you restored is called a conflict at the next backup** (S, met during the repair of 2026-12-22). `cmd_restore` says "Your next backup will see this
        as a change and keep the old Current as a version", but when the restored save equals this device's last local backup `behind_shared` calls it "older than the shared
        copy", nothing is sent and it waits in NEEDS YOU. A typed YES is a choice: ask once after a restore "use it on your other devices too?" and note "keep mine", else
        say that it waits for a choice.
+330. [~] 🤖 ✅ (15.9.0) **Switch 2 title IDs (04...)** (S): `launch` did not know a Switch 2 game by its file name (`detect_game_from_command`), and the look at one
+       game did not find other NAS folders with its code: both only knew IDs that start with 01.
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
