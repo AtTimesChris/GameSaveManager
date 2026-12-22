@@ -141,7 +141,8 @@ path = d / "RomM.json"; romm.save(sm, {"url": "a", "token": "secret", "links": {
 report("7a RomM.json and its old copy can still be read and written by you", json.loads(path.read_text())["links"] == {"x": 2} and len(old) == 1 and "secret" in old[0].read_text())
 if sys.platform.startswith("win"):
     rights = lambda p: subprocess.run(["icacls", str(p)], capture_output=True, text=True, errors="replace").stdout.replace(str(p), "")
-    who = [[l for l in rights(p).splitlines() if ":(" in l and not (os.environ.get("GITHUB_ACTIONS") and "\\Administrators:" in l)] for p in (path, old[0])]      # GitHub's user is an administrator; mine = os.environ["USERNAME"].lower()
+    # GitHub's user is an administrator, and Windows adds that group by itself
+    who = [[l for l in rights(p).splitlines() if ":(" in l and not (os.environ.get("GITHUB_ACTIONS") and "\\Administrators:" in l)] for p in (path, old[0])]; mine = os.environ["USERNAME"].lower()
     report("7b only your account and Windows itself have rights, also after a second save and on the old copy", all(len(l) == 2 and sum(mine in x.lower() for x in l) == 1 for l in who), who)
     keep = os.environ["USERNAME"]; p = d / "t.txt"; p.write_text("x"); n = len([l for l in rights(p).splitlines() if ":(" in l]); os.environ["USERNAME"] = "nobody-here-1560"; romm.only_yours(p); os.environ["USERNAME"] = keep
     report("7c an account name Windows does not know: the rights stay as they were, the file stays readable", p.read_text() == "x" and len([l for l in rights(p).splitlines() if ":(" in l]) == n)
