@@ -88,6 +88,7 @@ code, text = run(sm.cmd_syncall, only="", skip="", yes=True)
 report("5c Sync all fetches and uploads in the grouped root", read(str(src["Switch - Zelda"])) == "Zelda-from-deck" and read(str(nas / "Plain Game" / "Current")) == "Plain-2"
        and tree(nas) == sorted(after), f"{tree(nas)}")
 write(str(src["DuckStation - Card_1"]), "save.dat", "Card-local-only", 6000)
+time.sleep(1.2)                                             # Sync calls a backup from the same second as the NAS copy an old one
 sm.backup_one_game(game("DuckStation - Card_1"), st, "Windows", Path(local), "PC", False, True, quiet=True)
 code, text = run(sm.cmd_status)
 report("5d Status pairs a grouped local backup with its grouped NAS folder", "DuckStation - Card_1" in text.split("waiting to upload")[1].split("No game")[0]

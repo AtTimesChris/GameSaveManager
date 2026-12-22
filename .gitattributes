@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# The installer copies these as they are: Windows wants CRLF in a batch file, Linux refuses CRLF in a script
+*.bat text eol=crlf
+*.sh text eol=lf
