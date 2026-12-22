@@ -164,7 +164,7 @@ try:
 
     # ---- away again
     one, two = gsm("pcwatch", "--remove"), gsm("sendwaiting", "--remove")
-    report("18 --remove: both are gone", not list(UNITS.glob("*.service")) + list(UNITS.glob("*.timer")) and ctl("is-active", unit.name) != "active", (one, two, ctl("list-units", "--no-pager")))
+    report("18 --remove: both are gone", not list(UNITS.glob("*.service")) + list(UNITS.glob("*.timer")) and until(lambda: ctl("is-active", unit.name) != "active", 30), (one, two, ctl("list-units", "--no-pager")))
     report("19 no crash was written down", not (ROOT / "Logs" / "crash.log").is_file(), logs())
 except Exception as error:
     report("the test ran to its end", False, repr(error) + "\n" + logs())
