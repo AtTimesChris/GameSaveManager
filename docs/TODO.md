@@ -62,6 +62,10 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 330. [~] 🤖 ✅ (15.9.0) **Switch 2 title IDs (04...)** (S): `launch` did not know a Switch 2 game by its file name (`detect_game_from_command`), and the look at one
        game did not find other NAS folders with its code: both only knew IDs that start with 01.
 
+331. [ ] **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
+       error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that
+       decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.
+
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
 from 260 on, then older small ones. Mark an item by writing **[overnight]** after its number. Items that need the user's screen,
