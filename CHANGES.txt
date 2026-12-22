@@ -1,5 +1,18 @@
 GAME SAVE MANAGER - CHANGES
 
+15.8.1
+  FIX     RomM: a game linked as one file on one device and sent as a folder by the other got RomM's whole zip written as its save, and each
+          sync wrapped it once more (since 15.4.1; seen with three Switch games). The save itself is now taken out, also from a zip in a zip;
+          the old link changes over by itself; a zip of other files is refused; a wrapped save is never sent. The health check names one.
+          Saves that are wrapped already are not touched: Restore the newest version from before that.
+  FIX     A save you did not choose came back. After you took the other device's save, the one you gave up stayed in the local backup folder
+          and was the newer one by date, so Sync, the watchers or the next launch sent it over the save you chose. The local backup now
+          follows every fetch, restore and choice (the save you gave up is in Versions), and before anything is sent the local backup is
+          compared with the save that is really here. This also ends the "both changed" warnings that came back at every Sync all.
+  FIX     "Keep this device's save" sends the save you were shown, not an older local backup, also when the clocks of the devices differ. Two
+          saves that are the same by now are settled without asking.
+  NEW     The health check names a Windows path under a Deck key in Games.json.
+
 15.8.0
   NEW     Steam Deck: backups that never reached the NAS are sent by themselves (sendwaiting.py). Switch it on once on the Deck:  python
           savemanager.py sendwaiting --install  or the last line of More tools. A timer looks every 15 minutes and right after waking up;

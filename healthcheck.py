@@ -486,6 +486,33 @@ def check_program(sm):
         "Install the newest package again with Upgrade (U), or: python savemanager.py upgrade --rollback" if missing or broken else "")
 
 
+def check_damage(sm, config, platform):
+    """15.8.1: two faults found by hand on 2026-12-22: a save that is a zip of itself (RomM, 15.4.1 to 15.8.0), a path under the wrong device's key."""
+    settings = config.get("Settings", {})
+    linked = sm.romm_links()
+
+    for game in config.get("Games", []):
+        for key, value in game.items():
+            if key.endswith(("SteamDeck", "Linux")) and isinstance(value, str) and value[1:3] in (":\\", ":/"):
+                say("warn", f"{game.get('Name')}: {key} is a Windows path", "The Deck cannot use it, and the game may be left out of the backups here too. "
+                    "Correct the entry in Games.json; older copies are in Backups/Games.json.")
+
+        if game.get("Name") not in linked:
+            continue
+
+        try:
+            sys.path.insert(0, str(sm.SCRIPT_DIR))
+            import romm
+            source = sm.resolve_source(game, settings, platform)
+            damaged = romm.wrapped_saves(source) if source and sm.Path(source).is_dir() else []
+        except Exception:
+            continue
+
+        if damaged:
+            say("fail", f"{game['Name']}: {damaged[0].name} is not a save but a zip of it", "RomM's zip was written as the save (15.4.1 to 15.8.0). "
+                "The real save is inside, and in Versions: Restore the newest version from before that. Do not start the game first.")
+
+
 def check_extras(sm, config, platform):
     """15.2.0 (TODO 146): the PC watcher and RomM, when they are set up."""
     title("PC watcher and RomM")
@@ -536,11 +563,11 @@ def health(sm, config, platform):
     print(f" HEALTH CHECK   {sm.get_device_name(config.get('Settings', {}), platform)} ({platform})")
     print("=" * 56)
 
-    labels = {check_extras: "Checking the PC watcher and RomM", check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
+    labels = {check_extras: "Checking the PC watcher and RomM", check_damage: "Checking for damaged saves", check_games: "Checking Games.json and save paths", check_settings: "Checking settings",
               check_network: "Checking the network and the NAS", check_pending: "Checking uploads",
               check_steam: "Checking Steam shortcuts", check_switch: "Checking Switch games and categories"}
 
-    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch, check_extras):
+    for check in (check_games, check_settings, check_network, check_pending, check_steam, check_switch, check_damage, check_extras):
         try:
             with progress(sm, labels[check]):
                 check(sm, config, platform)

@@ -379,6 +379,14 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
 
+### 13q. 15.8.1: the save you chose stays, and RomM saves are whole
+
+Each step: what to do → *what you should see*.
+- [ ] **13q.1** PC, after the three Switch saves are repaired: `python savemanager.py health` → *Under "Checking for damaged saves" no line says "is not a save but a zip of it".* %%t 13q.1%%
+- [ ] **13q.2** PC: start Mario Kart 8 Deluxe, Mario Tennis Aces and Super Mario 3D World once → *Each shows your own progress.* %%t 13q.2%%
+- [ ] **13q.3** Deck, after Upgrade: RomM sync twice → *The second time says that everything is in step (no "fetched from RomM" for the same games again).* %%t 13q.3%%
+- [ ] **13q.4** The next time NEEDS YOU asks: take the other device's save, then `Y` Sync all → *Sync all does not send that game, and the other device still has the save you chose.* %%t 13q.4%%
+
 ### 13p. 15.8.0: the Deck sends waiting backups by itself
 
 Each step: what to do → *what you should see*.

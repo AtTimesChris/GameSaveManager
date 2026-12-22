@@ -277,6 +277,59 @@ def zip_fingerprint(content):
     return hashlib.md5("\n".join(rows).encode("utf-8")).hexdigest()
 
 
+def own_zip(content):
+    """15.8.1: the names in a zip that this program made (zip_bytes gives every file one fixed date), or None for anything else."""
+    if content[:4] != b"PK\x03\x04":
+        return None
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            rows = archive.infolist()
+    except (zipfile.BadZipFile, OSError):
+        return None
+
+    return [r.filename for r in rows] if rows and all(r.date_time == ZIP_STAMP and r.compress_type == zipfile.ZIP_STORED for r in rows) else None
+
+
+def unwrap(content, name):
+    """
+    15.8.1: (the save itself, how many zips were around it). 15.4.1 to 15.8.0 could write RomM's whole zip as the save file, and the next
+    upload wrapped it again. Only a zip of this program that holds nothing but a file of this same name is opened.
+    """
+    layers, name = 0, name.replace("\\", "/").split("/")[-1]
+
+    while layers < 50:
+        inside = own_zip(content)
+
+        if not inside or len(inside) != 1 or inside[0].split("/")[-1] != name:
+            break
+
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            content = archive.read(inside[0])
+
+        layers += 1
+
+    return content, layers
+
+
+def wrapped_saves(folder, limit=64 * 1024 * 1024):
+    """15.8.1: the files below a folder that are a zip of themselves (damaged by the fault above). Reads four bytes of each other file."""
+    found = []
+
+    for path in (p for p in Path(folder).rglob("*") if p.is_file()):
+        try:
+            with open(path, "rb") as f:
+                if f.read(4) != b"PK\x03\x04" or path.stat().st_size > limit:
+                    continue
+
+            if unwrap(path.read_bytes(), path.name)[1]:
+                found.append(path)
+        except OSError:
+            continue
+
+    return found
+
+
 def single_save_file(sm, game, settings, platform):
     """The one file that is this game's save on this device, or (None, why not)."""
     save_set = sm.get_save_set(game, settings, platform)
@@ -399,11 +452,19 @@ def plan_one(sm, api, data, game, settings, platform):
 
     remote = newest_remote(api, link["rom_id"], slot_of(link))
     remote_hash = (remote or {}).get("content_hash")
+    base = data["base"].get(name)
+
+    if remote and payload["kind"] == "file" and str(remote.get("file_name", "")).lower().endswith(".zip"):
+        # 15.8.1: this link is from before 14.8.6 (one file), the other device sends the folder as a zip: compare zip with zip from now on
+        as_zip, _ = save_payload(sm, game, settings, platform, {"kind": "zip"})
+        folder_like = as_zip and (as_zip["save_set"].labelled or as_zip["save_set"].locations[0][1].is_dir())
+
+        if folder_like and as_zip["files"]:
+            payload, blob = as_zip, zip_bytes(as_zip["files"])
+            base, local = (hashlib.md5(blob).hexdigest() if base == local else base), hashlib.md5(blob).hexdigest()
 
     if remote and not remote_hash:                       # an older upload without a fingerprint: read it to know
         remote_hash = hashlib.md5(api.call("GET", f"/api/saves/{remote['id']}/content", raw=True)).hexdigest()
-
-    base = data["base"].get(name)
 
     if remote and payload["kind"] == "zip" and remote_hash not in (local, base):         # 15.4.1: RomM's own way for zips
         if blob and remote_hash == zip_fingerprint(blob):
@@ -440,6 +501,11 @@ def plan_one(sm, api, data, game, settings, platform):
 def do_upload(sm, api, data, game, details):
     link = data["links"][game["Name"]]
     payload = details.get("payload") or {"kind": "file", "path": details["path"]}
+    damaged = [p.name for p in (payload["files"].values() if payload["kind"] == "zip" else [payload["path"]])
+               if p.stat().st_size <= 64 * 1024 * 1024 and unwrap(p.read_bytes(), p.name)[1]]
+
+    if damaged:                                              # 15.8.1: never wrap it once more
+        return f"NOT sent: {damaged[0]} is not a save but a zip of it (a fault of 15.4.1 to 15.8.0). Restore the version from before that"
 
     if payload["kind"] == "zip":
         file_name, content = payload["stem"] + ".zip", details.get("blob") or zip_bytes(payload["files"])
@@ -513,11 +579,18 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
     payload = details.get("payload") or {"kind": "file", "path": path}
     targets = None
 
-    if payload["kind"] == "zip":
+    if payload["kind"] == "file" and own_zip(content):       # 15.8.1: the zip itself was written as the save
+        content, layers = unwrap(content, path.name)
+
+        if not layers:
+            return "NOT fetched: RomM has a zip of other files, and this save is one file"
+    elif payload["kind"] == "zip":
         targets, why = zip_targets(content, payload["save_set"])
 
         if targets is None:
             return f"NOT fetched: {why}"
+
+        targets = [(target, unwrap(body, target.name)[0]) for target, body in targets]       # 15.8.1: wrapped by an older version
 
     if details.get("local"):                             # the save here goes into the normal backups first
         result, _ = sm.post_game_backup(game, settings, platform, device_name)

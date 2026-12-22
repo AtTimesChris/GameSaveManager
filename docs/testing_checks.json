@@ -137,5 +137,9 @@
 {"id": "13o.2", "where": "PC", "say": "pcwatch --status shows the last things", "see": "args: pcwatch --status", "after": "15.7.0"},
 {"id": "13o.3", "where": "PC", "say": "the watcher sends waiting backups", "see": "PCWATCH .*waiting backup\\(s\\) sent to the NAS", "after": "15.7.0"},
 {"id": "13p.1", "where": "Deck", "say": "the timer for waiting backups is on", "see": "SENDER +timer switched on", "after": "15.8.0"},
-{"id": "13p.2", "where": "Deck", "say": "the timer sends a waiting backup", "see": "SENDER .*sent to the NAS", "after": "15.8.0"}
+{"id": "13p.2", "where": "Deck", "say": "the timer sends a waiting backup", "see": "SENDER .*sent to the NAS", "after": "15.8.0"},
+{"id": "13q.1", "where": "PC", "say": "no save is a zip of itself", "ask": "Does the health check show no line 'is not a save but a zip of it'?", "topic": "RomM"},
+{"id": "13q.2", "where": "PC", "say": "the three repaired Switch games load", "ask": "Do Mario Kart 8 Deluxe, Mario Tennis Aces and Super Mario 3D World show your own progress?", "topic": "RomM"},
+{"id": "13q.3", "where": "Deck", "say": "RomM does not fetch the same save again", "ask": "Does a second RomM sync on the Deck say that everything is in step?", "topic": "RomM"},
+{"id": "13q.4", "where": "PC", "say": "the save you chose stays", "ask": "After choosing the other device's save and a Sync all: is the chosen save still there on both devices?", "topic": "Conflicts"}
 ]

@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.8.0
+# Session Handoff — Game Save Manager 15.8.1
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-15: `docs/HANDOFF_ARCHIVE.md`.
@@ -23,6 +23,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
+**First:** yes or no to installing 15.8.1 (built, branch `fix/15.8.1`), to repairing three Switch saves and to putting back the Longshot Deck path
+(journal 2026-12-22 16:10). Until then no Sync all / RomM sync, and not 13p.
 00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
    shared test-mark writer replacing its older notes (all three projects).
 0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
@@ -44,6 +46,45 @@ Newest entry first. "Current state" below is rewritten each time.
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-22 16:10 — 15.8.1 built and tested (not installed): RomM zips, rejected saves, "keep mine"
+
+**What was done**
+- Branch `fix/15.8.1` in the worktree `Testing/wt-15.8.1`. Fixes for TODO 311-313, `tests/test_1581.py` (22 checks; 16 of them fail on the old code).
+- `renew_local_backup` (after every fetch and restore), `renew_before_sending` (Sync, launch), `keep_this_save`; `romm.unwrap` / `own_zip`; health: `check_damage`.
+- Games.json traced through the shared history: the merge was right; the Longshot entry was changed by hand on the Deck on 21 December (TODO 326).
+- Lost Odyssey "18 minutes": no fault. Its launcher handed over to a second program; `launch` ended 30 seconds after the game.
+
+**Decisions made**
+- The user: build and test 15.8.1; other faults and the top items after it, in separate chats where that helps.
+- The furthest save may settle a conflict only with an exact reader and as a policy to switch on (TODO 325).
+
+**Open threads**
+- The user's yes: install 15.8.1; repair three Switch saves; put back the Longshot Deck path.
+- Not tried on a real Deck or with a real RomM.
+
+**Errors**
+- None known in 15.8.1.
+
+### 2026-12-22 15:20 — Review of 15.7 / 15.8 and of the Deck's logs: saves wrapped in a zip by RomM; no code changed
+
+**What was done**
+- Suite on 15.8.0: 881 passed, 0 failed. Four read-only agents and own checks; every fault was reproduced on made-up games. List and fixes: `docs/TODO.md` 311-322.
+- Worst (311): since 15.4.1 a device whose RomM link is of the old kind "file" writes RomM's zip as the save. Mario Kart 8 Deluxe, Mario Tennis Aces and Super Mario
+  3D World are a zip in a zip, on the NAS and in all emulators of the PC (on the Deck by its log). The real save inside is whole and equals kept versions.
+- Second (312): a save rejected in NEEDS YOU is sent back by Sync, the watcher or the Deck's timer. The PC's watcher has not sent anything yet.
+- Copies of the good and the wrapped files of the three games: `Testing/rescue-2026-12-22/` (not tracked). The NAS and the saves were only read.
+- TODO 221 answered. Deck watcher: systemd --user with the PC watcher's code, not a Decky plugin (TODO 322).
+
+**Decisions made**
+- None by the user yet: the fix (15.8.1) and the repair of the three saves wait for a yes.
+
+**Open threads**
+- Until 15.8.1: do not start those three games, no RomM sync and no Sync all on either device, do not switch on the Deck's timer (TESTING 13p).
+- 66 PC-only games and two Switch entries were not (fully) scanned for zips; no log says any of them was ever fetched from RomM. Nothing was tried on a real Deck.
+
+**Errors**
+- 311 and 312 are in the installed 15.8.0.
 
 ### 2026-12-22 01:34 — 15.8.0: the Deck sends waiting backups by itself; EmulatorTitles.json no longer public
 

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.8.0"
+__version__ = "15.8.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1792,6 +1792,86 @@ def keep_mine(device_name, name):
         pass
 
 
+def renew_local_backup(game, settings, platform, device_name, source_files=None):
+    """
+    15.8.1: a fetch, a restore or a choice put another save in place, but the local backup folder still held the one from before. That one
+    was the newer of the two by date, so Sync, the watchers and the next launch sent it to the NAS, over the save you chose. Now the local
+    backup follows the save (what it held goes into its Versions). Only when there is one already: without it nothing can be sent.
+    source_files: what was just put in place; when that is the NAS copy, the local backup ends as exactly that copy.
+    Never stops what called it. Returns True when the local backup is right.
+    """
+    primary, fallback = get_roots(settings, platform)
+
+    if not fallback or not reachable(fallback):
+        return True
+
+    folder, shared = game_dir(fallback, game["Name"]), game_dir(primary, game["Name"]) if primary else None
+
+    if not (folder / "Current").is_dir():
+        return True
+
+    try:
+        result = backup_one_game(game, settings, platform, fallback, device_name, False, True, quiet=True)
+        done = result in ("backed_up", "unchanged")
+        from_shared = shared is not None and any(shared / "Current" in Path(p).parents for p in (source_files or {}).values())
+
+        if done and from_shared and read_meta(folder).get("digest") != read_meta(shared).get("digest"):
+            # e.g. a folder this device does not have: the save here is a part of the NAS copy and must not replace it
+            mirror_folder(shared / "Current", folder / "Current")
+            copy_atomic(shared / "meta.json", folder / "meta.json")
+    except Exception:
+        log.exception("%s: the local backup could not be brought up to date", game["Name"])
+        done = False
+
+    if not done:
+        try:                                                # without a time it is never taken for the newer one
+            write_json_atomic(folder / "meta.json", {k: v for k, v in read_meta(folder).items() if k != "last_backup"})
+        except OSError:
+            log.warning("%s: its local backup is from before this and could not be marked. Make a backup of this game before the next Sync.",
+                        game["Name"])
+
+    return done
+
+
+def renew_before_sending(game, settings, platform, device_name):
+    """
+    15.8.1: before a local backup goes to the NAS: is it still this device's save? Not when
+      - the save here is the one last in step with the NAS: the local backup is then a save that was replaced (versions before 15.8.1 left it), or
+      - you chose "keep this device's save": that is the save here, not what the local backup happens to hold, or
+      - the NAS copy came from another device and was fetched here: the save here counts, played on or not.
+    Then the local backup is made again from the save. Without a save here nothing is done.
+    """
+    primary, fallback = get_roots(settings, platform)
+    name = game["Name"]
+    kept = read_meta(game_dir(fallback, name)).get("digest")
+    base = get_base(device_name, name)
+
+    if not kept or kept == base:
+        return
+
+    chosen = (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
+    game = newest_switch_copy(game, platform)
+    save_set = get_save_set(game, settings, platform)
+    files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+    here = folder_digest(files) if files else None
+
+    if here in (None, kept):
+        return
+
+    shared = read_meta(game_dir(primary, name))
+    fetched = shared.get("digest") == base and shared.get("last_device") != device_name
+
+    if here == base or chosen or fetched:
+        log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
+        renew_local_backup(game, settings, platform, device_name)
+
+
+def keep_this_save(game, settings, platform, device_name):
+    """15.8.1: keep_mine, and the local backup becomes the save you were shown: Sync sends the local backup, not the save."""
+    keep_mine(device_name, game["Name"])
+    renew_local_backup(newest_switch_copy(game, platform), settings, platform, device_name)
+
+
 OLDER_THAN_SHARED = "older than the shared copy"
 
 
@@ -1845,10 +1925,17 @@ def settle_one(game, config, platform, choose):
     newest = lambda files: max((p.stat().st_mtime for p in files.values()), default=None)
     details = {"device": meta.get("last_device", "the other device"), "local_newest": newest(local), "local_files": local,
                "remote_newest": newest(remote), "remote_files": remote}
+
+    if local and remote and meta.get("digest") in (folder_digest(local), record_digest(folder, folder_digest(local))):
+        renew_local_backup(game, settings, platform, device_name, remote)      # 15.8.1: two equal saves were shown to choose from
+        set_base(device_name, name, meta["digest"])
+        note_conflict(device_name, name, None)
+        return "Settled: this device already has the same save as the NAS."
+
     pick = choose(game, details) if choose else None
 
     if pick == "mine":
-        keep_mine(device_name, name)
+        keep_this_save(game, settings, platform, device_name)
         return "Kept this device's save. It replaces the shared copy at the next backup (the shared one stays in Versions)."
 
     if pick == "nas":
@@ -2701,6 +2788,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
     step_now(settings, platform, "after a fetch or restore")          # 15.0.0
+    renew_local_backup(game, settings, platform, device_name, restore_files)      # 15.8.1
     return copied
 
 
@@ -3234,7 +3322,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     # and went back over the fetched save at the next game start.
     fetched = nas_digest == base and nas_meta.get("last_device") != device_name
 
-    if has_nas and not (chosen and nas_digest == base) and (nas_digest != base or fetched) and (
+    if has_nas and not (chosen and local_time is not None and nas_digest == base) and (nas_digest != base or fetched) and (
             local_time is None or (nas_time is not None and local_time <= nas_time + (0 if fetched else 1))):
         return "stale_local"         # the local copy is OLDER than what is on the NAS - never push it over
 
@@ -3309,7 +3397,9 @@ def sync_game_folder(local_game, primary, device_name):
     local_time = backup_time(read_meta(local_game))
     main_time = backup_time(read_meta(main_game))
 
-    if main_digest and main_digest == base and (local_time is None or (main_time is not None and local_time <= main_time + 1)):
+    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
+
+    if main_digest and main_digest == base and (local_time is None or (not chosen and main_time is not None and local_time <= main_time + 1)):
         return "stale_local", game_name          # an older local copy: leave the NAS alone
 
     if main_digest and main_digest == base and stop_wrong_upload(game_name, device_name, local_game, main_game):
@@ -3335,6 +3425,9 @@ def sync_game_folder(local_game, primary, device_name):
 
         if local_digest:
             set_base(device_name, game_name, local_digest)
+
+        if chosen:
+            note_conflict(device_name, game_name, None)      # 15.8.1: sent; the check for another game's save counts again
 
         return "pushed", game_name
 
@@ -3387,6 +3480,7 @@ def cmd_sync(args, config, platform):
     failed = []
     stale = 0
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
+    by_folder = {game_dir(fallback, g["Name"]).name: g for g in config.get("Games", [])}
 
     with Progress("Sending local backups to the NAS", total=len(folders)) as bar:
         for number, local_game in enumerate(folders, start=1):
@@ -3394,6 +3488,9 @@ def cmd_sync(args, config, platform):
             bar.step(local_game.name)
 
             try:
+                if local_game.name in by_folder:
+                    renew_before_sending(by_folder[local_game.name], settings, platform, device_name)      # 15.8.1
+
                 status, game_name = sync_game_folder(local_game, primary, device_name)
             except Exception:
                 log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
@@ -3624,7 +3721,7 @@ def pre_launch_check(game, settings, platform, device_name):
     if not use_remote:
         log.info("Keeping this device's save (the cloud copy stays in Versions after the next backup).")
         set_base(device_name, name, remote_digest)
-        keep_mine(device_name, name)                        # 14.8.20: or an unchanged save would never go up
+        keep_this_save(game, settings, platform, device_name)       # 14.8.20: or an unchanged save would never go up
         return True
 
     if not nas_copy_complete(game_folder, remote_files):
@@ -4314,6 +4411,12 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         if local_game and reachable(fallback) and (local_game / "Current").exists():
             log.info("Step 2/3: sending the save that was waiting for the NAS ...")
             budget = float(settings.get("NasPushSeconds", 25))
+
+            try:
+                renew_before_sending(game, settings, platform, device_name)       # 15.8.1
+            except Exception:
+                log.exception("Could not compare the local backup with the save")
+
             finished, status = run_with_timeout(
                 lambda: push_to_nas(name, local_game, game_dir(primary, name), device_name), budget)
             log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
@@ -6966,8 +7069,10 @@ def cmd_syncall(args, config, platform):
     for name in uploaded + pulled:
         note_conflict(device_name, name, None)
 
+    by_name = {g["Name"]: g for g in games}
+
     for name in kept:                                       # 14.8.20: the next upload is your choice, whatever its date
-        keep_mine(device_name, name)
+        keep_this_save(by_name[name], settings, platform, device_name)
 
     LAST_SYNC["conflicts"] = list(conflicts)
     romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
@@ -9148,6 +9253,7 @@ def pull_now(game, config, platform, choose=None):
 
     if state == "uptodate":
         set_base(device_name, name, details["remote_digest"])
+        note_conflict(device_name, name, None)              # 15.8.1: nothing left to choose
         return "This device already has the same save as the NAS."
 
     if state == "local_ahead":
@@ -9168,7 +9274,7 @@ def pull_now(game, config, platform, choose=None):
         if pick == "mine":
             set_base(device_name, name, details["remote_digest"])
             plog.info("PULLNOW  %s: both changed - this device's save kept", name)
-            keep_mine(device_name, name)                                                    # 14.8.20 (was: forgotten)
+            keep_this_save(game, settings, platform, device_name)                           # 14.8.20 (was: forgotten)
             return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
 
         if pick != "nas":

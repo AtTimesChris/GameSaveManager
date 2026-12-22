@@ -1,16 +1,54 @@
-# To do — Game Save Manager 15.8.0
+# To do — Game Save Manager 15.8.1
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
 ## Open, best first (2026-12-22, every open item checked against the code)
-1. **221** why the Deck believed Zelda was in step · **213** fewer NAS reads before a launch and in Sync all
+0. **314-321** (faults left over from the review); **322** the Deck watcher with **323**; then **325** the furthest save, **324**, and the small ones 25, 292, 295, 301
+1. **213** fewer NAS reads before a launch and in Sync all
 2. **25** on the Deck: remount the NAS before giving up
 3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
 4. **310** find and fix moved games · **14** edit a game from the menu · **301** ask before leaving with backups waiting
 5. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
 6. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS
+
+## Faults found in the review of 2026-12-22 (all reproduced on made-up games in 15.8.0)
+Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed before the Deck's timer is switched on and before any Deck watcher.
+311. [~] 🤖 ✅ (15.8.1; the three saves themselves still wait for the user's yes) **A zip from RomM is written as the save itself** (S, damages saves). `romm.do_download`: a link of the old kind "file" (made before 14.8.6)
+       gets the other device's zip and writes the whole zip as the save file; the next upload wraps it again. Since 15.4.1 (`zip_fingerprint` accepted
+       there); before, the fingerprint check refused it. Fix: a zip that holds this file's own name is unpacked and the link becomes "zip"; any other
+       zip is refused; `backup_one_game` / health warn about a save that is a zip of itself. Data: Mario Kart 8 Deluxe, Mario Tennis Aces and Super
+       Mario 3D World are wrapped twice (NAS Current and every emulator on the PC; the Deck by its log); the real save inside is whole and is also in Versions.
+312. [~] 🤖 ✅ (15.8.1) **A save you rejected is sent back over the one you chose** (S-M, the other device then takes it without asking). `do_pull`, `settle_one`,
+       `pre_launch_check` and a restore of Current leave the rejected save in the local backup folder; its date is newer, so Sync, the PC watcher, the Deck's
+       timer and step 2/3 of `launch` upload it. Fix: bring an existing local backup up to date after every fetch / restore, and in Sync all step 2 when the
+       live save equals the NAS copy. Also ends the warnings that came back at every Sync all (Sparks of Hope, Xenoblade Chronicles 2).
+313. [~] 🤖 ✅ (15.8.1) **"Keep this device's save" sends the local backup, not the save shown** (S, with 312). `settle_one` / `wrong_save`: can put another game's save on the NAS.
+314. [ ] **A first upload that was cut off counts as a real save** (S-M). `current_digest` adopts a NAS folder without a record; `copy_missing` leaves half a file.
+315. [ ] **A first backup that stops halfway sets the base to the NAS copy** (S). `seed_local_from_nas`; the next backup then replaces the other device's save.
+316. [ ] **Files over 16 MB: a save written during the copy still gets a wrong record** (S). `check_copies`: look at `steady` too.
+317. [ ] **What the sender says** (S). "sent" when the upload was refused; "nothing waits" after "keep mine" (`load_conflicts` instead of `waiting_conflicts`; only
+       together with 313); the 'tried' note is written after Sync, so a send stopped at 45 minutes starts again every quarter of an hour.
+318. [ ] **A conflict found by plain Sync or the Deck's timer is not put in NEEDS YOU** (S); choosing must then work for a game without a base.
+319. [ ] **Two programs write the same `.gsm-part`** (S, rare): `launch` uploads without `save_turn("backup")` while Sync sends the same game.
+320. [ ] **Switch records from before 15.0: one false "both changed" per game** (S).
+321. [ ] **Version history fills up with the same save** (S): `trim_versions` counts every `__Unify-` / PreRestore copy. Mario Kart 8 Deluxe: 20 versions, 5
+       different saves; real older versions go first. Fix: no second copy of a content that is already kept.
+322. [ ] **Deck watcher** (M, about 150-180 lines and tests; after 311-313). `pcwatch.Watcher` with a `/proc` program list, one systemd --user service, backup and keep
+       in step after a program closed, no fetch in the first version, off until `--install`. First a read-only list of Deck games without a fitting program
+       name. A Decky plugin (65) only later, to show `status --json`: it hangs on Steam's undocumented interface and Decky 4.0 (2026-12-16) is still settling.
+
+323. [ ] **PC watcher: a game whose `launch` was ended by Steam** (S, with 322). `session["ours"]` stays set when Steam's Exit game ends `launch` together
+       with the game, so the watcher says "nothing to do" and nobody backs up. The Deck has `launch_was_killed` for this; the watcher should use it too.
+324. [ ] **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
+       watcher. Now Steam shows the game as running until backup and upload are done (Lost Odyssey: 30 s; the limit for the upload is 25 s + 10 s).
+325. [ ] **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
+       AlwaysLocal. Only when `saveread.judge` names one copy, both were read by an exact reader (never `guess`, never `unread`), and it is the same game
+       (`odd`); else it asks as now. The other save stays in Versions, the log says why. Default stays Ask until the user has seen it.
+326. [ ] **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
+       the Deck (between 10:55 and 11:57) with a Windows path under `SwitchSourceSteamDeck`; the merge passed that on, as it must. Say so when a
+       merge removes a `Source...` key. The health check names the wrong path since 15.8.1. The entry itself: the user's yes.
 
 ## Overnight queue (user, 2026-12-14)
 An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
@@ -581,7 +619,7 @@ holds only two `version.json` files and the user may delete it by hand.
 219. [x] **Menus grouped** (same letters and numbers).
 220. [ ] **Deck shortcuts without the launch option** (user action, TESTING 13c.8): `steamsetup` on the Deck; also
        item 81 (Steam ROM Manager / EmuDeck shortcuts).
-221. [ ] **Why did the Deck believe Zelda was in step?** Its base equalled the NAS digest while its files differ (a
+221. [x] (2026-12-22, answered: KEEP THIS DEVICE'S SAVE was chosen on the Deck on 2026-12-09, which sets the base on purpose; its uploads then failed on the slot00 clash) **Why did the Deck believe Zelda was in step?** Its base equalled the NAS digest while its files differ (a
        backup went ahead instead of reporting a conflict). Find which path set that base (first sync / adopt?).
 
 222. [x] (14.8.13) **Steam setup by game or by group** (user, 2026-12-11): first question Enter = all / S = one game /
