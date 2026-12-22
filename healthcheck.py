@@ -761,7 +761,7 @@ def verify(sm, config, platform):
                 bad.append((folder.name, f"cannot read: {error}"))
                 continue
 
-            if digest != meta["digest"] and not sm.nas_copy_complete(folder, {}):      # 15.9.0: also a record that leaves a place out
+            if digest != meta["digest"]:
                 bad.append((folder.name, "files differ from the fingerprint"))
 
             if number % 10 == 0:

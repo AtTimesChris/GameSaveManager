@@ -23,7 +23,7 @@ Safety and approval rules are in `AGENTS.md`.
 - `save_turn(name, wait)` (15.1.0): `State/backup.turn`, `State/instep.turn` and (15.2.0) `State/settings.turn`, locked by the system while a program
   works (msvcrt / fcntl), so two programs of this folder never back up, sync, restore, bring in step or change Games.json at once. `backup`, `sync`,
   `syncall`, `apply_restore` and `post_game_backup` take it through `@in_turn`; `edit_games_json` takes "settings".
-- Temporary files (15.2.0): `copy_atomic` writes `<name>.gsm-part` (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
+- Temporary files (15.2.0): `copy_atomic` writes `<name>.<6 random signs>.gsm-part` (15.9.0) (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
   skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
@@ -92,7 +92,9 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   asking or copying a save in (`enter_point_of_no_return`), `cmd_launch` waits for it; after a timeout the check is
   told not to ask or copy any more.
 - Restore always snapshots the current save first. Each Pre-restore snapshot gets its own folder (14.6.3); game menu 9 (`undo_last_restore`)
-  puts the newest `__<device>__PreRestore` snapshot back.
+  puts the newest `__<device>__PreRestore` snapshot back, or the version noted in `State/<device>-undo.json` (15.9.0: that held the same save).
+- 15.9.0: `.push-in-progress.json` without a digest in meta.json = never whole (`unfinished_upload`), also in the local backup folder. meta.json:
+  `seeded` = the NAS's save, not this device's; `not_counted` = folders in Current the digest leaves out (a place this device does not have).
 - Pull safety (14.6.4): `do_pull` and `pre_launch_check` copy a NAS save only when `nas_copy_complete` finds its files
   match meta.json's digest.
 - Settings copy (14.6.4): `backup_settings_to_nas` after Backup all / Sync all writes Games.json, MyIDs.json, the

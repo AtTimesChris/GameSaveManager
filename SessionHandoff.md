@@ -47,6 +47,21 @@ switch the timer on (13p) only after it. Then yes or no: may the double Ocarina 
 
 ## Journal
 
+### 2026-12-22 — 15.9.0: twelve faults fixed on `claude/faults-15-9-0-4f9de2` (not installed, not merged)
+
+**What was done**
+- TODO 314-321 and 326-329, each with checks in `tests/test_1590.py`. Test 14819 2b changed: two equal emulator copies are kept once (321).
+
+**Decisions made**
+- After a restore, no answer means no: the save waits in NEEDS YOU. A safety copy is left out only when the same save stays in Versions for a while yet.
+
+**Open threads**
+- The reviewer was stopped before it reported (usage limit): run that review before 15.9.0 is installed.
+- Gaming mode's own RESTORE (`restore_version`) and UNDO do not ask the new question. `push_versions` can still copy a version whose content is on the NAS under another name.
+
+**Errors**
+- None open. Nothing was tried on a screen, a real NAS or a Deck.
+
 ### 2026-12-22 17:40 — 15.8.1 installed and pushed, three Mario saves repaired, the Longshot entry put back
 
 **What was done**
