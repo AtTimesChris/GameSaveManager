@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SLOW = ("test_1510_more", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
+SLOW = ("test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
          "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "moved.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
@@ -48,7 +48,7 @@ def main():
             run_code = 1
         return test, out, run_code, time.monotonic() - begin
 
-    pool = ThreadPoolExecutor(4)
+    pool = ThreadPoolExecutor(max(1, int(os.environ.get("GSM_TEST_JOBS") or 4)))      # 15.9.3: GSM_TEST_JOBS=8 on a PC with many cores
 
     for test, out, run_code, seconds in pool.map(run_one, sorted(HERE.glob("test_*.py"), key=lambda p: (p.stem not in SLOW, p.name))):
         passed = len(re.findall(r"^PASS", out, re.M))

@@ -386,6 +386,12 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
 
+### 13v. 15.9.3: gaming mode asks after a restore
+
+Each step: what to do → *what you should see*. Take a game you do not mind.
+- [ ] **13v.1** Gaming mode: GAMES, the game, RESTORE A VERSION, an older version, YES; at the question press B → *"Use the save you restored on your other devices too?" stands on NO; afterwards it says that the save stays on this device and waits in NEEDS YOU.* %%t 13v.1%%
+- [ ] **13v.2** The same game: UNDO THE LAST RESTORE, YES → *Your save from before is back. When that is the save on the NAS there is no question and nothing waits.* %%t 13v.2%%
+
 ### 13u. 15.9.1: launch ends with the game, names for the watcher, the main menu
 
 Each step: what to do → *what you should see*.

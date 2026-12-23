@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.3
+  NEW     Gaming mode: RESTORE A VERSION and UNDO THE LAST RESTORE ask, as the normal menu does, whether your other devices should get this
+          save too. It stands on NO, and B is NO: then the save stays on this device and waits in NEEDS YOU until you choose. With YES the
+          next backup sends it, and the save that is on the NAS now is kept in Versions. No question when it is the NAS's own save.
+  CHANGED "Undo the last restore" in the normal menu asks the same question. Before, it always said that the next backup would send the save.
+  FIX     Leaving at that question (Ctrl+C) counts as NO now; before, the next backup could still send the save.
+  FIX     PC, setting LaunchHandsOver: when a virus scanner held the note between launch and the watcher for a moment, both made the backup.
+          Now only one of them does.
+
 15.9.2
   CHANGED When both devices changed a save, the one that is further in the game is now used by itself, without you setting anything (before,
           you were always asked). Only when every slot of both saves can be read exactly: Zelda Ocarina of Time (Switch 2), Tears of the

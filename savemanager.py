@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.2"
+__version__ = "15.9.3"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3315,6 +3315,11 @@ def undo_last_restore(game, config, platform, confirm=None):
     restore_files = {k: v for k, v in list_files(snapshot, [], []).items() if k != PIN_FILE}
     current_files = save_set.files(include, exclude)
     changes = describe_restore(restore_files, current_files)
+
+    if not changes:                                         # 15.9.3: or it would ask what to do with a save that did not change
+        print("Your save is the one from before the last restore already. Nothing to do.")
+        return 0
+
     noted = read_undo(device_name, game["Name"])
     when = format_time(noted[1] if noted and noted[0] == snapshot else version_time(snapshot))
     print(f"\nUndo: put back the save {game['Name']} had on {device_name} before {when}.")
@@ -3333,7 +3338,8 @@ def undo_last_restore(game, config, platform, confirm=None):
     if RESTORED_HERE in str((load_conflicts(device_name).get(game["Name"]) or {}).get("why", "")):
         note_conflict(device_name, game["Name"], None)      # 15.9.0: that restore is undone, nothing of it waits any more
 
-    print(f"Done: {copied} file(s) put back. The next backup sends this save to the NAS.")
+    print(f"Done: {copied} file(s) put back.")
+    choose_after_restore(game, settings, platform, device_name)     # 15.9.3: this save too may be another one than the NAS holds
     return 0
 
 
@@ -3492,12 +3498,13 @@ def choose_after_restore(game, settings, platform, device_name):
     else:
         print("The NAS cannot be asked now, so your other devices know nothing of this restore yet.")
 
+    note_conflict(device_name, name, RESTORED_HERE)         # 15.9.3: first, so that leaving at the question is a no as well
+
     if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y":
         keep_this_save(game, settings, platform, device_name)
         print("Noted: the next backup or Sync all sends it to the NAS (the save that is there now goes to Versions). If another device\n"
               "saves before that, you are asked again.")
     else:
-        note_conflict(device_name, name, RESTORED_HERE)
         print("It stays on this device only and is not sent: it waits for your choice in NEEDS YOU / Sync all.")
 
 
@@ -5131,7 +5138,12 @@ def take_back(lock):
             handed_note(lock).unlink()
             return True
         except FileNotFoundError:
-            return (read_note(handed_note(lock, True)) or {}).get("pid") != os.getpid()
+            held = read_note(handed_note(lock, True))
+
+            if held or not handed_note(lock, True).exists():
+                return (held or {}).get("pid") != os.getpid()
+
+            time.sleep(0.25)                                # 15.9.3: the watcher has it, but it cannot be read this moment: both did the work
         except OSError:                                     # something (a virus scanner) has it open for a moment
             time.sleep(0.25)
 
@@ -11373,6 +11385,17 @@ def big_menu(config, platform, keys=None):
         picked = big_choose(f"{title}: " + game["Name"].upper(), labels + ["BACK"], next_key, "Newest first")
         return None if picked is None or picked == len(versions) else versions[picked]
 
+    def restore_and_ask(game, path, same):
+        """15.9.3: a restore, then the question of the normal menu: is this save for your other devices too? B and no answer = no."""
+        if same:                                            # nothing is put back, so there is nothing new to decide
+            return "That version is the same as your save now. Nothing was changed."
+
+        result = restore_version(game, path, config, platform)
+        print(f"\n{result}")
+
+        if result.startswith("Done"):
+            choose_after_restore(game, settings, platform, device_name)
+
     def restore_screen(game):
         """14.8.9: pick one kept version and restore it (the save you have is kept first as a Pre-restore snapshot)."""
         found = pick_version(game, "RESTORE")
@@ -11387,7 +11410,7 @@ def big_menu(config, platform, keys=None):
 
         if big_choose(f"RESTORE THE VERSION FROM {format_time(version_time(found[1]['path']))}? (your save is kept first)",
                       ["YES", "NO"], next_key, lines, start=1) == 0:
-            done("RESTORE A VERSION", lambda: restore_version(game, found[1]["path"], config, platform))
+            pad("RESTORE A VERSION", lambda: restore_and_ask(game, found[1]["path"], not describe_restore(kept, mine)))
 
     def pin_screen(game):
         """14.8.16: pin or unpin one kept version (a pinned version is never deleted by the version limits)."""
@@ -11450,7 +11473,7 @@ def big_menu(config, platform, keys=None):
                 ("BACK UP NOW", "do", lambda: cmd_backup(NS(**dict(blank, game=game["Name"])), config, platform)),
                 ("GET THE OTHER DEVICE'S SAVE", "do", lambda: pull_now(game, config, platform, pick_side)),
                 ("RESTORE A VERSION", "open", lambda: restore_screen(game)),
-                ("UNDO THE LAST RESTORE", "do", lambda: undo_last_restore(game, config, platform, confirm)),
+                ("UNDO THE LAST RESTORE", "pad", lambda: undo_last_restore(game, config, platform)),
             ]
 
             if game["Name"] in romm_links():

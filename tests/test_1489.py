@@ -65,7 +65,7 @@ code, out = capture(sm.restore_version, game, oldest, conf(), "Windows")
 report("4a restore a version", (saves / "One" / "save.dat").read_text() == "first" and "restored" in str(code), (code, out[-200:]))
 code, out = capture(sm.undo_last_restore, game, conf(), "Windows", lambda q: False)
 report("4b undo answered NO changes nothing", code == 1 and (saves / "One" / "save.dat").read_text() == "first", out[-200:])
-code, out = capture(sm.undo_last_restore, game, conf(), "Windows", lambda q: True)
+code, out = capture(sm.undo_last_restore, game, conf(), "Windows", lambda q: True, answers=("",))
 report("4c undo answered YES puts the save back", code == 0 and (saves / "One" / "save.dat").read_text() == "third", out[-200:])
 
 # 5 logs to the NAS

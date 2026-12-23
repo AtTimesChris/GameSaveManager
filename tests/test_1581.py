@@ -177,7 +177,8 @@ report("26 keeping one version: a restore does not throw away the snapshot it ha
 both_changed("November"); real = deck.backup_one_game; deck.backup_one_game = lambda *a, **k: "refused"
 try: settle("Deck", "November", "nas")
 finally: deck.backup_one_game = real
-hush(deck.undo_last_restore, games["November"], conf, plat, lambda text: True); later("Deck", "November"); sync("Deck")
+asking, deck.ask = deck.ask, lambda prompt: "y"          # 15.9.3: an undo asks whether the other devices get this save too
+hush(deck.undo_last_restore, games["November"], conf, plat, lambda text: True); deck.ask = asking; later("Deck", "November"); sync("Deck")
 report("27 a refresh that failed, then an undo: the work that waited is sent after all", live("Deck", "November") == cur("November") == {"s": "Deck rejected"}, (live("Deck", "November"), cur("November")))
 both_changed("Oscar"); settle("Deck", "Oscar", "mine"); later("Deck", "Oscar"); how = played("Deck", "Oscar")[1]
 report("28 'keep mine' sent by the backup after a game: the other device's save is in Versions, as promised", how == "pushed" and cur("Oscar") == {"s": "Deck rejected"} and {"s": "PC progress"} in kept(folder(nas, "Oscar")) and not list((folder(nas, "Oscar") / "Versions").glob("*.partial")), (how, kept(folder(nas, "Oscar"))))
