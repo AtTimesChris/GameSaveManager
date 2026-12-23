@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.11"
+__version__ = "15.9.12"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2333,7 +2333,12 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # nothing changed - and nothing has to be read from the (maybe slow) backup folder.
     halfway = is_fallback and (game_folder / PUSH_MARKER).exists()      # 15.9.0: the last backup to this folder did not finish
 
-    if source_files and meta.get("digest") and reachable(current) and not halfway:
+    damaged = not is_fallback and known_damaged(device_name, game_folder.name)      # 15.9.12: then the files themselves are compared
+
+    if damaged:
+        _HASH_CACHE.clear()                                 # really read them: a fingerprint is remembered by size and date
+
+    if source_files and meta.get("digest") and reachable(current) and not halfway and not damaged:
         if folder_digest(source_files) == meta["digest"]:
             if not quiet:
                 log.info("No changes detected (checked by fingerprint)")
@@ -2379,6 +2384,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
         if not dry_run:
             digest = folder_digest(source_files)
+
+            if damaged and digest == meta.get("digest"):    # 15.9.12: right again (or it could not be read when it was checked)
+                damage_repaired(device_name, game_folder.name)
 
             # 15.9.0: it stopped between the last file and its record; or a place that was missing is back and holds what the backup has
             # 15.9.5: on the NAS as well. It was called in step here, but without its record the other device never took it
@@ -2468,7 +2476,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     why = "" if is_fallback else wrong_save(name, device_name, source_files, backup_files, last_device != device_name)
 
-    if not why and not is_fallback and backup_files and base and base == meta.get("digest") and behind_shared(
+    if not why and not is_fallback and not damaged and backup_files and base and base == meta.get("digest") and behind_shared(
             name, device_name, folder_digest(source_files), meta, get_roots(settings, platform)[1]):
         why = f"is {OLDER_THAN_SHARED}"                     # 14.8.20
 
@@ -2548,6 +2556,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     digest = digest_of(held)
     write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
     marker.unlink(missing_ok=True)                         # the backup is complete: other devices may use it
+
+    if damaged:
+        damage_repaired(device_name, game_folder.name)
 
     if not is_fallback:
         set_base(device_name, name, digest)
@@ -4003,6 +4014,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
 
     if nas_digest == local_digest:
         make_whole(local_game, nas_game, device_name)
+        repair_damaged(local_game, nas_game, device_name)       # 15.9.12
         set_base(device_name, game_name, local_digest)
         upload_settled(device_name, game_name, False)
         return "same"
@@ -4066,6 +4078,53 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     set_base(device_name, game_name, local_digest)
     upload_settled(device_name, game_name, True)
     return "pushed"
+
+
+def checked_notes(device_name):
+    """15.9.12: what the daily check of the backups noted (healthcheck.verify_some): {game folder on the NAS: {"when", "bad"}}."""
+    try:
+        data = json.loads((SCRIPT_DIR / "State" / f"{safe_name(device_name)}-checked.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def known_damaged(device_name, folder_name):
+    """
+    Was this shared copy found damaged (files gone or changed)? Its record still fits the save, so every comparison by record said "no changes", and
+    nobody ever put it right: three games had an empty folder on the NAS for two months.
+    """
+    entry = checked_notes(device_name).get(folder_name)
+    return bool(isinstance(entry, dict) and entry.get("bad"))
+
+
+def damage_repaired(device_name, folder_name):
+    notes = checked_notes(device_name)
+
+    if isinstance(notes.get(folder_name), dict) and notes[folder_name].get("bad"):
+        notes[folder_name]["bad"] = ""
+        write_json_atomic(SCRIPT_DIR / "State" / f"{safe_name(device_name)}-checked.json", notes, ensure_ascii=False)
+        log.info("%s: the damaged backup on the NAS was made right again.", folder_name)
+
+
+def repair_damaged(local_game, nas_game, device_name):
+    """15.9.12: a damaged shared copy gets the files of its record back, when this device's own backup is that very save. What is there goes to Versions."""
+    if not known_damaged(device_name, nas_game.name) or (nas_game / PUSH_MARKER).exists():
+        return
+
+    own, record = read_meta(local_game).get("digest"), read_meta(nas_game).get("digest")
+
+    if not own or own != record or folder_digest(list_files(local_game / "Current", [], [])) != own or read_meta(local_game).get("not_counted"):
+        return
+
+    if list_files(nas_game / "Current", [], []):
+        keep_shared_version(nas_game)
+
+    for name, path in list_files(local_game / "Current", [], []).items():      # each file: a damaged one may have the size and date of the right one
+        copy_atomic(path, nas_game / "Current" / name)
+
+    mirror_folder(local_game / "Current", nas_game / "Current")                 # and nothing else in it
+    damage_repaired(device_name, nas_game.name)
 
 
 def make_whole(local_game, nas_game, device_name):
@@ -4156,6 +4215,7 @@ def sync_game_folder(local_game, primary, device_name):
 
     if local_digest and local_digest == main_digest:
         make_whole(local_game, main_game, device_name)
+        repair_damaged(local_game, main_game, device_name)      # 15.9.12
         push_versions(local_game, main_game)
         set_base(device_name, game_name, local_digest)
         upload_settled(device_name, game_name, False)
@@ -8244,6 +8304,9 @@ def cmd_syncall(args, config, platform):
                 if state == "uptodate" and details:
                     if details.get("stopped") and fallback:     # 15.9.7: an upload of another save to it stopped halfway
                         make_whole(game_dir(fallback, name), details["game_folder"], device_name)
+
+                    if known_damaged(device_name, details["game_folder"].name):      # 15.9.12: a backup compares the files then
+                        backup_game(game, settings, platform, primary, device_name, False, False)
 
                     set_base(device_name, name, details["remote_digest"])
                     note_conflict(device_name, name, None)      # 14.8.12

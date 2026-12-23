@@ -473,7 +473,7 @@ def check_pending(sm, config, platform):
     if checked:
         bad, month = [n for n, entry in checked.items() if entry.get("bad")], f"{datetime.fromtimestamp(time.time() - 30 * 86400):%Y-%m-%d}"
         say("warn" if bad else "ok", f"{sum(1 for entry in checked.values() if str(entry.get('when')) >= month)} backup(s) on the NAS were read and compared in the last "
-            f"30 days, {len(bad) or 'none'} not right", "; ".join(f"{n}: {checked[n]['bad']}" for n in bad[:4]) + (". Back the game up again, or restore an older version" if bad else ""))
+            f"30 days, {len(bad) or 'none'} not right", "; ".join(f"{n}: {checked[n]['bad']}" for n in bad[:4]) + (". Sync all or a backup puts it right on the device that still has that save; else restore an older version" if bad else ""))
 
     if older:
         say("warn", f"{len(older)} save(s) on the NAS are older than what this device had sent before", some(older) + ". Was the NAS put back to an "
@@ -1304,6 +1304,7 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     folders = [f for f in sm.game_folders(primary) if not f.name.startswith(("_", ".", "#", "@"))]
     notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
     until, done, read = time.time() + seconds, 0, 0
+    sm._HASH_CACHE.clear()                                  # really read them: a fingerprint is remembered by size and date
 
     for folder in sorted(folders, key=lambda f: str(notes.get(f.name, {}).get("when") or "")):
         if done >= games or time.time() > until or read > size:

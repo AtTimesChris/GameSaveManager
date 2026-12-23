@@ -1089,7 +1089,7 @@ class Watcher:
         bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
 
         for name, wrong in bad.items():
-            self.problem("damaged " + name, f"The backup of {name} on the NAS is damaged: {wrong}. Back the game up again, or restore an older version.")
+            self.problem("damaged " + name, f"The backup of {name} on the NAS is damaged: {wrong}. Sync all puts it right when this device still has that save; else restore an older version.")
 
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
             self.solved(key)

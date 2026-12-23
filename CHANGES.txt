@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.12
+  FIX     A damaged or emptied backup on the NAS was never put right: its record still fitted your save, so each backup and Sync all said "no
+          changes". Found by the new daily check: three games had an empty folder there. Now the next backup, Sync all or the backup after
+          a game fills it again, when this device still has that very save. What was there before goes to Versions.
+
 15.9.11
   NEW     Switch emulators (Eden, Citron, Suyu, Lichii ...): after a reinstall or an update an emulator may save into a new user profile, and
           then the old folder was backed up for ever while your new saves were in no backup. The health check now names such a folder, and

@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.11
+# To do — Game Save Manager 15.9.12
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.11)
+## Open, best first (2026-12-23, after 15.9.12)
 0. With AutoNewest a kept save is sent only at the next backup
 1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
 2. **59** note the emulator's version with each backup
@@ -482,7 +482,7 @@ Seen on the real data on 2026-12-09:
        `01008F701C074000` is Sonic Superstars (not needed, played on PC); `GKLE` (rotksave) is The Lord of the Rings: The
        Return of the King (user confirmed 2026-12-09; in `GAMECUBE_CODES` since 14.8.6). The user links these by hand
        (TESTING 12.6).
-145. [ ] **Audit 2026-12-09: no saves lost.** 29 empty NAS `Current` folders: 26 created July-September 2026 and never
+145. [~] 🤖 ✅ (15.9.12: Smash N64 and Sonic 4 ep1 are filled again by Sync all; ep2: its save is in the version of 2026-10-19 on the NAS, the user decides) **Audit 2026-12-09: no saves lost.** 29 empty NAS `Current` folders: 26 created July-September 2026 and never
        filled (no record, no versions; the save folder on the PC is empty or missing), and Smash N64 / Sonic 4 ep1 / ep2
        (emptied 2026-10-19; `repair --fix` refills the first two). Folders no game uses: the old `zEmu_*` whole-emulator
        backups (kept), and BloonsTD6, Braid, Blue Prince, PEAK, Sifu (in no Games.json copy since 2026-10-29). The 14 PS2

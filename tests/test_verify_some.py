@@ -6,7 +6,10 @@
 6     Nothing is said about a backup that is being sent just now, or about a NAS that is not there.
 7     The limits: number, time and size.
 8     The watcher: once a day, only while nothing is open; a damaged backup is a problem that stays until it is right again.
-9     The health check counts them."""
+9     The health check counts them.
+10-12 (15.9.12) A damaged copy is made right. Its record still fits the save, so every comparison said "no changes": three games of the user had an empty folder on the NAS
+      for two months. Now a backup, Sync all and the backup after a game put the files back when this device has that very save; what was there goes to Versions.
+13    When this device has another save by now, nothing is put back over it: the usual backup replaces the damaged copy, or the usual question comes."""
 import argparse, contextlib, io, json, os, shutil, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -65,4 +68,20 @@ def eight():
 check("8 the watcher: once a day, not while a game is open, told and kept until it is right", eight)
 def nine(): text = hush(h.check_pending, sm, c, P)[1]; return "were read and compared in the last 30 days, none not right" in " ".join(text.split()), text
 check("9 the health check counts them", nine)
+cur = lambda n: {p.relative_to(nas / n / "Current").as_posix(): p.read_text() for p in (nas / n / "Current").rglob("*") if p.is_file()}
+damage = lambda n: any(k == n and e["bad"] for k, e in notes().items())
+def syncall(): hush(sm.cmd_syncall, argparse.Namespace(yes=True, only="", skip="", preview=False), c, P); quiet(sm)
+def ten(): n = "Game 2"; back(n); (nas / n / "Current" / "slot.sav").unlink(); before = back(n)[0], cur(n); some(); found = damage(n); got = back(n)[0]; return before == ("unchanged", {}) and found and got == "backed_up" and cur(n) == {"slot.sav": "one Game 2"} and not damage(n) and some()[0] == 0, (before, found, got, cur(n))
+check("10 an emptied copy: the next backup fills it again", ten)
+def eleven():
+    n = "Game 5"; back(n); f = nas / n / "Current" / "slot.sav"; when = f.stat().st_mtime; f.write_text("fell over "); os.utime(f, (when,) * 2); some(); found = damage(n); syncall()
+    kept = [q.read_text() for q in (nas / n / "Versions").rglob("slot.sav")] if (nas / n / "Versions").is_dir() else []; return found and cur(n) == {"slot.sav": "one Game 5"} and "fell over " in kept and not damage(n) and not sm.waiting_conflicts("PC"), (found, cur(n), kept)
+check("11 a changed copy: Sync all puts it right, what was there is in Versions", eleven)
+def twelve():
+    n = "Game 4"; hush(sm.post_game_backup, G[n], st, P, "PC"); (nas / n / "Current" / "slot.sav").unlink(); some(); found = damage(n); hush(sm.post_game_backup, G[n], st, P, "PC"); return found and cur(n) == {"slot.sav": (w / "s" / n / "slot.sav").read_text()} and not damage(n), (found, cur(n))
+check("12 the backup after a game puts it right as well", twelve)
+def thirteen():
+    n = "Game 1"; back(n); m = sm.read_meta(nas / n); m["last_device"] = "Deck"; sm.write_json_atomic(nas / n / "meta.json", m); f = nas / n / "Current" / "slot.sav"; f.write_text("fell over"); some(); found = damage(n); play(n, "played on"); got = back(n)[0]
+    return found and got == "backed_up" and cur(n) == {"slot.sav": "played on"} and not damage(n) and not sm.waiting_conflicts("PC"), (found, got, cur(n), sm.load_conflicts("PC"))
+check("13 with a newer save here the usual backup replaces the damaged copy", thirteen)
 print("\n".join(res))

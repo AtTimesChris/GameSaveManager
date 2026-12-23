@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.11
+# CLAUDE.md — Game Save Manager 15.9.12
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -112,7 +112,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Another Switch profile (15.9.11): `switchunify.other_profiles` names a folder beside the one in Games.json only when it holds newer game saves and no entry uses it (the emulators make
   folders there that are no profiles).
 - The daily check (15.9.10): `healthcheck.verify_some` through the watcher's `check_some`, notes in `State/<device>-checked.json`; it only reads, and says nothing certain while an upload
-  marker is there. A damaged copy is a watcher problem with the key `damaged <game>` until a later check finds it right.
+  marker is there. A copy noted as damaged is compared file by file and made right (`known_damaged`, `repair_damaged`, 15.9.12): by its record alone it looks "unchanged" for ever. It is a watcher problem with the key `damaged <game>` until a later check finds it right.
 - Questions to the NAS are the time a user waits (15.9.7): list a folder once (`os.scandir`), never ask for each file or version. Sync all's first step skips a game that
   `in_step_already` knows from this device's own files (`State/<device>-versions-sent.json`), because its second step looks at every game; plain Sync skips nothing. Count before and
   after with `tests/test_fewer_questions.py`.
