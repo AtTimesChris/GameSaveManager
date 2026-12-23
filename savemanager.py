@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.22"
+__version__ = "15.9.23"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2002,7 +2002,10 @@ def renew_local_backup(game, settings, platform, device_name, shared_meta=None, 
             fresh.pop("part_of", None)
             write_json_atomic(folder / "meta.json", fresh)
         elif done and whole and whole != meta.get("digest"):
-            write_json_atomic(folder / "meta.json", dict(meta, part_of=whole, last_backup=shared_meta.get("last_backup") or meta.get("last_backup")))
+            write_json_atomic(folder / "meta.json", dict(meta, part_of=whole, last_backup=shared_meta.get("last_backup") or meta.get("last_backup"),
+                                                         **({"of_fetch": True} if shared_meta.get("last_device") != device_name else {})))
+        elif done and whole and shared_meta.get("last_device") != device_name and not meta.get("of_fetch"):      # 15.9.23: see from_new_place
+            write_json_atomic(folder / "meta.json", dict(meta, of_fetch=True))
         elif done and not meta.get("last_backup"):          # an earlier refresh failed and took the time away
             write_json_atomic(folder / "meta.json", dict(meta, last_backup=datetime.now().isoformat(timespec="milliseconds")))
     except Exception:
@@ -2097,6 +2100,7 @@ def keep_shared_version(nas_game):
 
 OLDER_THAN_SHARED = "older than the shared copy"
 RESTORED_HERE = "restored here, and not chosen for the other devices yet"      # 15.9.0
+NEW_PLACE = "from another folder than the last backup, and not newer work on that one"      # 15.9.23
 PLACE_CAME_BACK = "different in a place that was missing here for a while"
 CHOSEN_BEFORE = "changed on another device after you chose this device's save"
 NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_is_further
@@ -2104,7 +2108,7 @@ NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_i
 
 def waits_for_choice(why):
     """Is this the reason of a save that is not sent before you choose, whatever its date?"""
-    return any(reason in str(why) for reason in (OLDER_THAN_SHARED, RESTORED_HERE, PLACE_CAME_BACK))
+    return any(reason in str(why) for reason in (OLDER_THAN_SHARED, RESTORED_HERE, PLACE_CAME_BACK, NEW_PLACE))
 
 
 def conflict_policy(game, settings):
@@ -2128,6 +2132,48 @@ def upload_settled(device_name, name, pushed):
 
     if entry and (pushed or entry.get("keep") == "mine" or any(text in str(entry.get("why", "")) for text in ("changed", NEVER_IN_STEP))):
         note_conflict(device_name, name, None)
+
+
+def from_new_place(game, settings, platform, device_name, save_set, files):
+    """
+    15.9.23: the save folder of this game is another one than at the last backup here (a moved game, Edit, Games.json by hand), and the save in it does not go on
+    from that backup: an older save of an old place was sent over the newer one that had been fetched in the meantime. True when one of these is certain:
+      - the folder of the last backup was made anew by a fetch, and that backup is of a fetched save: the save that moved is the one from before it
+      - this very save is in Versions here: it was backed up and replaced since
+      - its newest file is older than the save of the last backup
+    An ordinary move, also when you played on in the new place, is none of them. The emulators of a Switch game take turns: never asked.
+    """
+    _, fallback = get_roots(settings, platform)
+
+    if not files or not fallback or game.get("SwitchCopies") or game.get("SwitchTitleID") or not reachable(fallback):
+        return False
+
+    name, folder = game["Name"], game_dir(fallback, game["Name"])
+    own, digest = read_meta(folder), folder_digest(files)
+
+    if not own.get("source") or same_path_key(own["source"]) == same_path_key(save_set.describe()) or digest in (own.get("digest"), get_base(device_name, name)):
+        return False
+
+    if (load_conflicts(device_name).get(name) or {}).get("keep") == "mine":
+        return False
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import moved
+        made = [place for place in moved.made_again(sys.modules[__name__], device_name) if same_path_key(place) in same_path_key(own["source"])]
+
+        if made and own.get("of_fetch"):
+            return True
+
+        if any(same_files(files, {k: v for k, v in list_files(old, [], []).items() if k != PIN_FILE})
+               for old in ((folder / "Versions").iterdir() if (folder / "Versions").is_dir() else ()) if old.is_dir() and not old.name.endswith(".partial")):
+            return True
+
+        before = backup_time({"last_backup": own.get("newest_save_time")})
+        return bool(before and max(p.stat().st_mtime for p in files.values()) < before - TIME_TOLERANCE_SECONDS)
+    except Exception:
+        log.debug("%s: the new place could not be compared", name, exc_info=True)
+        return False
 
 
 def behind_shared(game_name, device_name, local_digest, remote_meta, fallback):
@@ -2242,6 +2288,9 @@ def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
         return ""
 
     known_why = str((load_conflicts(device_name).get(game_name) or {}).get("why", ""))
+
+    if NEW_PLACE in known_why:
+        return f"is {NEW_PLACE}"                            # 15.9.23
 
     if RESTORED_HERE in known_why:
         return f"was {RESTORED_HERE}"                       # 15.9.0
@@ -2391,6 +2440,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
                 log.info("No changes detected (checked by fingerprint)")
 
             if not dry_run:
+                if is_fallback and meta.get("source") and meta["source"] != source:      # 15.9.23: the same save in a new place: noted, see from_new_place
+                    meta["source"] = source
+                    write_json_atomic(game_folder / "meta.json", meta)
+
                 if meta.pop("seeded", None):                # 15.9.0: by now it is this device's save as well
                     write_json_atomic(game_folder / "meta.json", meta)
 
@@ -2524,6 +2577,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
             return "conflict"
 
+    if not dry_run and from_new_place(game, settings, platform, device_name, save_set, source_files):      # 15.9.23: noted before the last backup is replaced
+        log.warning("%s: the save folder is another one than at the last backup, and the save in it is not newer work on that one. It waits for your choice (NEEDS YOU).", name)
+        note_conflict(device_name, name, NEW_PLACE)
+
     why = "" if is_fallback else wrong_save(name, device_name, source_files, backup_files, last_device != device_name)
 
     if not why and not is_fallback and not damaged and backup_files and base and base == meta.get("digest") and behind_shared(
@@ -2616,6 +2673,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     # 3. meta.json + Save Information.txt
     digest = digest_of(held)
+    history = dict(history, of_fetch=True) if is_fallback and digest == get_base(device_name, name) else history      # 15.9.23: in step already, so it was fetched
     write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
     unlink_retry(marker, must=False)                       # the backup is complete: other devices may use it
 
@@ -4821,8 +4879,9 @@ def pre_launch_check(game, settings, platform, device_name):
         note_conflict(device_name, name, None)              # 15.9.0: as Sync all does: nothing left to choose
         return True
 
-    behind = bool(local_files) and base == remote_digest and behind_shared(
-        name, device_name, local_digest, meta, get_roots(settings, platform)[1])
+    behind = bool(local_files) and base == remote_digest and (behind_shared(
+        name, device_name, local_digest, meta, get_roots(settings, platform)[1]) or
+        from_new_place(game, settings, platform, device_name, save_set, local_files))      # 15.9.23
 
     if local_files and base == remote_digest and not behind:
         log.info("This device has changes that are not backed up yet - they will be backed up after the game.")
@@ -7580,8 +7639,9 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     if holds_part(name, settings, platform, local_digest, remote_digest):       # 15.8.1
         return "uptodate", details
 
-    details["behind"] = bool(local_files) and base == remote_digest and behind_shared(      # 14.8.20
-        name, device_name, local_digest, read_meta(game_folder), get_roots(settings, platform)[1])
+    details["behind"] = bool(local_files) and base == remote_digest and (behind_shared(      # 14.8.20
+        name, device_name, local_digest, read_meta(game_folder), get_roots(settings, platform)[1]) or
+        from_new_place(game, settings, platform, device_name, save_set, local_files))      # 15.9.23
 
     if local_files and base == remote_digest and not details["behind"]:
         return "local_ahead", details
@@ -11073,7 +11133,9 @@ def conflict_why(game, settings, platform, device_name, details=None, primary=No
         common, rest = last_common_save(name, settings, platform, device_name), why.partition(": ")[2]
         both = False
 
-        if OLDER_THAN_SHARED in why or (details or {}).get("behind"):
+        if NEW_PLACE in why:                                # 15.9.23
+            text = "The save here is " + NEW_PLACE
+        elif OLDER_THAN_SHARED in why or (details or {}).get("behind"):
             text = "The save here is an older one than the shared copy"
         elif RESTORED_HERE in why:
             text = "This save was put back here and not chosen for the other devices yet"

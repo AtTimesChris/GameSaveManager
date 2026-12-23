@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.23
+  FIX     A game that was moved to another drive or launcher: Sync all fetched the other device's newer save into the old folder, and when the entry
+          was then pointed at the new folder (Edit, "Find moved games", or by hand), the older save from there was sent over the newer one
+          without a question. Now it waits in NEEDS YOU and you choose; both saves are kept. An ordinary move asks nothing.
+
 15.9.22
   FIX     The PC and the Deck sending the same game to the NAS in the very same second: both began, and the copy or a version on the NAS could
           become a mix of two saves. Now only one of them can begin; the other keeps its save here and sends it later, or asks you.

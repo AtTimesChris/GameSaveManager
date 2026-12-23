@@ -425,6 +425,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13ze.1** Main menu T, type `romm`, then Enter → *Only the RomM lines, with their own numbers; Enter brings the whole list back. Nothing was started.* %%t 13ze.1%%
 
+### 13zf. 15.9.23: an entry that gets another save folder
+
+- [ ] **13zf.1** Only when you move a game anyway: move it, change its save folder in Edit, then Sync all → *When the save went along, nothing is asked. When the NAS got a newer save meanwhile, the game is in NEEDS YOU with both saves.* %%t 13zf.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

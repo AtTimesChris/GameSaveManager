@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.22
+# CLAUDE.md — Game Save Manager 15.9.23
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -19,7 +19,7 @@ python -B -I tools/build_package.py --overlay Testing/<version>  # only build th
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
 python -B -I tools/check_testing.py                             # which of the user's screen tests the logs prove (skill /check-testing)
 python -B tools/random_days/many.py 10 120 1 new,new 1 direct    # random days on made-up devices, about a minute (options at its top: also steps, switch, watch, sender)
-python -B tools/random_days/together.py 25 2 1                    # two programs on two devices at the same moment (real processes), half a minute
+python -B tools/random_days/together.py 25 2 1                    # two programs on two devices at the same moment (real processes), half a minute; words: steps, switch, kill
 python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]  # the user's test steps run on a sandbox copy, marks [~] 🤖 in TESTING.md
 ```
 
@@ -129,6 +129,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   this device first (`bring_here`, `gsm-fetch-xxxxxx.gsm-part` beside the save folder), then renames. Try a change here with the random days, option `drops`.
   Between those renames `State/<device>-halfway-<game>.json` stands; `finish_half_way` (15.9.18, at every start) ends what a power cut stopped, only when every file is still the old or already the new one.
 - `doctor --fix` (`healthcheck.fix`, 15.9.17): one look and one question for each kind, then the command that already did it; a new repair is one more pair in `steps`. It decides nothing about a save itself.
+- Another save folder for an entry (15.9.23): `from_new_place` compares the save there with the last backup here (`source` and `of_fetch` in its record, the folders made anew by a fetch, the versions); not newer work
+  on that one = `NEW_PLACE` in NEEDS YOU, on every way to the NAS. Random days: option `moves`.
 - Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a
   yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.
 - `healthcheck.look_into` lists every NAS folder once for all checks; what waits for the NAS is decided by `sendwaiting` alone (`waiting`, `not_synced`; `here_only` for the menu).

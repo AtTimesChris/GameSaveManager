@@ -1,11 +1,11 @@
-# To do — Game Save Manager 15.9.22
+# To do — Game Save Manager 15.9.23
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.22)
-1. Random days for `launch` handing over to the watcher, an edited entry and a moved folder; `together.py` with linked programs
+## Open, best first (2026-12-23, after 15.9.23)
+1. Random days for `launch` handing over to the watcher
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -72,6 +72,8 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
 336. [~] 🤖 ✅ (15.9.14: options `switch`, `hold`, `steps`, `watch`, `sender`, and three devices with `new,new,new`; four faults found and repaired, `tests/test_linked_copies.py`. Not in it yet: an edited entry, a moved folder, `launch` handing over to the watcher, the daily check) **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
        `sendwaiting` between the other commands, a third device, the edited entry and a moved folder. `tools/random_days/`.
+340. [~] 🤖 ✅ (15.9.23, `from_new_place`, `tests/test_new_place.py`; found by the random days, option `moves`) **An older save from a new save folder is sent over a newer one** (S-M): the program only knew the path, not that the
+       save there is from before the last fetch.
 339. [~] 🤖 ✅ (15.9.19, `keep_and_send` in `cmd_syncall`, `tests/test_kept_is_sent.py`) **A save that Sync all keeps in a conflict is sent in the same run** (S; was: AutoNewest only at the next backup).
 338. [~] 🤖 ✅ (15.9.16, `look_ahead`, `tests/test_look_ahead.py`; 80 games in step with 10 ms for each question: 3.8 to 2.2 seconds) **Backup all asks two questions for each game, one after the other** (S).
 337. [~] 🤖 ✅ (15.9.18, `note_half_way` / `finish_half_way`, `tests/test_half_way.py`) **A fetch or restore that a power cut stops between two files is finished at the next start** (S-M, seen in the random days, options `steps cuts`): all files are on this device first

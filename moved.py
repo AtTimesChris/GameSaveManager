@@ -1197,7 +1197,7 @@ def ask_again(sm, search, before, changed):
 
 def fix(sm, config, search):
     """One question per folder that is gone. Nothing is written before the last answer."""
-    picks, waiting = [], [j for j in search.jobs]
+    picks, waiting, chosen = [], [j for j in search.jobs], set()
 
     while True:
         job = next((j for j in waiting if j["found"]), None)
@@ -1220,6 +1220,9 @@ def fix(sm, config, search):
         if not found:
             print("  Left as it is.")
             continue
+
+        if found["older"]:
+            chosen |= {place["name"] for place in job["places"] if place["kind"] == "save"}
 
         picks += [(place, found["path"]) for place in job["places"]]
         search.learn(job, found["path"])
@@ -1254,6 +1257,11 @@ def fix(sm, config, search):
     fresh = sm.expand_games(sm.load_config(), search.platform)                           # the menu goes on with the new places
     config.clear()
     config.update(fresh)
+
+    for game in config["Games"]:                            # 15.9.23: you said yes to the older save: that is the choice, it is not asked again
+        if game["Name"] in chosen & {place["name"] for place, _ in changed}:
+            sm.keep_this_save(game, config.get("Settings", {}), search.platform, search.known.device)
+
     return 0
 
 

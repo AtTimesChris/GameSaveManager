@@ -6,6 +6,8 @@ cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.arg
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
 switch = "switch" in sys.argv; hold = "hold" in sys.argv; linked = "steps" in sys.argv; watch = "watch" in sys.argv; sender = "sender" in sys.argv     # 2026-12-23
+moves = "moves" in sys.argv
+if moves and (places != 1 or switch or linked): raise SystemExit("moves: one save place, without switch and steps")
 TITLE = "0100000000FA2000"; two = switch or linked          # two = a second folder with the same game on every device
 if two and places != 1 or switch and linked: raise SystemExit("switch and steps: one save place, one of the two")
 import tempfile
@@ -30,6 +32,8 @@ def world(seed):
     base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
     trail = []; anc = {}; next_id = [0]; calm = [False]
     live_dir = lambda d, l: base / f"live{d.name}" / (f"card{l}" if l else "x") / "save"
+    homes, away = {}, {}                                    # moves: where the entry points now, and where the game really is until the entry is changed
+    if moves: homes.update({d.name: live_dir(d, "") for d in devs}); live_dir = lambda d, l: homes[d.name]
     second = lambda d: base / f"live{d.name}" / "second" / "save"
     main_dir = live_dir
     def newer_of(d):                                        # Switch: the save of a device is the newest of its emulators' copies
@@ -87,6 +91,7 @@ def world(seed):
                 p = live_dir(d, l); i = ident(rd(p if p.exists() else p.parent.with_name(p.parent.name + ".out") / "save"))
                 if i: s.add((l, i))
                 if l in out[d.name]: i = ident(rd(p.parent.with_name(p.parent.name + ".out") / "save")); s |= {(l, i)} if i else set()      # a restore made the folder anew, the card still has its own
+            if d.name in away and ident(rd(away[d.name])): s.add(("", ident(rd(away[d.name]))))
             if two:
                 kept_there = d.dir / "Backups" / "Keep in step" / d.sm.safe_name(name)
                 for p in [main_dir(d, ""), second(d)] + (list(kept_there.iterdir()) if kept_there.is_dir() else []):
@@ -164,6 +169,10 @@ def world(seed):
                 q = spot / n; q.parent.mkdir(parents=True, exist_ok=True); q.write_text(t); os.utime(q, (CLOCK.now(),) * 2)
             note(f"{d.name} plays {'first' if spot == main_dir(d, '') else 'second'}: {both(d)}")
             return check(d, "play", L0, played=True)
+        if d.name in away:                                  # the game is played where it is now; the entry still names the old place
+            p = away[d.name]; next_id[0] += 1; i = str(next_id[0]); old = ident(rd(p)); anc[i] = {i} | (set(A(old)) if old else set()); shutil.rmtree(p, ignore_errors=True); CLOCK.offset += 5
+            for n, t in files_of(i).items(): q = p / n; q.parent.mkdir(parents=True, exist_ok=True); q.write_text(t); os.utime(q, (CLOCK.now(),) * 2)
+            note(f"{d.name} plays in the new place: {i}"); return check(d, "play", L0, played=True)
         todo = r.sample(ls, r.randint(1, len(ls))) if exists(d) else ls
         for l in todo:
             next_id[0] += 1; i = str(next_id[0]); old = dict(zip(LABELS, live(d)))[l]
@@ -329,6 +338,15 @@ def world(seed):
             found = sendwaiting.look(d.sm, conf[d.name], d.plat, shim.sleep)
             return sendwaiting.send(d.sm, conf[d.name], d.plat, found, lambda *a: None) if found else "nothing"
         return one(d, "sender", f, cut=cut)
+    def op_move(d):
+        """The game's folder moves; some time later the entry is pointed at the new place."""
+        if d.name in away:
+            homes[d.name] = away.pop(d.name)
+            for g in (conf[d.name]["Games"][0], d.whole): g[KEY[d.plat]] = fwd(homes[d.name])
+            if watch: real["write_text"](d.dir / "Games.json", json.dumps(conf[d.name]))
+            d.w = None; return note(f"{d.name}: the entry points at the new place: {live(d)}")
+        if not exists(d) or str(live(d)[0]).startswith("MIX"): return
+        away[d.name] = base / f"live{d.name}" / f"moved{next_id[0]}-{len(trail)}" / "save"; away[d.name].parent.mkdir(parents=True); homes[d.name].rename(away[d.name]); note(f"{d.name}: the folder moved with {ident(rd(away[d.name]))}")
     def op_undo(d):
         L = live(d)
         def f(): return d.sm.undo_last_restore(game(d), conf[d.name], d.plat, lambda *a: True)
@@ -350,6 +368,7 @@ def world(seed):
         if linked: ops += [(op_pick, 3)]
         if watch: ops += [(op_session, 6), (op_look, 3)]
         if sender: ops += [(op_sender, 4)]
+        if moves: ops += [(op_move, 2)]
         for _ in range(steps):
             d = r.choice(devs); op = r.choices([o for o, _ in ops], [w for _, w in ops])[0]
             d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender)
@@ -370,6 +389,7 @@ def world(seed):
         calm[0] = True
         for d in devs:
             for l in list(out[d.name]): op_card(d)
+            if d.name in away: op_move(d)
         for round_ in range(5):
             for d in devs:
                 CLOCK.offset += 9000; op_syncall(d); op_settle(d); op_pick(d) if linked else None

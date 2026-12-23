@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.9.22
+# Commands — Game Save Manager 15.9.23
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
