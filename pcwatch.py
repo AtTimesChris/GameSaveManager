@@ -557,8 +557,9 @@ class Watcher:
                 for name in entries:                        # 'launch' of a recomp's own entry looks after the Switch entry too
                     self.covers.setdefault(sm.safe_name(name), set()).update(members | {name})
 
-                if game:
-                    self.paths[game] = self.paths[game] + [c["path"] for c in group["copies"]]
+                # 15.9.25: also without a Switch title. A save made in the linked program was brought in step, and then "no save changed": no backup
+                for name in {game} if game else entries:
+                    self.paths[name] = self.paths[name] + [c["path"] for c in group["copies"] if c["path"] not in self.paths[name]]
 
         seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.1
         folders = {n: own_folders(n, self.paths[n][0], holds) for n in self.games if n not in seen}

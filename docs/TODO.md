@@ -1,11 +1,10 @@
-# To do — Game Save Manager 15.9.24
+# To do — Game Save Manager 15.9.25
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.24)
-1. Random days for `launch` handing over to the watcher
+## Open, best first (2026-12-23, after 15.9.25)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -72,6 +71,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
 336. [~] 🤖 ✅ (15.9.14: options `switch`, `hold`, `steps`, `watch`, `sender`, and three devices with `new,new,new`; four faults found and repaired, `tests/test_linked_copies.py`. Not in it yet: an edited entry, a moved folder, `launch` handing over to the watcher, the daily check) **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
        `sendwaiting` between the other commands, a third device, the edited entry and a moved folder. `tools/random_days/`.
+342. [~] 🤖 ✅ (15.9.25, `Watcher.load`, `tests/test_linked_watch.py`; found by the random days, options `watch launches steps`) **The watcher makes no backup of a save from a linked program without a Switch title** (S).
 341. [~] 🤖 ✅ (15.9.24, `sharing_turn`, `_as_read`, `tests/test_share_moment.py`) **Two devices, or two programs of one, share Games.json at the same moment: an entry is lost on both** (S): between the look at the NAS copy and
        the writing another change was replaced; the merge then took the missing entry for a removed one. Also needs the new version on the Deck: an older one does not know the lock.
 340. [~] 🤖 ✅ (15.9.23, `from_new_place`, `tests/test_new_place.py`; found by the random days, option `moves`) **An older save from a new save folder is sent over a newer one** (S-M): the program only knew the path, not that the

@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.25
+  FIX     The watcher and games that are linked in two programs (an emulator and a recomp, without a Switch title): you played in the recomp, the save
+          was brought into the emulator's folder, but no backup was made ("no save changed") until the next Backup all or Sync all. Now it is
+          backed up when the recomp closes, as every other game.
+
 15.9.24
   FIX     The PC and the Deck sharing their settings at the same moment: a game or setting that you had just added or changed on one device could
           disappear from Games.json on both. The same when Games.json was changed on this device while it was being shared. Now one at a time

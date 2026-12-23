@@ -429,6 +429,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zf.1** Only when you move a game anyway: move it, change its save folder in Edit, then Sync all → *When the save went along, nothing is asked. When the NAS got a newer save meanwhile, the game is in NEEDS YOU with both saves.* %%t 13zf.1%%
 
+### 13zg. 15.9.25: a recomp that is linked, without launch
+
+- [ ] **13zg.1** Play a linked recomp (not a Switch title) without the launch option, save, close it; look at `python savemanager.py pcwatch --status` a minute later → *"...: <game> in step, backed up", not "no save changed".* %%t 13zg.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

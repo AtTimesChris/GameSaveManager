@@ -17,10 +17,14 @@ PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
 sys.path.insert(0, str(next((d for d in devs if not d.old), devs[0]).dir))
 if watch: import pcwatch
+launches = "launches" in sys.argv
+if launches and not watch: raise SystemExit("launches goes with watch")
+import threading
 if sender or watch: import sendwaiting; sendwaiting.time = shim
 if linked: import instep; instep.datetime = FD
 for d in devs:                                              # the made-up program list: also for "keep in step waits, this is open"
-    d.names, d.w = set(), None
+    d.names, d.w, d.pids = set(), None, set()
+    d.sm.notify = d.sm.open_progress = lambda *a, **k: None
     d.sm.process_running_any = lambda names, d=d: bool({str(n).lower().removesuffix(".exe") for n in names} & d.names)
 LABELS = [""] if places == 1 else ["Save", "State"][:places]
 bad = collections.OrderedDict(); tally = collections.Counter()
@@ -204,6 +208,7 @@ def world(seed):
             d.sm.TURNS.clear()
         note(f"{d.name} {op}{' OFFLINE' if d.offline else ''}{' CUT at ' + str(CUT['where'])[:200].replace(str(base), '') if was_cut else ''}{' NAS GONE at ' + DROP['where'].replace(str(base), '')[:200] if dropped else ''} -> {result}   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)}  base {(d.sm.get_base(d.name, name) or '-')[:6]} nas record {(d.sm.read_meta(nas_game()).get('digest') or '-')[:6]}")
         if two: trail[-1] += f"   both {both(d)}" + (f" waits {list(instep.waiting(d.sm, d.name))}" if linked else "")
+        if was_cut: d.sm.BACKUP_LOCK = threading.Lock(); d.pids.clear()
         if was_cut: d.w = None; d.names.clear()             # the watcher starts again with the device
         if two and authorised: given_up[d.name] |= {i for i in two0[d.name] if i}
         if two and not authorised:
@@ -310,8 +315,9 @@ def world(seed):
                 if words[0] == "instep": d.sm.step_now(conf[d.name]["Settings"], d.plat, "watcher"); return 0
                 if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[1], skip=[], platform=None, force_nas=False, dry_run=False), conf[d.name], d.plat)
                 if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)
+                if words[0] == "launchwatch": return d.sm.handed_to_watcher(int(words[1]), conf[d.name], d.plat)
                 raise RuntimeError(words)
-            d.w = pcwatch.Watcher(d.sm, d.plat, running=lambda: (set(d.names), {}), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
+            d.w = pcwatch.Watcher(d.sm, d.plat, running=lambda: (set(d.names), set(d.pids)), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
         return d.w
     def looks(d, times, pause):
         def f():
@@ -329,6 +335,27 @@ def world(seed):
         if r.random() < .3: one(d, "watcher (still open)", looks(d, 4, 120), cut=cut); cut = None
         d.names.clear(); CLOCK.offset += 5
         return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
+    def op_launched(d, cut=None):
+        """Played through 'launch': it leaves the rest to the watcher (LaunchHandsOver), or Steam ends it together with the game."""
+        N = nas_now(); next_id[0] += 1; pid = 900000 + next_id[0]; lock = d.sm.launch_lock_path(d.name, name); handed = r.random() < .5
+        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        k = 0 if not two else r.randrange(2); real["write_text"](lock, str(pid)); d.pids.add(pid); d.names.add(("fzgame", "fzport")[k] if linked else "fzgame"); began = FD.now()
+        one(d, "launch, the watcher sees it", looks(d, 2, 6)); CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None); N = nas_now()
+        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        d.names.clear(); CLOCK.offset += 5
+        if handed:
+            real["write_text"](lock.with_suffix(".note"), json.dumps({"lock": lock.name, "pid": pid, "game": name, "device": d.name, "force_nas": False, "started": began.isoformat(timespec="seconds"),
+                                                                      "closed": FD.now().isoformat(timespec="seconds"), "at": CLOCK.now(), "version": "x", "left": []}))
+            if r.random() < .8: one(d, "watcher (launch waits)", looks(d, 1, 3))
+        d.pids.clear(); played = ident(rd(away[d.name])) if d.name in away else both(d)[k] if two else live(d)[0]
+        waits = (lambda: name in instep.waiting(d.sm, d.name)) if linked else lambda: False
+        x = one(d, f"watcher ({'handed over' if handed else 'launch was ended by Steam'})", looks(d, 14, 12), cut=cut)
+        if cut is None and not DROP["where"] and d.name not in away and not waits():
+            here = split_ids(local_game(d) / "Current")[0]; kept_there = [ident(rd(v)) for v in (local_game(d) / "Versions").iterdir()] if (local_game(d) / "Versions").is_dir() else []
+            there = nas_now(); left = [p.name for p in lock.parent.glob("*-launch-*")]
+            if played not in [here, *kept_there, *(there[0] if there else ()), *([ident(rd(v)) for v in (nas_game() / "Versions").iterdir()] if (nas_game() / "Versions").is_dir() else [])]: fault("PLAYED AND NOT BACKED UP", f"{d.name} {played}: here {here} {kept_there} nas {there}")
+            if left: fault("A LAUNCH IS LEFT BEHIND", f"{d.name} {left}")
+        DROP["where"] = ""; return x
     def op_look(d, cut=None):
         N = nas_now()                                       # known, as in op_backup: a first backup here, newer by date
         if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
@@ -368,11 +395,12 @@ def world(seed):
         if linked: ops += [(op_pick, 3)]
         if watch: ops += [(op_session, 6), (op_look, 3)]
         if sender: ops += [(op_sender, 4)]
+        if launches: ops += [(op_launched, 6)]
         if moves: ops += [(op_move, 2)]
         for _ in range(steps):
             d = r.choice(devs); op = r.choices([o for o, _ in ops], [w for _, w in ops])[0]
-            d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender)
-            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender) else None
+            d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender, op_launched)
+            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender, op_launched) else None
             if op == "launchpick": op_launch(d, pick=r.choice((0, 1)))
             elif cut is not None: op(d, cut=cut)
             else: op(d)
@@ -413,7 +441,7 @@ def world(seed):
     real["rmtree"](base, ignore_errors=True)
     for d in devs:
         real["rmtree"](d.dir / "Backups", ignore_errors=True)
-        for f in (d.dir / "State").glob("*.json"): 
+        for f in [p for w in ("*.json", "*.lock", "*.note", "*.taken") for p in (d.dir / "State").glob(w)]: 
             try: f.unlink()
             except OSError: pass
     return ok
