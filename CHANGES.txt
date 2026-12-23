@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.14
+  FIX     Games that are kept the same in two programs (an emulator and a recomp): you restored an older version, and when the other program
+          held a newer save, that one took its place again at once. Now the version you restore goes to both; what the other program had is
+          kept in Backups\Keep in step. When one of the two is open, you are asked later.
+  FIX     The same games: after a fetch from the NAS, newer work from the other program was never sent to the NAS, and nothing said so. Now
+          Sync all sends it.
+  FIX     Switch emulators: after "keep this device's save" the save was sent, but the other emulator on this device kept its old one until
+          the next backup. Now Sync all gives it to both.
+  FIX     After a power cut in the middle of a copy, an old Switch save could count as the newest one.
+
 15.9.13
   FIX     The daily check of the backups called two right ones damaged (old memory cards of an earlier folder layout lie beside them) and one
           old backup that no game uses any more. It also remembers each game at once, so a check that is stopped goes on where it was.

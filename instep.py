@@ -195,8 +195,8 @@ def open_programs(sm, group):
     return [c["name"] for c in group["copies"] if c["process"] and sm.process_running_any(c["process"])]
 
 
-def step_group(sm, group, state, forced=None, preview=False):
-    """One game. Returns (what happened, name of the copy that won, why)."""
+def step_group(sm, group, state, forced=None, preview=False, restored=None):
+    """One game. Returns (what happened, name of the copy that won, why). restored (15.9.14): the copy that you just restored by hand."""
     seen = {c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}
     entry = state.setdefault("groups", {}).setdefault(group["name"], {})
     waiting = state.setdefault("waiting", {})
@@ -204,6 +204,9 @@ def step_group(sm, group, state, forced=None, preview=False):
 
     if forced and seen.get(forced, {}).get("digest"):
         what, name, why = "copy", forced, "you chose it"
+
+    if restored and what in ("copy", "ask") and seen[restored]["digest"]:       # 15.9.14: a newer save of a linked program took its place again
+        what, name, why = "copy", restored, "you restored it"
 
     if what == "nothing" or preview:
         return what, name, why
@@ -218,6 +221,9 @@ def step_group(sm, group, state, forced=None, preview=False):
         busy = open_programs(sm, group)
 
         if busy:
+            if restored:                                    # they differ now by your own choice: you are asked later, no copy wins by itself
+                entry.pop("digest", None)
+
             return "open", name, ", ".join(busy)
 
         winner = next(c for c in group["copies"] if c["name"] == name)
@@ -241,8 +247,19 @@ def step_group(sm, group, state, forced=None, preview=False):
     return what, name, why
 
 
-def step_all(sm, settings, platform, when="", preview=False):
-    """All groups. Returns [(group, what, winner, why)]; only a real change or a problem is logged."""
+def restored_copy(sm, group, folders):
+    """15.9.14: the name of the copy that lies in one of these save folders (or holds it); None when there is none, or more than one."""
+    for folder in folders:
+        here = [c["name"] for c in group["copies"] if c["path"] == folder or folder in c["path"].parents or c["path"] in folder.parents]
+
+        if here:
+            return here[0] if len(here) == 1 else None
+
+    return None
+
+
+def step_all(sm, settings, platform, when="", preview=False, restored=()):
+    """All groups. Returns [(group, what, winner, why)]; only a real change or a problem is logged. restored: folders you just restored by hand."""
     device = sm.get_device_name(settings, platform)
     state, before, results = load_state(sm, device), None, []
     before = json.dumps(state, sort_keys=True)
@@ -250,7 +267,7 @@ def step_all(sm, settings, platform, when="", preview=False):
 
     for group in here:
         try:
-            what, name, why = step_group(sm, group, state, preview=preview)
+            what, name, why = step_group(sm, group, state, preview=preview, restored=restored_copy(sm, group, restored))
         except OSError as error:
             what, name, why = "failed", None, str(error)
 

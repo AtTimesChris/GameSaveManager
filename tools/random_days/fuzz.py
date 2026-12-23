@@ -5,11 +5,21 @@ vers = sys.argv[1].split(","); first, count, places = int(sys.argv[2]), int(sys.
 cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.argv; verbose = "-v" in sys.argv; restores = "norestore" not in sys.argv; offline = "nooff" not in sys.argv
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
+switch = "switch" in sys.argv; hold = "hold" in sys.argv; linked = "steps" in sys.argv; watch = "watch" in sys.argv; sender = "sender" in sys.argv     # 2026-12-23
+TITLE = "0100000000FA2000"; two = switch or linked          # two = a second folder with the same game on every device
+if two and places != 1 or switch and linked: raise SystemExit("switch and steps: one save place, one of the two")
 import tempfile
 if drops: dropping()
 root = Path(tempfile.mkdtemp(prefix="fz-", dir=str(S)))
 PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
+sys.path.insert(0, str(next((d for d in devs if not d.old), devs[0]).dir))
+if watch: import pcwatch
+if sender or watch: import sendwaiting; sendwaiting.time = shim
+if linked: import instep; instep.datetime = FD
+for d in devs:                                              # the made-up program list: also for "keep in step waits, this is open"
+    d.names, d.w = set(), None
+    d.sm.process_running_any = lambda names, d=d: bool({str(n).lower().removesuffix(".exe") for n in names} & d.names)
 LABELS = [""] if places == 1 else ["Save", "State"][:places]
 bad = collections.OrderedDict(); tally = collections.Counter()
 
@@ -20,16 +30,31 @@ def world(seed):
     base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
     trail = []; anc = {}; next_id = [0]; calm = [False]
     live_dir = lambda d, l: base / f"live{d.name}" / (f"card{l}" if l else "x") / "save"
+    second = lambda d: base / f"live{d.name}" / "second" / "save"
+    main_dir = live_dir
+    def newer_of(d):                                        # Switch: the save of a device is the newest of its emulators' copies
+        age = lambda p: max((q.stat().st_mtime for q in p.rglob("*") if q.is_file() and not q.name.endswith(".gsm-part")), default=-1) if p.exists() else -1
+        return second(d) if age(second(d)) > age(main_dir(d, "")) else main_dir(d, "")
+    if switch: live_dir = lambda d, l: newer_of(d)
     entry = {"Name": name}
+    if watch: entry["Process"] = ["fzgame"]
     if policy: entry["ConflictPolicy"] = policy
     if vc: entry["VersionCount"] = vc
     if places == 1: entry.update({KEY[d.plat]: fwd(live_dir(d, "")) for d in devs})
     else: entry["Locations"] = [dict({"Type": l}, **{KEY[d.plat]: fwd(live_dir(d, l)) for d in devs}) for l in LABELS]
     conf = {}
+    if switch: entry.update({KEY[d.plat]: fwd(main_dir(d, "")) for d in devs}); entry["SwitchTitleID"] = TITLE
     for d in devs:
         (base / f"local{d.name}").mkdir()
         st = {"SharedConfig": False, "DeviceName": d.name, "DeviceNames": {d.plat: d.name}, "KeepInStep": False, "BackupRoots": {d.plat: fwd(nas)}, "FallbackRoots": {d.plat: fwd(base / f"local{d.name}")}}
         conf[d.name] = {"Settings": st, "Games": [dict(entry)]}
+        if switch: conf[d.name]["Games"][0]["SwitchCopies"] = [{"path": fwd(second(d)), "emulator": "Second"}]
+        if hold: st["SwitchUnifyHold"] = [TITLE]
+        if linked:
+            second(d).parent.mkdir(parents=True); main_dir(d, "").parent.mkdir(parents=True); st["KeepInStep"] = True; key = "Path" + ("" if d.plat == "Windows" else d.plat)
+            st["StepGroups"] = [{"Name": name, "Copies": [{"Name": "First", key: fwd(main_dir(d, "")), "Process": ["fzgame"]}, {"Name": "Second", key: fwd(second(d)), "Process": ["fzport"]}]}]
+        d.whole = dict(conf[d.name]["Games"][0]); d.w = None; d.names.clear()
+        if watch: real["write_text"](d.dir / "Games.json", json.dumps(conf[d.name]))
         real_reach = d.sm.__dict__.setdefault("_real_reach", d.sm.reachable)
         def reach(p, timeout=None, d=d):
             p = Path(p)
@@ -43,7 +68,7 @@ def world(seed):
     local_game = lambda d: devs[0].sm.game_dir(base / f"local{d.name}", name)
     split_ids = lambda folder: tuple(ident({k[len(l) + 1:] if l else k: v for k, v in rd(folder).items() if not l or k.startswith(l + "/")}) for l in LABELS)
     def live(d): return tuple(ident(rd(live_dir(d, l))) for l in LABELS)
-    out = {d.name: set() for d in devs}
+    out = {d.name: set() for d in devs}; given_up = {d.name: set() for d in devs}      # what a restore by hand replaced on that device
     def nas_now():
         g = nas_game(); 
         if not (g / "Current").is_dir(): return None
@@ -61,6 +86,10 @@ def world(seed):
             for l in LABELS:
                 p = live_dir(d, l); i = ident(rd(p if p.exists() else p.parent.with_name(p.parent.name + ".out") / "save"))
                 if i: s.add((l, i))
+            if two:
+                kept_there = d.dir / "Backups" / "Keep in step" / d.sm.safe_name(name)
+                for p in [main_dir(d, ""), second(d)] + (list(kept_there.iterdir()) if kept_there.is_dir() else []):
+                    if ident(rd(p)): s.add(("", ident(rd(p))))
         for g in [nas_game()] + [local_game(d) for d in devs]:
             for f in [g / "Current"] + ([v for v in (g / "Versions").iterdir() if v.is_dir() and not v.name.endswith(".partial")] if (g / "Versions").is_dir() else []):
                 if f.is_dir():
@@ -74,7 +103,12 @@ def world(seed):
         raise Fault(kind, text)
     kept = set(); nas_valid = [None]
     def desc(new, old):              # may `new` take the place of `old` without a question?
-        return old is None or new == old or old in A(new)
+        if old is None or new == old or old in A(new): return True
+        if not two: return False
+        seen, todo = set(), [new]                           # a choice made after a save was played counts for what came from it too
+        while todo:
+            for i in A(todo.pop()) - seen: seen.add(i); todo.append(i)
+        return old in seen
     def check(d, op, L0, authorised=False, played=False, cut=False):
         nonlocal kept
         # 1 live saves
@@ -113,11 +147,22 @@ def world(seed):
         o = io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(o): return f(*a, **k)
     def game(d): return conf[d.name]["Games"][0]
+    spots = lambda d: [main_dir(d, ""), second(d)]
+    both = lambda d: tuple(ident(rd(p)) for p in spots(d))
     def exists(d): return any(i is not None for i in live(d))
-    def play(d):
+    def play(d, spot=None):
         L0 = {e.name: live(e) for e in devs}
         ls = [l for l in LABELS if l not in out[d.name]]
         if not ls: return
+        if two:                                             # one of the two programs; it goes on from its own copy
+            spot = r.choice(spots(d)) if spot is None else spot
+            next_id[0] += 1; i = str(next_id[0]); old = ident(rd(spot)); anc[i] = {i} | (set(A(old)) if old else set())
+            if switch and live(d)[0]: anc[i] |= A(live(d)[0])          # by design: the newest copy of the emulators is the save of this device
+            shutil.rmtree(spot, ignore_errors=True); CLOCK.offset += 5
+            for n, t in files_of(i).items():
+                q = spot / n; q.parent.mkdir(parents=True, exist_ok=True); q.write_text(t); os.utime(q, (CLOCK.now(),) * 2)
+            note(f"{d.name} plays {'first' if spot == main_dir(d, '') else 'second'}: {both(d)}")
+            return check(d, "play", L0, played=True)
         todo = r.sample(ls, r.randint(1, len(ls))) if exists(d) else ls
         for l in todo:
             next_id[0] += 1; i = str(next_id[0]); old = dict(zip(LABELS, live(d)))[l]
@@ -129,10 +174,11 @@ def world(seed):
         note(f"{d.name} plays {todo}: {live(d)}")
         check(d, "play", L0, played=True)
     def one(d, op, f, authorised=False, cut=None):
-        L0 = {e.name: live(e) for e in devs}
+        L0 = {e.name: live(e) for e in devs}; two0 = {e.name: both(e) for e in devs} if two else {}
+        if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]      # every command reads Games.json again
         CUT.update(left=cut, dead=False, count=0, where="")
         was_cut = False; result = None
-        if drops and not calm[0] and r.random() < .35 and op in ("after game", "backup", "sync", "syncall", "launch"): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
+        if drops and not calm[0] and r.random() < .35 and op in ("after game", "backup", "sync", "syncall", "launch", "watcher", "sender"): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
         try: result = quietly(f)
         except PowerCut: was_cut = True
         except OSError as problem:                          # the command stops with a message; what counts is what it leaves behind
@@ -144,6 +190,16 @@ def world(seed):
             for t in list(d.sm.TURNS.values()): t[1].close()
             d.sm.TURNS.clear()
         note(f"{d.name} {op}{' OFFLINE' if d.offline else ''}{' CUT at ' + str(CUT['where'])[:200].replace(str(base), '') if was_cut else ''}{' NAS GONE at ' + DROP['where'].replace(str(base), '')[:200] if dropped else ''} -> {result}   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)}  base {(d.sm.get_base(d.name, name) or '-')[:6]} nas record {(d.sm.read_meta(nas_game()).get('digest') or '-')[:6]}")
+        if two: trail[-1] += f"   both {both(d)}" + (f" waits {list(instep.waiting(d.sm, d.name))}" if linked else "")
+        if was_cut: d.w = None; d.names.clear()             # the watcher starts again with the device
+        if two and authorised: given_up[d.name] |= {i for i in two0[d.name] if i}
+        if two and not authorised:
+            for e in devs:
+                for n, a, b in zip(("first", "second"), two0[e.name], both(e)):
+                    if a != b and e is not d: fault("OTHER DEVICE'S LIVE CHANGED", e.name)
+                    if a and not b and not was_cut: fault("SECOND REMOVED", f"{e.name} {n}: {a}")
+                    if a != b and str(b).startswith("MIX") and not was_cut: fault("SECOND MIXED", f"{e.name} {n}: {a} -> {b}")
+                    if a and b and a != b and not str(a).startswith("MIX") and not str(b).startswith("MIX") and not desc(b, a) and a not in given_up[e.name]: fault("SECOND REPLACED UNASKED", f"{e.name} {n}: {a} -> {b} (anc {sorted(A(b), key=str)})")
         check(d, op, L0, authorised, cut=was_cut)
         CLOCK.offset += r.choice((3, 60, 600, 4000, 9000)) if not was_cut else r.choice((60, 600, 9000, 30000))
         return result
@@ -152,7 +208,10 @@ def world(seed):
         for l, w, *ls in zip(LABELS, winner, *losers):
             for x in ls:
                 if x and w and x != w: A(w).update(A(x))
-    def op_exit(d, cut=None): return one(d, "after game", lambda: d.sm.post_game_backup(game(d), conf[d.name]["Settings"], d.plat, d.name), cut=cut)
+    def after_game(d):                                      # as savemanager.after_launch
+        if linked: d.sm.step_now(conf[d.name]["Settings"], d.plat, "after the game")
+        return d.sm.post_game_backup(d.sm.newest_switch_copy(game(d), d.plat) if switch else game(d), conf[d.name]["Settings"], d.plat, d.name)
+    def op_exit(d, cut=None): return one(d, "after game", lambda: after_game(d), cut=cut)
     def op_backup(d, cut=None):
         N = nas_now()
         if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])      # known: no history here
@@ -172,7 +231,11 @@ def world(seed):
                 if pick < 2: supersede(d, n if pick == 0 else l, [l if pick == 0 else n])
                 return pick
             sm.prompt_choice = choose
-            try: return sm.pre_launch_check(g, st, d.plat, d.name)
+            try:
+                x = sm.pre_launch_check(g, st, d.plat, d.name)
+                if linked: sm.step_now(st, d.plat, "before the game")
+                if switch: sm.keep_copies_in_step(sm.newest_switch_copy(g, d.plat), st, d.plat, d.name)
+                return x
             finally: sm.prompt_choice = lambda *a: None
         if d.offline: return
         L, N = live(d), nas_now()
@@ -187,6 +250,7 @@ def world(seed):
     def op_settle(d):
         pick = r.choice(("mine", "nas")); asked = []
         if name not in d.sm.waiting_conflicts(d.name): return
+        if two and pick == "nas" and d.sm.waits_for_choice(d.sm.waiting_conflicts(d.name)[name].get("why", "")): given_up[d.name] |= {i for i in both(d) if i}      # goes through restore
         def f():
             def choose(g, det):
                 asked.append(1); l, n = live(d), split_ids(nas_game() / "Current"); supersede(d, n if pick == "nas" else l, [l if pick == "nas" else n]); return pick
@@ -216,6 +280,49 @@ def world(seed):
             finally: sm.ask = lambda *a: ""
         L0 = L
         return one(d, f"RESTORE (others too: {yes})", f, authorised=True)
+    # ---- linked copies, the watcher, the sender
+    def op_pick(d):
+        if name not in instep.waiting(d.sm, d.name): return
+        now = dict(zip(("First", "Second"), both(d))); can = [n for n, i in now.items() if i and not str(i).startswith("MIX")]
+        if not can: return
+        n = r.choice(can)
+        for x in now.values():
+            if x and x != now[n]: A(now[n]).update(A(x))
+        return one(d, f"chooses {n}", lambda: instep.choose(d.sm, conf[d.name]["Settings"], d.plat, name, n))
+    def watcher(d):
+        if d.w is None:
+            def command(*words):
+                if words[0] == "verify": return 0
+                if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]
+                if words[0] == "instep": d.sm.step_now(conf[d.name]["Settings"], d.plat, "watcher"); return 0
+                if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[1], skip=[], platform=None, force_nas=False, dry_run=False), conf[d.name], d.plat)
+                if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)
+                raise RuntimeError(words)
+            d.w = pcwatch.Watcher(d.sm, d.plat, running=lambda: (set(d.names), {}), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
+        return d.w
+    def looks(d, times, pause):
+        def f():
+            for _ in range(times): watcher(d).look(); CLOCK.offset += pause
+            return d.w.last[12:]
+        return f
+    def op_session(d, cut=None):
+        N = nas_now()
+        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame")
+        one(d, "watcher (open)", looks(d, 2, 6))
+        CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None)
+        if r.random() < .3: one(d, "watcher (still open)", looks(d, 4, 120), cut=cut); cut = None
+        d.names.clear(); CLOCK.offset += 5
+        return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
+    def op_look(d, cut=None):
+        N = nas_now()                                       # known, as in op_backup: a first backup here, newer by date
+        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        return one(d, "watcher", looks(d, 3, 61), cut=cut)
+    def op_sender(d, cut=None):
+        def f():
+            found = sendwaiting.look(d.sm, conf[d.name], d.plat, shim.sleep)
+            return sendwaiting.send(d.sm, conf[d.name], d.plat, found, lambda *a: None) if found else "nothing"
+        return one(d, "sender", f, cut=cut)
     def op_undo(d):
         L = live(d)
         def f(): return d.sm.undo_last_restore(game(d), conf[d.name], d.plat, lambda *a: True)
@@ -234,10 +341,13 @@ def world(seed):
         if choices: ops += [(op_settle, 3), ("launchpick", 2)]
         if restores: ops += [(op_restore, 1), (op_undo, .5)]
         if outs: ops += [(op_card, 1.5)]
+        if linked: ops += [(op_pick, 3)]
+        if watch: ops += [(op_session, 6), (op_look, 3)]
+        if sender: ops += [(op_sender, 4)]
         for _ in range(steps):
             d = r.choice(devs); op = r.choices([o for o, _ in ops], [w for _, w in ops])[0]
-            d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo)
-            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup) else None
+            d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender)
+            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender) else None
             if op == "launchpick": op_launch(d, pick=r.choice((0, 1)))
             elif cut is not None: op(d, cut=cut)
             else: op(d)
@@ -256,12 +366,15 @@ def world(seed):
             for l in list(out[d.name]): op_card(d)
         for round_ in range(5):
             for d in devs:
-                CLOCK.offset += 9000; op_syncall(d); op_settle(d)
+                CLOCK.offset += 9000; op_syncall(d); op_settle(d); op_pick(d) if linked else None
         for d in devs: CLOCK.offset += 9000; op_syncall(d); op_syncall(d)
         ends = {live(d) for d in devs if exists(d)} | {nas_now()[0] if nas_now() else None}
         ends |= {live(d) for d in devs}
         if len(ends) != 1 or any(d.sm.waiting_conflicts(d.name) and name in d.sm.waiting_conflicts(d.name) for d in devs):
             fault("NO AGREEMENT AT THE END", f"{[live(d) for d in devs]} nas {nas_now()} waits {[d.sm.load_conflicts(d.name).get(name) for d in devs]}")
+        if two and not hold:
+            for d in devs:
+                if len(set(both(d))) != 1: fault("THE TWO DIFFER AT THE END", f"{d.name} {both(d)}")
         i = nas_now()
         ok = True
     except Fault as f:
@@ -273,6 +386,7 @@ def world(seed):
     CUT.update(left=None, dead=False)
     real["rmtree"](base, ignore_errors=True)
     for d in devs:
+        real["rmtree"](d.dir / "Backups", ignore_errors=True)
         for f in (d.dir / "State").glob("*.json"): 
             try: f.unlink()
             except OSError: pass

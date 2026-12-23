@@ -399,6 +399,11 @@ Each step: what to do → *what you should see*.
 - [ ] **13x.2** There 6, type a program name, then `n`; the same again with `y` → *Old and new next to each other; after `n` "Nothing was changed", after `y` "Written", and the line shows the new name.* %%t 13x.2%%
 - [ ] **13x.3** Gaming mode, a game, EDIT, press B at each question → *Nothing is changed.* %%t 13x.3%%
 
+### 13z. 15.9.14: restore a game that is linked in two programs
+
+Each step: what to do → *what you should see*. Take a linked game (an emulator and its recomp) that you do not mind; both closed.
+- [ ] **13z.1** Game menu, Restore, an older version, YES; then open the game in the OTHER program → *The older save is there too. Your save from before comes back with Undo (game menu 9), what the other program had is in `Backups\Keep in step`.* %%t 13z.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

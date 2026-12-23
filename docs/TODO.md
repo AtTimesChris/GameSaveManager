@@ -1,11 +1,11 @@
-# To do — Game Save Manager 15.9.13
+# To do — Game Save Manager 15.9.14
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.13)
-0. **336** random days for emulators in step, the watcher and a third device · **335** files of an older layout
+## Open, best first (2026-12-23, after 15.9.14)
+0. **335** files of an older layout
 1. Backup all asks two questions for each game, one after the other · with AutoNewest a kept save is sent only at the next backup
 2. **59** note the emulator's version with each backup
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
@@ -71,7 +71,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        backup sends it or calls it "older than the shared copy".
 334. [~] 🤖 ✅ (15.9.13) **The daily check notes each game at once** (S): `verify_some` writes `State/<device>-checked.json` only at its end, so a run that is stopped (a very large backup, the PC switched
        off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
-336. [ ] **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
+336. [~] 🤖 ✅ (15.9.14: options `switch`, `hold`, `steps`, `watch`, `sender`, and three devices with `new,new,new`; four faults found and repaired, `tests/test_linked_copies.py`. Not in it yet: an edited entry, a moved folder, `launch` handing over to the watcher, the daily check) **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
        `sendwaiting` between the other commands, a third device, the edited entry and a moved folder. `tools/random_days/`.
 335. [ ] **A copy with files of an older layout is called "cut off"** (S): `nas_copy_complete` counts files that lie beside the folders of a game with several save places (zEmu_PS1 -
        Duckstation_Full: 11 old cards, zEmu_PS2 - PCSX2_Full: 2), so another device would refuse such a copy. Both are used on the PC only today.

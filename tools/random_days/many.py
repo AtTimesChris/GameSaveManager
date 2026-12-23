@@ -5,6 +5,8 @@ without a question. Nothing real is used: every device, save and NAS is a folder
     python -B tools/random_days/many.py <processes> <worlds> <first number> <versions> <save places 1|2> [options]
     e.g.  many.py 16 160 1 new,new 1 direct          two devices with this version, also with the plain backup command
           many.py 16 160 1 new,fd592a4 1 cuts        one device with an older version (a commit), with power cuts
+options since 15.9.14: switch (two emulators kept in step), hold (with switch: kept apart), steps (StepGroups: two linked programs), watch (the watcher sees games
+open and close and looks at the NAS), sender (the Deck's timer). switch and steps: one save place, not together. Three devices: new,new,new.
 options: direct cuts drops outs vc=2 policy=AutoNewest steps=25 norestore nochoice nooff. One world again, step by step:  the same with 1 1 <number> ... -v
 About 6 seconds of work for one world, so 160 worlds with 16 processes take a minute. A fault with "outs" may be the made-up card itself: look first.
 """

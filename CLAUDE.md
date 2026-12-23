@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.13
+# CLAUDE.md — Game Save Manager 15.9.14
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -18,7 +18,7 @@ python -B -I tools/release.py --overlay Testing/<version>        # suite + packa
 python -B -I tools/build_package.py --overlay Testing/<version>  # only build the upgrade zip
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
 python -B -I tools/check_testing.py                             # which of the user's screen tests the logs prove (skill /check-testing)
-python -B tools/random_days/many.py 10 120 1 new,new 1 direct    # random days on made-up devices, about a minute (options at its top)
+python -B tools/random_days/many.py 10 120 1 new,new 1 direct    # random days on made-up devices, about a minute (options at its top: also steps, switch, watch, sender)
 python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]  # the user's test steps run on a sandbox copy, marks [~] 🤖 in TESTING.md
 ```
 
@@ -84,6 +84,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   NAS file dates are upload times: judge age by `newest_save_time` in meta.json.
 - Keep in step (`instep.py`): `Settings.StepGroups` links folders of one game on this device; the base fingerprint in
   `State/<device>-instep.json` decides which copy changed, never the date; unsure = NEEDS YOU. Only through `step_now`.
+  A save restored by hand wins there (`apply_restore(by_hand=True)`, 15.9.14); newer work that a linked program brings in after a fetch is this device's own, never `part_of`.
 - PC watcher (`pcwatch.py`): started with Windows (Startup shortcut, `pythonw`, `--auto`; setting `PcWatch`, which a 15.1.x shortcut
   counts as on while it is never written), one per folder (a Windows mutex), an icon by the clock with a menu to stop it. It never asks; it runs `instep --yes` / `backup <game>` / `sync` (15.7.0: backups only on this PC, each once) as a separate program, leaves a game owned
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.

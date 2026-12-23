@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.13"
+__version__ = "15.9.14"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3168,7 +3168,7 @@ def put_in_place(copy, target):
 
 @in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
-                  restore_files, dest_files, changes, remove_extra):
+                  restore_files, dest_files, changes, remove_extra, by_hand=False):
     """
     Takes a "Pre-restore" safety snapshot of the current save, then copies the
     restore point over it. Returns the number of files copied, or None if it
@@ -3292,7 +3292,14 @@ def apply_restore(game, settings, platform, device_name, save_set,
         except Exception:
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
-    step_now(settings, platform, "after a fetch or restore")          # 15.0.0
+    placed = folder_digest(save_set.files([], [])) if step_groups_of(settings, platform, game) else None
+    own = [Path(base) for _, base in save_set.locations] + [Path(str(c["path"])) for c in game.get("SwitchCopies") or []] if by_hand else []
+    stepped = step_now(settings, platform, "after a fetch or restore", restored=own)          # 15.0.0
+
+    # 15.9.14: a linked program had newer work and that is the save here now: to be sent, not "a part of the shared copy" (it never went up)
+    if placed and any(what == "copy" for _, what, _, _ in stepped) and folder_digest(save_set.files([], [])) != placed:
+        newer = True
+
     renew_local_backup(game, settings, platform, device_name, shared_meta, newer)      # 15.8.1
     return copied
 
@@ -3431,7 +3438,7 @@ def undo_last_restore(game, config, platform, confirm=None):
         print("Nothing changed.")
         return 1
 
-    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True)
+    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
 
     if copied is None:
         return 1
@@ -3557,7 +3564,7 @@ def cmd_restore(args, config, platform):
         return 1
 
     copied = apply_restore(game, settings, platform, device_name, save_set,
-                           restore_files, dest_files, changes, remove_extra)
+                           restore_files, dest_files, changes, remove_extra, by_hand=True)
 
     if copied is None:
         return 1
@@ -6716,10 +6723,11 @@ def devices_behind(settings, platform, primary, device_name, minimum):
             if version_key(seen.get(safe_name(n), "0")) < version_key(minimum)]
 
 
-def step_now(settings, platform, when=""):
+def step_now(settings, platform, when="", restored=()):
     """
     15.0.0: brings the emulators and recomps of Settings.StepGroups in step (instep.py). Returns the results, [] when there
     is nothing to do. Whatever goes wrong is only logged: it never stops a game, a backup or a sync.
+    restored (15.9.14): the folders of a save that you restored by hand: that one goes to the linked programs, whatever they hold.
     """
     if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
         return []
@@ -6733,7 +6741,7 @@ def step_now(settings, platform, when=""):
                 log.warning("Keep in step skipped: another Game Save Manager is still doing it.")
                 return []
 
-            return instep.step_all(sys.modules[__name__], settings, platform, when)
+            return instep.step_all(sys.modules[__name__], settings, platform, when, restored=restored)
     except Exception as error:
         log.warning("Keep in step skipped (%s)", error)
         return []
@@ -8300,6 +8308,12 @@ def cmd_syncall(args, config, platform):
 
             if state in ("uptodate", "busy"):
                 results[state] += 1
+
+                if state == "uptodate" and game.get("SwitchCopies"):      # 15.9.14: after "keep mine" another emulator kept its old save
+                    try:
+                        keep_copies_in_step(game, settings, platform, device_name)
+                    except Exception:
+                        log.exception("%s: could not bring the other emulators' copies in step", name)
 
                 if state == "uptodate" and details:
                     if details.get("stopped") and fallback:     # 15.9.7: an upload of another save to it stopped halfway
@@ -11175,7 +11189,7 @@ def restore_version(game, version_path, config, platform):
 
     changes = (describe_fetch(restore_files, current_files, version_path, game, save_set, settings, platform) if Path(version_path).name == "Current" else      # 15.9.0
                describe_restore(restore_files, current_files))
-    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True)
+    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
     plog.info("BIGMENU  restored %s from %s: %s", game["Name"], Path(version_path).name, copied)
     return ("Nothing was changed." if copied is None else
             f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back).")
@@ -12610,7 +12624,7 @@ def newest_time(path):
 
                         if entry.is_dir(follow_symlinks=False):
                             folders.append(entry.path)
-                        elif entry.is_file():
+                        elif entry.is_file() and not entry.name.endswith(COPY_TEMP):      # 15.9.14: half a copy left by a power cut is no newer save
                             newest = max(newest, entry.stat().st_mtime)
                     except OSError:
                         continue
