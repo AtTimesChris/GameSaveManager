@@ -324,11 +324,23 @@ def comparison(sm, settings, platform, group_name):
         return []
 
 
+def reason(sm, device, name, entry):
+    """15.9.0 (TODO 292): why a game waits for a choice, from the notes: when its copies were last the same, which program saved when."""
+    times = {copy: sm.record_time(info, "newest") for copy, info in (entry.get("copies") or {}).items()}
+    known = [(copy, when) for copy, when in times.items() if when]
+    before = (load_state(sm, device).get("groups") or {}).get(name) or {}
+    same = sm.record_time(before, "when") if before.get("digest") else None
+    why = str(entry.get("why") or "two different saves")
+    text = why[0].upper() + why[1:] + (f" (last the same on {sm.day_text(same)})" if same else "")
+    text += ": " + ", ".join(f"{copy} {sm.day_text(when)}" for copy, when in known) if known else ""
+    return text + (f", {sm.apart_text(known[1][1] - known[0][1])} apart." if len(known) == 2 else ".")
+
+
 def ask_waiting(sm, settings, platform):
     """Goes through the games that need a choice (typed numbers)."""
     for name, entry in sorted(waiting(sm, sm.get_device_name(settings, platform)).items()):
         copies = list(entry.get("copies") or {})
-        print(f"\n{name}: {entry.get('why')}")
+        print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
         print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
 
         for number, copy in enumerate(copies, start=1):

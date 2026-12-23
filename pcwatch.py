@@ -6,6 +6,7 @@ what 'launch' does after a game: keep in step, backup, NAS. While nothing is ope
   python savemanager.py pcwatch --install  start it with Windows (a shortcut in your Startup folder) and now
   python savemanager.py pcwatch --remove   take that away and stop it
   python savemanager.py pcwatch --status
+  python savemanager.py pcwatch --names    games without a program name: proposes one, asks about each (15.9.0)
 Windows starts it with 'pcwatch --auto' (pythonw, no window): that one only runs while the setting PcWatch is on.
 
 On the Deck the same commands use a service of your own user (systemd, no password; a SteamOS update keeps it). There the service itself
@@ -146,6 +147,49 @@ def windows_programs():
         kernel.CloseHandle(snapshot)
 
     return names, numbers
+
+
+def windows_files():
+    """15.9.0: the full paths of the open programs. One that Windows does not tell about (another user's, the system's) is left out."""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    found = []
+
+    for number in windows_programs()[1]:
+        handle = kernel.OpenProcess(0x1000, False, number)  # PROCESS_QUERY_LIMITED_INFORMATION
+
+        if handle:
+            try:
+                text, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+
+                if kernel.QueryFullProcessImageNameW(handle, 0, text, ctypes.byref(size)):
+                    found.append(text.value)
+            finally:
+                kernel.CloseHandle(handle)
+
+    return found
+
+
+def program_files(proc="/proc"):
+    """15.9.0: the full paths of the open programs (on the Deck also a Windows program under Proton: Z: is the Deck's own disk)."""
+    if on_windows() and proc == "/proc":
+        return windows_files()
+
+    found = []
+
+    for _, words in proc_commands(proc):
+        if any("savemanager.py" in w.lower() for w in words):
+            continue
+
+        found += [w for w in words[:1] if w.startswith("/")]
+        found += [w[2:].replace("\\", "/") if w[1:2] == ":" else w for w in words if w.lower().endswith(".exe") and re.match(r"[zZ]:[\\/]|/", w)]
+
+    return found
 
 
 def only_one(folder):
@@ -445,8 +489,8 @@ class Watcher:
     """Everything that touches the outside (program list, clock, other programs, notices) is handed in, so tests need none of it."""
 
     def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False,
-                 helper=launch_helper):
-        self.sm, self.platform, self.running, self.clock, self.helper = sm, platform, running, clock, helper
+                 helper=launch_helper, files=program_files):
+        self.sm, self.platform, self.running, self.clock, self.helper, self.files, self.near = sm, platform, running, clock, helper, files, {}
         self.command, self.notice = command or self.run_command, notice
         self.open, self.closed = {}, {}                     # program -> {"since", "ours", "saved"}; program -> that + "at"
         self.told, self.stamp, self.next_minute, self.next_fetch = {}, None, 0, 0
@@ -513,6 +557,10 @@ class Watcher:
 
                 if game:
                     self.paths[game] = self.paths[game] + [c["path"] for c in group["copies"]]
+
+        seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.0
+        folders = {n: own_folders(n, self.paths[n][0], holds) for n in self.games if n not in seen}
+        self.nameless = {n: found for n, found in folders.items() if found}
 
     def reload(self):
         """load(), but a file that is being saved or has a mistake in it never stops the watcher."""
@@ -819,6 +867,11 @@ class Watcher:
                     self.save(program, ready, False)
                     session["saved"] = now
 
+        try:
+            self.learn()
+        except Exception as error:                          # it only remembers something: never a reason to stop
+            sm.plog.info("PCWATCH  could not look for the program of a game without a name (%s)", error)
+
         # Never on the Deck: a game there may be open without the watcher knowing it (docs/WATCHER_PLAN.md, "Fetching on the Deck").
         if self.platform == "Windows" and not self.open and not self.closed and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
             self.next_fetch = now + FETCH
@@ -835,13 +888,49 @@ class Watcher:
 
         return True
 
+    def learn(self):
+        """
+        15.9.0 (TODO 286): the save of a game without a program name changed. Was exactly one program open that nobody knows and that is in the
+        game's own folder? Then that is remembered for 'pcwatch --names', which asks you. Games.json is never written from here.
+        """
+        if not self.nameless:
+            return
+
+        unknown = [(plain(re.split(r"[\\/]", path)[-1]), key_of(path), path) for path in self.files()]
+        unknown = [one for one in unknown if one[0] not in self.programs and can_be_the_game(one[0])]
+
+        for name, folders in self.nameless.items():
+            before = self.near.get(name)
+            now = {program: path for program, key, path in unknown if any(key.startswith(folder + os.sep) for folder in map(key_of, folders))}
+
+            if not now and not before:
+                continue                                    # nothing near it is open: its files are not looked at
+
+            newest = self.newest(name)
+
+            if before and newest > before["newest"]:
+                both = dict(before["open"], **now)
+
+                if len(both) == 1 and next(iter(both)) not in remembered_programs(self.sm, self.device).get(name, {}):
+                    program, path = next(iter(both.items()))
+                    self.log(f"{name}: its save changed while {program} was open. Give it that name with: pcwatch --names")
+                    remember_program(self.sm, self.device, name, program, path)
+
+            if now:
+                self.near[name] = {"open": now, "newest": newest}
+            else:
+                self.near.pop(name, None)
+
     def file(self, ending):
         return self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-pcwatch.{ending}"
 
     def waiting_here(self, primary):
         """{game: fingerprint} of the backups that are only on this PC and newer than the NAS copy. A save that waits for your choice is not one."""
         import sendwaiting                                  # 15.8.0: the Deck's timer uses the same check
-        return sendwaiting.waiting(self.sm, self.settings, self.platform, self.device, primary)
+        local = sendwaiting.not_synced(self.sm, self.settings, self.platform, self.device)
+        found = sendwaiting.waiting(self.sm, self.settings, self.platform, self.device, primary, local)
+        sendwaiting.note_old(self.sm, self.device, {n: digest for n, (_, digest) in local.items() if n not in found})      # 15.9.0: for the main menu
+        return found
 
     def send_waiting(self, primary):
         """15.7.0: backups made while the NAS was away, or too big for the upload after a game, are sent by Sync. Each one is tried once."""
@@ -1109,6 +1198,324 @@ def remove_service(sm, stop):
     return 0
 
 
+# ---------------------------------------------------------------- games without a program name (15.9.0, TODO 286)
+SEVERAL = {"retroarch", "steam", "steamwebhelper", "reaper", "explorer", "cmd", "conhost", "powershell", "pwsh", "wscript", "cscript", "rundll32", "py",
+           "pythonw", "javaw", "dotnet", "electron", "wine", "wine64", "wineserver", "proton", "umu-run", "flatpak", "gamescope", "gamemoderun", "mangohud",
+           "chrome", "msedge", "firefox", "quiver", "quiver launcher", "epicgameslauncher", "galaxyclient", "playnite.desktopapp",
+           "playnite.fullscreenapp", "upc", "ubisoftconnect", "eadesktop", "origin", "battle.net", "heroic", "lutris", "bottles", "dosbox", "scummvm"}
+HELPERS = re.compile(r"unins|protected_game|crash|setup|install|redist|launcher|updat|patcher|config|prereq|touchup|anticheat|battleye|helper|reporter|overlay|webview", re.I)
+NO_PROGRAM = (".bat", ".cmd", ".vbs", ".ps1", ".lnk", ".url", ".desktop", ".appimage")      # what runs then has another name
+GENERAL = {"program files", "program files (x86)", "programdata", "users", "public", "documents", "my games", "saved games", "appdata", "local", "locallow",
+           "roaming", "steam", "steamapps", "common", "userdata", "games", "epic games", "gog games", "emulation", "ports", "roms", "downloads", "desktop",
+           "onedrive", "home", "deck", ".local", "share", ".config", ".var", "compatdata", "pfx", "drive_c", "steamuser", "mnt", "media", "run", "gse saves"}
+
+
+def key_of(path):
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
+def can_be_the_game(program):
+    """Not one that belongs to several games (an emulator, python, Steam, a launcher), and no uninstaller or other helper."""
+    import steamsetup
+    emulator = any(re.match(rf"{re.escape(name)}(?![a-z])", program) for name in steamsetup.EMULATORS)
+    return bool(program) and not (emulator or program in SEVERAL or INTERPRETER.fullmatch(program) or HELPERS.search(program) or program.endswith(NO_PROGRAM))
+
+
+def who_is_where(paths):
+    """{folder: names of the games that have a save in it, however deep} from {game: [its save folders]}."""
+    holds = {}
+
+    for name, mine in paths.items():
+        for path in mine:
+            for folder in (path, *path.parents):
+                holds.setdefault(key_of(folder), set()).add(name)
+
+    return holds
+
+
+def own_folders(name, save, holds, most=6):
+    """The folders that can only be this game's, the nearest first: its save folder and those above it, until a general one or one with
+    another game's save in it."""
+    save, found = Path(save), []
+
+    for folder in ([] if save.is_file() else [save]) + list(save.parents):
+        if len(found) == most or folder == folder.parent or folder.name.lower() in GENERAL or folder == Path.home() or holds.get(key_of(folder), set()) - {name}:
+            break
+
+        found.append(folder)
+
+    return found
+
+
+def programs_below(folder, room, deep=3):
+    """([.exe files of a game's folder], was everything looked at?): at most three folders deep and room["folders"] folders."""
+    found, todo = [], [(str(folder), 0)]
+
+    while todo:
+        if room["folders"] <= 0 or time.monotonic() > room["until"]:
+            return found, False
+
+        here, level = todo.pop(0)
+        room["folders"] -= 1
+
+        try:
+            with os.scandir(here) as entries:
+                for entry in entries:
+                    if entry.name.lower().endswith(".exe"):
+                        found.append(entry.path)
+                    elif level < deep and entry.is_dir(follow_symlinks=False):
+                        todo.append((entry.path, level + 1))
+        except OSError:
+            continue
+
+    return found, True
+
+
+def called_like(program, *names):
+    """Is this program called like the game or its folder? 'witcher3' for 'The Witcher 3 - Wild Hunt'."""
+    letters = lambda text: re.sub(r"[^a-z0-9]", "", str(text).lower())
+    mine = letters(re.sub(r"[-_ ]?(win64|win32|wingdk|x64|x86|64|32)?[-_ ]?(shipping)?$", "", program)) or letters(program)
+    return any(len(mine) > 2 and mine in other or len(other) > 3 and other in mine for other in map(letters, names))
+
+
+def program_of(name, folders, until):
+    """The one .exe in the game's own folder that can be the game, as (program, path), or None: the only one, else the only one that fits."""
+    room = {"folders": 300, "until": until}
+
+    for folder in folders:
+        files, everything = programs_below(folder, room)
+        good = {}
+
+        for file in files:
+            program = plain(Path(file).name)
+
+            if can_be_the_game(program):
+                good.setdefault(program, file)
+
+        if not good:
+            continue
+
+        shipping = {p: f for p, f in good.items() if p.endswith("-shipping")}            # Unreal: Name.exe only starts this one
+
+        if len(good) > 1 or not everything:
+            good = shipping if len(shipping) == 1 else {p: f for p, f in good.items() if called_like(p, name, folder.name)}
+
+        return next(iter(good.items())) if len(good) == 1 else None
+
+    return None
+
+
+def command_program(steam, exe, options=()):
+    """(program, path) of a command that starts a game, or None for an emulator, a script or a launcher."""
+    words = [str(exe).strip().strip('"'), *options]
+
+    if steam.classify(words[0], " ".join(options))["kind"] == "emulator":
+        return None
+
+    last = len(words) - 1 - words[::-1].index("--") if "--" in words[:-1] else -1           # the Deck: reaper ... -- wrapper -- the game
+    path = next((w for w in words if w.lower().endswith(".exe")), words[last + 1])
+    program = plain(re.split(r"[\\/]", path)[-1])
+    return (program, path) if can_be_the_game(program) else None
+
+
+def started_with(sm, platform, names):
+    """[(game, program, path, how we know)] from Logs/launch-calls.log (what 'launch' was told to start here) and the Steam shortcuts."""
+    import ast, steamsetup
+    by_name, calls, found = {n.lower(): n for n in names}, {}, []
+
+    try:
+        with open(sm.SCRIPT_DIR / "Logs" / "launch-calls.log", "rb") as file:
+            file.seek(0, 2)
+            file.seek(max(0, file.tell() - 500_000))
+            lines = file.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        lines = []
+
+    for line in lines:
+        try:
+            words = ast.literal_eval(line[line.index("["):])
+            end = words.index("--", words.index("launch"))
+            calls[words[end - 1].lower()] = words[end + 1:]         # the last start counts
+        except (ValueError, SyntaxError, AttributeError, IndexError):
+            continue
+
+    for game, words in calls.items():
+        one = command_program(steamsetup, words[0], words[1:]) if game in by_name and words else None
+        found += [(by_name[game], *one, "it was started with")] if one else []
+
+    tokens = {n: steamsetup.name_tokens(n) for n in names}
+
+    for file in steamsetup.current_profile_files(steamsetup.shortcut_files(sm, platform)):
+        try:
+            _, shortcuts = steamsetup.field(steamsetup.parse_vdf(Path(file).read_bytes()), "shortcuts")
+        except (OSError, ValueError, IndexError):
+            continue
+
+        for kind, _, fields in (shortcuts[2] if shortcuts else []):
+            if kind != 0x00:
+                continue
+
+            title, exe, options = (steamsetup.get_text(fields, key) for key in ("AppName", "Exe", "LaunchOptions"))
+            line = steamsetup.NAME_RE.search(options) if "savemanager.py" in options else None
+            same = [by_name.get(line.group(2).lower())] if line else [n for n in names if steamsetup.similarity(steamsetup.name_tokens(title), tokens[n]) >= 1]
+            before = steamsetup.strip_manager(exe, options) or (exe, options)
+            one = command_program(steamsetup, before[0], [before[1]] if before[1] else []) if len(same) == 1 and same[0] else None
+            found += [(same[0], *one, "your Steam shortcut starts")] if one else []
+
+    return found
+
+
+def quiver_programs(sm, config, platform, data):
+    """[(game, program, path, how we know)] of the ports in the Quiver library whose entry in Games.json has no program."""
+    import quiver
+    root = quiver.quiver_folder(config.get("Settings", {}))
+    results = quiver.check(sm, {"Settings": config.get("Settings", {}), "Games": data.get("Games", [])}, platform, root) if root else []
+    return [(entry, plain(port["exe"]), str(port["install"] / port["exe"]), "Quiver starts") for kind, port, entry, _, _ in results
+            if kind == "program" and can_be_the_game(plain(port["exe"]))]
+
+
+def names_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch-names.json"
+
+
+def remembered_programs(sm, device):
+    """{game: {program: {"path", "when"}}}: what the watcher saw open while the save of a game without a name changed."""
+    try:
+        data = json.loads(names_file(sm, device).read_text(encoding="utf-8"))
+        return {game: dict(seen) for game, seen in data.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def remember_program(sm, device, game, program, path):
+    known = remembered_programs(sm, device)
+    known.setdefault(game, {})[program] = {"path": str(path), "when": datetime.now().isoformat(timespec="seconds")}
+
+    try:
+        sm.write_json_atomic(names_file(sm, device), known, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def name_ideas(sm, config, platform, watcher, data, names):
+    """{game: {program: (path, how we know)}}: every program that may be a game's, from what is known here; no drive is searched."""
+    found, wanted, device = {n: {} for n in names}, set(names), watcher.device
+    several = set(watcher.programs) | {plain(p) for g in data.get("Games", []) for p in sm.process_names(g)}
+    ideas = []
+
+    for source in (lambda: started_with(sm, platform, names), lambda: quiver_programs(sm, config, platform, data),
+                   lambda: [(game, *next((p, one.get("path", ""), "it was open while the save changed:") for p, one in seen.items()))
+                            for game, seen in remembered_programs(sm, device).items() if len(seen) == 1]):
+        try:
+            ideas += source()
+        except Exception as error:
+            sm.plog.info("PCWATCH  names: a source could not be read (%s: %s)", error.__class__.__name__, error)
+
+    until = time.monotonic() + 15                           # for all games together
+
+    for name in names:
+        one = program_of(name, watcher.nameless.get(name, []), until)
+        ideas += [(name, *one, "the program in its folder:")] if one else []
+
+    for game, program, path, how in ideas:
+        if game in wanted and program not in several:
+            found[game].setdefault(program, (path, how))
+
+    count = {}
+
+    for programs in found.values():
+        for program in programs:
+            count[program] = count.get(program, 0) + 1
+
+    return {game: {p: v for p, v in programs.items() if count[p] == 1} for game, programs in found.items()}      # one name for two games says nothing
+
+
+def shown_program(program, path):
+    """As it is written on the disk, without .exe."""
+    name = re.split(r"[\\/]", str(path))[-1]
+    return (name[:-4] if name.lower().endswith(".exe") else name) if plain(name) == program else program
+
+
+def add_names(sm, config, platform):
+    """pcwatch --names and the line in More tools: proposes a program for each game without one, and writes your answers in one change."""
+    data = sm.read_games_json()[0]
+    watcher = Watcher(sm, platform)
+    missing, written = not_watched(watcher), {str(g.get("Name")) for g in data.get("Games", []) if isinstance(g, dict)}
+    names = [n for n in missing if n in written]
+
+    if not missing:
+        print("Every game with a save on this device has a program name: the watcher sees them all.")
+        return 0
+
+    print(f"\n{len(missing)} game(s) with a save on this device have no program name (Process in Games.json), so the watcher does not see them close.\n"
+          "Looking for their programs ...")
+    ideas = name_ideas(sm, config, platform, watcher, data, names)
+    known, picks, stop = [n for n in names if ideas[n]], {}, False
+
+    for number, name in enumerate(known, start=1):
+        options = list(ideas[name].items())
+        print(f"\n{name}   (game {number} of {len(known)} with a proposal)\n")
+
+        for place, (program, (path, how)) in enumerate(options, start=1):
+            print(f" {place}  {shown_program(program, path)}   ({how} {path})")
+
+        print(" 0  stop asking")
+        answer = sm.ask("\nIs this its program? Its number = yes, Enter = leave it: ").strip()
+
+        if answer == "0":
+            break
+
+        if answer.isdecimal() and 1 <= int(answer) <= len(options):
+            program, (path, _) = options[int(answer) - 1]
+            picks[name] = shown_program(program, path)
+
+    done = write_names(sm, config, platform, picks) if picks else []
+    left = [sm.shown_name({"Name": n}) for n in missing if not ideas.get(n)]
+
+    if left:
+        print(f"\nNo program found for {len(left)}: {', '.join(left[:12])}{' ...' if len(left) > 12 else ''}\nPlay one while the watcher runs: when its "
+              "program is in the game's own folder it is remembered and proposed here. Or write it in Games.json yourself:  \"Process\": \"name\"")
+
+    if not done:
+        print("\nNothing was changed.")
+
+    return 0
+
+
+def write_names(sm, config, platform, picks):
+    """The programs you said yes to, in one change of Games.json. Returns the games that have one now."""
+    print("\n" + "\n".join(f"  {name}: {program}" for name, program in picks.items()))
+
+    if sm.ask(f"\nWrite {'this name' if len(picks) == 1 else f'these {len(picks)} names'} to Games.json? [y/N]: ").strip().lower() != "y":
+        return []
+
+    done = []
+
+    def change(data):
+        done.clear()
+
+        for game in data["Games"]:
+            name = game.get("Name")
+
+            if name in picks and name not in done and not sm.process_names(game):
+                game["Process"] = picks[name]
+                done.append(name)
+
+        return None if done else False
+
+    copy = sm.edit_games_json(change)
+
+    if not copy:
+        return []
+
+    sm.plog.info("PCWATCH  program names written: %s", ", ".join(f"{name} = {picks[name]}" for name in done))
+    print(f"Done: {len(done)} game(s) (copy from before: {copy}). A watcher that runs reads them within a minute.")
+    fresh = sm.expand_games(sm.load_config(), platform)     # the menu goes on with them
+    config.clear()
+    config.update(fresh)
+    return done
+
+
 def not_watched(watcher):
     """Games with a save on this device and no program name (Process): nobody can see them close."""
     seen = set().union(*watcher.programs.values()) if watcher.programs else set()
@@ -1130,11 +1537,19 @@ def show_status(sm, config, platform, device):
     lines += ["  Icon by the clock: click it to stop the watcher"] if windows and settings.get("PcWatchTray", True) else []
     lines += [f"  Not solved yet: {t['text']}  ({t['when'].replace('T', ' ')})" for t in problems(sm, device).values()]
 
-    if not windows:
+    try:
         names = not_watched(Watcher(sm, platform))
+    except (OSError, ValueError) as error:                  # Games.json is being saved, or has a mistake in it
+        print("\n".join(lines + [f"  Which games it cannot see is not known now ({error})."]))
+        return
+
+    if windows and names:                                   # 15.9.0
+        lines += [f"  Not seen, no program name (Process) in Games.json: {len(names)} game(s). Fill them in: pcwatch --names"]
+
+    if not windows:
         lines += [f"  Cannot be watched here, no program name (Process) in Games.json: {len(names)}"] if names else ["  Every game with a save here has a program name."]
         lines += [f"    {sm.shown_name(watched)}" for watched in ({"Name": n} for n in names)]
-        lines += ["  These need the launch option, or Sync all."] if names else []
+        lines += ["  These need the launch option, or Sync all. Give them a program name: pcwatch --names"] if names else []
 
     print("\n".join(lines))
 
@@ -1169,6 +1584,9 @@ def run_linux_command(sm, config, platform, args, device, stop):
 def run(sm, config, platform, args):
     device = sm.get_device_name(config.get("Settings", {}), platform)
     windows = platform == "Windows"
+
+    if getattr(args, "names", False):                       # 15.9.0
+        return add_names(sm, config, platform)
 
     if not windows:
         code = run_linux_command(sm, config, platform, args, device, sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.stop")
