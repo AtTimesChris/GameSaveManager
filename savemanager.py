@@ -2072,27 +2072,57 @@ def load_conflicts(device_name):
         return {}
 
 
-def note_conflict(device_name, name, why=None):
-    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails."""
+def loosen(before, after=None):
+    """16.0: a hold is over (hold_smaller): the version it kept is an ordinary one again, unless it has a label of yours by now."""
+    pinned = before.get("pinned") if isinstance(before, dict) else None
+
+    if pinned and pinned != (after or {}).get("pinned"):
+        try:
+            if (Path(pinned) / PIN_FILE).read_text(encoding="utf-8").strip() == KEPT_BIG:
+                (Path(pinned) / PIN_FILE).unlink()
+        except OSError:
+            pass
+
+
+def shrunk(device_name, name):
+    """16.0: the note of a save that waits because it holds much less than before, else {}."""
+    entry = waiting_conflicts(device_name).get(name)
+    return entry if isinstance(entry, dict) and SHRUNK in str(entry.get("why", "")) else {}
+
+
+def holds_less(entry):
+    """16.0: 'holds much less than before (slot 2 is gone)'."""
+    return "holds much less than before" + (f" ({entry['lost']})" if entry.get("lost") else "")
+
+
+def note_conflict(device_name, name, why=None, **more):
+    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails. more (16.0): lost, kept, pinned (hold_smaller)."""
     try:
         data = load_conflicts(device_name)
 
         if why is None and name not in data:
             return
 
+        before = data[name] if isinstance(data.get(name), dict) else {}
+
         if why is None:
             data.pop(name, None)
         else:
-            before = data[name] if isinstance(data.get(name), dict) else {}
+            if SHRUNK in str(before.get("why", "")):
+                if SHRUNK in why:
+                    more = {**{key: before[key] for key in ("lost", "kept", "pinned") if key in before}, **more}
+                elif RESTORED_HERE not in why:
+                    return                                  # 16.0: it waits already, and only this reason knows the save from before
 
             if "both" in why and before.get("keep") == "mine":
                 why = CHOSEN_BEFORE                         # 15.9.0: or the save you chose would count as untouched and be replaced
             elif "both" in why and any(reason in str(before.get("why", "")) for reason in (RESTORED_HERE, PLACE_CAME_BACK, CHOSEN_BEFORE)):
                 return                                      # 15.9.36: never_by_date goes by these: a newer save elsewhere does not make it an ordinary conflict
 
-            data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds")}
+            data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds"), **more}
 
         write_json_atomic(conflicts_file(device_name), data)
+        loosen(before, data.get(name))
     except Exception:
         pass
 
@@ -2125,14 +2155,16 @@ def keep_mine(device_name, name):
     """14.8.12: you chose this device's save: the next backup replaces the shared copy, whatever its layout."""
     try:
         data = load_conflicts(device_name)
+        before = data.get(name)
         data[name] = {"why": "you chose this device's save", "keep": "mine",
                       "when": datetime.now().isoformat(timespec="seconds")}
         write_json_atomic(conflicts_file(device_name), data)
+        loosen(before)
     except Exception:
         pass
 
 
-def renew_local_backup(game, settings, platform, device_name, shared_meta=None, newer=False):
+def renew_local_backup(game, settings, platform, device_name, shared_meta=None, newer=False, look=False):
     """
     15.8.1: a fetch, a restore or a choice put another save in place, but the local backup folder still held the one from before. That one
     was the newer of the two by date, so Sync, the watchers and the next launch sent it to the NAS, over the save you chose. Now the local
@@ -2140,6 +2172,7 @@ def renew_local_backup(game, settings, platform, device_name, shared_meta=None, 
     shared_meta: the record of the NAS copy that was just put in place. When this device could take only a part of it (a folder it does not
     have, a file it leaves out), the local backup is noted as that part: the same save, never newer work.
     newer (15.9.0): something here was kept because it is not part of that copy: this is newer work, to be sent.
+    look (16.0): this save was played, nobody put it here: does it suddenly hold much less (hold_smaller)?
     Never stops what called it. Returns True when the local backup is right.
     """
     _, fallback = get_roots(settings, platform)
@@ -2153,7 +2186,7 @@ def renew_local_backup(game, settings, platform, device_name, shared_meta=None, 
         return True
 
     try:                                                    # nothing is trimmed: the Pre-restore snapshot was made a moment ago
-        done = backup_one_game(game, settings, platform, fallback, device_name, False, True, quiet=True, trim=False) in ("backed_up", "unchanged")
+        done = backup_one_game(game, settings, platform, fallback, device_name, False, True, quiet=True, trim=False, by_itself=look) in ("backed_up", "unchanged")
         meta = read_meta(folder)
         whole = (shared_meta or {}).get("digest")
 
@@ -2209,7 +2242,7 @@ def renew_before_sending(game, settings, platform, device_name):
 
     if (game_dir(fallback, name) / PUSH_MARKER).exists():   # 15.9.0: a backup that stopped halfway: neither the old save nor the new one
         log.info("%s: the last local backup stopped halfway - made again before anything is sent.", name)
-        renew_local_backup(newest_switch_copy(game, platform), settings, platform, device_name)
+        renew_local_backup(newest_switch_copy(game, platform), settings, platform, device_name, look=True)
         return
 
     if not kept or kept == base:
@@ -2234,7 +2267,7 @@ def renew_before_sending(game, settings, platform, device_name):
 
     if here == base or chosen or fetched:
         log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
-        renew_local_backup(newest, settings, platform, device_name)
+        renew_local_backup(newest, settings, platform, device_name, look=fetched and here != base and not chosen)
 
 
 def keep_this_save(game, settings, platform, device_name):
@@ -2282,6 +2315,8 @@ def keep_shared_version(nas_game, tell=None):
 OLDER_THAN_SHARED = "older than the shared copy"
 RESTORED_HERE = "restored here, and not chosen for the other devices yet"      # 15.9.0
 NEW_PLACE = "from another folder than the last backup, and not newer work on that one"      # 15.9.23
+SHRUNK = "much smaller than the last backup"                # 16.0: see hold_smaller. Never a "changed" or "both" in it
+KEPT_BIG = "The save from before one that holds much less. Kept until you choose (NEEDS YOU)."
 PLACE_CAME_BACK = "different in a place that was missing here for a while"
 CHOSEN_BEFORE = "changed on another device after you chose this device's save"
 NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_is_further
@@ -2289,7 +2324,7 @@ NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_i
 
 def waits_for_choice(why):
     """Is this the reason of a save that is not sent before you choose, whatever its date?"""
-    return any(reason in str(why) for reason in (OLDER_THAN_SHARED, RESTORED_HERE, PLACE_CAME_BACK, NEW_PLACE))
+    return any(reason in str(why) for reason in (OLDER_THAN_SHARED, RESTORED_HERE, PLACE_CAME_BACK, NEW_PLACE, SHRUNK))
 
 
 def conflict_policy(game, settings):
@@ -2299,9 +2334,9 @@ def conflict_policy(game, settings):
 
 
 def never_by_date(device_name, name):
-    """15.9.0: a restore you kept here, a "keep mine", or a place that came back: ConflictPolicy AutoNewest must not decide these."""
+    """15.9.0: a restore you kept here, a "keep mine", or a place that came back (16.0: or a save that holds much less): ConflictPolicy AutoNewest must not decide these."""
     entry = load_conflicts(device_name).get(name) or {}
-    return entry.get("keep") == "mine" or any(reason in str(entry.get("why", "")) for reason in (RESTORED_HERE, PLACE_CAME_BACK, CHOSEN_BEFORE))
+    return entry.get("keep") == "mine" or any(reason in str(entry.get("why", "")) for reason in (RESTORED_HERE, PLACE_CAME_BACK, CHOSEN_BEFORE, SHRUNK))
 
 
 def upload_settled(device_name, name, pushed):
@@ -2311,7 +2346,7 @@ def upload_settled(device_name, name, pushed):
     """
     entry = load_conflicts(device_name).get(name) or {}
 
-    if entry and (pushed or entry.get("keep") == "mine" or any(text in str(entry.get("why", "")) for text in ("changed", NEVER_IN_STEP))):
+    if entry and (pushed or entry.get("keep") == "mine" or any(text in str(entry.get("why", "")) for text in ("changed", NEVER_IN_STEP, SHRUNK))):
         note_conflict(device_name, name, None)
 
 
@@ -2408,7 +2443,7 @@ def settle_one(game, config, platform, choose):
     """
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
-    name = game["Name"]
+    name, game = game["Name"], newest_switch_copy(game, platform)      # 16.0: as pull_now: a menu that was open for a while still named the other emulator's save
     entry = load_conflicts(device_name).get(name) or {}
 
     if "laid out" not in str(entry.get("why", "")) and not waits_for_choice(entry.get("why", "")):
@@ -2495,6 +2530,9 @@ def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
     if NEW_PLACE in known_why:
         return f"is {NEW_PLACE}"                            # 15.9.23
 
+    if SHRUNK in known_why:
+        return f"is {SHRUNK}"                               # 16.0
+
     if RESTORED_HERE in known_why:
         return f"was {RESTORED_HERE}"                       # 15.9.0
 
@@ -2578,8 +2616,73 @@ def look_ahead(games, backup_root, settings):
     return {game["Name"]: record for game, record in zip(games, at_once(one, games, settings)) if record}
 
 
-def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, trim=True, ahead=None):
+def hold_smaller(game, settings, platform, device_name, save_set, source_files, backup_files, is_fallback, meta, mixed):
     """
+    16.0, before a backup replaces the last one: does the save suddenly hold much less (saveread.lost: a slot that is gone, 40 hours that became one, a file
+    full of zeroes)? Then it is backed up here as always, but not sent before you choose (SHRUNK). (what is lost, is the save from before still to be
+    pinned?), or ("", False). A save that waits already is compared with the one from before (kept), and the note goes when all of it is back.
+    """
+    name = game["Name"]
+    entry = load_conflicts(device_name).get(name) or {}
+    why, base, held = str(entry.get("why", "")), get_base(device_name, name), bool(shrunk(device_name, name))
+
+    if entry.get("keep") == "mine":
+        return "", False
+
+    if folder_digest(source_files) == base or not game.get("HoldSmallerSave", settings.get("HoldSmallerSave", True)) or conflict_policy(game, settings) == "AlwaysLocal":
+        if held:                                            # the save of the NAS itself, or you do not want to be asked
+            note_conflict(device_name, name, None)
+
+        return "", False
+
+    primary, fallback = get_roots(settings, platform)
+
+    if not held and (waits_for_choice(why) or why == CHOSEN_BEFORE or NEVER_IN_STEP in why or mixed or not backup_files or not (primary or holiday_mode(settings, platform))
+                     or meta.get("seeded") and base != meta.get("digest")):      # seeded: the save of the NAS, and this device never had it
+        return "", False
+
+    include, exclude = game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    inside = lambda key: key.partition("/")[2] if save_set.labelled else key
+    todays = lambda files: {k: v for k, v in files.items() if k != PIN_FILE and save_set.owns(k) and is_wanted(inside(k), include, exclude)}      # a new Exclude is no loss
+    kept = game_dir(fallback, name) / "Versions" / entry["kept"] if held and entry.get("kept") and fallback else None
+    first = held and not entry.get("kept")                  # it was stopped on its way straight to the NAS: nothing is kept here yet
+
+    if kept and kept.is_dir():
+        old = todays(list_files(kept, [], []))
+    elif held and (mixed or is_fallback and not first):
+        old = {}                                            # nothing to compare with: it goes on waiting
+    else:
+        old = todays(backup_files)
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import saveread
+        gone = saveread.lost(sys.modules[__name__], game, old, source_files, held) if old else ""
+    except Exception as error:
+        plog.info("COMPARE  %s: not compared with the last backup (%s)", name, error.__class__.__name__)
+        gone, old = "", {}
+
+    if held and not gone and old and not (first and is_fallback):      # first: the local backup may be older than the one it was compared with
+        log.info("%s: what was missing is back in this save: it waits no longer.", name)
+        note_conflict(device_name, name, None)
+        return "", False
+
+    return (gone or entry.get("lost") or "it was smaller") if held or gone else "", bool(gone and is_fallback and (first or not held))
+
+
+def pin_the_big_one(device_name, name, version, lost_text):
+    """16.0: the save from before the one that holds much less: it may be the only good copy, so no trimming takes it before you choose (loosen)."""
+    try:
+        (version / PIN_FILE).write_text(KEPT_BIG, encoding="utf-8")
+    except OSError as error:
+        log.warning("%s: the version %s could not be pinned (%s)", name, version.name, error)
+
+    note_conflict(device_name, name, SHRUNK, lost=lost_text, kept=version.name, pinned=str(version))
+
+
+def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, trim=True, ahead=None, by_itself=True):
+    """
+    by_itself (16.0): False = a save that was put here on purpose (a fetch, a restore, a choice): it may be smaller, nobody is asked (hold_smaller).
     ahead (15.9.16): the record of this backup, read a moment ago (look_ahead).
     Layout:  <backup root>/<Game>/Current          the newest save (shared by all devices)
                                   /Versions/...    older saves (named by when + who wrote them)
@@ -2645,6 +2748,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
                 log.info("No changes detected (checked by fingerprint)")
 
             if not dry_run:
+                if not is_fallback and shrunk(device_name, name):      # 16.0: the save is the shared one again
+                    note_conflict(device_name, name, None)
+
                 if is_fallback and meta.get("source") and meta["source"] != source:      # 15.9.23: the same save in a new place: noted, see from_new_place
                     meta["source"] = source
                     write_json_atomic(game_folder / "meta.json", meta)
@@ -2692,6 +2798,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
         if not dry_run:
             digest = folder_digest(source_files)
+
+            if not is_fallback and shrunk(device_name, name):      # 16.0
+                note_conflict(device_name, name, None)
 
             if damaged and digest == meta.get("digest"):    # 15.9.12: right again (or it could not be read when it was checked)
                 damage_repaired(device_name, game_folder.name)
@@ -2796,6 +2905,17 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         log.warning("%s: the save folder is another one than at the last backup, and the save in it is not newer work on that one. It waits for your choice (NEEDS YOU).", name)
         note_conflict(device_name, name, NEW_PLACE)
 
+    # 15.9.35: files of two moments? A backup that was cut off before it changed anything left the whole old save
+    mixed = bool(backup_files) and cut_off and folder_digest(backup_files) != meta.get("digest")
+    less, to_pin = ("", False) if dry_run or not by_itself or damaged else hold_smaller(      # 16.0
+        game, settings, platform, device_name, save_set, source_files, backup_files, is_fallback, meta, mixed)
+
+    if less:
+        log.warning("WARNING: %s: this save is %s (%s). It is not sent before you choose: NEEDS YOU. The one from before is kept.", name, SHRUNK, less)
+
+        if not is_fallback and not shrunk(device_name, name):
+            note_conflict(device_name, name, SHRUNK, lost=less)
+
     why = "" if is_fallback else wrong_save(name, device_name, source_files, backup_files, last_device != device_name)
 
     if not why and not is_fallback and not damaged and backup_files and base and base == meta.get("digest") and behind_shared(
@@ -2803,7 +2923,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         why = f"is {OLDER_THAN_SHARED}"                     # 14.8.20
 
     if why:                                                 # 14.8.12: e.g. slot00 a file here, a folder in the backup
-        log.warning("CONFLICT: this save is laid out differently from the backup or is not this game's: it %s.", why)
+        log.warning("CONFLICT: this save %s." if SHRUNK in why else "CONFLICT: this save is laid out differently from the backup or is not this game's: it %s.", why)
         log.warning("The shared copy was not changed. Compare both (game menu 11 / Restore) and choose.")
 
         if not dry_run:
@@ -2826,7 +2946,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
                 return "refused"
 
             log.warning("Another device is sending this game to the NAS right now: saved in the local folder, and sent at the next backup or Sync.")
-            return backup_one_game(game, settings, platform, local, device_name, dry_run, True, quiet, trim)
+            return backup_one_game(game, settings, platform, local, device_name, dry_run, True, quiet, trim, by_itself=by_itself)
 
     current.mkdir(parents=True, exist_ok=True)
     versions.mkdir(parents=True, exist_ok=True)
@@ -2836,10 +2956,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # 15.9.0: the local folder too: a backup that stopped halfway there is never sent (push_to_nas, Sync).
     marker = mark_busy(game_folder, device_name) if is_fallback else marker
 
-    # 15.9.35: files of two moments? A backup that was cut off before it changed anything left the whole old save
-    mixed = bool(backup_files) and cut_off and folder_digest(backup_files) != meta.get("digest")
-
-    if backup_files and not mixed:                          # a mix says nothing about the size of the save
+    if backup_files and not mixed and not less:        # a mix says nothing about the size of the save
         old_size = sum(p.stat().st_size for p in backup_files.values())
         new_size = sum(p.stat().st_size for p in source_files.values())
 
@@ -2858,13 +2975,16 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         author += f"__{HALF_VERSION}" if mixed else ""      # the save from before that backup is a version of its own already
         stamp = make_stamp(author)
 
-        while (versions / stamp).exists():
+        while (versions / stamp).exists() or (versions / (stamp + ".partial")).exists():      # .partial: cut off this very second
             time.sleep(1)
             stamp = make_stamp(author)
 
         shutil.copytree(current, versions / (stamp + ".partial"))      # 15.9.35: a version is there whole or not at all
         rename_version(versions / (stamp + ".partial"), versions / stamp)
         log.info("Version snapshot created: %s", stamp)
+
+        if to_pin:                                          # 16.0: noted before the last backup is replaced
+            pin_the_big_one(device_name, name, versions / stamp, less)
 
         if mixed:
             log.info("The last backup here was cut off. It is made again now; what it left is kept, marked as not whole.")
@@ -5016,6 +5136,7 @@ def sync_game_folder(local_game, primary, device_name):
         if local_digest:
             set_base(device_name, game_name, local_digest)
 
+        upload_settled(device_name, game_name, True)         # 16.0: as push_to_nas: nothing was replaced and nothing is left to choose
         return "pushed", game_name
 
     chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
@@ -5417,6 +5538,10 @@ def pre_launch_check(game, settings, platform, device_name):
         if newer_here and not further:
             log.info("No sync history yet, and this device's save is newer - keeping it.")
             set_base(device_name, name, remote_digest)
+
+            if conflict_policy(game, settings) == "AutoNewest":
+                keep_this_save(game, settings, platform, device_name)      # 16.0: chosen by that policy, as below: hold_smaller does not ask about it
+
             return True
 
         policy = conflict_policy(game, settings)
@@ -5444,7 +5569,9 @@ def pre_launch_check(game, settings, platform, device_name):
             use_remote = side == "nas"
             show_status(f"{name}: {said}")
         else:
-            why = ("The save on this device is newer, but it was " + further + "." if further else
+            less = shrunk(device_name, name)                # 16.0
+            why = (f"The save on this device {holds_less(less)}." if less else
+                   "The save on this device is newer, but it was " + further + "." if further else
                    "The save on this device is older than the cloud save." if behind else
                    "Both devices changed this save since they last synced."
                    if both_changed else "A newer save was found in the cloud.")
@@ -5863,7 +5990,7 @@ def cmd_launchwatch(args, config, platform):
 
     notify(name, {"backed_up": "Save backed up.", "unchanged": "Save already up to date.",
                   "conflict": "Changed on both devices: open Game Save Manager > NEEDS YOU."}.get(result, f"Backup: {result}")
-           + f" NAS: {nas_status}")
+           + (held_notice(device_name, name) or f" NAS: {nas_status}"))
     return 0 if result in ("backed_up", "unchanged") else 1
 
 
@@ -6098,6 +6225,12 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
             log.info("Older versions are still copying to the NAS - they will finish later. The latest save is already there.")
 
     return result, status
+
+
+def held_notice(device_name, name):
+    """16.0: for the notice after a game: "" or why this backup is not sent."""
+    less = shrunk(device_name, name)
+    return f" It {holds_less(less)}: not sent, it waits for your choice (NEEDS YOU)." if less else ""
 
 
 def notify(title, message):
@@ -6587,7 +6720,7 @@ def after_launch(game, games, settings, platform, device_name, force_nas, starte
                  "conflict": "CONFLICT - newer save from another device, not overwritten.",
                  "missing": "Save folder not found.", "refused": "Backup refused (see log).",
                  "failed": "Backup failed (see log)."}
-        notify(name, notes.get(result, str(result)) + " NAS: " + str(nas_status))
+        notify(name, notes.get(result, str(result)) + (held_notice(device_name, name) or " NAS: " + str(nas_status)))
     except Exception:
         log.exception("Post-game backup FAILED")
 
@@ -7408,6 +7541,7 @@ SETTING_ITEMS = [
     ("PC watcher: an icon by the clock (status, stop)", None, "PcWatchTray", "bool", "default on"),
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
+    ("Hold a save that is suddenly much smaller, and ask", None, "HoldSmallerSave", "bool", "default on"),      # 16.0
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -9571,7 +9705,9 @@ def cmd_syncall(args, config, platform):
                 use_remote = side == "nas"
             elif interactive:
                 because = conflict_why(game, settings, platform, device_name, details)          # 15.9.1
-                changed = (f"The save on this device is newer, but it was {details['further']}." if details.get("further") else      # 15.9.1
+                less = shrunk(device_name, name)            # 16.0
+                changed = (f"The save on this device {holds_less(less)}." if less else
+                           f"The save on this device is newer, but it was {details['further']}." if details.get("further") else      # 15.9.1
                            "The save on this device is older than the NAS save." if details.get("behind") else "Both devices changed this save.")
                 message = (f"{name}\n\n{changed}{said}\n\n"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
@@ -9721,11 +9857,11 @@ KNOWN_GAME_KEYS = [
     "ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "ForceNAS", "PlayingWarning", "SkipLaunchChecks",
     "PerFileSource", "PerFileGlob", "PerFileLabel", "PerGameSource", "PerGameFilter", "PerGameFolder", "PerGameLabel",
     "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
-    "SwitchTitleID"]
+    "SwitchTitleID", "HoldSmallerSave"]
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -12132,13 +12268,17 @@ def conflict_why(game, settings, platform, device_name, details=None, primary=No
     name = game["Name"]
 
     try:
-        why = str((load_conflicts(device_name).get(name) or {}).get("why", ""))
+        entry = load_conflicts(device_name).get(name) or {}
+        why = str(entry.get("why", ""))
         here, there, other = two_sides(game, settings, platform, device_name, details, primary)
         common, rest = last_common_save(name, settings, platform, device_name), why.partition(": ")[2]
         both = False
 
         if NEW_PLACE in why:                                # 15.9.23
             text = "The save here is " + NEW_PLACE
+        elif SHRUNK in why:                                 # 16.0
+            text = ("Not sent: this save holds much less than the last backup" + (f" ({entry['lost']})" if entry.get("lost") else "")
+                    + (f". The one from before is version {entry['kept']} on this device" if entry.get("kept") else ""))
         elif OLDER_THAN_SHARED in why or (details or {}).get("behind"):
             text = "The save here is an older one than the shared copy"
         elif RESTORED_HERE in why:
@@ -13097,7 +13237,7 @@ def big_menu(config, platform, keys=None):
             lines = lines or textwrap.wrap(conflict_text(game, details, device_name), 80)
             lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [why]        # the head says which side is which: it stays
 
-        picked = big_choose("CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
+        picked = big_choose("MUCH SMALLER THAN BEFORE" if shrunk(device_name, game["Name"]) else "CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
                                                          "KEEP THIS DEVICE'S SAVE  (it is sent at the next sync)", "DECIDE LATER"],
                             next_key, lines or conflict_text(game, details, device_name))
         return {0: "nas", 1: "mine"}.get(picked)
@@ -14517,6 +14657,9 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
     if not game.get("SwitchCopies") or not settings.get("SwitchUnify", True):
         return 0
 
+    if not restored and shrunk(device_name, game["Name"]):
+        return 0                                            # 16.0: the other emulators keep the save from before until you choose
+
     if str(game.get("SwitchTitleID", "")).upper() in {str(t).upper() for t in settings.get("SwitchUnifyHold") or []}:
         return 0
 
@@ -15470,7 +15613,8 @@ def menu_needs(config, platform, choices, problems):
         return [" Everything OK" + (" on this device" if others else "")] + others
 
     lines = [f" NEEDS YOU: {total} thing{'' if total == 1 else 's'} - " + ", ".join(text for number, text in parts if number)]
-    lines += [f"   - {what}: {some_names(names)}" for what, names in (("Two different saves", choices), ("Only on this device", waiting), ("Not backed up after playing", unsaved)) if names]
+    less = [name for name in choices if shrunk(device_name, name)]      # 16.0
+    lines += [f"   - {what}: {some_names(names)}" for what, names in (("Two different saves", [name for name in choices if name not in less]), ("Much smaller than before, not sent", less), ("Only on this device", waiting), ("Not backed up after playing", unsaved)) if names]
     return lines + [f"   - The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})" for entry in problems.values()] + others
 
 

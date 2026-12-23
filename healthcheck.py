@@ -482,7 +482,14 @@ def check_pending(sm, config, platform):
     choice = sorted(sm.waiting_conflicts(sm.get_device_name(settings, platform)), key=str.lower)
 
     if choice:                                              # 15.9.0: these were counted as "not on the NAS yet", but Sync does not send them
-        say("info", f"{len(choice)} save(s) changed in two places and wait for your choice (NEEDS YOU, main menu X)", some(choice))
+        less = [name for name in choice if sm.shrunk(sm.get_device_name(settings, platform), name)]      # 16.0
+        both = [name for name in choice if name not in less]
+
+        if both:
+            say("info", f"{len(both)} save(s) changed in two places and wait for your choice (NEEDS YOU, main menu X)", some(both))
+
+        if less:
+            say("info", f"{len(less)} save(s) hold much less than before: not sent, they wait for your choice (NEEDS YOU, main menu X)", some(less))
 
     stuck = [name for name, (_, _, marker) in seen.items() if marker is not None and time.time() - marker > 7200]
 

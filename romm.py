@@ -1051,7 +1051,7 @@ def auto_sync(sm, settings, platform, games, when=""):
         except Exception as error:                     # linking never stops the sync of the games already linked
             log.warning("RomM: new links skipped (%s)", error)
 
-    linked = [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"]]
+    linked = [g for g in games if isinstance(g, dict) and g.get("Name") in data["links"] and not sm.shrunk(device_name, g["Name"])]      # 16.0: nor to RomM
 
     if not linked:
         return f"{maybe} could be linked by name (romm link --all)" if maybe else "nothing linked yet"

@@ -169,11 +169,14 @@ def files_of(i, place=""):
     r = random.Random(f"{i}{place}")
     names = ["a.sav"] + (["b.sav"] if r.random() < .6 else []) + (["sub/c.sav"] if r.random() < .4 else [])
     files = {n: f"<{i}>{n}|" + "x" * r.choice((3, 3, 40)) for n in names}
+    if SHRINKS["on"] and big(i): files["a.sav"] += "x" * 90000
     if not SHAPES["on"]: return files
     form = r.choice(("as always", "folder", "capitals", "folder in capitals"))      # 2026-12-23: a game update that lays its save out in another way
     new = {"as always": {}, "folder": {"a.sav": "a.sav/in.bin", "sub/c.sav": "sub"}, "capitals": {"a.sav": "A.sav", "b.sav": "B.SAV"}, "folder in capitals": {"a.sav": "a.sav/Deep/in.bin", "sub/c.sav": "Sub/c.sav"}}[form]
     return {new.get(n, n): t for n, t in files.items()}
 SHAPES = {"on": False}
+SHRINKS = {"on": False}
+big = lambda i: random.Random(f"{i} big").random() < .75    # shrinks: the other ones are what is left after a game started anew
 low = lambda files: {n.lower(): t for n, t in files.items()}        # Windows keeps the capitals that a folder had
 def rd(p): 
     p = Path(p)

@@ -976,6 +976,116 @@ def slots_changed(sm, game, old, new):
     return [f"{name}: {sides[1].get(name, 'gone')} (was {sides[0].get(name, 'empty')})" for name in sorted(set(sides[0]) | set(sides[1])) if sides[0].get(name) != sides[1].get(name)]
 
 
+NO_PROGRESS = re.compile(r"\.(?:png|jpe?g|bmp|gif|webp|tga|dds|mp4|webm|avi|mkv|log|dmp|tmp|bak|old)$|auto_?save|quick_?save|backup|cache|crash|screenshot|thumb|replay|ghost", re.I)
+
+
+def lost(sm, game, old, new, all_back=False):
+    """
+    16.0: does this save (new) suddenly hold much less than the last backup (old)? Both {relative name: Path}. What is lost, in a few words, or "". Only reads.
+    First what can be read of the progress: a slot or a game on a card that is gone, or less than half of the play time. Read exactly and nothing lost = "",
+    whatever the size. Else the size, without what games throw away themselves and without zeroes at the end of a file.
+    all_back: the strict question for a save that waits already: "" only when nothing in it is lower than in the old one. What cannot be compared is not back.
+    """
+    global READ_ONCE
+    READ_ONCE = {}
+
+    try:
+        return _lost(sm, game, old, new, all_back)
+    except DAMAGED as error:
+        return f"the two could not be compared: {error.__class__.__name__}" if all_back else ""
+    finally:
+        READ_ONCE = None
+
+
+def _lost(sm, game, old, new, all_back):
+    if odd(sm, old, new):                                    # wrong_save has its own answer to that
+        return "the two are laid out differently" if all_back else ""
+
+    # not read_game: see _settles
+    before, now = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (old, new))
+    name = lambda label: label.split(" [")[0]
+
+    def less(had, have):
+        """What is lower in have, both [fact]: with a play time only that one counts, else everything else must be no higher."""
+        shown = {f["label"]: f for f in have if f["number"] is not None}
+        pairs = [(f, shown.get(f["label"])) for f in had if f["number"] is not None]
+        time = [(f, other) for f, other in pairs if other and f["label"] == "Play time"]
+        lower = [(f, other) for f, other in time or pairs if (other["number"] if other else 0) * (1 if all_back else 2) < f["number"]]
+
+        if not lower or not all_back and not time and any(other and other["number"] > f["number"] for f, other in pairs):
+            return ""
+
+        f, other = lower[0]
+        return f"{name(f['label'])} {other['shown'] if other else 'nothing'}, it was {f['shown']}"
+
+    if before and (not before["guess"] or before.get("unread")):
+        if not now or now["by"] is not before["by"]:
+            return "how far it is cannot be read any more"
+
+        if "unread" in before:                               # a card always has the same size
+            facts = [{f["label"]: f for f in reading["facts"]} for reading in (before, now)]
+
+            for label, (kind, _) in before["unread"].items():
+                if label not in now["unread"]:
+                    return f"{name(label)} is gone from the memory card"
+
+                one, other = facts[0][label], facts[1][label]
+
+                if kind == now["unread"][label][0] and (kind == "time" or all_back) and other["number"] * (1 if all_back else 2) < one["number"]:
+                    return f"{name(label)} {other['shown']}, it was {one['shown']}"
+
+            return ""
+
+        slots = [every_slot(sm, files, reading) for files, reading in ((old, before), (new, now))]
+
+        for slot, facts in slots[0].items():
+            if slot not in slots[1]:
+                return f"{slot} is gone"
+
+            if facts and not slots[1][slot]:
+                return f"{slot} cannot be read any more"
+
+            if less(facts, slots[1][slot]):
+                return f"{slot}: {less(facts, slots[1][slot])}"
+
+        return "" if slots[0] else less(before["facts"], now["facts"])
+
+    if before and now and now["by"] is before["by"]:         # a guess: it can say that something is lost, never that nothing is
+        if less(before["facts"], now["facts"]):
+            return less(before["facts"], now["facts"])
+    elif before and all_back:
+        return "how far it is cannot be read any more"
+
+    some = {name: path for name, path in old.items() if not NO_PROGRESS.search(name)}
+    old, new = (some, {name: path for name, path in new.items() if not NO_PROGRESS.search(name)}) if some else (old, new)
+    differ = {name for name in {*old, *new} if name not in old or name not in new or sm.files_differ(old[name], new[name])}
+    weigh = lambda files: sum(path.stat().st_size for path in files.values())
+
+    def filled(files):                                       # some games keep a file of one size and fill it with zeroes
+        size = 0
+
+        for name, path in files.items():
+            data = load(files, name) if name in differ else None
+            size += path.stat().st_size if data is None else len(data.rstrip(b"\0"))
+
+        return size
+
+    have, had = filled(new), weigh(old)
+
+    if have >= had:                                          # most backups end here: the old one, maybe on the NAS, is not read
+        return ""
+
+    had = filled(old)
+
+    if had >= 1024 and not have:
+        return "nothing is left in it" if new else "its files are gone"
+
+    if had >= 64 * 1024 and have * 2 < had or all_back and have * 10 < had * 9:
+        return f"{sm.human_size(have)}, it was {sm.human_size(had)}"
+
+    return ""
+
+
 def side_by_side(sm, left, right, titles, game, width=82):
     """
     Two copies next to each other: a line for each fact, the higher / newer one marked. left / right: {relative name: Path}.

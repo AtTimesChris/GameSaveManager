@@ -8,6 +8,7 @@ without a question. Nothing real is used: every device, save and NAS is a folder
 launches (with watch, since 15.9.25): games played through launch, which leaves its work to the watcher or is ended by Steam; the save must be backed up.
 shapes (since 15.9.32): a new save is sometimes laid out in another way: a file that is a folder now, or the reverse, or other capitals in its names.
 moves (since 15.9.23): the folder of a game moves, and some time later its entry is pointed at the new place.
+shrinks (since 16.0): a new save is sometimes much smaller than the one before: it must never go over a big one on the NAS unasked.
 forget (since 16.0): a device loses its State folder (a new disk, the same name): it asks, whoever wrote the save on the NAS.
 upgrade (since 15.9.27): the device with the older version gets this one at a random step and goes on with its State and backups as they are, e.g.
           many.py 16 160 1 new,50bf0cd 1 upgrade     what the older version did wrong before that is counted, but is no fault of this one.

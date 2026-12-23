@@ -772,7 +772,8 @@ class Watcher:
             return
 
         for name in sorted(waiting - self.waiting):
-            self.problem("choice " + name, f"{self.called(name)}: two different saves. Open Game Save Manager and "
+            less = self.sm.shrunk(self.device, name)        # 16.0
+            self.problem("choice " + name, f"{self.called(name)}" + (f" {self.sm.holds_less(less)}. Not sent" if less else ": two different saves") + ". Open Game Save Manager and "
                          + ("press X to choose." if self.platform == "Windows" else "choose under NEEDS YOU."))
 
         self.waiting = waiting

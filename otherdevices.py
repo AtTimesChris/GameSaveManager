@@ -73,7 +73,8 @@ def own_problems(sm, config, platform):
         found.setdefault(name, {"text": text, "since": str(since or "")[:19]})
 
     for name, entry in {**sm.waiting_conflicts(device), **sm.step_waiting(device)}.items():
-        add(name, f"{shown(name)}: two different saves, waits for your choice there", entry.get("when") if isinstance(entry, dict) else "")
+        less = sm.shrunk(device, name)                      # 16.0
+        add(name, f"{shown(name)} {sm.holds_less(less)}: not sent, waits for your choice there" if less else f"{shown(name)}: two different saves, waits for your choice there", entry.get("when") if isinstance(entry, dict) else "")
 
     later = {name: when for when, name, where in reversed(sm.load_recent(device)) if where == device}
 

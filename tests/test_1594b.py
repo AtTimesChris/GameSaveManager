@@ -99,6 +99,7 @@ def furthest(g, hours_, answer):
     try: out = hush(r.run, sm, conf, "Windows", argparse.Namespace(game=g, look=False))[1]
     finally: sm.ask = real
     return out, [p for p in asked if "other devices" in p]
+st["HoldSmallerSave"] = False      # 16.0: such a save is held now (test_16_smaller.py); here the shared copy has to be the 5 hours, as before
 def three(g): [played(g, h * 3600) for h in (20, 21, 5)]                     # 5 hours: a new game over the old one
 three("Alpha"); out, asked = furthest("Alpha", 21, "n"); held = "Alpha" in sm.waiting_conflicts("PC"); how = hush(sm.post_game_backup, G["Alpha"], st, "Windows", "PC")[0]
 report("10 FURTHEST, no: it stays here and waits in NEEDS YOU", len(asked) == 1 and held and now("Alpha") == (21, 5), (asked, held, how, now("Alpha"), out[-300:]))

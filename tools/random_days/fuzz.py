@@ -6,7 +6,8 @@ cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.arg
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
 switch = "switch" in sys.argv; hold = "hold" in sys.argv; linked = "steps" in sys.argv; watch = "watch" in sys.argv; sender = "sender" in sys.argv     # 2026-12-23
-forget = "forget" in sys.argv; moves = "moves" in sys.argv; SHAPES["on"] = "shapes" in sys.argv
+forget = "forget" in sys.argv; moves = "moves" in sys.argv; SHAPES["on"] = "shapes" in sys.argv; SHRINKS["on"] = "shrinks" in sys.argv
+if SHRINKS["on"] and (places != 1 or moves or switch or linked or SHAPES["on"]): raise SystemExit("shrinks: one save place, without moves, switch, steps and shapes (a save laid out in another way is not compared)")
 if moves and (places != 1 or switch or linked): raise SystemExit("moves: one save place, without switch and steps")
 TITLE = "0100000000FA2000"; two = switch or linked          # two = a second folder with the same game on every device
 if two and places != 1 or switch and linked: raise SystemExit("switch and steps: one save place, one of the two")
@@ -39,7 +40,7 @@ class OldFault(Exception): pass                             # what the older ver
 def world(seed):
     r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0); DROP.update(left=None, gone=False)
     base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
-    trail = []; anc = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}
+    trail = []; anc = {}; full = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}
     if upgrade:
         for d in devs:
             if vers[devs.index(d)] != "new": d.use(vers[devs.index(d)]); due[d.name] = r.randint(1, max(1, steps - 5))
@@ -191,6 +192,11 @@ def world(seed):
         for l in todo:
             next_id[0] += 1; i = str(next_id[0]); old = dict(zip(LABELS, live(d)))[l]
             anc[i] = {i} | (set(A(old)) if old else never_had.get(d.name, set()))
+            if SHRINKS["on"]:                               # a save that lost almost everything never takes the place of a big one unasked; a big one that comes back does
+                full[i] = anc[i] | full.get(old, set()); known = (d.sm.load_conflicts(d.name).get(name) or {}).get("keep") == "mine"      # chosen and not sent yet: what is played on it goes with it
+                known = known or any(str(split_ids(g / "Current")[0]).startswith("MIX") for g in (local_game(d), nas_game()))      # by design: a backup that was cut off is nothing to compare with
+                anc[i] = set(full[i]) if big(i) or known else anc[i] if old and not str(old).startswith("MIX") and not big(old) else {x for x in full[i] if x == i or not str(x).startswith("MIX") and not big(x)}
+                if not big(i) and old and not str(old).startswith("MIX") and big(old): tally["shrinks"] += 1
             p = live_dir(d, l); shutil.rmtree(p, ignore_errors=True); CLOCK.offset += 5
             skew = 0
             for n, t in files_of(i).items():
@@ -292,7 +298,7 @@ def world(seed):
         if two and pick == "nas" and (d.old or d.sm.waits_for_choice(d.sm.waiting_conflicts(d.name)[name].get("why", ""))): given_up[d.name] |= {i for i in both(d) if i}      # goes through restore
         def f():
             def choose(g, det):
-                asked.append(1); l, n = live(d), split_ids(nas_game() / "Current"); supersede(d, n if pick == "nas" else l, [l if pick == "nas" else n]); return pick
+                asked.append(1); l, n = live(d), split_ids(nas_game() / "Current"); supersede(d, n if pick == "nas" else l, [l if pick == "nas" else n] + ([nas_valid[0]] if pick == "mine" and nas_valid[0] else [])); return pick
             return d.sm.settle_one(game(d), conf[d.name], d.plat, choose)
         return one(d, f"settle {pick}", f)
     def op_restore(d):
