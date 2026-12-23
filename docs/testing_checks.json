@@ -151,6 +151,10 @@
 {"id": "13r.7", "where": "Deck", "say": "the watcher changes to a new version by itself", "see": "PCWATCH +starts again \\(new version", "after": "15.8.1"},
 {"id": "13r.8", "where": "Deck", "say": "the watcher is switched off", "see": "PCWATCH +removed from the Deck's start", "after": "15.8.1"},
 {"id": "13r.9", "where": "PC", "say": "Steam's Exit game on the PC: the watcher makes the backup", "see": "PCWATCH +.*was ended together with the game", "after": "15.8.1"},
+{"id": "13t.1", "where": "PC", "say": "moved: the list of games whose folder is gone", "ask": "moved on the PC: does it name the right new place for the games it lists?", "topic": "Moved games"},
+{"id": "13t.2", "where": "PC", "say": "moved --fix: one game gets its new folder", "ask": "After moved --fix and a backup of that game: backed up without a conflict?", "topic": "Moved games"},
+{"id": "13t.3", "where": "PC", "say": "the furthest save settles a conflict", "see": "is further and is used", "after": "15.8.1"},
+{"id": "13t.4", "where": "PC", "say": "the health check names only what really waits", "ask": "health on the PC: are the games under 'not on the NAS yet' right, and is it faster?", "topic": "Health check"},
 {"id": "13s.1", "where": "PC", "say": "no after a restore: the save waits", "ask": "After Restore and answer n: is the game in NEEDS YOU and not sent?", "topic": "Restore question"},
 {"id": "13s.2", "where": "PC", "say": "keep mine sends the restored save", "ask": "After keeping this device's save and Sync all: was it sent, with the old one in Versions?", "topic": "Restore question"},
 {"id": "13s.3", "where": "PC", "say": "B at the restore question sends nothing", "ask": "Gaming mode: does the question stand on NO, and does B send nothing?", "topic": "Restore question"}

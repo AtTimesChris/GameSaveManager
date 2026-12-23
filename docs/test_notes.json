@@ -257,5 +257,25 @@
   "what": "A backup is made while the made-up NAS folder is away, then the folder comes back and the watcher takes its look at the NAS.",
   "why": "Such a backup stayed on the PC until someone thought of Sync; the Deck then had an older save.",
   "expected": "The watcher names the backup, sends it through Sync, and the save on the NAS is the new one."
+ },
+ "13s.1": {
+  "what": "A game is backed up, an older version is restored, the question whether the other devices should get it too is answered with n, then Sync all runs.",
+  "why": "Before 15.9.0 the program said that the next backup would send it, and then called it a conflict.",
+  "expected": "The question is asked once; after Sync all the restored save is still here and the NAS still has the other one."
+ },
+ "13t.2": {
+  "what": "The save folder of a made-up game is renamed. 'moved' looks, 'moved --fix' is answered with the number of the new place, then the game is played and backed up at its new place.",
+  "why": "A game that was moved to another folder or launcher is silently no longer backed up.",
+  "expected": "The new folder is found, looking changes nothing, Games.json has the new folder after the choice, and the backup is a normal one without a conflict."
+ },
+ "13t.3": {
+  "what": "Both devices changed a made-up Ocarina of Time save: 21 hours on the NAS (from the Deck, older by date), 18 hours here (newer). The setting is Furthest. Sync all runs without questions.",
+  "why": "The newest save is not always the furthest one; the user asked for the furthest one to win by itself (TODO 325).",
+  "expected": "The 21 hour save is used, the line says why, and the 18 hour save is in Versions."
+ },
+ "13t.4": {
+  "what": "A backup is made while the made-up NAS is away and the health check runs; then a newer backup goes straight to the NAS and it runs again.",
+  "why": "On 2026-12-22 the health check called seven games 'not on the NAS yet' while nothing waited: it counted every difference.",
+  "expected": "The first time the game is named, the second time not."
  }
 }

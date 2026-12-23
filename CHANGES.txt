@@ -10,6 +10,9 @@ GAME SAVE MANAGER - CHANGES
           waited for nothing. Only the program itself counts now (also a Windows program under Proton, or a script).
   FIX     A first upload that was cut off (NAS gone, power cut) counted as a real save. It counts for nothing now and is made whole by the
           next backup or Sync. A first backup that stopped halfway no longer lets the next one replace the other device's save unasked.
+  FIX     Both devices changed a save and the plain backup ran (also from the PC watcher): the newer date won without a question. It waits in
+          NEEDS YOU now, also after a game, unless you chose AutoNewest or AlwaysLocal.
+  FIX     A save that was backed up straight to the NAS could be replaced there without a version of it, or by an older local backup.
   FIX     A save file over 16 MB that the game wrote during the backup is copied again, so its record is right.
   FIX     Two different saves found by Sync, the watcher or the Deck's timer now wait in NEEDS YOU, also for a game never synced here.
   FIX     The sender said "sent" for a save that was refused, and "nothing waits" after "keep this device's save".
@@ -25,6 +28,17 @@ GAME SAVE MANAGER - CHANGES
   NEW     Restore asks once whether your other devices should get the save too. No = it stays here and waits in NEEDS YOU,
           also with the policy AutoNewest.
   NEW     When the other device removed a save place from Games.json, the program names the game and the setting.
+  NEW     "When both devices changed a save" has a fourth choice: Furthest (Settings, or ConflictPolicy per game; the default stays Ask). The
+          save that is further is used by itself, but only when every slot of both saves can be read exactly and nothing in the other one is
+          further: now Zelda Ocarina of Time (Switch 2), Tears of the Kingdom, Metroid Dread, Pokemon Scarlet and A Link to the Past. Any
+          doubt (a slot further on each side, a new game over an old slot, a damaged file, another game) asks as before and says why. The
+          save that is not used is in Versions first. A save you restored on purpose is never replaced by it.
+  NEW     moved  finds games whose save folder is gone because the game or its launcher was moved, and where it is now;  moved --fix  (last
+          lines of More tools) asks one by one and changes Games.json and the linked copies, with a copy of the file first. Only folders
+          whose files look like the last backup are offered. Steam shortcuts with an old place are listed, not changed.
+  FIX     The health check said "not on the NAS yet" for games where the NAS has the newer save. It now names only what really waits.
+  NEW     The health check names games that Steam Cloud syncs as well, a PlayStation memory card kind that differs between the devices, and a
+          GameCube save under USA on one device and EUR on the other. And it asks the NAS far less: a slow NAS makes it wait much shorter.
 
 15.8.1
   FIX     RomM: a game linked as one file on one device and sent as a folder by the other got RomM's whole zip written as its save, and each

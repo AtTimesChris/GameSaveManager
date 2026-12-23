@@ -1,0 +1,109 @@
+"""Made-up devices, one made-up NAS, a clock of its own, and rules that every step must keep (used by fuzz.py)."""
+import argparse, builtins, contextlib, datetime as dtm, importlib.util, io, json, logging, os, random, re, shutil, sys, time, types
+from pathlib import Path
+S = Path(os.environ["RANDOM_DAYS"])                         # made by many.py: a folder for each version of the program
+os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
+
+class PowerCut(BaseException): pass
+class Clock:
+    base, offset = time.time(), 0.0
+    def now(self): return self.base + self.offset
+CLOCK = Clock()
+class FD(dtm.datetime):
+    @classmethod
+    def now(cls, tz=None): return cls.fromtimestamp(CLOCK.now(), tz)
+shim = types.ModuleType("timeshim")
+for k in dir(time): setattr(shim, k, getattr(time, k))
+shim.time = CLOCK.now
+shim.sleep = lambda s: setattr(CLOCK, "offset", CLOCK.offset + s)
+shim.monotonic = CLOCK.now
+shim.strftime = lambda f, t=None: time.strftime(f, t if t is not None else time.localtime(CLOCK.now()))
+
+# ---- a power cut at change number k: from then on nothing is written any more
+CUT = {"left": None, "dead": False, "count": 0, "where": ""}
+real = {"copy2": shutil.copy2, "replace": os.replace, "unlink": Path.unlink, "mkdir": Path.mkdir, "rmtree": shutil.rmtree, "copytree": shutil.copytree,
+        "write_text": Path.write_text, "open": builtins.open, "rmdir": Path.rmdir, "osunlink": os.unlink}
+def tick(what):
+    CUT["count"] += 1
+    if CUT["dead"]: raise PowerCut(what)
+    if CUT["left"] is not None:
+        CUT["left"] -= 1
+        if CUT["left"] < 0: CUT["dead"] = True; CUT["where"] = what; raise PowerCut(what)
+def copy2(src, dst, *a, **k):
+    try: tick(f"copy2 {dst}")
+    except PowerCut:
+        if CUT["left"] is not None and CUT["left"] == -1:
+            CUT["left"] = -2
+            try:
+                data = Path(src).read_bytes()
+                with real["open"](dst if not Path(dst).is_dir() else Path(dst) / Path(src).name, "wb") as f: f.write(data[:max(1, len(data) // 2)])
+            except OSError: pass
+        raise
+    return real["copy2"](src, dst, *a, **k)
+def g(name, label=None):
+    f = real[name]
+    def w(*a, **k): tick(f"{name} {a[0] if a else ''}"); return f(*a, **k)
+    return w
+def copytree(src, dst, *a, **k):
+    if a: return real["copytree"](src, dst, *a, **k)
+    k.setdefault("copy_function", copy2); tick(f"copytree {dst}"); return real["copytree"](src, dst, **k)
+shutil.copy2 = copy2; os.replace = g("replace"); Path.unlink = g("unlink"); shutil.copytree = copytree; Path.write_text = g("write_text"); Path.rmdir = g("rmdir")
+real_rmtree = shutil.rmtree
+def rmtree(p, *a, **k):
+    tick(f"rmtree {p}"); return real["rmtree"](p, *a, **k)
+shutil.rmtree = rmtree
+def guarded_open(path, mode="r", *a, **k):
+    if any(c in mode for c in "wax+"): tick(f"open {path} {mode}")
+    return real["open"](path, mode, *a, **k)
+os.fsync = lambda fd: None
+
+def load(progdir, tag):
+    spec = importlib.util.spec_from_file_location(f"sm_{tag}", Path(progdir) / "savemanager.py")
+    sm = importlib.util.module_from_spec(spec); sys.modules[spec.name] = sm; spec.loader.exec_module(sm)
+    assert str(sm.SCRIPT_DIR).lower().startswith(str(S).lower())
+    sm.setup_logging("Test", "T")
+    for lg in (sm.log, sm.flog): lg.handlers = []; lg.addHandler(logging.NullHandler()); lg.propagate = False
+    sm.setup_logging = lambda *a, **k: Path(progdir) / "Logs" / "x.log"
+    sm.make_windows_shortcut = lambda *a: None
+    sm.ensure_helpers = lambda *a: None
+    sm.time = shim; sm.datetime = FD; sm.open = guarded_open
+    sm.run_with_timeout = lambda f, s: (True, f())
+    rb = sm.mark_busy
+    def mark_busy(f, d):
+        m = rb(f, d); os.utime(m, (CLOCK.now(),) * 2); return m
+    sm.mark_busy = mark_busy
+    sm.nas_state = lambda settings, platform, *a, **k: ("fast", sm.get_roots(settings, platform)[0], "ok") if sm.reachable(sm.get_roots(settings, platform)[0]) else ("down", None, "gone")
+    sm.warn_low_space = sm.backup_settings_to_nas = sm.write_rules_to_nas = lambda *a, **k: None
+    sm.rules_differences = lambda *a: []
+    sm.nas_writable = lambda p: True
+    sm.launched_by_steam = lambda: False
+    return sm
+
+class Dev:
+    def __init__(self, root, name, plat, ver, tag):
+        self.name, self.plat, self.ver = name, plat, ver
+        self.dir = root / f"prog-{name}"
+        shutil.copytree(S / ver, self.dir, ignore=shutil.ignore_patterns("tests", "tools", "AutoTester"))
+        (self.dir / "Games.json").write_text(json.dumps({"Settings": {}, "Games": []}))
+        self.sm = load(self.dir, f"{tag}{name}")
+        self.old = ver != "new"
+
+KEY = {"Windows": "Source", "SteamDeck": "SourceSteamDeck", "Linux": "SourceLinux"}
+fwd = lambda p: str(p).replace("\\", "/")
+def files_of(i, place=""):
+    r = random.Random(f"{i}{place}")
+    names = ["a.sav"] + (["b.sav"] if r.random() < .6 else []) + (["sub/c.sav"] if r.random() < .4 else [])
+    return {n: f"<{i}>{n}|" + "x" * r.choice((3, 3, 40)) for n in names}
+def rd(p): 
+    p = Path(p)
+    return {q.relative_to(p).as_posix(): q.read_text(errors="replace") for q in p.rglob("*") if q.is_file() and not q.name.endswith(".gsm-part") and q.name != "PINNED.txt"} if p.exists() else {}
+MIXED = {}
+def ident(files):
+    """The number of the save these files are, None = no files, or a MIX name."""
+    if not files: return None
+    ids = {m.group(1) for t in files.values() for m in [re.match(r"<(\w+)>", t)] if m}
+    if len(ids) == 1:
+        i = next(iter(ids))
+        if files == files_of(i): return i
+    key = json.dumps(files, sort_keys=True)
+    return MIXED.setdefault(key, f"MIX{len(MIXED) + 1}")

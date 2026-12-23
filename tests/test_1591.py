@@ -171,13 +171,16 @@ real_steam = sm.launched_by_steam; sm.launched_by_steam = lambda: False
 def policy(value, game=None):
     data = json.loads((w / "Deck" / "Games.json").read_text()); (data["Settings"] if game is None else next(g for g in data["Games"] if g["Name"] == game))["ConflictPolicy"] = value
     (w / "Deck" / "Games.json").write_text(json.dumps(data)); c = sm.load_config(); D["Deck"] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]}); G.clear(); G.update(D["Deck"][4]); st.clear(); st.update(c["Settings"])
+def logged(dev):                                            # {log file: how long it is}: names go by the second, two runs may share one
+    return {f: f.stat().st_size for f in (w / dev / "Logs").rglob("*.log")}
+def since(dev, before, kind): return "\n".join(f.read_bytes()[before.get(f, 0):].decode("utf-8", "replace") for f in sorted((w / dev / "Logs").rglob(kind)) if f.stat().st_size > before.get(f, 0))
 def syncall(only, yes=True, says=None, preview=False, dev="Deck"):
-    asked.clear(); answer[0] = says; s, p, c, _, _ = D[dev]
+    asked.clear(); answer[0] = says; s, p, c, _, _ = D[dev]; before = logged(dev)
     out = hush(s.cmd_syncall, argparse.Namespace(yes=yes, only=only, skip="", preview=preview), s.load_config(), p)[1]; quiet(s)
-    return out, "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted((w / dev / "Logs").rglob("*SyncAll*"))[-1:]) if not preview else ""
+    return out, since(dev, before, "*SyncAll*") if not preview else ""
 def launch(g, says=None, **gate):
-    asked.clear(); answer[0] = says; sm.setup_logging("Launch", "Deck"); sm.LAUNCH_GATE.update(dict({"busy": False, "abandoned": False}, **gate)); got = hush(sm.pre_launch_check, G[g], st, plat, "Deck")[0]
-    text = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted((w / "Deck" / "Logs").rglob("*Launch*"))[-1:]); quiet(sm); return got, text
+    asked.clear(); answer[0] = says; sm.setup_logging("Launch", "Deck"); before = logged("Deck"); sm.LAUNCH_GATE.update(dict({"busy": False, "abandoned": False}, **gate)); got = hush(sm.pre_launch_check, G[g], st, plat, "Deck")[0]
+    text = since("Deck", before, "*Launch*"); quiet(sm); return got, text
 def turn(g): out, log = syncall(g); return out + log
 
 pc, deck = zelda(76200), zelda(64920); conflict("Alpha", pc, deck, newer="Deck"); out, log = syncall("Alpha")

@@ -1,0 +1,34 @@
+"""
+Random days on made-up devices (2026-12-22; it found faults that no ordinary test had): play, launch, backup, Sync, Sync all, restore, undo,
+choices, a NAS that is away, power cuts and missing cards in random order. After every step: no save is lost, mixed up or replaced
+without a question. Nothing real is used: every device, save and NAS is a folder in the temporary directory.
+    python -B tools/random_days/many.py <processes> <worlds> <first number> <versions> <save places 1|2> [options]
+    e.g.  many.py 16 160 1 new,new 1 direct          two devices with this version, also with the plain backup command
+          many.py 16 160 1 new,fd592a4 1 cuts        one device with an older version (a commit), with power cuts
+options: direct cuts outs vc=2 policy=AutoNewest steps=25 norestore nochoice nooff. One world again, step by step:  the same with 1 1 <number> ... -v
+About 6 seconds of work for one world, so 160 worlds with 16 processes take a minute. A fault with "outs" may be the made-up card itself: look first.
+"""
+import subprocess, sys, re, collections
+n, total, first = map(int, sys.argv[1:4]); a = sys.argv[4:]; each = total // n
+import os, shutil, tempfile
+from pathlib import Path
+repo = Path(__file__).resolve().parents[2]; box = Path(tempfile.mkdtemp(prefix="gsm-days-")); os.environ["RANDOM_DAYS"] = str(box)
+for ver in set(a[0].split(",")):
+    (box / ver).mkdir()
+    if ver == "new":
+        for f in repo.glob("*.py"): shutil.copy2(f, box / ver)
+    else:
+        names = subprocess.run(["git", "ls-tree", "--name-only", ver], capture_output=True, text=True, cwd=repo, check=True).stdout.split()
+        for f in (x for x in names if x.endswith(".py")): (box / ver / f).write_bytes(subprocess.run(["git", "show", f"{ver}:{f}"], capture_output=True, cwd=repo, check=True).stdout)
+ps = [subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("fuzz.py")), a[0], str(first + i * each), str(each), *a[1:]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for i in range(n)]
+outs = [p.communicate()[0] for p in ps]
+fine = sum(int(m.group(1)) for o in outs for m in re.finditer(r": (\d+) of \d+ fine", o)); print(a, fine, "of", each * n, "fine", [o.splitlines()[0][-60:] for o in outs if "{}" not in (o.splitlines() or ["{}"])[0]][:4])
+kinds = collections.OrderedDict()
+for o in outs:
+    if " fine" not in o: print("BROKEN", o[-1500:])
+    for part in o.split("\n== ")[1:]:
+        kind, num = re.match(r"(.*): (\d+)  seeds", part).groups(); kinds.setdefault(kind, []).append((len(part), int(num), part))
+for kind, l in kinds.items():
+    print(f"\n== {kind}: {sum(x[1] for x in l)}"); print(min(l)[2])
+if "-v" in a: print(outs[0])
+shutil.rmtree(box, ignore_errors=True)

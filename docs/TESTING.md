@@ -379,10 +379,23 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
 
+### 13t. 15.9.0: moved games, the furthest save, the health check
+
+Each step: what to do → *what you should see*.
+- [ ] **13t.1** PC: `python savemanager.py moved` (it only looks) → *Games whose save folder is gone, each with its new place and "x of y files"; or that every folder is still there. Nothing is changed.* %%t 13t.1%%
+- [~] 🤖 ✅ **13t.2** PC, only if 13t.1 found something: `python savemanager.py moved --fix`, type the number of the right place for one game (Enter leaves a game as it is), then back that game up → *Games.json has the new folder; the backup says backed up or no changes, no conflict.* %%t 13t.2%%
+    - 🤖 🖥️ off screen (no picture): Found: yes; looking changed nothing: yes; Games.json now: ng/wt-docs/AutoTester/sandbox/saves/Beta; backup: SUMMARY: missing=1.          1 of 1 files, newest 19
+    - 🤖 🖥️ off screen (no picture): Found: yes; looking changed nothing: yes; Games.json now: utoTester/sandbox/saves/Beta (new place); backup: SUMMARY: backed_up=1. 
+- [~] 🤖 ✅ **13t.3** Settings (G), "When both devices changed a save": choose Furthest. Later, when a Zelda, Dread or Scarlet save differs on both devices: Sync all → *One line which save was used and why ("Play time 21:10 h against 18:02 h"), or the question with the reason why it could not decide.* %%t 13t.3%%
+    - 🤖 🖥️ off screen (no picture): [5/7] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save
+- [~] 🤖 ✅ **13t.4** PC: `python savemanager.py health` → *No game under "not on the NAS yet" that has its newest save there; new parts "Steam Cloud" and "Memory cards"; it is ready clearly sooner than the 50 seconds of before.* %%t 13t.4%%
+    - 🤖 🖥️ off screen (no picture): Backup made without the NAS: [WARN] 1 game(s) saved locally are not on the NAS yet Alpha (menu Y or the next launch sends them). After a newer backup on the NAS
+
 ### 13s. 15.9.0: cut-off uploads, NEEDS YOU and the question after a restore
 
 Each step: what to do → *what you should see*.
-- [ ] **13s.1** PC: Restore an older version of a game you do not mind, type YES, answer `n` → *One question "on your other devices too?"; the game is then in NEEDS YOU and is not sent.* %%t 13s.1%%
+- [~] 🤖 ✅ **13s.1** PC: Restore an older version of a game you do not mind, type YES, answer `n` → *One question "on your other devices too?"; the game is then in NEEDS YOU and is not sent.* %%t 13s.1%%
+    - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1797972234-2', on the NAS 'alpha shared 1797972235'. The NAS holds another save of this game. Your other 
 - [ ] **13s.2** The same game in NEEDS YOU: keep this device's save, then Sync all → *It is sent; the save that was on the NAS is in Versions.* %%t 13s.2%%
 - [ ] **13s.3** Gaming mode, FULL MENU, Restore: at that question press B → *YES and NO as lines, it stands on NO; B sends nothing.* %%t 13s.3%%
 
