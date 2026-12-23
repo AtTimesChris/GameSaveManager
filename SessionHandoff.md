@@ -24,7 +24,7 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ### Waiting on the user
 **First, on the Deck:** Upgrade to 15.8.1 (menu U), then Sync all: it fetches the three repaired Mario saves. Do not start those games on the Deck before that, and
-switch the timer on (13p) only after it. Then yes or no: may the double Ocarina entry `The Legend of Zelda Ocarina of Time (2026)` leave Games.json (journal 17:40)?
+switch the timer on (13p) only after it.
 00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
    shared test-mark writer replacing its older notes (all three projects).
 0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
@@ -81,7 +81,7 @@ switch the timer on (13p) only after it. Then yes or no: may the double Ocarina 
 
 **Open threads**
 - The Deck still has the wrapped saves until it has 15.8.1 and did a Sync all.
-- The double Ocarina entry: the user's yes. TODO 329 (a restored version is called a conflict).
+- TODO 329 (a restored version is called a conflict). The double Ocarina entry was removed at 17:40 with the user's yes.
 
 **Errors**
 - A script of mine asked the chooser with the games list not yet expanded: nothing was asked and one reminder was cleared; done again the right way, no save touched.
