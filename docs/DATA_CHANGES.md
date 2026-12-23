@@ -4,6 +4,10 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-23 16:46 - Sam and Max 3 put away (the user's yes)
+
+`Games.json`, `Settings.PutAway`: `Sam and Max 3 The Devils Playhouse`, with the program's own `put_game_away`. Its entry, save and backups stay; nothing was removed. Undo: main menu H, choose it, 16. Before: `Backups/Games.json/Games.json.bak-20261223-164641`.
+
 ## 2026-12-23 15:35 - 30 games got their program name (the user's own list)
 
 `Games.json`, `Process` of 30 games that had none, so the watcher sees them close; nothing else in the file changed. Written with `pcwatch.write_names`. Not checked against installed games: a wrong name
