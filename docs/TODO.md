@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.25
+# To do — Game Save Manager 15.9.26
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.25)
+## Open, best first (2026-12-23, after 15.9.26)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -890,11 +890,11 @@ holds only two `version.json` files and the user may delete it by hand.
 292. [~] 🤖 ✅ (15.9.1) **A "why" for each conflict** (S): NEEDS YOU says which device wrote which save and when.
 
 ### UI / UX
-293. [ ] **? on the game menu and More tools** (S): the main menu has it since 15.2.0.
+293. [~] 🤖 ✅ (15.9.26, `GAME_HELP`, `tests/test_game_help.py`; the game menu only: the lines of More tools say already what they do) **? on the game menu and More tools** (S): the main menu has it since 15.2.0.
 294. [~] 🤖 ✅ (15.9.20, `in_colour`, `tests/test_status_colour.py`) **Colour in Status** (S): problem lines yellow / red on a screen, as in the health check.
 295. [~] 🤖 ✅ (15.9.1) **Main menu: one line "everything OK" or the number of problems** (S): from the same facts as Status, without the NAS reads.
 296. [~] 🤖 ✅ (15.9.21, `tools_like`, `tests/test_tools_search.py`) **Typed search also in More tools** (S): type part of a tool's name.
-297. [ ] **Remember the last page of a game list** (S).
+297. [~] 🤖 ✅ (15.9.26, `LAST_PICKED`, until the program ends) **Remember the last page of a game list** (S).
 298. [~] 🤖 ✅ (15.7.0) **Clearer "nothing to do" after Sync all** (S): one summary line first.
 299. [~] 🤖 ✍️ (repeat of 171) **Dates in one style everywhere** (S, item 171): the same day/month/year in menus, Status and Details.
 300. [ ] **Help line for each setting** (S): the Settings list shows what each value means when chosen.

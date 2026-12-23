@@ -17,6 +17,7 @@ def pick(*typed):
     answers = list(typed); out = io.StringIO()
     sm.ask = lambda prompt="": answers.pop(0) if answers else "0"
     sm.marks = lambda s, g: ""
+    getattr(sm, "LAST_PICKED", {}).clear()                  # 15.9.26: else the list opens where the check before it chose
     with contextlib.redirect_stdout(out): got = sm.pick_game("All", games, state, page_size=12)
     return got, out.getvalue()
 got, text = pick("zel", "1"); report("1 a name's start jumps to its page", got and got["Name"] == "Zelda Echoes", got)

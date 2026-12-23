@@ -433,6 +433,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zg.1** Play a linked recomp (not a Switch title) without the launch option, save, close it; look at `python savemanager.py pcwatch --status` a minute later → *"...: <game> in step, backed up", not "no save changed".* %%t 13zg.1%%
 
+### 13zh. 15.9.26: ? in the game menu, the list where you were
+
+- [ ] **13zh.1** Main menu A, `n` twice, choose a game, `?` in its menu → *One text for each line, on one screen.* Then back, and A again → *The list opens on that page.* %%t 13zh.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

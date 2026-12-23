@@ -52,10 +52,11 @@ import subprocess  # starts the game and the pop-up dialogs
 import sys         # tells us which operating system we are on
 import threading   # lets us give up on a NAS that does not answer
 import time        # pauses (like Start-Sleep)
+import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.25"
+__version__ = "15.9.26"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -13863,10 +13864,14 @@ def marks(state, game):
     return text
 
 
+LAST_PICKED = {}                                            # 15.9.26 (TODO 297): list title -> the game you chose there last, until the program ends
+
+
 def pick_game(title, games, state, page_size=12):
-    """A numbered list with pages. Returns the chosen game or None."""
+    """A numbered list with pages. Returns the chosen game or None. 15.9.26: opens on the page of the game that you chose there last."""
     pages = max(1, (len(games) + page_size - 1) // page_size)
-    start = 0                                               # 15.2.0: a jump starts the page at the game found
+    last = next((n for n, g in enumerate(games) if g["Name"] == LAST_PICKED.get(title)), 0)
+    start = last // page_size * page_size                   # 15.2.0: a jump starts the page at the game found
 
     if not games:
         print(f"\n{title}: nothing to show.")
@@ -13893,6 +13898,7 @@ def pick_game(title, games, state, page_size=12):
         elif choice == "p" and start > 0:
             start = max(0, start - page_size)
         elif choice.isdigit() and 1 <= int(choice) <= len(chunk):
+            LAST_PICKED[title] = chunk[int(choice) - 1]["Name"]
             return chunk[int(choice) - 1]
         elif len(choice) > 1 or choice.isalpha() and choice not in "npbq":             # 15.2.0 (TODO 163): jump
             names = [f"{g['Name']} {also_known(g)}".lower() for g in games]
@@ -13933,6 +13939,25 @@ def show_details(game, settings, platform, device_name, state):
             print(f" Last backup ({label}) : {meta.get('last_backup', '-')}  by {meta.get('last_device', '-')}")
 
 
+GAME_HELP = {                                               # 15.9.26 (TODO 293): ? in the game menu; a test keeps it in step with the numbers
+    1: "Start monitoring: for a game you start yourself, not from Steam. Backs up now, every few minutes while it runs, and when it closes.",
+    2: "Backup now: this save goes to the NAS (or the local folder when the NAS is away). The save that was there becomes a version.",
+    3: "Restore: choose an older version, of any device. Your save now is kept first; 9 brings it back.",
+    4: "Details: the save folder, the program names, when it was backed up, play time.",
+    5: "Pin: puts the game at the top of the main menu. The save is not touched.",
+    6: "Favourites: the list under F in the main menu.",
+    7: "Hide: leaves it out of the lists. It is still backed up.",
+    8: "Category: the group it is shown under in C, Categories.",
+    9: "Undo the last restore / pull: the save from before a restore or a fetch on this device comes back.",
+    10: "Pin a version: that one is never deleted when old versions are cleared away.",
+    11: "List versions: every kept save with its date and device; compare two of them.",
+    12: "Export: a zip of the save, to keep or give away.",
+    13: "Status: playing, finished or dropped; only a note for yourself.",
+    14: "Get the other device's save now: fetches it when it is newer. Asks when both devices changed the save.",
+    15: "Edit: the save folder, which files count, how many versions are kept, the program names. Shows old and new before it writes.",
+    0: "Back to the menu before."}
+
+
 def game_menu(game, config, platform):
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
@@ -13960,11 +13985,19 @@ def game_menu(game, config, platform):
                             or state["played"].get(game["Name"])) + ")")
         print("14  Get the other device's save now")
         print("15  Edit this game (save folder, files, versions, program names)")
+        print(" ?  What each line does")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
         if choice in ("0", ""):
             return
+        elif choice == "?":
+            print()
+
+            for number, text in GAME_HELP.items():
+                print(textwrap.fill(text, 84, initial_indent=f" {number:>2}: ", subsequent_indent="     "))
+
+            ask("\nPress Enter to continue...")
         elif choice == "1":
             monitor_game(game, config, platform)
             ask("\nPress Enter to continue...")

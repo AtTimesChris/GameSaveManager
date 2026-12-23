@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.26
+  NEW     The menu of a game: ? says in a line what each choice does.
+  BETTER  A list of games opens on the page of the game that you chose there last, instead of page 1, until you close the program.
+
 15.9.25
   FIX     The watcher and games that are linked in two programs (an emulator and a recomp, without a Switch title): you played in the recomp, the save
           was brought into the emulator's folder, but no backup was made ("no save changed") until the next Backup all or Sync all. Now it is
