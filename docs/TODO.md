@@ -1,13 +1,13 @@
-# To do — Game Save Manager 15.9.4
+# To do — Game Save Manager 15.9.5
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.4)
-0. **331** Python 3.14 and a NAS that is gone; with AutoNewest a kept save is sent only at the next backup
+## Open, best first (2026-12-23, after 15.9.5)
+0. **14** edit a game from the menu · with AutoNewest a kept save is sent only at the next backup
 1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
-2. **14** edit a game from the menu · **59** note the emulator's version with each backup · **60** a changed Switch profile
+2. **59** note the emulator's version with each backup · **60** a changed Switch profile
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
@@ -69,7 +69,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        "further" would lose progress. The way on: two real saves of one game with a known difference, read with the user's yes. New instead: the comparison screen shows every slot.
 334. [~] 🤖 ✅ (15.9.4) **The FURTHEST screen asks after a restore too** (S, seen while building 15.9.3): `saveread.use_copy` puts a chosen copy in place without the question of 329, so the next
        backup sends it or calls it "older than the shared copy".
-331. [ ] **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
+331. [~] 🤖 ✅ (15.9.5: found with random days, option `drops`; also true for Python 3.11 with Windows' codes 53 and 67; `tests/test_nas_gone.py`) **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
        error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that
        decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.
 

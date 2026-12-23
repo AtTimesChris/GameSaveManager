@@ -24,6 +24,8 @@ Safety and approval rules are in `AGENTS.md`.
 - `save_turn(name, wait)` (15.1.0): `State/backup.turn`, `State/instep.turn` and (15.2.0) `State/settings.turn`, locked by the system while a program
   works (msvcrt / fcntl), so two programs of this folder never back up, sync, restore, bring in step or change Games.json at once. `backup`, `sync`,
   `syncall`, `apply_restore` and `post_game_backup` take it through `@in_turn`; `edit_games_json` takes "settings".
+- A half finished upload (15.9.5): its marker `.push-in-progress.json` stays. The next backup of that device writes the missing record (`stopped_here`), the device whose save the
+  record describes puts its files back (`make_whole`, not while the other one is still sending: 2 hours), and nobody can choose such a copy (`NOT_WHOLE`).
 - Temporary files (15.2.0): `copy_atomic` writes `<name>.<6 random signs>.gsm-part` (15.9.0) (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
   skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).

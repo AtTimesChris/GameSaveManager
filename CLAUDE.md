@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.4
+# CLAUDE.md — Game Save Manager 15.9.5
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -109,6 +109,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   user). `look()` runs every 15 minutes before anything is loaded: keep it free of the log and, when nothing waits, of the NAS.
 - No save leaves the NAS without a version: an upload keeps the copy that is there unless this device holds it (`held_here`), the plain `backup` never lets a newer date win when
   both devices changed a save (15.9.0). A record may name places that it does not count (`not_counted`: a card that is out); a fetch takes such a place whole or not at all.
+- A NAS that goes away (15.9.5): Windows calls it "not found" (codes 53, 67) as well, and Python 3.14 hides every error in `exists()`, `is_dir()`, `rglob()`. So an empty list of
+  files is never a save: `apply_restore` refuses it, `nas_copy_complete` wants the record, or for a copy without one a folder that answers. A fetch or restore brings everything to
+  this device first (`bring_here`, `gsm-fetch-xxxxxx.gsm-part` beside the save folder), then renames. Try a change here with the random days, option `drops`.
 - Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a
   yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.
 - `healthcheck.look_into` lists every NAS folder once for all checks; what waits for the NAS is decided by `sendwaiting` alone (`waiting`, `not_synced`; `here_only` for the menu).

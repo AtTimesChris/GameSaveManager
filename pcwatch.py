@@ -768,7 +768,7 @@ class Watcher:
             mine = {n for n in fresh if killed.get(n) == (lock, number)}
 
             if mine and mine <= good and self.holder(lock) == number:       # as launchwatch: else it stays listed as not saved
-                lock.unlink(missing_ok=True)
+                self.sm.remove_lock(lock)
 
         for part in parts.values() if waits else ():                 # the rest is for when that 'launch' has ended
             part["saved"] = now

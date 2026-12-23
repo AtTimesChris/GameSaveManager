@@ -57,6 +57,53 @@ def guarded_open(path, mode="r", *a, **k):
     return real["open"](path, mode, *a, **k)
 os.fsync = lambda fd: None
 
+# ---- the NAS goes away after k questions to it (15.9.5): from then on every look at it is an error, and exists() / is_dir() / rglob() hide
+# that error, as Python 3.14 does ("no", "nothing there"). It is back for the next operation.
+DROP = {"root": None, "left": None, "gone": False, "where": "", "kind": 0}
+def under(p):
+    return DROP["root"] is not None and isinstance(p, (str, os.PathLike)) and os.path.normcase(os.path.abspath(os.fspath(p))).startswith(DROP["root"])
+def ask_nas(what, p):
+    if DROP["left"] is None or not under(p): return
+    if not DROP["gone"]:
+        DROP["left"] -= 1
+        if DROP["left"] < 0: DROP["gone"] = True; DROP["where"] = f"{what} {p}"
+    if DROP["gone"]:                                        # Windows has several words for it; two of them look like "not found"
+        raise OSError(2, "The network path was not found", str(p), 53) if DROP["kind"] else OSError(22, "The specified network name is no longer available", str(p), 64)
+def dropping():
+    """Puts the questions in front of every way to a file; only for a run with the word drops."""
+    def one(owner, name, both=False):
+        f = getattr(owner, name)
+        def w(p=".", *a, **k):
+            ask_nas(name, p)
+            if both and a: ask_nas(name, a[0])
+            return f(p, *a, **k)
+        setattr(owner, name, w)
+    for name in ("stat", "lstat", "scandir", "listdir", "mkdir", "unlink", "remove", "rmdir", "utime", "chmod"): one(os, name)
+    for name in ("rename", "replace"): one(os, name, True)
+    one(io, "open"); builtins.open = io.open; real["open"] = io.open; real["replace"] = os.replace
+    def no(test):
+        def w(self, *a, **k):
+            try: return test(os.stat(self).st_mode)
+            except (OSError, ValueError): return False
+        return w
+    import stat
+    Path.exists = no(lambda m: True); Path.is_dir = no(stat.S_ISDIR); Path.is_file = no(stat.S_ISREG)
+    os.path.exists = os.path.lexists = no(lambda m: True); os.path.isdir = no(stat.S_ISDIR); os.path.isfile = no(stat.S_ISREG)
+    def deep(folder):
+        try:
+            with os.scandir(folder) as it: here = [(e.path, e.is_dir(follow_symlinks=False)) for e in it]
+        except OSError: return
+        for p, d in here:
+            yield Path(p)
+            if d: yield from deep(p)
+    import fnmatch
+    Path.rglob = lambda self, pattern: (p for p in deep(self) if fnmatch.fnmatch(p.name, pattern))
+    def glob(self, pattern):
+        try: names = os.listdir(self)
+        except OSError: names = []
+        return (self / n for n in names if fnmatch.fnmatch(n, pattern))
+    Path.glob = glob
+
 def load(progdir, tag):
     spec = importlib.util.spec_from_file_location(f"sm_{tag}", Path(progdir) / "savemanager.py")
     sm = importlib.util.module_from_spec(spec); sys.modules[spec.name] = sm; spec.loader.exec_module(sm)

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.4"
+__version__ = "15.9.5"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1331,6 +1331,25 @@ def replace_retry(src, dst, tries=6):
 COPY_TEMP = ".gsm-part"     # 15.2.0: was ".part", which games use themselves (Zelda's slot00.part), so a leftover could not be told apart
 
 
+def copy_whole(src, temp):
+    """The first half of copy_atomic: the file under a temporary name, whole and on the disk."""
+    for attempt in range(3):                     # a Deck on Wi-Fi can drop the share for a moment: try again twice
+        try:
+            shutil.copy2(src, temp)
+
+            with open(temp, "r+b") as f:         # 15.2.0: on the disk before the rename
+                os.fsync(f.fileno())
+
+            return
+        except FileNotFoundError:
+            raise                                # the source is gone: retrying cannot help
+        except OSError:
+            if attempt == 2:
+                raise
+
+            time.sleep(1 + attempt)
+
+
 def copy_atomic(src, dst):
     """Copies to a temporary name then renames, so an interrupted copy never leaves a half-written save."""
     dst = Path(dst)
@@ -1339,22 +1358,7 @@ def copy_atomic(src, dst):
     temp = dst.with_name(f"{dst.name}.{os.urandom(3).hex()}{COPY_TEMP}")
 
     try:
-        for attempt in range(3):                 # a Deck on Wi-Fi can drop the share for a moment: try again twice
-            try:
-                shutil.copy2(src, temp)
-
-                with open(temp, "r+b") as f:         # 15.2.0: on the disk before the rename
-                    os.fsync(f.fileno())
-
-                break
-            except FileNotFoundError:
-                raise                            # the source is gone: retrying cannot help
-            except OSError:
-                if attempt == 2:
-                    raise
-
-                time.sleep(1 + attempt)
-
+        copy_whole(src, temp)
         replace_retry(temp, dst)
     except BaseException:
         try:
@@ -2367,7 +2371,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             digest = folder_digest(source_files)
 
             # 15.9.0: it stopped between the last file and its record; or a place that was missing is back and holds what the backup has
-            if halfway or meta.get("seeded") or (meta.get("not_counted") and meta.get("digest") != digest and nas_copy_complete(game_folder, {})):
+            # 15.9.5: on the NAS as well. It was called in step here, but without its record the other device never took it
+            if halfway or not is_fallback and stopped_here(game_folder, device_name, meta) or meta.get("seeded") or (meta.get("not_counted") and meta.get("digest") != digest and nas_copy_complete(game_folder, {})):
                 write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
                 (game_folder / PUSH_MARKER).unlink(missing_ok=True)
             elif meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
@@ -3078,6 +3083,68 @@ BACKUP_SPARE_BYTES = 20 * 1024 * 1024      # 15.5.0: and after a backup
 RESTORE_SPARE_BYTES = 50 * 1024 * 1024     # 14.8.8: room left over after a restore
 
 
+FETCH_FOLDER = "gsm-fetch-"      # 15.9.5: <this><6 signs>.gsm-part next to a save folder: a fetch or restore on its way
+
+
+def fetch_folder(home):
+    """A new empty folder for the files on their way to this save place: beside it (the same drive, so that they can be renamed into place)."""
+    beside = Path(home).parent
+
+    while not beside.is_dir() and beside.parent != beside:
+        beside = beside.parent
+
+    for base in (beside, Path(home), SCRIPT_DIR / "State"):
+        try:
+            if base.is_dir():
+                for old in base.glob(FETCH_FOLDER + "*" + COPY_TEMP):      # one that a power cut left behind
+                    if re.fullmatch(re.escape(FETCH_FOLDER) + "[0-9a-f]{6}" + re.escape(COPY_TEMP), old.name) and time.time() - old.stat().st_mtime > 86400:
+                        shutil.rmtree(old, ignore_errors=True)
+
+                folder = base / f"{FETCH_FOLDER}{os.urandom(3).hex()}{COPY_TEMP}"
+                folder.mkdir()
+                return folder
+        except OSError:                                     # not allowed to write there
+            continue
+
+    raise OSError(f"no room for the files on their way to {home}")
+
+
+def bring_here(wanted, save_set):
+    """
+    15.9.5: [(file, where it goes, its copy here)] of a fetch or restore, all of it on this device before anything of the game changes. File by
+    file straight from the NAS left a part of the new save between the old one when the NAS went away. Raises OSError with nothing changed.
+    """
+    folders, ready = {}, []
+
+    try:
+        for number, (name, source, target) in enumerate(wanted):
+            home = next((base for _, base in save_set.locations if base == target or base in target.parents), target)
+
+            if home not in folders:
+                folders[home] = fetch_folder(home)
+
+            copy = folders[home] / f"{number}{COPY_TEMP}"
+            copy_whole(source, copy)
+            ready.append((name, target, copy))
+    except BaseException:
+        for folder in folders.values():
+            shutil.rmtree(folder, ignore_errors=True)
+
+        raise
+
+    return ready, list(folders.values())
+
+
+def put_in_place(copy, target):
+    """The second half: a rename. A save folder that is a drive or a link of its own needs one more copy."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        replace_retry(copy, target)
+    except OSError:
+        copy_atomic(copy, target)
+
+
 @in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
                   restore_files, dest_files, changes, remove_extra):
@@ -3086,6 +3153,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
     restore point over it. Returns the number of files copied, or None if it
     stopped for safety.
     """
+    if not restore_files:                                   # 15.9.5: an empty copy (or a NAS that is gone) never empties a save
+        log.warning("%s: the copy to put in place has no files, or cannot be read now. Nothing of your save here was changed.", game["Name"])
+        return None
+
     removes = [c for c in changes if c["action"] == "REMOVE"]
     active_root, _ = choose_backup_root(settings, platform)
     primary, _ = get_roots(settings, platform)
@@ -3142,28 +3213,37 @@ def apply_restore(game, settings, platform, device_name, save_set,
         print("No writable backup folder for the pre-restore snapshot - stopping to be safe.")
         return None
 
-    copied = 0
+    copied, wanted = 0, []
     gone = [next(p for p in [*reversed(path.parents), path] if not p.exists()) for _, path in save_set.locations if not path.exists()]      # 15.9.0
 
     for change in changes:
-        if change["action"] not in ("ADD", "REPLACE"):
-            continue
+        if change["action"] in ("ADD", "REPLACE"):
+            target = save_set.target(change["file"])
 
-        path = restore_files[change["file"]]
-        target = save_set.target(change["file"])
+            if target is None:
+                flog.info("SKIPPED (no folder for this on this device): %s", change["file"])
+            else:
+                wanted.append((change["file"], restore_files[change["file"]], target))
 
-        if target is None:
-            flog.info("SKIPPED (no folder for this on this device): %s", change["file"])
-            continue
+    try:                                                    # 15.9.5: first all of it to this device, then in place
+        ready, on_the_way = bring_here(wanted, save_set)
+    except OSError as error:
+        log.warning("%s: not every file could be read (%s). Nothing of your save here was changed.", game["Name"], error)
+        return None
 
-        home = next((base for base in (loc for _, loc in save_set.locations) if base == target or base in target.parents), None)
+    try:
+        for name, target, copy in ready:
+            home = next((base for _, base in save_set.locations if base == target or base in target.parents), None)
 
-        if home is not None:                                # 14.8.12: a folder that must become a file, or the reverse
-            make_room(target, home)
+            if home is not None:                            # 14.8.12: a folder that must become a file, or the reverse
+                make_room(target, home)
 
-        copy_atomic(path, target.resolve() if target.is_symlink() else target)   # 15.7.0: a NAS that drops out never leaves half a save
-        copied += 1
-        flog.info("COPIED %s -> %s", path, target)
+            put_in_place(copy, target.resolve() if target.is_symlink() else target)
+            copied += 1
+            flog.info("COPIED %s -> %s", restore_files[name], target)
+    finally:
+        for folder in on_the_way:
+            shutil.rmtree(folder, ignore_errors=True)
 
     if gone and copied and get_base(device_name, game["Name"]):      # 15.9.0: it was here before, so was the game moved? "moved" still asks
         try:
@@ -3396,6 +3476,10 @@ def cmd_restore(args, config, platform):
 
     restore_files = list_files(point["path"], include, exclude)
     dest_files = save_set.files(include, exclude)
+    if Path(point["path"]).name == "Current" and not nas_copy_complete(Path(point["path"]).parent, restore_files):      # 15.9.5
+        print("\n" + NOT_WHOLE)
+        return 1
+
     changes = describe_restore(restore_files, dest_files)
 
     flog.info("Restore of %s from %s / %s / %s", game["Name"], point["device"], point["kind"], point["name"])
@@ -3745,6 +3829,17 @@ def being_uploaded(nas_game, device_name):
         return False
 
 
+def stopped_here(nas_game, device_name, meta):
+    """15.9.5: did an upload of this device stop between the last file and the record? (Its marker is still there; the turn "backup" is ours, so none runs.)"""
+    try:
+        if json.loads((nas_game / PUSH_MARKER).read_text(encoding="utf-8")).get("device") == device_name:
+            return True
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    return not meta.get("digest") and unfinished_upload(nas_game, device_name) != "busy"
+
+
 def replace_unfinished(local_game, nas_game, whose):
     """15.9.0: this device's whole backup takes the place of an upload that was cut off. What another device left there goes to Versions."""
     if whose == "theirs" and list_files(nas_game / "Current", [], []):
@@ -3847,6 +3942,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 14.8.20
 
     if nas_digest == local_digest:
+        make_whole(local_game, nas_game, device_name)
         set_base(device_name, game_name, local_digest)
         upload_settled(device_name, game_name, False)
         return "same"
@@ -3910,6 +4006,21 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     set_base(device_name, game_name, local_digest)
     upload_settled(device_name, game_name, True)
     return "pushed"
+
+
+def make_whole(local_game, nas_game, device_name):
+    """
+    15.9.5: the record on the NAS is of the save in this device's own backup, but an upload of another save to it stopped halfway: its files are
+    a mix, and nobody repaired it ("the same" went by the record). The files of the record are put back; the other save is on its own device.
+    """
+    marker = nas_game / PUSH_MARKER
+
+    if not marker.exists() or being_uploaded(nas_game, device_name) or read_meta(local_game).get("not_counted") or (local_game / PUSH_MARKER).exists():
+        return
+
+    log.warning("%s: an upload to the NAS copy had stopped halfway - it is made whole again.", nas_game.name)
+    mirror_folder(local_game / "Current", nas_game / "Current")
+    marker.unlink(missing_ok=True)
 
 
 def held_here(local_game, nas_game):
@@ -3981,6 +4092,7 @@ def sync_game_folder(local_game, primary, device_name):
     chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
 
     if local_digest and local_digest == main_digest:
+        make_whole(local_game, main_game, device_name)
         push_versions(local_game, main_game)
         set_base(device_name, game_name, local_digest)
         upload_settled(device_name, game_name, False)
@@ -4432,7 +4544,7 @@ def pre_launch_check(game, settings, platform, device_name):
                            remote_files, local_files, changes, True)
 
     if copied is None:
-        log.warning("Could not take a safety snapshot - keeping this device's save.")
+        log.warning("The cloud save was not put in place - keeping this device's save.")
     else:
         log.info("Pulled %d file(s) from %s.", copied, remote_device)
         set_base(device_name, name, remote_digest)
@@ -4488,6 +4600,19 @@ def pid_alive(pid):
 
 def launch_lock_path(device_name, game_name):
     return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-launch-{safe_name(game_name)}.lock"
+
+
+def remove_lock(lock):
+    """15.9.5: a virus scanner may hold such a small file for a moment; left behind, the session was listed as not saved."""
+    for attempt in range(10):
+        try:
+            lock.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            if attempt == 9:
+                raise
+
+            time.sleep(0.1)
 
 
 def claim_launch(device_name, game_name):
@@ -5104,7 +5229,7 @@ def cmd_launch(args, config, platform):
     finally:
         try:
             if not getattr(args, "handed", False):          # 15.9.1: the PC watcher clears it when the backup is made
-                launch_lock.unlink(missing_ok=True)
+                remove_lock(launch_lock)
         except OSError:
             pass
 
@@ -5256,7 +5381,7 @@ def finish_handed(lock, config, platform):
                 clear_playing_marker(game_dir(primary, name), device_name)
 
             if result != "failed":                          # else it stays listed as a session that was not saved
-                lock.unlink(missing_ok=True)
+                remove_lock(lock)
 
         if (read_note(note) or {}).get("pid") == info["pid"]:
             note.unlink(missing_ok=True)
@@ -5640,7 +5765,7 @@ def cmd_launchgroup(args, config, platform):
         return launchgroup_owned(args, config, platform, games, command, cwd, device_name, log_file, started)
     finally:
         try:
-            lock.unlink(missing_ok=True)
+            remove_lock(lock)
         except OSError:
             pass
 
@@ -7102,7 +7227,16 @@ def nas_copy_complete(game_folder, remote_files):
     expected, leave = meta.get("digest"), meta.get("not_counted") or ()      # 15.9.0: a place the writing device does not have
 
     if not expected:
-        return not (Path(game_folder) / PUSH_MARKER).exists()                             # 15.9.0: a first upload that was cut off
+        # A backup from before version 14 has no record. 15.9.5: a NAS that went away just now has none either, and then "nothing is in the copy"
+        # emptied the save here. So: the folder must still answer, and hold what was seen in it (os.scandir hides no error).
+        try:
+            with os.scandir(Path(game_folder) / "Current"):
+                pass
+
+            return (not (Path(game_folder) / PUSH_MARKER).exists()                         # 15.9.0: a first upload that was cut off
+                    and set(list_files(Path(game_folder) / "Current", [], [])) >= set(remote_files) and bool(remote_files))
+        except OSError:
+            return False
 
     if remote_files and folder_digest(not_in(remote_files, leave)) == expected:
         return True
@@ -7160,6 +7294,15 @@ def places_known(record, current, missing):
 
 
 def do_pull(game, settings, platform, device_name, details):
+    """Fetches the shared copy. True = it is here. False = nothing here was changed (or it stopped, with the save from before in Versions)."""
+    try:
+        return fetch_shared(game, settings, platform, device_name, details)
+    except OSError as error:                                # 15.9.5: also while the two are compared: it ended the whole Sync all
+        log.warning("%s: the NAS stopped answering (%s). Nothing of your save here was changed.", game["Name"], error)
+        return False
+
+
+def fetch_shared(game, settings, platform, device_name, details):
     if not nas_copy_complete(details["game_folder"], details["remote_files"]):
         log.warning("%s: the NAS copy does not match its record (an upload may have been cut off) - not fetching it. "
                     "Your save is unchanged; the next backup from the other device repairs the NAS copy.", game["Name"])
@@ -7170,7 +7313,7 @@ def do_pull(game, settings, platform, device_name, details):
     try:
         copied = apply_restore(game, settings, platform, device_name, details["save_set"],
                                details["remote_files"], details["local_files"], changes, True)
-    except OSError as error:                                # 15.9.0: it ended the whole Sync all
+    except OSError as error:                                # 15.9.0: it ended the whole Sync all. Here: a drive of this device
         log.warning("%s: the fetch stopped (%s). The save from before is in Versions (Undo the last restore).", game["Name"], error)
         return False
 
@@ -10789,6 +10932,10 @@ def romm_links():
         return set()
 
 
+NOT_WHOLE = ("That copy is not whole: an upload to it stopped halfway, or it cannot be read now. Nothing was changed. The next backup of the device "
+             "that sent it makes it whole; until then keep this device's save or take an older version.")
+
+
 def restore_version(game, version_path, config, platform):
     """
     14.8.9: puts one kept version back (gaming mode). Your save is kept first as a Pre-restore snapshot, exactly as a
@@ -10808,6 +10955,9 @@ def restore_version(game, version_path, config, platform):
 
     if not restore_files:
         return "That version holds no files - nothing was changed."
+
+    if Path(version_path).name == "Current" and not nas_copy_complete(Path(version_path).parent, restore_files):       # 15.9.5
+        return NOT_WHOLE
 
     changes = (describe_fetch(restore_files, current_files, version_path, game, save_set, settings, platform) if Path(version_path).name == "Current" else      # 15.9.0
                describe_restore(restore_files, current_files))
@@ -14968,7 +15118,7 @@ def run():
                     if answer == "y":
                         print("Result: %s, NAS: %s" % back_up_unfinished(game, lock, config, platform))
                     elif answer == "d":
-                        lock.unlink(missing_ok=True)
+                        remove_lock(lock)
             except Exception:
                 plog.exception("RECOVER  check stopped with an error")
 

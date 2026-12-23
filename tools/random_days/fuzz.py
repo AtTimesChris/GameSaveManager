@@ -2,10 +2,11 @@
 import sys, collections
 from world import *
 vers = sys.argv[1].split(","); first, count, places = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
-cuts = "cuts" in sys.argv; outs = "outs" in sys.argv; verbose = "-v" in sys.argv; restores = "norestore" not in sys.argv; offline = "nooff" not in sys.argv
+cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.argv; verbose = "-v" in sys.argv; restores = "norestore" not in sys.argv; offline = "nooff" not in sys.argv
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
 import tempfile
+if drops: dropping()
 root = Path(tempfile.mkdtemp(prefix="fz-", dir=str(S)))
 PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
@@ -15,9 +16,9 @@ bad = collections.OrderedDict(); tally = collections.Counter()
 class Fault(Exception): pass
 
 def world(seed):
-    r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0)
-    base = root / f"w{seed}"; nas = base / "nas"; nas.mkdir(parents=True); name = f"Game {seed}"
-    trail = []; anc = {}; next_id = [0]
+    r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0); DROP.update(left=None, gone=False)
+    base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
+    trail = []; anc = {}; next_id = [0]; calm = [False]
     live_dir = lambda d, l: base / f"live{d.name}" / (f"card{l}" if l else "x") / "save"
     entry = {"Name": name}
     if policy: entry["ConflictPolicy"] = policy
@@ -131,14 +132,18 @@ def world(seed):
         L0 = {e.name: live(e) for e in devs}
         CUT.update(left=cut, dead=False, count=0, where="")
         was_cut = False; result = None
+        if drops and not calm[0] and r.random() < .35 and op in ("after game", "backup", "sync", "syncall", "launch"): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
         try: result = quietly(f)
         except PowerCut: was_cut = True
+        except OSError as problem:                          # the command stops with a message; what counts is what it leaves behind
+            if not DROP["gone"]: raise
+            result = f"stopped ({type(problem).__name__})"; tally["stopped"] += 1
         finally:
             was_cut = was_cut or CUT["dead"]
-            CUT.update(left=None, dead=False)
+            CUT.update(left=None, dead=False); dropped = DROP["gone"]; DROP.update(left=None, gone=False)
             for t in list(d.sm.TURNS.values()): t[1].close()
             d.sm.TURNS.clear()
-        note(f"{d.name} {op}{' OFFLINE' if d.offline else ''}{' CUT at ' + str(CUT['where'])[:200].replace(str(base), '') if was_cut else ''} -> {result}   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)}")
+        note(f"{d.name} {op}{' OFFLINE' if d.offline else ''}{' CUT at ' + str(CUT['where'])[:200].replace(str(base), '') if was_cut else ''}{' NAS GONE at ' + DROP['where'].replace(str(base), '')[:200] if dropped else ''} -> {result}   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)}  base {(d.sm.get_base(d.name, name) or '-')[:6]} nas record {(d.sm.read_meta(nas_game()).get('digest') or '-')[:6]}")
         check(d, op, L0, authorised, cut=was_cut)
         CLOCK.offset += r.choice((3, 60, 600, 4000, 9000)) if not was_cut else r.choice((60, 600, 9000, 30000))
         return result
@@ -240,12 +245,13 @@ def world(seed):
             if op is op_syncall and cut is None and not any(l in out[d.name] for l in LABELS):
                 n = nas_now(); L = live(d)
                 if n and not n[2] and n[0] != L and name not in d.sm.waiting_conflicts(d.name) and trail[-1].find("OFFLINE") < 0:
-                    if trail[-1].find("CUT") < 0: tally["stall"] += 1; fault("STALL: Sync all did nothing and nobody says", f"{d.name} live {L} nas {n}")
+                    if trail[-1].find("CUT") < 0 and trail[-1].find("NAS GONE") < 0: tally["stall"] += 1; fault("STALL: Sync all did nothing and nobody says", f"{d.name} live {L} nas {n}")
                 w = d.sm.waiting_conflicts(d.name).get(name)
                 if w and n and all(a == b or (a and b and (a in A(b))) for a, b in zip(L, n[0])) and not any("RESTORE" in t or "UNDO" in t for t in trail):
                     tally["false conflict"] += 1
                     if "strict" in sys.argv: fault("FALSE CONFLICT", f"{d.name} live {L} nas {n} {w}")
-        # the end: everything on, all choices made
+        # the end: everything on, all choices made, and the NAS stays
+        calm[0] = True
         for d in devs:
             for l in list(out[d.name]): op_card(d)
         for round_ in range(5):

@@ -1,5 +1,16 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.5
+  FIX     When the NAS went away in the middle of Sync all, it could look like an empty folder, and the save on this device was then removed
+          (a copy was kept in Versions). An empty or unreadable copy now never replaces a save, whichever way the NAS disappears.
+  FIX     A save that was being fetched when the NAS went away was left half new, half old. Now everything is brought to this device first
+          and only then put in place, all at once.
+  FIX     A copy on the NAS whose upload stopped halfway can no longer be chosen ("use the save on the NAS", Restore): it was a mix of two
+          saves. The device whose save it is makes it whole again by itself.
+  FIX     A backup that stopped just before its last small file was never finished ("no changes"), and your other device never got that
+          save. The next backup finishes it now.
+  FIX     Sync all goes on with your other games when the NAS stops answering for one of them.
+
 15.9.4
   FIX     The screen that shows two saves next to each other said "Further" after looking at the furthest slot only. When another slot is
           further in the other save, it now says so: "No copy is further in everything ... but slot 2 is further in ...".

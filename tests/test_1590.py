@@ -440,11 +440,11 @@ def fifty():
     for g in (a, b): save("PC", g, {"s": "1"}); played("PC", g); save("Deck", g, {"s": "1"})
     syncall("Deck")
     for g in (a, b): save("PC", g, {"s": "2"}); played("PC", g)
-    real = deck.copy_atomic
-    def broken(src, dst):
-        if a in str(dst) and "saveDeck" in str(dst): raise OSError("the card is gone")
-        return real(src, dst)
-    with swapped(deck, copy_atomic=broken): syncall("Deck")
+    real = deck.put_in_place                                # 15.9.5: was copy_atomic
+    def broken(copy, target):
+        if a in str(target) and "saveDeck" in str(target): raise OSError("the card is gone")
+        return real(copy, target)
+    with swapped(deck, put_in_place=broken): syncall("Deck")
     one = live("Deck", a), live("Deck", b); syncall("Deck"); return one == ({"s": "1"}, {"s": "2"}) and live("Deck", a) == {"s": "2"}, (one, live("Deck", a))
 check("50 a fetch that fails does not end Sync all: the next game is fetched, this one the next time", fifty)
 def fifty1():
