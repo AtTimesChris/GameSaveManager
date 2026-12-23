@@ -139,7 +139,7 @@ def world(seed):
                     if cut and e is d:
                         anc[b] = set(A(a)) | {b} if a else {b}
                         for i in list(anc):
-                            if a and a in anc[i] and i != a and not str(i).startswith("MIX"): anc[i].add(b)
+                            if a and a in anc[i] and (i != a or switch and a in both(d)) and not str(i).startswith("MIX"): anc[i].add(b)
                             if not a: anc[i].add(b)
                         continue
                     fault("MIXED LIVE", f"{e.name} {l}: {a} -> {b} = {rd(live_dir(e, l))}")

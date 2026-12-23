@@ -57,7 +57,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.32"
+__version__ = "15.9.33"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1997,7 +1997,15 @@ def ensure_helpers(game, game_folder, tag, source, platform):
 def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, ahead=None):
     """Backs up one game (backup_one_game), then brings the other emulators' copies of a Switch game in step."""
     game = newest_switch_copy(game, platform)
-    result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet, ahead=ahead)
+
+    try:
+        result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet, ahead=ahead)
+    except Exception as error:
+        note_trouble(device_name, "backup", {} if dry_run else {game["Name"]: error}, {game["Name"]})      # 15.9.33: the other device shows it
+        raise
+
+    if not dry_run and result in ("backed_up", "unchanged"):
+        note_trouble(device_name, "backup", {}, {game["Name"]})
 
     if result == "backed_up" and not dry_run:
         note_recent(device_name, game["Name"], device_name)                                 # 15.4.0
@@ -2009,6 +2017,16 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
     return result
+
+
+def note_trouble(device_name, kind, why, only=None):
+    """15.9.33: what went wrong here, for the other device's menu (otherdevices.note). Never fails."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import otherdevices
+        otherdevices.note(sys.modules[__name__], device_name, kind, why, only)
+    except Exception:
+        plog.debug("a problem was not noted", exc_info=True)
 
 
 def conflicts_file(device_name):
@@ -3584,6 +3602,18 @@ def what_goes(old, written, all_of_them):
     return {name: path for name, path in old.items() if (all_of_them or path in folders or files & set(path.parents) or str(path).lower() in capitals) and not is_the_new_one(path)}
 
 
+def with_source_at(game, targets, platform):
+    """15.9.33: a Switch game with the emulator as its Source in which these files lie. Half filled, it was not the newest any more, and the save that you replaced came back."""
+    key = "Source" + ("" if platform == "Windows" else platform)
+
+    for copy in (game or {}).get("SwitchCopies") or []:
+        if any(Path(str(copy["path"])) in Path(target).parents for target in targets):
+            others = [{"path": game.get(key, ""), "emulator": game.get("SwitchSourceEmulator") or "emulator"}] + [c for c in game["SwitchCopies"] if c is not copy]
+            return dict(game, **{key: str(copy["path"])}, SwitchSourceEmulator=copy.get("emulator"), SwitchCopies=others)
+
+    return game
+
+
 def finish_half_way(config, platform):
     """
     15.9.18: a fetch or restore that a power cut stopped between two files is finished: all its files are on this device already. Only when nothing
@@ -3609,6 +3639,7 @@ def finish_half_way(config, platform):
                 folders = {Path(copy).parent for copy, _, _, _ in files}
                 game = next((g for g in config.get("Games", []) if g["Name"] == name), None)
                 here = [(Path(copy), Path(target), old, new, file_stamp(target)) for copy, target, old, new in files]
+                game = with_source_at(game, [target for _, target, _, _, _ in here], platform)      # 15.9.33: the emulator that was being written, not the newest one
                 save_set = get_save_set(game, settings, platform) if game else None
                 known = {Path(path) for path, _ in removes}     # 15.9.32: a new file in a folder that would have to go: you played after the cut
                 whole = save_set is not None and all(known.issuperset(list_files(target, [], []).values()) for _, target, _, _, _ in here if target.is_dir()) and all(
@@ -3630,7 +3661,8 @@ def finish_half_way(config, platform):
                     for folder in save_set.folders():
                         remove_empty_folders(folder)
 
-                note.unlink()
+                if not whole:                               # 15.9.33: else it goes after after_put: a second cut there left the other emulator's save as the newest
+                    note.unlink()
 
                 for folder in folders:                      # only a folder of our own name goes
                     if re.fullmatch(re.escape(FETCH_FOLDER) + "[0-9a-f]{6}" + re.escape(COPY_TEMP), folder.name):
@@ -3641,6 +3673,7 @@ def finish_half_way(config, platform):
                     continue
 
                 after_put(game, settings, platform, device_name, save_set, info.get("shared"), info.get("newer"), info.get("by_hand"))
+                note.unlink(missing_ok=True)
 
                 if info.get("by_hand"):                     # the question after a restore was never asked: no answer = no
                     note_conflict(device_name, name, RESTORED_HERE)
@@ -3651,6 +3684,9 @@ def finish_half_way(config, platform):
                 plog.warning("HALFWAY  %s could not be finished now: %s", note.name, error)
 
     return done
+
+
+NEWER_THAN_FETCHED = set()                                  # 15.9.33 (TODO 347): games where a linked program's newer work took the place of the fetched save; Sync all says so
 
 
 def after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root=None):
@@ -3668,6 +3704,12 @@ def after_put(game, settings, platform, device_name, save_set, shared_meta, newe
     # 15.9.14: a linked program had newer work and that is the save here now: to be sent, not "a part of the shared copy" (it never went up)
     if placed and any(what == "copy" for _, what, _, _ in stepped) and folder_digest(save_set.files([], [])) != placed:
         newer = True
+        NEWER_THAN_FETCHED.add(game["Name"])
+    elif placed and game.get("SwitchCopies") and stepped_switch_games(stepped, [game]):       # 15.9.33: it went into the other emulator's folder
+        now = get_save_set(newest_switch_copy(game, platform), settings, platform)
+
+        if now and folder_digest(now.files([], [])) != placed:
+            NEWER_THAN_FETCHED.add(game["Name"])
 
     renew_local_backup(game, settings, platform, device_name, shared_meta, newer)      # 15.8.1
 
@@ -3845,10 +3887,11 @@ def apply_restore(game, settings, platform, device_name, save_set,
         for folder in save_set.folders():
             remove_empty_folders(folder)
 
-    if halfway:
+    after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root)
+
+    if halfway:                                             # 15.9.33: after the other emulators have it too
         halfway.unlink(missing_ok=True)
 
-    after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root)
     return copied
 
 
@@ -4979,6 +5022,7 @@ def cmd_sync(args, config, platform):
     conflicts = []
     failed = []
     not_now = []
+    reasons = {}
     stale = 0
     known_there = set()                                     # 15.9.1: games of which the NAS has this save or a newer one
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
@@ -5003,9 +5047,10 @@ def cmd_sync(args, config, platform):
                     renew_before_sending(by_folder[local_game.name], settings, platform, device_name)      # 15.8.1
 
                 status, game_name = sync_game_folder(local_game, primary, device_name)
-            except Exception:
+            except Exception as error:
                 log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
                 failed.append(local_game.name)
+                reasons[by_folder.get(local_game.name, {}).get("Name") or local_game.name] = error      # 15.9.33
                 continue
 
             if status in ("same", "pushed") and local_game.name not in VERSIONS_FAILED:
@@ -5051,6 +5096,7 @@ def cmd_sync(args, config, platform):
     except Exception:
         plog.debug("sync: what waits was not noted", exc_info=True)
 
+    note_trouble(device_name, "send", {**reasons, **{name: why.partition(".")[0] for name, why in not_now if why.startswith("its last")}})      # 15.9.33: "busy" passes by itself
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
 
@@ -7272,7 +7318,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -9002,6 +9048,8 @@ def cmd_syncall(args, config, platform):
         log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
                  " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
 
+    NEWER_THAN_FETCHED.clear()
+
     # 14.7.6: every game is checked first, several at a time. A game that needs anything done is then checked again
     # on its own right before it is done, exactly as before, so nothing is ever decided on an old answer.
     quick = analyze_many(games, settings, platform, device_name, primary, "Checking for newer saves")
@@ -9156,6 +9204,11 @@ def cmd_syncall(args, config, platform):
     for name in pulled:
         log.info("      + %s", name)
 
+    newer_here = [name for name in pulled if name in NEWER_THAN_FETCHED]
+
+    if newer_here:                                          # 15.9.33 (TODO 347): Sync all said "fetched", and the other device did not get this one
+        log.warning("  A linked program here had newer work than the save that was fetched: %s. It goes up at the next Sync all.", ", ".join(newer_here))
+
     if kept:
         log.info("  Kept this device's save in a conflict: %d (%s)", len(kept), ", ".join(kept[:5]))
 
@@ -9257,7 +9310,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -9479,13 +9532,14 @@ def nas_writable(primary):
 LOG_PUSH_DAYS = 31
 
 
-def push_logs(settings, platform):
+def push_logs(settings, platform, config=None):
     """
     14.8.9: copies this device's logs of the last month to <NAS>/_GameSaveManager/logs/<device>/ so they can be read
     from another device (only when the NAS has the _GameSaveManager folder; never in Holiday mode). Only files that
     changed since the last copy are sent. Never stops anything. Returns the number of files copied.
     15.9.9: this runs at the end of every command, also of "launch". It asked the NAS twice about each of 200 files (20 seconds on the user's
     PC); now one listing, and State/<device>-logs-sent.json knows which of them are there as they are here.
+    config (15.9.33): this device's list of open problems goes along (otherdevices.py).
     """
     try:
         if holiday_mode(settings, platform):
@@ -9495,6 +9549,14 @@ def push_logs(settings, platform):
 
         if not primary or not reachable(primary) or not (Path(primary) / NAS_PROGRAM_DIR).is_dir():
             return 0
+
+        if config:
+            try:
+                sys.path.insert(0, str(SCRIPT_DIR))
+                import otherdevices
+                otherdevices.send_list(sys.modules[__name__], config, platform, primary)
+            except Exception:
+                plog.debug("the problems of this device were not sent", exc_info=True)
 
         device = safe_name(get_device_name(settings, platform))
         source = SCRIPT_DIR / "Logs" / device
@@ -10219,6 +10281,21 @@ def status_screen(args, config, platform, facts):
                 print(f"  {other} runs {version}: newer than this device - press U here.")
             else:
                 print(f"  {other} runs the same version ({version}).")
+
+        try:                                                # 15.9.33: what the other devices could not do
+            sys.path.insert(0, str(SCRIPT_DIR))
+            import otherdevices
+            lists = otherdevices.read_others(sys.modules[__name__], settings, platform, primary)
+            facts["other_problems"] = [{"device": other, **{k: data.get(k) for k in ("when", "last_sync", "problems")}} for other, data in lists]
+
+            for other, data in lists:
+                if data.get("last_sync"):
+                    print(f"  {other}: last Sync without a problem {str(data['last_sync'])[:16].replace('T', ' ')}.")
+
+            for line in otherdevices.lines(lists, most=20):
+                print(in_colour(f"  {line}", "warn"))
+        except Exception:
+            plog.debug("status: the other devices' problems are not known", exc_info=True)
 
     waiting, playing, unfinished, looked = [], [], [], []
     backed_up = set()                                       # 14.8.7: folder names with a backup record
@@ -13001,6 +13078,10 @@ def big_menu(config, platform, keys=None):
 
     just_updated = os.environ.pop("SAVEMANAGER_UPDATED", "")
 
+    def other_device():
+        """15.9.33: what the other device could not do. It has to be put right there, or the next Sync all there does it."""
+        pager("THE OTHER DEVICE", None, "What another device could not do. Look there, or start Sync all there.\n\n" + "\n\n".join(other_device_problems()))
+
     def show_last():
         try:
             text = (SCRIPT_DIR / "Logs" / safe_name(device_name) / "Gaming-last-result.txt").read_text(encoding="utf-8")
@@ -13138,6 +13219,8 @@ def big_menu(config, platform, keys=None):
                 ("ROMM  >", romm_folder), ("MORE TOOLS  >", tools_folder), ("SET UP  >", setup_folder),
                 ("SETTINGS  >", settings_folder), ("PROGRAM  >", program_folder))]
             items += [("FULL MENU  (everything, with the controller)", "open", full_menu)]
+            others = other_device_problems(short=True)      # 15.9.33
+            items += [(f"THE OTHER DEVICE   ({others})"[:76], "open", other_device)] if others else []
             items += [update_item] if update else []
             notes = []
 
@@ -13147,6 +13230,9 @@ def big_menu(config, platform, keys=None):
 
             if need:
                 notes.append(f"NEEDS YOU: {len(need)} save(s) wait for you.")
+
+            if others:
+                notes.append(f"{others}: see THE OTHER DEVICE.")
 
             if holiday_mode(settings, platform):
                 notes.append("Holiday mode is ON: saves stay on this device.")
@@ -13792,7 +13878,8 @@ def expand_switch(config, platform):
         if len(existing) == 1:                                             # 14.8.10: nothing to compare
             source, source_label, _ = existing[0]
         elif existing:
-            source, source_label, _ = max(existing, key=lambda c: newest_time(c[0]))
+            half = half_copies(title_id)                                   # 15.9.33
+            source, source_label, _ = max(existing, key=lambda c: copy_age(c[0], half))
         elif candidates:
             usable = [c for c in candidates if c[0].parent.is_dir()]          # the emulator is installed here
             source, source_label, _ = (usable or candidates)[0]
@@ -13863,6 +13950,66 @@ def expand_switch(config, platform):
     return config
 
 
+def half_copies_file(title_id):
+    return SCRIPT_DIR / "State" / f"half-copy-{safe_name(str(title_id).upper())}.json"
+
+
+def half_copies(title_id):
+    """
+    15.9.33 (TODO 343): {place: [[file, size, date], ...]} of the emulators' copies that keep_copies_in_step began to replace and did not finish (Steam's Exit game, a power
+    cut), or could not replace: the files of the save and those that were there. Such a copy is never taken as the newest save, however new it looks, until it holds a file that is
+    neither: then you played there. (Not one date: with a clock that was ahead, real play counted as old.)
+    """
+    try:
+        with open(half_copies_file(title_id), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return {k: v for k, v in data.items() if isinstance(v, list)} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_half_copies(title_id, notes):
+    """Never raises: without the note the copies are kept in step as before."""
+    path = half_copies_file(title_id)
+
+    try:
+        if notes:
+            write_json_atomic(path, notes)
+        else:
+            path.unlink(missing_ok=True)
+    except OSError as error:
+        plog.warning("The note about unfinished emulator copies could not be written (%s)", error)
+
+
+def file_marks(path):
+    """[[file, size, date]] of a save folder, without what an emulator writes when a game only starts."""
+    marks = []
+
+    for name, file in list_files(Path(path), [], []).items():
+        if name not in EMULATOR_RECORDS and not name.endswith(COPY_TEMP):
+            stat = file.stat()
+            marks.append([name, stat.st_size, stat.st_mtime])
+
+    return marks
+
+
+def is_half_copy(path, half):
+    known = half.get(same_path_key(path))
+
+    if known is None:
+        return False
+
+    try:
+        return all(any(name == n and size == s and abs(when - t) <= 2 for n, s, t in known) for name, size, when in file_marks(path))
+    except (OSError, TypeError, ValueError):
+        return True
+
+
+def copy_age(path, half):
+    """What the newest of several copies is chosen by: (is it whole?, newest file date)."""
+    return not is_half_copy(path, half), newest_time(path)
+
+
 def newest_switch_copy(game, platform):
     """
     The same Switch game, with its Source moved to whichever emulator's copy is newest RIGHT NOW.
@@ -13878,9 +14025,11 @@ def newest_switch_copy(game, platform):
     entries = [{"path": game.get("Source" + suffix, ""), "emulator": game.get("SwitchSourceEmulator") or "emulator"}]
     entries += list(copies)
 
+    half = half_copies(game.get("SwitchTitleID"))
+
     def age(entry):
         path = Path(str(entry["path"]))
-        return newest_time(path) if path.exists() else -1
+        return copy_age(path, half) if path.exists() else (False, -1)
 
     best = max(entries, key=age)              # a tie keeps the current Source (it is first)
 
@@ -13923,6 +14072,28 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
         backup_root, _ = choose_backup_root(settings, platform)
 
     updated = 0
+    title_id = game.get("SwitchTitleID")
+    before = half_copies(title_id)
+    half = {k: v for k, v in before.items() if k != same_path_key(source)}      # the save itself: whole, or you played there since
+
+    def as_the_save(files):
+        return set(files) == set(source_files) and all(quick_same(source_files[r], files[r]) for r in source_files)
+
+    for copy in copies:                                     # 15.9.33: noted before the first file goes, all of them: a fetched or restored save may be the older one
+        target = Path(copy["path"])
+
+        try:
+            target_files = list_files(target, [], [])
+
+            if as_the_save(target_files):
+                half.pop(same_path_key(target), None)
+            elif target_files and not another_games_save(game["Name"], source_files, target_files) or not target_files:
+                half[same_path_key(target)] = file_marks(source) + file_marks(target)
+        except OSError:
+            continue
+
+    if half != before:
+        note_half_copies(title_id, half)
 
     for copy in copies:
         target = Path(copy["path"])
@@ -13931,8 +14102,7 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
         try:
             target_files = list_files(target, [], [])
 
-            if set(target_files) == set(source_files) and all(
-                    quick_same(source_files[r], target_files[r]) for r in source_files):
+            if as_the_save(target_files):
                 continue
 
             if another_games_save(game["Name"], source_files, target_files):
@@ -13957,6 +14127,8 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
                     shutil.copy2(path, snapshot / relative)
 
             mirror_folder(source, target)
+            half.pop(same_path_key(target), None)
+            note_half_copies(title_id, half)
             updated += 1
             log.info("%s: %s's copy now matches the newest save.", game["Name"], label)
         except OSError as error:
@@ -14824,12 +14996,23 @@ def menu_needs(config, platform, choices, problems):
              (1, f"version {newer} is installed: start the program again" if installed else f"version {newer} is on the NAS (U installs it)") if newer else (0, "")]
     total = sum(number for number, _ in parts)
 
+    others = [f"   - {line}" for line in other_device_problems()]      # 15.9.33
+
     if not total:
-        return [" Everything OK"]
+        return [" Everything OK" + (" on this device" if others else "")] + others
 
     lines = [f" NEEDS YOU: {total} thing{'' if total == 1 else 's'} - " + ", ".join(text for number, text in parts if number)]
     lines += [f"   - {what}: {some_names(names)}" for what, names in (("Two different saves", choices), ("Only on this device", waiting), ("Not backed up after playing", unsaved)) if names]
-    return lines + [f"   - The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})" for entry in problems.values()]
+    return lines + [f"   - The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})" for entry in problems.values()] + others
+
+
+def other_device_problems(short=False):
+    """15.9.33: the open problems of the other devices, as the background look at the start of the menu found them (otherdevices.py). Never waits."""
+    try:
+        import otherdevices
+        return otherdevices.in_short() if short else otherdevices.lines()
+    except Exception:
+        return "" if short else []
 
 
 def may_leave(config, platform):
@@ -16387,11 +16570,17 @@ def run():
 
     if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
         import atexit
-        atexit.register(push_logs, config.get("Settings", {}), platform)
+        atexit.register(push_logs, config.get("Settings", {}), platform, config)
 
     if args.command is None:
         crash_hint()                                        # 14.8.8
         show_whats_new()
+
+        try:
+            import otherdevices
+            otherdevices.look_at_others(sys.modules[__name__], config, platform)      # 15.9.33: in the background
+        except Exception:
+            plog.exception("OTHERS   could not look at the other devices' problems")
 
         try:
             with timed("Newer version, other devices (NAS)"):

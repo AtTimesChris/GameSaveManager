@@ -33,6 +33,7 @@ menu runs with the controller: its choices are lines, and only what needs text o
 | D Dashboard, K Health check, U Upgrade | direct (Upgrade: newest only) | direct; an older version: full menu |
 | T More tools | about half of it | direct: MORE TOOLS, the whole list |
 | ? Help, Z Again | **missing** | full menu |
+| The lines about the other device's problems (15.9.33) | - | a sentence on the first screen, and THE OTHER DEVICE |
 
 ## One game
 

@@ -333,13 +333,13 @@ def names(*answers, config=None):
     asked = answering(*answers); shutil.rmtree(pc / "Backups" / "Games.json", ignore_errors=True); before = book.read_bytes(); c = config if config is not None else sm.expand_games(sm.load_config(), P)
     code, text = hush(pcwatch.run, sm, c, P, NS(names=True)); copies = list((pc / "Backups" / "Games.json").glob("*")) if (pc / "Backups" / "Games.json").is_dir() else []
     return {g["Name"]: g["Process"] for g in json.loads(book.read_text(encoding="utf-8"))["Games"] if g.get("Process")}, len(copies), asked, text, book.read_bytes() == before, c
-check("78 Enter at every question: nothing is written, no copy is made", lambda: (lambda r: (r[4] and r[1] == 0 and len(r[2]) == 7 and "Nothing was changed" in r[3], r[:3] + (r[3][-300:],)))(names()))
-check("79 a yes to a game and no to the last question: nothing is written", lambda: (lambda r: (r[4] and r[1] == 0 and "[y/N]" in r[2][-1], r[:3]))(names("1", "1", "0", "")))
+check("78 Enter at every question: nothing is written, no copy is made", lambda: (lambda r: (r[4] and r[1] == 0 and len(r[2]) == 8 and "no game" in r[2][-1] and "Nothing was changed" in r[3], r[:3] + (r[3][-300:],)))(names()))
+check("79 a yes to a game and no to the last question: nothing is written", lambda: (lambda r: (r[4] and r[1] == 0 and "[y/N]" in r[2][-2] and "no game" in r[2][-1], r[:3]))(names("1", "1", "0", "")))
 def writes():                                               # asked from A to Z: Big Engine, Call Game, Launcher Only, Only One
     got = names("1", "", "", "1", "0", "y"); wrote = {n: p for n, p in got[0].items() if n != "Known"}; games = {g["Name"]: g.get("Process") for g in got[5]["Games"]}
     return len(wrote) == 2 and got[1] == 1 and wrote.get("Only One") == "OnlyOne" and "Two Fit" not in wrote and wrote.get("Big Engine") == "BE-Win64-Shipping" and games["Only One"] == "OnlyOne", (wrote, got[1], got[2])
 check("80 yes: all answers in one change with one copy from before, written as on the disk, and the menu knows them", writes)
-check("81 a game that has a name is not asked about again", lambda: (lambda r: (len(r[2]) == 5 and "Only One" not in r[3], r[2]))(names()))
+check("81 a game that has a name is not asked about again", lambda: (lambda r: (len(r[2]) == 6 and "Only One" not in r[3], r[2]))(names()))
 def said(): text = names()[3]; q = sm.read_question("\nIs this its program? Its number = yes, Enter = leave it: ", "\nCall Game   (game 1 of 5 with a proposal)\n\n 1  CallGame   (it was started with D:/New/CallGame.exe)\n 0  stop asking\n")
 said_ = lambda: (lambda text, q: ("No program found for" in text and "Nobody Knows" in text and [k for k, _ in q["options"]] == ["1", "0", ""] and q["back"] == "" and not q["typing"], (text[-400:], q)))(names()[3],
     sm.read_question("\nIs this its program? Its number = yes, Enter = leave it: ", "\nCall Game   (game 1 of 5 with a proposal)\n\n 1  CallGame   (it was started with D:/New/CallGame.exe)\n 0  stop asking\n"))

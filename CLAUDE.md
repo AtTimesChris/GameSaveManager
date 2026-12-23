@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.32
+# CLAUDE.md — Game Save Manager 15.9.33
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -87,6 +87,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Keep in step (`instep.py`): `Settings.StepGroups` links folders of one game on this device; the base fingerprint in
   `State/<device>-instep.json` decides which copy changed, never the date; unsure = NEEDS YOU. Only through `step_now`.
   A save restored by hand wins there (`apply_restore(by_hand=True)`, 15.9.14); newer work that a linked program brings in after a fetch is this device's own, never `part_of`.
+- `State/half-copy-<title id>.json` (15.9.33): {emulator's place: marks of the files} from before `keep_copies_in_step` touches a copy until it is whole. Whoever chooses the newest of several copies
+  uses `copy_age`, never `newest_time` alone; `is_half_copy` for anything else that takes a copy as real work. The halfway note of a restore goes only after `after_put`.
+- The other device's problems (15.9.33, `otherdevices.py`): `problems.json` beside `version.json` on the NAS. Made from this device's files only, sent by `push_logs`, read in the background. A new kind of
+  failure is told with `note_trouble`; nothing there may wait, ask or stop anything.
 - PC watcher (`pcwatch.py`): started with Windows (Startup shortcut, `pythonw`, `--auto`; setting `PcWatch`, which a 15.1.x shortcut
   counts as on while it is never written), one per folder (a Windows mutex), an icon by the clock with a menu to stop it. It never asks; it runs `instep --yes` / `backup <game>` / `sync` (15.7.0: backups only on this PC, each once) as a separate program, leaves a game owned
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.

@@ -47,8 +47,13 @@ def not_synced(sm, settings, platform, device):
     synced, asks = sm.read_state(device), sm.waiting_conflicts(device)      # 15.9.0: not the ones where you chose "keep mine"
     folders = list(sm.game_folders(fallback))
 
-    with ThreadPoolExecutor(max_workers=8) as pool:         # 15.9.1: the main menu asks this too: 400 records in 0.07 instead of 0.4 seconds
-        records = list(pool.map(lambda folder: sm.read_meta(folder) if (folder / "Current").is_dir() else {}, folders))
+    record = lambda folder: sm.read_meta(folder) if (folder / "Current").is_dir() else {}
+
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:     # 15.9.1: the main menu asks this too: 400 records in 0.07 instead of 0.4 seconds
+            records = list(pool.map(record, folders))
+    except RuntimeError:                                    # 15.9.33: asked while the program ends (otherdevices.py): Python starts no threads any more
+        records = [record(folder) for folder in folders]
 
     for folder, mine in zip(folders, records):
         name = mine.get("game") or folder.name

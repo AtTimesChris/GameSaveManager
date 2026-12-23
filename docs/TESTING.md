@@ -464,6 +464,12 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
 - [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
 
+### 13zo. 15.9.33: the other device's problems, a shorter list of names
+
+- [ ] **13zo.1** Both devices on 15.9.33. Deck: play something without Wi-Fi, then start the program on the Deck once with Wi-Fi but do not Sync. PC: start the program → *Under the title a line "Deck: ... its last backup is only on that device, since ...". After Sync all on the Deck and a new start on the PC it is gone.* %%t 13zo.1%%
+- [ ] **13zo.2** PC, a click on the watcher's icon by the clock (it looks every half hour) → *"Problems on another device:" with the same line, only when there is one.* %%t 13zo.2%%
+- [ ] **13zo.3** PC, `python savemanager.py pcwatch --names`, Enter at the proposals, then the numbers of `Witchlight Notes` and `Dragon Age 1 Mods`, y → *The list is whole and numbered; the next time these two are not in it.* %%t 13zo.3%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

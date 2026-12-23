@@ -278,6 +278,7 @@ class Tray:
         self.sm, self.device, self.icon_file = sm, device, icon_file
         self.stop, self.hwnd, self.tip, self.ready, self.added = False, None, "Game Save Manager watcher", None, False
         self.games = {}                                     # 15.4.0: name -> game, for the names of games called by their ID
+        self.others = []                                    # 15.9.33: the other devices' problems, as the watcher's last look at the NAS found them
 
     # ---- what a menu line does (tested without Windows)
     def choose(self, number):
@@ -302,7 +303,7 @@ class Tray:
 
     def menu_lines(self, last):
         """The watcher's state, the last save changes (15.4.0: which game, when, on which device), then what can be chosen."""
-        return [(0, f"Watcher running - {last}"[:120])] + [(0, line) for line in self.recent()] + list(self.ITEMS.items())
+        return [(0, f"Watcher running - {last}"[:120])] + [(0, line) for line in self.recent() + [text[:120].replace("&", "&&") for text in self.others]] + list(self.ITEMS.items())
 
     def recent(self, count=3):
         """Reads one small file on this PC (load_recent), so the menu opens at once even when the NAS is off."""
@@ -502,6 +503,7 @@ class Watcher:
         self.troubles = {}
         self.load()
         self.troubles = read_problems(sm, self.device)
+        self.others = []                                    # 15.9.33: the lines of other_devices, for the icon's menu
 
     # ---- settings
     def files_stamp(self):
@@ -1048,6 +1050,17 @@ class Watcher:
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
+    def other_devices(self, primary):
+        """15.9.33: the other devices' open problems for the icon's menu, and this one's list for them."""
+        try:
+            sys.path.insert(0, str(self.sm.SCRIPT_DIR)) if str(self.sm.SCRIPT_DIR) not in sys.path else None
+            import otherdevices
+            otherdevices.send_list(self.sm, self.config, self.platform, primary)
+            found = otherdevices.lines(otherdevices.read_others(self.sm, self.settings, self.platform, primary), most=3)
+            self.others = ["Problems on another device:"] + [f"    {line}" for line in found] if found else []
+        except Exception as error:
+            self.log(f"could not look at the other devices' problems ({error})")
+
     def other_profile(self, program, session):
         """15.9.11 (TODO 60): an emulator closed and none of its saves changed. Did it save into another user profile, which nobody backs up?"""
         try:
@@ -1104,6 +1117,7 @@ class Watcher:
             return
 
         self.send_waiting(primary)
+        self.other_devices(primary)
 
         if not sm.load_recent(self.device):                 # 15.4.0: the first time: what the NAS knows (later saves are noted as they come)
             sm.recent_saves(self.config, self.platform)
@@ -1622,16 +1636,47 @@ def add_names(sm, config, platform):
             picks[name] = shown_program(program, path)
 
     done = write_names(sm, config, platform, picks) if picks else []
-    left = [sm.shown_name({"Name": n}) for n in missing if not ideas.get(n)]
+    left = [n for n in missing if n not in done]
 
     if left:
-        print(f"\nNo program found for {len(left)}: {', '.join(left[:12])}{' ...' if len(left) > 12 else ''}\nPlay one while the watcher runs: when its "
-              "program is in the game's own folder it is remembered and proposed here. Or write it in Games.json yourself:  \"Process\": \"name\"")
+        print(f"\nNo program found for, or none chosen: {len(left)}\n")
+        print("\n".join(f" {number:>3}  {sm.shown_name({'Name': name})}" for number, name in enumerate(left, start=1)))      # 15.9.33: all of them (it stopped at 12)
+        print("\nPlay one while the watcher runs: when its program is in the game's own folder it is remembered and proposed here. Or write it in Games.json "
+              "yourself:  \"Process\": \"name\"")
+        done = leave_out(sm, config, platform, left) or done
 
     if not done:
         print("\nNothing was changed.")
 
     return 0
+
+
+def no_games(settings):
+    """15.9.33 (TODO 350): the entries that you called no game (Settings.NoProgram, shared by all devices): notes, a folder with mods. Only backed up, never asked about."""
+    listed = settings.get("NoProgram")
+    return {str(name) for name in listed} if isinstance(listed, list) else set()
+
+
+def leave_out(sm, config, platform, names):
+    """Which of these are no games? They stay backed up as they are and are not in this list any more. Writes one setting after your yes."""
+    answer = sm.ask("\nIs one of these no game (notes, a folder with mods)? Its number, more with a space between them, takes it off this list; Enter = no: ").split()
+    chosen = [names[int(word) - 1] for word in answer if word.isdecimal() and 1 <= int(word) <= len(names)]
+
+    if not chosen or sm.ask(f"Never ask for a program for {', '.join(chosen)}? Backups go on as before. [y/N]: ").strip().lower() != "y":
+        return []
+
+    def change(data):
+        listed = data.setdefault("Settings", {}).get("NoProgram")
+        listed = listed if isinstance(listed, list) else []
+        data["Settings"]["NoProgram"] = listed + [n for n in chosen if n not in listed]
+
+    if not sm.edit_games_json(change):
+        return []
+
+    config.setdefault("Settings", {})["NoProgram"] = sorted(no_games(config.get("Settings", {})) | set(chosen))
+    sm.plog.info("PCWATCH  no games, so no program name wanted: %s", ", ".join(chosen))
+    print(f"Done: {len(chosen)} off this list. Back in it: take the name out of NoProgram in Games.json (Settings).")
+    return chosen
 
 
 def write_names(sm, config, platform, picks):
@@ -1671,7 +1716,7 @@ def write_names(sm, config, platform, picks):
 def not_watched(watcher):
     """Games with a save on this device and no program name (Process): nobody can see them close."""
     seen = set().union(*watcher.programs.values()) if watcher.programs else set()
-    return sorted(n for n in watcher.games if n not in seen and any(p.exists() for p in watcher.paths[n]))
+    return sorted(n for n in watcher.games if n not in seen and n not in no_games(watcher.settings) and any(p.exists() for p in watcher.paths[n]))
 
 
 def show_status(sm, config, platform, device):
@@ -1838,7 +1883,7 @@ def run(sm, config, platform, args):
                 break
 
             if tray:
-                tray.games = watcher.games
+                tray.games, tray.others = watcher.games, watcher.others
                 tray.update(watcher.last[6:] if watcher.last[:2].isdigit() else watcher.last)
 
             faults = 0

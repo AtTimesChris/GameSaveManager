@@ -1,5 +1,17 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.33
+  NEW     Each device shows the other's problems: "Deck: Zelda was not sent (its last local backup stopped halfway), since 2 days". In the main menu, in gaming mode (THE OTHER
+          DEVICE), in Status and in the menu of the watcher's icon. It names saves that wait for a choice, could not be sent or backed up, or are only on that device, and what its
+          watcher could not do. Both devices need this version. The menu does not wait for it: it is read in the background.
+  FIXED   Two Switch emulators: when the copying to the other emulator was cut off (Steam's Exit game, a power cut), the half-made copy could count as the newest save, go to the NAS
+          and replace the whole one (which stayed in Versions). Now it never counts before it is whole, or before you have played in it.
+  FIXED   The same after a restore or a fetch: the save that was put in place could be replaced by the other emulator's save when a power cut came in between, and nothing was asked.
+  FIXED   A linked program (keep in step) could get such a half-made copy.
+  BETTER  Sync all says when a linked program had newer work than the save that was just fetched, and that this goes up at the next Sync all.
+  BETTER  The list of games without a program name (More tools, "pcwatch --names") shows all of them; it stopped at 12. An entry that is no game (notes, a folder with mods) can be
+          taken off that list there; it is still backed up.
+
 15.9.32
   FIXED   A game update that turns a save file into a folder of the same name, or the reverse (Zelda Echoes of Wisdom on the Deck: "Is a directory"), stopped the backup halfway and the
           save was not sent. The same fault was in Sync, Restore, a fetch, the copies of other Switch emulators, linked programs, and in finishing after a power cut. All repaired.

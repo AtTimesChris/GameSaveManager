@@ -209,6 +209,11 @@ def open_programs(sm, group):
 
 def step_group(sm, group, state, forced=None, preview=False, restored=None):
     """One game. Returns (what happened, name of the copy that won, why). restored (15.9.14): the copy that you just restored by hand."""
+    half = sm.half_copies(group["title"]) if group["title"] and not forced and not restored else {}
+
+    if any(sm.is_half_copy(c["path"], half) for c in group["copies"]):      # 15.9.33: half of a save is no newer work: the emulators are made whole first
+        return "nothing", None, ""
+
     seen = {c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}
     entry = state.setdefault("groups", {}).setdefault(group["name"], {})
     waiting = state.setdefault("waiting", {})

@@ -1,31 +1,31 @@
-# To do — Game Save Manager 15.9.32
+# To do — Game Save Manager 15.9.33
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.32)
-1. **343** a half-made copy in another Switch emulator can win
+## Open, best first (2026-12-23, after 15.9.33)
+1. **306** the safer Upgrade and rollback (15.9.34)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
-4. **306** split `savemanager.py`: decided by the user on 2026-12-23, safe scope only (`Testing/next-main-chat/PROMPT.md`, part C). **118** is skipped, see there
+4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade is built, no part of `savemanager.py` is split off
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
 
 ## Found while 15.9.32 was built (2026-12-23, random days and three attackers)
-343. [ ] **A half-made copy in another Switch emulator is taken as the newest save** (M, rare; was there before). `keep_copies_in_step` is stopped (Steam's Exit game, a power cut) after some
+343. [~] 🤖 ✅ (15.9.33, `half_copies`, `copy_age`, `tests/test_other_problems.py`) **A half-made copy in another Switch emulator is taken as the newest save** (M, rare; was there before). `keep_copies_in_step` is stopped (Steam's Exit game, a power cut) after some
        files, and the emulator you did not play stands first in Games.json: `newest_switch_copy` and `expand_switch` go by the newest file date, on a tie the first wins, so the half copy becomes
        the save; the real one is only in Versions. Idea: a note in State while the copying runs, and a copy with such a note never counts as the newest.
 344. [ ] **A place in `Locations` that is one file** (S; no entry of the user has one) can be backed up but not restored: `SaveSet.target` returns `path / rest`. Return the path itself when it is a file.
        The same for a folder whose own name has a dot and that holds one file of that name (`save.d/save.d`): a restore is refused when that file is gone and something else is there.
 345. [ ] **A PINNED.txt that an older version already put into a save** (S; none found on the PC or in the current backups, 2026-12-23) makes every later version count as pinned. Doctor could name it.
 346. [ ] **An entry pointed at the new place of a moved game** (S; random days `moves`, world 8008, the same on 15.9.31): the save there is newer than the one you chose on the old place, and goes up without a question.
-347. [ ] **Newer work from a linked program after a fetch** (S; random days `steps`, world 16095, the same on 15.9.31): Sync all does not say that it goes up at the next Sync.
+347. [~] 🤖 ✅ (15.9.33, `NEWER_THAN_FETCHED`; Sync all says it, the next Sync sends it, `tests/test_other_problems.py`) **Newer work from a linked program after a fetch** (S; random days `steps`, world 16095, the same on 15.9.31): Sync all does not say that it goes up at the next Sync.
 
 348. [ ] **Pins outside the version folder** (S, the user's idea, 2026-12-23): the label of a pinned version in a record beside the versions instead of PINNED.txt among the save's files. Both must be read and
        written until every device knows the new one: a device with an older version would trim a pinned backup.
-349. [ ] **Each device shows the other's problems** (M, agreed with the user 2026-12-23): "Deck: Zelda Echoes was not sent (stopped halfway), since 2 days" in the menu, gaming mode and the watcher's icon. The Zelda fault
+349. [~] 🤖 ✅ (15.9.33, `otherdevices.py`, `tests/test_other_problems.py`) **Each device shows the other's problems** (M, agreed with the user 2026-12-23): "Deck: Zelda Echoes was not sent (stopped halfway), since 2 days" in the menu, gaming mode and the watcher's icon. The Zelda fault
        was found only because Claude read the Deck's log.
-350. [ ] **The list of games without a program name is cut off at 12** (S, `pcwatch.add_names`), and an entry that is no game (notes, a mods folder) should not be in it.
+350. [~] 🤖 ✅ (15.9.33, `Settings.NoProgram`, `tests/test_other_problems.py`) **The list of games without a program name is cut off at 12** (S, `pcwatch.add_names`), and an entry that is no game (notes, a mods folder) should not be in it.
 
 ## Faults found by the attack of 2026-12-23 (15.9.27)
 338. [~] 🤖 ✅ (15.9.27, `tests/test_deck_upgrade.py`, random days `upgrade`) **A device that goes from 15.6.0 straight to the newest version** (M). One fault: a moved game, see `from_new_place`.

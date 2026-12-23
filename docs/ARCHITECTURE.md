@@ -131,6 +131,9 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   `export <game>` (zip in `Backups/Exports`, the game's Include / Exclude), `testrules <game>`, `space`, `schema`
   (writes `Games.schema.json` from `KNOWN_GAME_KEYS` / `KNOWN_SETTING_KEYS`). `note_version_on_nas` writes
   `<NAS>/_GameSaveManager settings/<device>/version.json` when settings are shared; Status reads the other devices'.
+  `problems.json` beside it (15.9.33, `otherdevices.py`): that device's open problems, `{"when", "last_sync", "problems": [{"text", "since"}]}`. `own_problems` makes it from State alone;
+  `push_logs` sends it at the end of a command when it changed or is half a day old (`State/<device>-problems-sent.json`), the watcher also at its look at the NAS. What failed is noted by
+  `note_trouble` in `State/<device>-trouble.json`. The reader is a background thread (`look_at_others`); the menus only show what it found (`SEEN`).
   Game menu 11 and 12 and three Tools items were appended (no number moved). `repair_pasted_paths` also handles
   several values on one line (`_PASTED_TOKEN`, keys left alone).
 - Sync all preview (14.7.5): `syncall --preview` returns from `cmd_syncall` before step 1 into `syncall_preview`,
