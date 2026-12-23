@@ -56,7 +56,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.28"
+__version__ = "15.9.29"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -12457,8 +12457,13 @@ def big_menu(config, platform, keys=None):
 
     # ---------------------------------------------------------------- lists of games
     def short_list(title, games):
-        folder(title, lambda: [(g["Name"] + (f"  ({also_known(g)})" if also_known(g) else ""), "open", (lambda game=g: game_screen(game)))
-                               for g in games])
+        def build():
+            look_at_marks(config, platform)                 # 15.9.29: as in the desktop lists; built again after a game was opened
+            look_at_page(games, config, platform)
+            return [(big_cut(g["Name"] + (f"  ({also_known(g)})" if also_known(g) else ""), GAMING_COLS - 10 - len(save_mark(g["Name"]))) + save_mark(g["Name"]), "open",
+                     (lambda game=g: game_screen(game))) for g in games]
+
+        folder(title, build)
 
     def game_list(title, games):
         if not games:
@@ -14080,9 +14085,85 @@ def available_games(games, settings, platform):
 MENU_NEEDS = set()                                          # 15.2.0 (TODO 202): names that need a choice, set by the main menu
 
 
+MENU_WAITS = set()                                          # 15.9.29 (TODO 128): backups made here that are not on the NAS yet
+MENU_UNSAVED = set()                                        # ... and saves of the page on the screen that are newer than their backup
+MARK_SECONDS = 0.6                                          # a page of a list never waits longer than this for its marks
+MARK_READ_BYTES = 32 * 1024 * 1024
+
+
+def played_since(game, settings, platform, device_name):
+    """
+    15.9.29: is the save here newer than its last backup? Only files of this device: the dates first, and only for a newer file the content (a game that
+    writes the same save again has nothing to back up). False when it is not known: no backup on record here, or a big save.
+    """
+    game = newest_switch_copy(game, platform)
+    save_set, (_, fallback) = get_save_set(game, settings, platform), get_roots(settings, platform)
+    files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+
+    if not files or not fallback:
+        return False
+
+    seen = [path.stat() for path in files.values()]
+    own = read_meta(game_dir(fallback, game["Name"]))
+    recent = next((when for when, name, _ in load_recent(device_name) if name == game["Name"]), None)
+    known = max((t for t in (backup_time(own), backup_time({"last_backup": recent})) if t), default=None)
+
+    if known is None or max(s.st_mtime for s in seen) <= known + TIME_TOLERANCE_SECONDS or sum(s.st_size for s in seen) > MARK_READ_BYTES:
+        return False
+
+    return folder_digest(files) not in (own.get("digest"), get_base(device_name, game["Name"]))
+
+
+def look_at_page(games, config, platform):
+    """15.9.29: notes in MENU_UNSAVED which games of one page of a list are not backed up since they were played. What is not known in time gets no mark."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    settings, found = config.get("Settings", {}), set()
+    device_name = get_device_name(settings, platform)
+    pool, asked = ThreadPoolExecutor(max_workers=6), {}
+
+    try:
+        asked = {pool.submit(played_since, game, settings, platform, device_name): game["Name"] for game in games if game["Name"] not in MENU_NEEDS}
+
+        for answer in wait(asked, timeout=MARK_SECONDS).done:
+            if not answer.exception() and answer.result():
+                found.add(asked[answer])
+    finally:
+        for answer in asked:
+            answer.cancel()
+
+        pool.shutdown(wait=False)
+
+    MENU_UNSAVED.clear()
+    MENU_UNSAVED.update(found)
+
+
+def save_mark(name):
+    """The one mark that counts most: a choice, a save that is not backed up, a backup that is not on the NAS."""
+    return " [NEEDS YOU]" if name in MENU_NEEDS else " [NOT BACKED UP]" if name in MENU_UNSAVED else " [NOT ON THE NAS]" if name in MENU_WAITS else ""
+
+
+def look_at_marks(config, platform):
+    """What needs a choice and what waits for the NAS, from this device's own files (the main menu does the same by itself)."""
+    device_name = get_device_name(config.get("Settings", {}), platform)
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import sendwaiting
+        waits = set(sendwaiting.here_only(sys.modules[__name__], config, platform))
+        needs = {**waiting_conflicts(device_name), **step_waiting(device_name)}
+    except Exception:
+        plog.debug("marks: what waits is not known", exc_info=True)
+        return
+
+    MENU_WAITS.clear()
+    MENU_WAITS.update(waits)
+    MENU_NEEDS.clear()
+    MENU_NEEDS.update(needs)
+
+
 def marks(state, game):
     known = also_known(game)                                # 15.3.0: "Switch - 0100...  (Kirby and the Forgotten Land)"
-    text = (f"  ({known})" if known else "") + (" [NEEDS YOU]" if game["Name"] in MENU_NEEDS else "")
+    text = (f"  ({known})" if known else "") + save_mark(game["Name"])
 
     if game_flag(state, game, "Pinned"):
         text += " [P]"
@@ -14099,7 +14180,7 @@ def marks(state, game):
 LAST_PICKED = {}                                            # 15.9.26 (TODO 297): list title -> the game you chose there last, until the program ends
 
 
-def pick_game(title, games, state, page_size=12):
+def pick_game(title, games, state, page_size=12, config=None, platform=None):
     """A numbered list with pages. Returns the chosen game or None. 15.9.26: opens on the page of the game that you chose there last."""
     pages = max(1, (len(games) + page_size - 1) // page_size)
     last = next((n for n, g in enumerate(games) if g["Name"] == LAST_PICKED.get(title)), 0)
@@ -14115,6 +14196,9 @@ def pick_game(title, games, state, page_size=12):
         print()
         print(f"{title}   (page {page + 1}/{pages}, {len(games)} games)")
         print("-" * 52)
+
+        if config:
+            look_at_page(chunk, config, platform)           # 15.9.29
 
         for number, game in enumerate(chunk, start=1):
             print(f" {number:>2}  {game['Name']}{marks(state, game)}")
@@ -14415,6 +14499,8 @@ def menu_needs(config, platform, choices, problems):
         sys.path.insert(0, str(SCRIPT_DIR))
         import sendwaiting
         waiting = sendwaiting.here_only(sys.modules[__name__], config, platform)
+        MENU_WAITS.clear()
+        MENU_WAITS.update(waiting)                          # 15.9.29
     except Exception:
         plog.debug("main menu: what waits for the NAS is not known", exc_info=True)
 
@@ -14557,7 +14643,7 @@ def service_menu(config, platform):
         elif choice == "s":
             picked = choose_game(visible)
         elif choice == "a":
-            picked = pick_game("All games", sorted(visible, key=lambda g: g["Name"].lower()), state)
+            picked = pick_game("All games", sorted(visible, key=lambda g: g["Name"].lower()), state, config=config, platform=platform)
         elif choice == "c":
             counts = {}
 
@@ -14578,14 +14664,14 @@ def service_menu(config, platform):
 
             if pick.isdigit() and 1 <= int(pick) <= len(names):
                 category = names[int(pick) - 1]
-                picked = pick_game(category, sorted(counts[category], key=lambda g: g["Name"].lower()), state)
+                picked = pick_game(category, sorted(counts[category], key=lambda g: g["Name"].lower()), state, config=config, platform=platform)
         elif choice == "r":
             cmd_recent(argparse.Namespace(count=15), config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "p":
-            picked = pick_game("Pinned", pinned, state)
+            picked = pick_game("Pinned", pinned, state, config=config, platform=platform)
         elif choice == "f":
-            picked = pick_game("Favourites", [g for g in visible if game_flag(state, g, "Favourite")], state)
+            picked = pick_game("Favourites", [g for g in visible if game_flag(state, g, "Favourite")], state, config=config, platform=platform)
         elif choice == "h":
             picked = pick_game("Hidden", hidden, state)
         elif choice == "b":

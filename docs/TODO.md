@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.28
+# To do — Game Save Manager 15.9.29
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.28)
+## Open, best first (2026-12-23, after 15.9.29)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -470,7 +470,7 @@ Seen on the real data on 2026-12-09:
 125. [ ] **Status page on the NAS** (M, item 111): one HTML file after each sync, readable on a phone.
 126. [x] (14.8.1) **Get the other device's save now** (S, item 113), also as a line in the gaming-mode menu.
 127. [x] (14.8.1) **Recover an unfinished session** (S, item 112).
-128. [ ] **Status marks in the game list** (S-M, item 114).
+128. [~] 🤖 ✅ (15.9.29, `look_at_page`, `save_mark`, `tests/test_list_marks.py`) **Status marks in the game list** (S-M, item 114).
 129. [~] 🤖 ✍️ (already built: 14.8.12) (14.8.1: in gaming mode, one game at a time; the desktop menu still meets them during Sync all) **Conflict inbox** (M, item 115): needed for gaming mode, where a conflict can only be listed.
 130. [x] (14.8.1, RECENT GAMES) **Gaming mode: pick a game** (M): recent games in the big menu with Back up now / Get the other device's save.
 131. [x] (14.8.1, steps 1-4 of the plan for single-file saves) **RomM step 1** (M, `docs/ROMM_PLAN.md`): pair, `romm status`, read only.

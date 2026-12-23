@@ -170,6 +170,8 @@
 {"id": "13zi.1", "where": "Deck", "say": "the Deck went straight to the newest version", "ask": "Deck, after Upgrade and Sync all: no error, and only games that both devices changed asked you?", "topic": "Upgrade"},
 {"id": "13zi.2", "where": "PC", "say": "a save that is open is not half replaced", "ask": "Sync all with the emulator open: fetched, or 'is open in another program' and nothing changed?", "topic": "Fetch"},
 {"id": "13zj.1", "where": "PC", "say": "a # note in Games.json stays", "ask": "A # line above a game in Games.json: is it still there after a change from the menu?", "topic": "Games.json"},
+{"id": "13zk.1", "where": "PC", "say": "[NOT BACKED UP] in the game list", "ask": "Was the mark behind a game you had just played, gone after the backup, and was the list as fast as before?", "topic": "Menus"},
+{"id": "13zk.2", "where": "PC", "say": "the marks in gaming mode", "ask": "Gaming mode, ALL GAMES: marks behind the names, and every line fits?", "topic": "Menus"},
 {"id": "13x.1", "where": "PC", "say": "game menu 15: the edit screen", "ask": "Game menu 15: are the six lines right for that game, and does Enter leave without a change?", "topic": "Edit a game"},
 {"id": "13x.2", "where": "PC", "say": "a changed entry is written after a yes", "see": "EDIT +.*: .* -> ", "after": "15.9.5"},
 {"id": "13x.3", "where": "PC", "say": "EDIT in gaming mode, B changes nothing", "ask": "Gaming mode, EDIT: does B at each question leave everything as it was?", "topic": "Edit a game"},

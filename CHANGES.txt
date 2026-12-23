@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.29
+  NEW     A list of games says behind the name what is not right: [NOT BACKED UP] = played since the last backup on this device, [NOT ON THE NAS] = the backup
+          still has to go up, [NEEDS YOU] = two different saves (this one was there already). Also in gaming mode. The NAS is not asked for it.
+
 15.9.28
   BETTER  Your own note lines in Games.json (lines that begin with #) stay when the program saves the file: each goes back before the entry or setting it
           stood before. Until now every save from a menu removed them after a question, and changes of the other device waited for that question.

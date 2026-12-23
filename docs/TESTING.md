@@ -446,6 +446,11 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zj.1** Only if you like notes there: put a line `# my note` above a game in Games.json, then change something of any game in the menu (E, or a favourite in Settings) → *No question about notes; the line still stands above that game.* %%t 13zj.1%%
 
+### 13zk. 15.9.29: marks in the game list
+
+- [ ] **13zk.1** Play a game without the launch option and without the watcher, save, close it; main menu A → *[NOT BACKED UP] behind its name; after a backup (game menu 1) the mark is gone. The list opens as fast as before.* %%t 13zk.1%%
+- [ ] **13zk.2** Gaming mode, GAMES > ALL GAMES A-Z → *The same marks; no line is wider than the screen.* %%t 13zk.2%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.
