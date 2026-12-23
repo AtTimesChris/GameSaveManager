@@ -453,6 +453,7 @@ class Watcher:
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
         self.month, self.waiting = f"{datetime.now():%m}", set()
         self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
+        self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.troubles = {}
         self.load()
         self.troubles = read_problems(sm, self.device)
@@ -571,6 +572,7 @@ class Watcher:
           busy    {game}  it, or its helper on the Deck (launchwatch), is still at work
           killed  {game: (lock, number)}  its lock names a program that is gone (launch_was_killed): Steam's Exit game ended it with
                           the game, and nobody else makes the backup
+        15.9.1: a launch that left its work here (handed_work) is busy until that is done.
         A game in none of them changed after its launch had ended (a launcher handed over to a second program): it is the watcher's.
         """
         done, busy, killed = set(), set(), {}
@@ -579,7 +581,9 @@ class Watcher:
             lock = self.launch_file(own["leaf"])
             number = self.holder(lock)
 
-            if number is None:
+            if (own["leaf"], own["pid"]) in self.handing:
+                busy.add(name)
+            elif number is None or own.get("handed"):
                 done |= {name} if self.newest(name) <= own["seen"] else set()
             elif number != own["pid"] or number in numbers or self.helper(number) or self.holder(lock) != number:
                 busy.add(name)                              # also a new launch just now, or a helper that ended while we looked
@@ -724,6 +728,88 @@ class Watcher:
 
         return not waits
 
+    # ---- 15.9.1 (TODO 324): what 'launch' leaves here after the game (setting LaunchHandsOver, savemanager.hand_over)
+    def notes_of_launch(self, ending):
+        start = self.launch_file("").name[:-5]
+        return [(note.name[len(start):-len(ending)], note) for note in sorted((self.sm.SCRIPT_DIR / "State").glob(start + "*" + ending))]
+
+    def handed_work(self, now, numbers):
+        """
+        Another name for the note is the answer that 'launch' waits for; then it ends. The work begins when it has ended, once: the lock file
+        and the note go when it is done. Both are files, so after a restart or a power cut the next watcher (or the menu) finds them.
+        """
+        for leaf, note in self.notes_of_launch(".note"):
+            try:
+                os.replace(note, note.with_suffix(".taken"))
+                # At the same moment as launch takes it back, Windows lets both succeed: then the note is gone, and it is launch's work.
+                # The work here begins only when that launch has ended, with a note that is still there: never both, never nobody.
+                if not note.with_suffix(".taken").exists():
+                    continue
+
+                self.log(f"{leaf} closed: its 'launch' may end, the backup is made here")
+            except OSError:
+                pass                                        # 'launch' took it back just now, or something has it open: the next look
+
+        self.handing, did = set(), False
+
+        for leaf, taken in self.notes_of_launch(".taken"):
+            info = self.sm.read_note(taken)
+
+            if not taken.with_suffix(".lock").exists():
+                taken.unlink(missing_ok=True)               # done already: in the menu, or by the launch itself
+                continue
+
+            if info is None:
+                continue                                    # not readable: its lock file says that the session was not saved
+
+            own, name = (leaf, info["pid"]), info["game"]
+
+            # A number is used again some day: a launch waits for seconds, never this long.
+            if info["pid"] in numbers and now - info["at"] < LAUNCH_LIMIT or self.busy():
+                self.handing.add(own)
+                continue
+
+            did = True
+
+            try:
+                self.do_handed(taken, info, name)
+            except OSError as error:
+                self.sm.plog.exception("PCWATCH  problem: %s", error)
+                self.give_up(taken, name, "could not be backed up (see the log).")
+
+            if taken.exists():
+                self.handing.add(own)                       # it stopped halfway: the next look does it again
+
+            for session in [*self.open.values(), *self.closed.values()]:
+                for mine in session["ours"].values():
+                    if (mine["leaf"], mine["pid"]) == own:
+                        mine.update(handed=True, seen=self.clock())
+
+        if did:
+            self.needs_you()
+
+    def do_handed(self, taken, info, name):
+        if info.get("tries", 0) >= 3:
+            return self.give_up(taken, name, "the backup after the game stopped halfway three times (see the log).")
+
+        self.sm.write_json_atomic(taken, dict(info, tries=info.get("tries", 0) + 1))
+        self.hung = False
+        code = self.command("launchwatch", str(info["pid"]), "--handed")
+
+        if self.hung or code not in (0, 3, None):
+            self.problem("backup " + name, f"{name}: the backup was stopped after 30 minutes. Does the NAS answer?" if self.hung else
+                         f"{name} could not be backed up (see the log).")
+        elif not taken.exists():
+            self.solved("backup " + name)
+            waits = name in self.sm.waiting_conflicts(self.device)
+            self.log(f"{name}: {'waits for your choice (NEEDS YOU)' if waits else 'has no save folder here, nothing to back up' if code == 3 else 'backed up'}"
+                     " (handed over by 'launch')")
+
+    def give_up(self, taken, name, why):
+        """The lock file stays: the next start of the program asks to back this session up."""
+        taken.unlink(missing_ok=True)
+        self.problem("backup " + name, f"{name}: {why}")
+
     def busy(self):
         """Is another Game Save Manager backing up or syncing? Its turn is never taken away."""
         with self.sm.save_turn("backup", say=False) as free:
@@ -739,6 +825,7 @@ class Watcher:
 
         names, numbers = self.running()
         launched = self.launched(numbers)
+        self.handed_work(now, numbers)                      # 15.9.1
 
         for program in self.programs:
             if program in names and program not in self.open:
@@ -795,14 +882,14 @@ class Watcher:
         if stamp[:2] != self.stamp[:2]:
             self.reload()
 
-        if self.auto and not watch_on(self.settings, self.platform):
+        if self.auto and not watch_on(self.settings, self.platform) and not self.handing:
             self.log("switched off" + (" in the settings" if self.platform == "Windows" else ": its service is not enabled any more"))
             return False
 
         if stamp[2:] != self.stamp[2:] or self.month != f"{datetime.now():%m}":
             # A new version, or a new month's log: start again. Not while a game is open (this session would be forgotten; its
             # backup runs the new version anyway), and not while Upgrade may still be copying files.
-            if self.changing == stamp[2:] and not self.open and not self.closed:
+            if self.changing == stamp[2:] and not self.open and not self.closed and not self.handing:
                 self.again = True
                 return False
 
@@ -820,7 +907,7 @@ class Watcher:
                     session["saved"] = now
 
         # Never on the Deck: a game there may be open without the watcher knowing it (docs/WATCHER_PLAN.md, "Fetching on the Deck").
-        if self.platform == "Windows" and not self.open and not self.closed and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
+        if self.platform == "Windows" and not self.open and not self.closed and not self.handing and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
             self.next_fetch = now + FETCH
             self.fetch()
 
@@ -828,6 +915,7 @@ class Watcher:
 
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
+                                                     "takes": ["launch"],             # 15.9.1: takes_launches
                                                      "problems": [f"{t['text']}" for t in self.troubles.values()],
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:
@@ -1014,6 +1102,18 @@ def status(sm, device):
         return False, f"not running (it stopped without a word after {data['beat'].replace('T', ' ')})"
 
     return True, f"running (v{data.get('version')}), last: {data.get('last')}"
+
+
+def takes_launches(sm, device):
+    """15.9.1: does a watcher run that understands the note of 'launch' (handed_work)? One from before 15.9.1 does not say that it does."""
+    start = sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch"
+
+    try:
+        data = json.loads(start.with_name(start.name + ".json").read_text(encoding="utf-8"))
+        return ("launch" in data.get("takes", ()) and not start.with_name(start.name + ".stop").exists() and status(sm, device)[0]
+                and lives(sm.SCRIPT_DIR) is not False)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
 
 
 def install(sm):

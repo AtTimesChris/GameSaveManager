@@ -2027,6 +2027,7 @@ OLDER_THAN_SHARED = "older than the shared copy"
 RESTORED_HERE = "restored here, and not chosen for the other devices yet"      # 15.9.0
 PLACE_CAME_BACK = "different in a place that was missing here for a while"
 CHOSEN_BEFORE = "changed on another device after you chose this device's save"
+NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_is_further
 
 
 def waits_for_choice(why):
@@ -2047,7 +2048,7 @@ def upload_settled(device_name, name, pushed):
     """
     entry = load_conflicts(device_name).get(name) or {}
 
-    if entry and (pushed or entry.get("keep") == "mine" or "changed" in str(entry.get("why", ""))):
+    if entry and (pushed or entry.get("keep") == "mine" or any(text in str(entry.get("why", "")) for text in ("changed", NEVER_IN_STEP))):
         note_conflict(device_name, name, None)
 
 
@@ -2397,6 +2398,21 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             if not dry_run:                                 # 14.8.12: still kept on the NAS, under its own name
                 keep_conflict_copy(game_folder, source_files, device_name, "both changed")
                 note_conflict(device_name, name, f"both changed ({last_device or 'another device'} and this device)")
+
+            return "conflict"
+
+    if (not is_fallback and backup_files and base is None and (meta.get("digest") or not (game_folder / PUSH_MARKER).exists())
+            and (load_conflicts(device_name).get(name) or {}).get("keep") != "mine"):
+        further = nas_is_further(game, settings, source_files, backup_files)      # 15.9.1: newer by date only
+
+        if further:
+            log.warning("CONFLICT: %s: %s. The shared copy was not changed: choose in NEEDS YOU / Sync all.", name, further)
+
+            if not dry_run:
+                keep_conflict_copy(game_folder, source_files, device_name, "newer, but less far")
+
+                if name not in waiting_conflicts(device_name):
+                    note_conflict(device_name, name, further)
 
             return "conflict"
 
@@ -2907,6 +2923,48 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
         return None, f"Furthest could not decide: {why}."
 
     return side, f"{'The save from ' + str(device) if side == 'nas' else 'The save of this device'} is further and is used: {why}. The other one is kept in Versions."
+
+
+def nas_is_further(game, settings, local_files, remote_files):
+    """
+    15.9.1: this device never had this game in step with the NAS, and its save is newer by date. That made it the shared one, also a save of
+    1 hour on a new device over one of 21 hours (which went into Versions). Returns why the one on the NAS may not be replaced before you
+    choose, or "": nothing in it is further, or it cannot be read (then the date decides, as before). Only reads.
+    Not with ConflictPolicy AutoNewest (the newest wins) and AlwaysLocal.
+    """
+    if (game.get("ConflictPolicy") or settings.get("ConflictPolicy", "Ask")) in ("AutoNewest", "AlwaysLocal"):
+        return ""
+
+    try:
+        import saveread
+        further = saveread.further_there(sys.modules[__name__], game, local_files, remote_files)
+    except Exception as error:
+        plog.info("COMPARE  %s: progress not read (%s)", game.get("Name"), error.__class__.__name__)
+        return ""
+
+    return f"{NEVER_IN_STEP}, and the save on the NAS is {further}" if further else ""
+
+
+def push_game(game, settings, local_game, nas_game, device_name):
+    """
+    15.9.1: push_to_nas, but the first upload of a device (or of one that lost its State folder, whose own save is on the NAS) never goes over
+    a save that is further: that waits in NEEDS YOU.
+    """
+    name, shared = game["Name"], read_meta(nas_game)
+
+    if (get_base(device_name, name) is None and shared.get("digest") not in (None, read_meta(local_game).get("digest"))
+            and not (nas_game / PUSH_MARKER).exists() and (load_conflicts(device_name).get(name) or {}).get("keep") != "mine"):
+        why = nas_is_further(game, settings, list_files(local_game / "Current", [], []), list_files(nas_game / "Current", [], []))
+
+        if why:
+            log.warning("CONFLICT: %s: %s. Not uploaded: choose in NEEDS YOU / Sync all.", name, why)
+
+            if name not in waiting_conflicts(device_name):
+                note_conflict(device_name, name, why)
+
+            return "nas_changed"
+
+    return push_to_nas(name, local_game, nas_game, device_name)
 
 
 def how_far(game, points, seconds=6):
@@ -3951,7 +4009,7 @@ def conflict_state(game, settings, platform, device_name, primary):
         return state
 
     if state not in ("nopath", "nocloud", "busy") and name not in waiting_conflicts(device_name):
-        note_conflict(device_name, name, "changed on both devices")
+        note_conflict(device_name, name, details.get("further") or "changed on both devices")
 
     return "conflict" if state == "uptodate" else state
 
@@ -4228,8 +4286,10 @@ def pre_launch_check(game, settings, platform, device_name):
         log.info("%s saved a newer version and nothing changed here - pulling it.", remote_device)
     else:
         both_changed = base is not None
+        newer_here = not both_changed and remote_newest <= local_newest + TIME_TOLERANCE_SECONDS
+        further = nas_is_further(game, settings, local_files, remote_files) if newer_here else ""      # 15.9.1
 
-        if not both_changed and remote_newest <= local_newest + TIME_TOLERANCE_SECONDS:
+        if newer_here and not further:
             log.info("No sync history yet, and this device's save is newer - keeping it.")
             set_base(device_name, name, remote_digest)
             return True
@@ -4259,7 +4319,8 @@ def pre_launch_check(game, settings, platform, device_name):
             use_remote = side == "nas"
             show_status(f"{name}: {said}")
         else:
-            why = ("The save on this device is older than the cloud save." if behind else
+            why = ("The save on this device is newer, but it was " + further + "." if further else
+                   "The save on this device is older than the cloud save." if behind else
                    "Both devices changed this save since they last synced."
                    if both_changed else "A newer save was found in the cloud.")
 
@@ -4285,6 +4346,10 @@ def pre_launch_check(game, settings, platform, device_name):
 
             if choice is None:
                 log.warning("Could not ask which save to use - keeping this device's save for now.")
+
+                if further and name not in waiting_conflicts(device_name):      # 15.9.1: it is not sent before you choose
+                    note_conflict(device_name, name, further)
+
                 return True
 
             use_remote = choice == 0
@@ -4608,6 +4673,9 @@ def watched_group(info, config, platform):
 
 def cmd_launchwatch(args, config, platform):
     """Used by 'launch' itself (see above): the backup after a game whose launch was killed with it."""
+    if getattr(args, "handed", False):
+        return handed_to_watcher(args.pid, config, platform)      # 15.9.1: the PC
+
     info = getattr(args, "info", None)
 
     if not info:
@@ -4864,7 +4932,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
     show_status(f"Saved. Uploading to the NAS (up to {budget:.0f} seconds) ...")
     name = game["Name"]
     finished, status = run_with_timeout(
-        lambda: push_to_nas(name, game_dir(fallback, name), game_dir(primary, name), device_name), budget)
+        lambda: push_game(game, settings, game_dir(fallback, name), game_dir(primary, name), device_name), budget)
 
     if not finished:
         stage = UPLOAD["stage"]
@@ -4977,9 +5045,186 @@ def cmd_launch(args, config, platform):
         return launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, config["Games"])
     finally:
         try:
-            launch_lock.unlink(missing_ok=True)
+            if not getattr(args, "handed", False):          # 15.9.1: the PC watcher clears it when the backup is made
+                launch_lock.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+# 15.9.1 (TODO 324): Steam shows a game as running until 'launch' ends, and that was after the backup and the upload. With the setting
+# LaunchHandsOver launch leaves a note next to its lock file, and ends as soon as the PC watcher has taken it. One file decides who does
+# the work: the watcher gives the note another name (.note -> .taken), launch takes it back by deleting it. Only one of the two can
+# succeed, so it is never both and never nobody. The watcher begins when launch has ended, and only while the lock file still names that
+# launch. The lock file stays until the work is done: when the PC is switched off now, unfinished_sessions still lists the game.
+HANDOVER_SECONDS = 12                                       # the watcher looks every 5 seconds
+LEFT_TO_DO = ["keep in step", "backup, with the copies of the emulators", "RomM after the game", "playing now marker", "last-run.txt"]
+
+
+def handed_note(lock, taken=False):
+    return Path(lock).with_suffix(".taken" if taken else ".note")
+
+
+def read_note(path):
+    """The note a launch left, or None when it cannot be read."""
+    try:
+        note = json.loads(Path(path).read_text(encoding="utf-8"))
+        return note if all(note.get(key) for key in ("pid", "game", "started", "closed", "at")) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def take_back(lock):
+    """Launch does the work itself after all. False = too late, the watcher has the note (then launch must not do it)."""
+    for _ in range(20):
+        try:
+            handed_note(lock).unlink()
+            return True
+        except FileNotFoundError:
+            return (read_note(handed_note(lock, True)) or {}).get("pid") != os.getpid()
+        except OSError:                                     # something (a virus scanner) has it open for a moment
+            time.sleep(0.25)
+
+    return True                                             # taken after this, the watcher waits for this launch and then finds no lock file
+
+
+def hand_over(game, args, settings, platform, device_name, started, closed):
+    """
+    True (and args.handed) = the PC watcher does what is left after the game. False = launch does it, as always: the setting is off, not
+    the PC, no watcher or one from before 15.9.1, no answer in time, or anything that goes wrong here. Play time is not in the note:
+    launch has counted it already (a small file here), so it can never be counted twice.
+    """
+    args.handed = False
+
+    if platform != "Windows" or not settings.get("LaunchHandsOver", False):
+        return False
+
+    if not BACKUP_LOCK.acquire(blocking=False):             # ending now would cut it off
+        log.info("A timed backup is still busy, so this launch finishes the work itself.")
+        return False
+
+    lock, left = launch_lock_path(device_name, game["Name"]), False
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import pcwatch
+
+        if not pcwatch.takes_launches(sys.modules[__name__], device_name):
+            log.info("LaunchHandsOver: no PC watcher (15.9.1 or newer) is running, so this launch makes the backup itself.")
+        elif lock.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            log.info("Handing the backup over to the PC watcher ...")
+            left = True
+            write_json_atomic(handed_note(lock), {
+                "lock": lock.name, "pid": os.getpid(), "game": game["Name"], "device": device_name, "force_nas": bool(args.force_nas),
+                "started": started.isoformat(timespec="seconds"), "closed": closed.isoformat(timespec="seconds"), "at": time.time(),
+                "version": __version__, "left": LEFT_TO_DO})
+            until = time.monotonic() + HANDOVER_SECONDS
+
+            while time.monotonic() < until and handed_note(lock).exists():
+                time.sleep(0.2)
+    except Exception:
+        log.exception("Could not hand the backup over")
+    finally:                                                # also when this window is closed while it waits
+        if left:
+            args.handed = not take_back(lock)
+
+        if not args.handed:
+            BACKUP_LOCK.release()                           # else it stays taken: this program ends now
+
+    if args.handed:
+        log.info("The PC watcher makes the backup: this launch ends now.")
+        plog.info("LAUNCH   %s: closed, the PC watcher makes the backup", game["Name"])
+    elif left:
+        log.info("The PC watcher did not answer within %d seconds, so this launch makes the backup itself.", HANDOVER_SECONDS)
+
+    return args.handed
+
+
+def finish_handed(lock, config, platform):
+    """
+    What a launch left to do after its game: by the PC watcher (launchwatch --handed), or by the menu when that one does not run. Returns
+    (result, NAS status), or None when there is no such note or it was done already. Cut off halfway it is simply done again.
+    """
+    if not any(handed_note(lock, taken).is_file() for taken in (True, False)):
+        return None
+
+    with save_turn("handed", 600):
+        note = next((n for n in (handed_note(lock, True), handed_note(lock)) if n.is_file()), None)
+        info = read_note(note) if note else None
+
+        if not info:
+            return None
+
+        def still_its_own():
+            """Not when the game was started again meanwhile: then lock file and marker belong to that launch."""
+            try:
+                return lock.read_text(encoding="utf-8").strip() == str(info["pid"])
+            except OSError:
+                return False
+
+        settings, name, device_name = config.get("Settings", {}), info["game"], info["device"]
+        game = next((g for g in config["Games"] if g["Name"] == name), None)
+        result, nas_status = "failed", "not attempted"
+
+        if not lock.exists():                               # settled in the menu, or by the launch itself
+            note.unlink(missing_ok=True)
+            return None
+
+        if game is None:
+            plog.warning("HANDED   %s: not in Games.json any more", name)
+        else:
+            log_file = setup_logging("Launch-" + name + "-after", device_name)
+            log.info("%s was closed at %s. Its launch has ended; what comes after the game is done here.", name, info["closed"].replace("T", " "))
+
+            if still_its_own():
+                result, nas_status = after_launch(newest_switch_copy(game, platform), config["Games"], settings, platform, device_name, info.get("force_nas"),
+                                                  datetime.fromisoformat(info["started"]), datetime.fromisoformat(info["closed"]), log_file)
+            else:
+                log.info("The game was started again: only the backup is made, the rest is for that launch.")
+
+                try:
+                    result, nas_status = post_game_backup(game, settings, platform, device_name, info.get("force_nas"))
+                except Exception:
+                    log.exception("Backup after the game FAILED")
+
+        if still_its_own():
+            primary, _ = get_roots(settings, platform)
+
+            if game and primary and reachable(primary):     # launch took it away when the game ended; again when the NAS was gone then
+                clear_playing_marker(game_dir(primary, name), device_name)
+
+            if result != "failed":                          # else it stays listed as a session that was not saved
+                lock.unlink(missing_ok=True)
+
+        if (read_note(note) or {}).get("pid") == info["pid"]:
+            note.unlink(missing_ok=True)
+
+        plog.info("HANDED   %s: %s, NAS %s", name, result, nas_status)
+        return result, nas_status
+
+
+def handed_to_watcher(pid, config, platform):
+    """'launchwatch <number> --handed', started by the PC watcher: 0 = done, 1 = it failed, 3 = there was no save folder."""
+    start = launch_lock_path(get_device_name(config.get("Settings", {}), platform), "").name[:-len(".lock")]
+
+    for note in (SCRIPT_DIR / "State").glob(start + "*.taken"):
+        if (read_note(note) or {}).get("pid") == pid:
+            done = finish_handed(note.with_suffix(".lock"), config, platform)
+            return {"failed": 1, "refused": 1, "missing": 3}.get(done[0], 0) if done else 0
+
+    return 0
+
+
+def with_the_watcher(lock):
+    """Did the PC watcher get this session, and does it still run? Then it makes the backup, and there is nothing to ask."""
+    if not any(read_note(handed_note(lock, taken)) for taken in (True, False)):
+        return False
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import pcwatch
+        return bool(pcwatch.lives(SCRIPT_DIR))
+    except Exception:
+        return False
 
 
 def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, games=()):
@@ -5016,7 +5261,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
                         log.exception("Could not compare the local backup with the save")
 
                     finished, status = run_with_timeout(
-                        lambda: push_to_nas(name, local_game, game_dir(primary, name), device_name), budget)
+                        lambda: push_game(game, settings, local_game, game_dir(primary, name), device_name), budget)
                     log.info("Pending local backup: %s", status if finished else "still uploading - skipped for now")
                 else:
                     log.info("Another Game Save Manager is busy: the save that was waiting goes with that one, or after the game.")
@@ -5151,6 +5396,15 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
     if record_session(device_name, name, play_started, closed_for_playtime):
         log.info("Play time: %s this session", human_duration((closed_for_playtime - play_started).total_seconds()))
 
+    if not hand_over(game, args, settings, platform, device_name, started, closed):      # 15.9.1
+        after_launch(game, games, settings, platform, device_name, args.force_nas, started, closed, log_file)
+
+    return exit_code
+
+
+def after_launch(game, games, settings, platform, device_name, force_nas, started, closed, log_file):
+    """What launch does after the game: keep in step, backup, RomM, last-run.txt. 15.9.1: also done for it by the PC watcher (finish_handed)."""
+    name = game["Name"]
     open_progress(settings, f"Saving {name} ...")
     time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
     result, nas_status = "failed", "not attempted"
@@ -5163,11 +5417,11 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
         try:
             stepped = stepped_switch_games(step_now(settings, platform, "after the game"), games)          # 15.0.0
-            result, nas_status = post_game_backup(game, settings, platform, device_name, args.force_nas)
+            result, nas_status = post_game_backup(game, settings, platform, device_name, force_nas)
 
             for other in stepped:                           # a recomp was played: its Switch game goes to the NAS too
                 if other["Name"] != name:
-                    post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name, args.force_nas)
+                    post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name, force_nas)
         finally:
             if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
@@ -5199,7 +5453,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
     except OSError:
         pass
 
-    return exit_code
+    return result, nas_status
 
 
 def group_games(config, platform, group):
@@ -5260,7 +5514,7 @@ def backup_group(games, settings, platform, device_name):
                 continue
 
             finished, status = run_with_timeout(
-                lambda: push_to_nas(name, game_dir(fallback, name), game_dir(primary, name), device_name), remaining)
+                lambda: push_game(game, settings, game_dir(fallback, name), game_dir(primary, name), device_name), remaining)
 
             if not finished:
                 log.warning("Upload still running for %s - stopped waiting.", name)
@@ -5879,6 +6133,7 @@ SETTING_ITEMS = [
     ("Keep emulators and recomps in step (StepGroups)", None, "KeepInStep", "bool", "default on"),
     ("PC watcher: notice games opened outside this program", None, "PcWatch", "bool", "default off; pcwatch --install switches it on"),
     ("PC watcher: an icon by the clock (status, stop)", None, "PcWatchTray", "bool", "default on"),
+    ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
 ]
 
 
@@ -6768,7 +7023,8 @@ def analyze_for_pull(game, settings, platform, device_name, root):
         return "pull", details
 
     if base is None and details["remote_newest"] <= details["local_newest"] + TIME_TOLERANCE_SECONDS:
-        return "local_ahead", details
+        details["further"] = nas_is_further(game, settings, local_files, remote_files)      # 15.9.1
+        return "conflict" if details["further"] else "local_ahead", details
 
     return "conflict", details
 
@@ -7461,7 +7717,7 @@ def syncall_preview(args, config, platform, primary, fallback):
                                                details["device"], details.get("behind"))
                     what = said if side else f"you are asked. {said}"
 
-                ask_you.append(f"{name}  ({'older save here' if details.get('behind') else 'both changed'}: {what})")
+                ask_you.append(f"{name}  ({details.get('further') or ('older save here' if details.get('behind') else 'both changed')}: {what})")
 
     print()
     print(f"  Sync all preview on {device_name}: {len(games)} game(s) looked at, nothing was changed")
@@ -7572,6 +7828,7 @@ def cmd_syncall(args, config, platform):
     results = {"uptodate": 0, "nolocal": 0, "busy": 0}
     uploaded = []
     later, behind = [], []                                 # 14.8.20
+    further = {}                                            # 15.9.1
     pulled = []
     conflicts = []
     kept = []
@@ -7647,6 +7904,10 @@ def cmd_syncall(args, config, platform):
             if details.get("behind"):
                 behind.append(name)
 
+            if details.get("further"):                      # 15.9.1: never in step here, and the one on the NAS is further
+                further[name] = details["further"]
+                log.warning("[%d/%d] %s: %s", number, len(games), name, details["further"])
+
             policy = game.get("ConflictPolicy") or policy_default
 
             if policy == "AlwaysLocal":
@@ -7668,7 +7929,9 @@ def cmd_syncall(args, config, platform):
             elif side:
                 use_remote = side == "nas"
             elif interactive:
-                message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}{said}\n\n"
+                changed = (f"The save on this device is newer, but it was {details['further']}." if details.get("further") else      # 15.9.1
+                           "The save on this device is older than the NAS save." if details.get("behind") else "Both devices changed this save.")
+                message = (f"{name}\n\n{changed}{said}\n\n"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
                            f"{len(details['local_files'])} file(s)\n\n"
                            f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
@@ -7744,7 +8007,7 @@ def cmd_syncall(args, config, platform):
 
     for name in conflicts:                                  # 14.8.12: shown at the top of the menus until settled
         if name not in remembered:                          # 14.8.20: a backup may have noted the exact reason already
-            note_conflict(device_name, name, OLDER_THAN_SHARED if name in behind else "changed on both devices")
+            note_conflict(device_name, name, OLDER_THAN_SHARED if name in behind else further.get(name) or "changed on both devices")
 
     for name in uploaded + pulled:
         note_conflict(device_name, name, None)
@@ -9879,7 +10142,7 @@ def unfinished_sessions(device_name, games):
 
         game = by_leaf.get(lock.name[len(prefix):-len(".lock")])
 
-        if game:
+        if game and not with_the_watcher(lock):             # 15.9.1
             found.append((game, lock))
 
     return found
@@ -9888,7 +10151,8 @@ def unfinished_sessions(device_name, games):
 def back_up_unfinished(game, lock, config, platform):
     """Backs the game up now (local folder, then the NAS) and clears the leftover launch lock when that worked."""
     settings = config.get("Settings", {})
-    result, nas_status = post_game_backup(game, settings, platform, get_device_name(settings, platform))
+    handed = finish_handed(lock, config, platform)          # 15.9.1: with everything else that launch left to do
+    result, nas_status = handed or post_game_backup(game, settings, platform, get_device_name(settings, platform))
 
     if result in ("backed_up", "unchanged"):
         try:
@@ -9946,6 +10210,12 @@ def pull_now(game, config, platform, choose=None):
             keep_this_save(game, settings, platform, device_name)                           # 14.8.20 (was: forgotten)
             return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
 
+        if pick != "nas" and details.get("further"):        # 15.9.1
+            if name not in waiting_conflicts(device_name):
+                note_conflict(device_name, name, details["further"])
+
+            return f"This device's save is newer, but it was {details['further']}. Nothing was changed: it waits for your choice."
+
         if pick != "nas":
             return f"Both devices changed this save - nothing was changed (this device and {details['device']})."
 
@@ -9961,7 +10231,8 @@ def pull_now(game, config, platform, choose=None):
 def conflict_text(game, details, device_name):
     return (f"{game['Name']}: this device ({device_name}) newest file {format_time(details.get('local_newest'))}, "
             f"{len(details.get('local_files', {}))} file(s)   |   {details.get('device')} newest file "
-            f"{format_time(details.get('remote_newest'))}, {len(details.get('remote_files', {}))} file(s)")
+            f"{format_time(details.get('remote_newest'))}, {len(details.get('remote_files', {}))} file(s)"
+            + (f"\n  This device's save was {details['further']}." if details.get("further") else ""))      # 15.9.1
 
 
 def big_screen_size():
@@ -14015,6 +14286,7 @@ def run():
     p_launch.set_defaults(func=cmd_launch)
     p_watch = sub.add_parser("launchwatch", help="used by launch itself on the Deck: backs up when Steam closed it with the game")
     p_watch.add_argument("pid", type=int)
+    p_watch.add_argument("--handed", action="store_true", help="used by the PC watcher: what a launch that has ended left to it (setting LaunchHandsOver)")
     p_watch.set_defaults(func=cmd_launchwatch)
 
     p_recent = sub.add_parser("recent", help="recently backed-up games")
@@ -14200,7 +14472,7 @@ def run():
         if not wanted:
             sys.exit(0)
 
-    if args.command == "launchwatch":                       # 14.8.17: first wait (nothing is loaded while the game runs)
+    if args.command == "launchwatch" and not args.handed:   # 14.8.17: first wait (nothing is loaded while the game runs)
         args.info = watch_launch(args.pid)
 
     try:
