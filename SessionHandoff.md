@@ -57,7 +57,7 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 ### Waiting on the user
 1. **The Deck, first of all:** Upgrade to 15.9.32 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
-2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
+2. **The PC:** program names: 30 written on 2026-12-23 from the user's list, not checked against installed games; `Sam and Max 3` put away or not (asked); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
    copy is empty and there is no save on the PC, but the version of 2026-10-19 on the NAS holds the save: Restore puts it back) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
    them is also kept under its right game) · Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup · the shared test-mark writer replacing its older notes (all three projects).

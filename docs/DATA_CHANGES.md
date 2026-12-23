@@ -4,6 +4,11 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-23 15:35 - 30 games got their program name (the user's own list)
+
+`Games.json`, `Process` of 30 games that had none, so the watcher sees them close; nothing else in the file changed. Written with `pcwatch.write_names`. Not checked against installed games: a wrong name
+only means that the game stays unseen. Left out: `Witchlight Notes` and `Dragon Age 1 Mods` (no games), `Sam and Max 3 The Devils Playhouse` (the user has it on Steam now). Before: `Backups/Games.json/Games.json.bak-20261223-153556`.
+
 ## 2026-12-22 17:40 - The double Ocarina of Time entry left Games.json (the user's yes)
 
 `The Legend of Zelda Ocarina of Time (2026)` (Process `lichii`) backed up the same Lichii folder as `Switch - 0400486024DEC000`, which stays, like `OoT Remake (Longshot Recomp)`.
