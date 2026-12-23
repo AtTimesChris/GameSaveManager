@@ -1,5 +1,13 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.6
+  NEW     Change a game from the menu: the last line of the game menu (15), EDIT in gaming mode, or  edit "<game>".  The save folder on this
+          device, which files count, what happens when both devices changed the save, how many versions are kept, and the program names.
+          Each change shows the old and the new value and is written only after your yes; a copy of Games.json is kept. Before the yes it
+          says what matters: a folder that is not there or is empty, files that do not look like this game, another game that uses the
+          same folder, files that would no longer be backed up, and how many old versions the next backup would delete.
+  SAFER   A whole drive, your home folder, AppData and the backup folders are refused as the save folder of a game.
+
 15.9.5
   FIX     When the NAS went away in the middle of Sync all, it could look like an empty folder, and the save on this device was then removed
           (a copy was kept in Versions). An empty or unreadable copy now never replaces a save, whichever way the NAS disappears.

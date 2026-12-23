@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.9.5
+# Commands — Game Save Manager 15.9.6
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -17,6 +17,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `moved` | save folders that are gone because a game or launcher was moved: where are they now? (changes nothing) |
+| `edit` | change one game's entry: save folder, files, conflicts, versions, program names (asks before each change) |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
 | `launch` | check for a newer save, run the game, back up afterwards |
@@ -208,6 +209,18 @@ usage: savemanager.py moved [-h] [--fix]
 options:
   -h, --help  show this help message and exit
   --fix       ask about each one, then change Games.json (a copy is kept)
+```
+
+## edit
+
+```text
+usage: savemanager.py edit [-h] [game]
+
+positional arguments:
+  game        game name (partial / fuzzy is fine)
+
+options:
+  -h, --help  show this help message and exit
 ```
 
 ## instep

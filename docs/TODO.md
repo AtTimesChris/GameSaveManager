@@ -1,11 +1,11 @@
-# To do — Game Save Manager 15.9.5
+# To do — Game Save Manager 15.9.6
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.5)
-0. **14** edit a game from the menu · with AutoNewest a kept save is sent only at the next backup
+## Open, best first (2026-12-23, after 15.9.6)
+0. With AutoNewest a kept save is sent only at the next backup
 1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
 2. **59** note the emulator's version with each backup · **60** a changed Switch profile
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
@@ -194,7 +194,7 @@ outside service or system change (AGENTS.md §2.2).
 12. [ ] **Offline save-location database** (M, approval if downloaded automatically). Use the open Ludusavi manifest
        (PCGamingWiki-based, thousands of games, Windows + Proton paths) to suggest paths in Add game, alongside gameinfo.
 13. [ ] **Offer to add games that Steam setup finds but Games.json lacks** (S–M), running findsaves for each.
-14. [ ] **Edit a game from the menu** (M): paths, Include/Exclude, ConflictPolicy, VersionCount, process names.
+14. [~] 🤖 ✅ (15.9.6, `editgame.py`) **Edit a game from the menu** (M): paths, Include/Exclude, ConflictPolicy, VersionCount, process names.
 15. [ ] **Rename a game safely** (M): renames the NAS and local backup folders, State and menu-state keys together.
 16. [ ] **Archive / remove a game** (S): hide it everywhere, keep its backups.
 17. [x] (14.6.7) **Stop the same game being launched twice** (S): a per-game lock in `launch` (old roadmap item, not built).

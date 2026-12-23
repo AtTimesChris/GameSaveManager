@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.5"
+__version__ = "15.9.6"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -6401,7 +6401,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -11646,6 +11646,7 @@ def big_menu(config, platform, keys=None):
                 ("SHOW IN THE LISTS AGAIN" if game_flag(state, game, "Hidden") else "HIDE FROM THE LISTS", "open",
                  lambda: set_flag(device_name, game, "Hidden", not game_flag(state, game, "Hidden"))),
                 ("STATUS: PLAYING / FINISHED / DROPPED", "open", lambda: status_screen(game)),
+                ("EDIT: SAVE FOLDER, FILES, VERSIONS, PROGRAMS", "pad", lambda: run_module("editgame", config, platform, NS(entry=game))),      # 15.9.6
             ]
 
         folder(game["Name"].upper(), build)
@@ -13387,6 +13388,7 @@ def game_menu(game, config, platform):
               + play_status(state, game["Name"], load_playtime(device_name).get(game["Name"], {}).get("last")
                             or state["played"].get(game["Name"])) + ")")
         print("14  Get the other device's save now")
+        print("15  Edit this game (save folder, files, versions, program names)")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -13441,6 +13443,8 @@ def game_menu(game, config, platform):
 
             print("\n" + pull_now(game, config, platform, ask_side))
             ask("\nPress Enter to continue...")
+        elif choice == "15":                                # 15.9.6
+            run_module("editgame", config, platform, argparse.Namespace(entry=game))
         elif choice == "13":                                # 14.7.6
             pick = ask("P = playing   F = finished   D = dropped   A = automatic (from when it was last played): ").strip().lower()
 
@@ -14806,6 +14810,10 @@ def run():
     p_mv = sub.add_parser("moved", help="save folders that are gone because a game or launcher was moved: where are they now? (changes nothing)")
     p_mv.add_argument("--fix", action="store_true", help="ask about each one, then change Games.json (a copy is kept)")
     p_mv.set_defaults(func=lambda a, c, p: run_module("moved", c, p, a) or 0)
+
+    p_ed = sub.add_parser("edit", help="change one game's entry: save folder, files, conflicts, versions, program names (asks before each change)")
+    p_ed.add_argument("game", nargs="?", help="game name (partial / fuzzy is fine)")
+    p_ed.set_defaults(func=lambda a, c, p: run_module("editgame", c, p, a) or 0)
 
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")

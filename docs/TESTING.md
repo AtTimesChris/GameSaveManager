@@ -386,6 +386,13 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
 
+### 13x. 15.9.6: edit a game from the menu
+
+Each step: what to do → *what you should see*.
+- [ ] **13x.1** Main menu, choose a game, 15 → *Six lines: save folder, files, left out, conflict, versions, program names; Enter goes back and changes nothing.* %%t 13x.1%%
+- [ ] **13x.2** There 6, type a program name, then `n`; the same again with `y` → *Old and new next to each other; after `n` "Nothing was changed", after `y` "Written", and the line shows the new name.* %%t 13x.2%%
+- [ ] **13x.3** Gaming mode, a game, EDIT, press B at each question → *Nothing is changed.* %%t 13x.3%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

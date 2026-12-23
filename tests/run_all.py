@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 SLOW = ("test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "moved.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "moved.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
 
 def main():
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
