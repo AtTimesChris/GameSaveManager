@@ -1262,8 +1262,11 @@ def read_checked(sm, device):
         return {}
 
 
-def what_is_wrong(sm, folder):
-    """Reads the shared copy of one game whole: "" = it is what its record says, None = cannot be said now, else what is wrong with it. Only reads."""
+def what_is_wrong(sm, folder, save_set=None):
+    """
+    Reads the shared copy of one game whole: "" = it is what its record says, None = cannot be said now, else what is wrong with it. Only reads.
+    save_set (15.9.13): of a game with several save places. Files of an older layout may lie beside its folders; no backup counts them.
+    """
     try:
         if (folder / sm.PUSH_MARKER).exists():
             return None                                     # somebody is sending it, or an upload that stopped: Sync looks after that
@@ -1274,6 +1277,9 @@ def what_is_wrong(sm, folder):
             return None
 
         files = sm.list_files(folder / "Current", [], [])
+
+        if save_set and save_set.labelled:
+            files = {name: path for name, path in files.items() if save_set.owns(name)} or files
 
         if not files:
             return "it holds no files" if meta.get("file_count") else None
@@ -1301,7 +1307,8 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
         return 0
 
     notes = read_checked(sm, device)
-    folders = [f for f in sm.game_folders(primary) if not f.name.startswith(("_", ".", "#", "@"))]
+    used = {sm.game_dir(primary, g["Name"]).name: g for g in config.get("Games", [])}      # 15.9.13: an old backup that no game uses cannot be made right
+    folders = [f for f in sm.game_folders(primary) if f.name in used]
     notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
     until, done, read = time.time() + seconds, 0, 0
     sm._HASH_CACHE.clear()                                  # really read them: a fingerprint is remembered by size and date
@@ -1310,17 +1317,20 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
         if done >= games or time.time() > until or read > size:
             break
 
-        wrong = what_is_wrong(sm, folder)
+        save_set = sm.get_save_set(used[folder.name], settings, platform)
+        wrong = what_is_wrong(sm, folder, save_set)
 
         if wrong:                                           # another device may have been writing it just now
             time.sleep(again)
-            wrong = what_is_wrong(sm, folder)
+            wrong = what_is_wrong(sm, folder, save_set)
 
         if wrong is not None:
             done += 1
             read += sum(p.stat().st_size for p in sm.list_files(folder / "Current", [], []).values())
 
         notes[folder.name] = {"when": datetime.now().isoformat(timespec="seconds"), "bad": (notes.get(folder.name, {}).get("bad") or "") if wrong is None else wrong}
+
+        sm.write_json_atomic(checked_file(sm, device), notes, ensure_ascii=False)      # 15.9.13: at once, or a run that is stopped begins with the same ones
 
         if wrong:
             print(f"  {folder.name}: {wrong}")

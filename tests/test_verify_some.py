@@ -9,7 +9,9 @@
 9     The health check counts them.
 10-12 (15.9.12) A damaged copy is made right. Its record still fits the save, so every comparison said "no changes": three games of the user had an empty folder on the NAS
       for two months. Now a backup, Sync all and the backup after a game put the files back when this device has that very save; what was there goes to Versions.
-13    When this device has another save by now, nothing is put back over it: the usual backup replaces the damaged copy, or the usual question comes."""
+13    When this device has another save by now, nothing is put back over it: the usual backup replaces the damaged copy, or the usual question comes.
+14-16 (15.9.13) No false alarm: files of an older layout beside the folders of a game with two save places, and an old backup that no game uses (three such on the
+      user's NAS). A run that is stopped has noted what it had looked at."""
 import argparse, contextlib, io, json, os, shutil, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -84,4 +86,22 @@ def thirteen():
     n = "Game 1"; back(n); m = sm.read_meta(nas / n); m["last_device"] = "Deck"; sm.write_json_atomic(nas / n / "meta.json", m); f = nas / n / "Current" / "slot.sav"; f.write_text("fell over"); some(); found = damage(n); play(n, "played on"); got = back(n)[0]
     return found and got == "backed_up" and cur(n) == {"slot.sav": "played on"} and not damage(n) and not sm.waiting_conflicts("PC"), (found, got, cur(n), sm.load_conflicts("PC"))
 check("13 with a newer save here the usual backup replaces the damaged copy", thirteen)
+def fourteen():
+    n = "Two places"; g = {"Name": n, "Locations": [{"Type": "Save", "Source": fwd(w / "s" / n / "A")}, {"Type": "State", "Source": fwd(w / "s" / n / "B")}]}; c["Games"].append(g); G[n] = g; [((w / "s" / n / k).mkdir(parents=True), (w / "s" / n / k / "x.sav").write_text(k)) for k in "AB"]
+    back(n); (nas / n / "Current" / "old card.mcd").write_text("from an older layout"); code, text = some(); right = not damage(n); (nas / n / "Current" / "State" / "x.sav").write_text("?"); some(); return right and damage(n), text
+check("14 files of an older layout beside its save places are no damage, a changed file in them is", fourteen)
+def fifteen(): old = nas / "Whole emulator" / "Current"; old.mkdir(parents=True); (old / "a").write_text("a"); (old.parent / "meta.json").write_text(json.dumps({"digest": "0" * 64, "file_count": 9})); some(); return "Whole emulator" not in notes(), notes()
+check("15 an old backup that no game uses is left out", fifteen)
+def sixteen():
+    h.checked_file(sm, "PC").unlink(); real, seen = h.what_is_wrong, []
+    def stops(*a, **k):
+        seen.append(1)
+        if len(seen) == 3: raise KeyboardInterrupt
+        return real(*a, **k)
+    h.what_is_wrong = stops
+    try: some()
+    except KeyboardInterrupt: pass
+    finally: h.what_is_wrong = real
+    return len(notes()) == 2, notes()
+check("16 a run that is stopped has noted the games before", sixteen)
 print("\n".join(res))

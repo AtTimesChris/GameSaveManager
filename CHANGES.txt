@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.13
+  FIX     The daily check of the backups called two right ones damaged (old memory cards of an earlier folder layout lie beside them) and one
+          old backup that no game uses any more. It also remembers each game at once, so a check that is stopped goes on where it was.
+
 15.9.12
   FIX     A damaged or emptied backup on the NAS was never put right: its record still fitted your save, so each backup and Sync all said "no
           changes". Found by the new daily check: three games had an empty folder there. Now the next backup, Sync all or the backup after
