@@ -1,5 +1,5 @@
 """Made-up devices, one made-up NAS, a clock of its own, and rules that every step must keep (used by fuzz.py)."""
-import argparse, builtins, contextlib, datetime as dtm, importlib.util, io, json, logging, os, random, re, shutil, sys, time, types
+import argparse, builtins, contextlib, datetime as dtm, importlib, importlib.util, io, json, logging, os, random, re, shutil, sys, time, types
 from pathlib import Path
 S = Path(os.environ["RANDOM_DAYS"])                         # made by many.py: a folder for each version of the program
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
@@ -119,6 +119,7 @@ def load(progdir, tag):
     def mark_busy(f, d):
         m = rb(f, d); os.utime(m, (CLOCK.now(),) * 2); return m
     sm.mark_busy = mark_busy
+    sm.age_there = lambda p: CLOCK.now() - Path(p).stat().st_mtime      # 15.9.27: the files are dated by this made-up clock, not by the NAS
     sm.nas_state = lambda settings, platform, *a, **k: ("fast", sm.get_roots(settings, platform)[0], "ok") if sm.reachable(sm.get_roots(settings, platform)[0]) else ("down", None, "gone")
     sm.warn_low_space = sm.backup_settings_to_nas = sm.write_rules_to_nas = lambda *a, **k: None
     sm.rules_differences = lambda *a: []
@@ -132,8 +133,35 @@ class Dev:
         self.dir = root / f"prog-{name}"
         shutil.copytree(S / ver, self.dir, ignore=shutil.ignore_patterns("tests", "tools", "AutoTester"))
         (self.dir / "Games.json").write_text(json.dumps({"Settings": {}, "Games": []}))
-        self.sm = load(self.dir, f"{tag}{name}")
-        self.old = ver != "new"
+        self.kinds = {ver: Kind(self, ver, f"{tag}{name}")}
+        self.use(ver)
+    def use(self, ver):
+        self.ver, self.old, self.kind = ver, ver != "new", self.kinds[ver]
+        self.sm = self.kind.sm
+    def can_become(self, ver, tag):                         # the word upgrade: the newer program in the same folder, with the State and backups that are there
+        self.kinds[ver] = Kind(self, ver, f"{tag}{self.name}to{ver}")
+
+NAMES = {f.stem for v in S.iterdir() if v.is_dir() for f in v.glob("*.py")} - {"savemanager"}
+SHIMS = {}                                                  # module name -> {attribute: what takes its place}; filled by fuzz.py
+class Kind:
+    """One version of the program on one device, with its own helper modules: an old savemanager.py never runs with a new instep.py."""
+    now = None
+    def __init__(self, dev, ver, tag):
+        self.folder, self.modules = S / ver, {}
+        for f in self.folder.glob("*.py"): shutil.copy2(f, dev.dir / f.name)
+        self.turn(); self.sm = load(dev.dir, tag)
+    def turn(self):
+        if Kind.now is self: return
+        if Kind.now:
+            Kind.now.modules = {n: sys.modules.pop(n) for n in NAMES if n in sys.modules}; sys.path.remove(str(Kind.now.folder))
+        Kind.now = self; sys.path.insert(0, str(self.folder)); sys.modules.update(self.modules)
+    def mod(self, name):
+        """A helper module of this version, or None when that version has none."""
+        self.turn()
+        if name not in sys.modules and not (self.folder / f"{name}.py").exists(): return None
+        m = importlib.import_module(name)
+        for k, v in SHIMS.get(name, {}).items(): setattr(m, k, v)
+        return m
 
 KEY = {"Windows": "Source", "SteamDeck": "SourceSteamDeck", "Linux": "SourceLinux"}
 fwd = lambda p: str(p).replace("\\", "/")

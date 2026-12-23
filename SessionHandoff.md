@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.26
+# Session Handoff — Game Save Manager 15.9.27
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -40,12 +40,12 @@ in this file by the number of checks. After the commit remove the worktree and i
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task: 15.9.27 (top of `docs/TODO.md`)
+### Next task: 15.9.28 (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
-1. **118** compress old versions (behind a setting, off) · **306** split `savemanager.py` (nothing else in that version). Both are large: talk them through with the user first.
-2. Small: **291** one game's settings as a file. **59** and **287** were looked at and left open, the reasons are in the TODO.
-After every change to backup, fetch, Sync or launch: `tools/random_days/together.py` (two devices at the same moment) and random days, plain, with `cuts` and with `drops`, and the same with `steps`, `switch`, `moves`, `watch launches` and `watch sender` (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
+1. In this order (user, 2026-12-23): **35** `#` notes in Games.json · **128** marks in the game list · **16** hide a game everywhere · **87** what changed per version · **9** results in gaming mode · **300**, **282**, **266** together.
+2. **118** compress old versions · **306** split `savemanager.py`: the user was asked, no answer yet. Small: **291** one game's settings as a file. **59** and **287** were looked at and left open, the reasons are in the TODO.
+After every change to backup, fetch, Sync or launch: `tools/random_days/together.py` (two devices at the same moment) and random days, plain, with `cuts` and with `drops`, and the same with `steps`, `switch`, `moves`, `watch launches` and `watch sender`, and an old device that upgrades in the middle (`new,50bf0cd ... upgrade`) (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
 REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003); with `outs` a few are
 the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> <new> <journal file> <message file>` (or `release.sh`: the same, one suite after the other) does the whole release (not tracked; it stops at the first problem).
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.

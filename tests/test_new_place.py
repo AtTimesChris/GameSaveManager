@@ -6,7 +6,8 @@ the PC's older save still is. The program compared it with the save it had just 
 6     A new place that holds a save that was backed up before and replaced since (an old copy of the folder): the same.
 7     An ordinary move: the folder with the save went along, you play on: sent without a question.
 8     Moved and played before anything was fetched: sent without a question.
-9     The two emulators of a Switch game take turns as the place of the save: never a question."""
+9     The two emulators of a Switch game take turns as the place of the save: never a question.
+10    (15.9.27) The same as 1 on a device that only ever fetched this game, so that it has no backup of its own: found by the random days (seed 6831)."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -18,11 +19,11 @@ def check(name, test):
     try: report(name, *test())
     except Exception as error: report(name, False, f"{type(error).__name__}: {error}")
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
-fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["All", "After", "Sync", "Nas", "Copy", "Plain", "Early", "Emus"]
+fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["All", "After", "Sync", "Nas", "Copy", "Plain", "Early", "Emus", "Never"]
 for dev, plat in (("PC", "Windows"), ("Deck", "SteamDeck")):
     d = w / dev; shutil.copytree(progdir, d); (w / f"local{dev}").mkdir(); key = "Source" + ("" if plat == "Windows" else plat)
     book = {"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "ConflictPolicy": "Ask", "BackupRoots": {plat: fwd(nas)}, "FallbackRoots": {plat: fwd(w / f"local{dev}")}}, "Games": [{"Name": n, key: fwd(w / f"save{dev}" / n)} for n in NAMES]}
-    if dev == "PC": book["Games"][-1].update(SwitchTitleID="0100000000FA2000", SwitchCopies=[{"path": fwd(w / "savePC" / "Emus second"), "emulator": "Second"}])
+    if dev == "PC": book["Games"][7].update(SwitchTitleID="0100000000FA2000", SwitchCopies=[{"path": fwd(w / "savePC" / "Emus second"), "emulator": "Second"}])
     (d / "Games.json").write_text(json.dumps(book)); s = load(d, "tplace" + dev); quiet(s); s.make_windows_shortcut = lambda *a: None; D[dev] = (s, plat)
 sm, P = D["PC"]; clock = [time.time() - 90000]
 def hush(f, *a, **k):
@@ -70,4 +71,8 @@ def t9():
     for k, folder in enumerate(("Emus", "Emus second", "Emus")): write(w / "savePC" / folder, f"n{k}"); after("PC", "Emus"); seen.append((on_nas("Emus"), waits("Emus")))
     return seen == [("n0", False), ("n1", False), ("n2", False)], seen
 check("9 two emulators in turn ask nothing", t9)
+def t10():
+    n = "Never"; play("Deck", n, "one"); after("Deck", n); syncall("PC", n); none = not (w / "localPC" / n).exists(); new = w / "moved" / n; new.parent.mkdir(exist_ok=True); place(n).rename(new)
+    play("Deck", n, "two"); after("Deck", n); syncall("PC", n); ok = live(n) == "two"; write(new, "three"); point(n, new); syncall("PC", n); return none and ok and on_nas(n) == "two" and waits(n) and live(n) == "three", (none, ok, on_nas(n), live(n), sm.load_conflicts("PC").get(n))
+check("10 a device that has no backup of its own", t10)
 print("\n".join(res))

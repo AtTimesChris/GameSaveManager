@@ -15,26 +15,34 @@ if drops: dropping()
 root = Path(tempfile.mkdtemp(prefix="fz-", dir=str(S)))
 PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
-sys.path.insert(0, str(next((d for d in devs if not d.old), devs[0]).dir))
-if watch: import pcwatch
 launches = "launches" in sys.argv
 if launches and not watch: raise SystemExit("launches goes with watch")
 import threading
-if sender or watch: import sendwaiting; sendwaiting.time = shim
-if linked: import instep; instep.datetime = FD
+upgrade = "upgrade" in sys.argv                             # 2026-12-23: a device with an older version gets the new one at a random step
+if upgrade:
+    if all(d.ver == "new" for d in devs): raise SystemExit("upgrade: give one device an older version, e.g. new,50bf0cd")
+    for d in devs:
+        if d.ver != "new": d.can_become("new", "f")
+SHIMS.update(sendwaiting={"time": shim}, instep={"datetime": FD})
+for d in devs:
+    for k in d.kinds.values(): [k.mod(n) for n in ("sendwaiting", "instep")]
 for d in devs:                                              # the made-up program list: also for "keep in step waits, this is open"
     d.names, d.w, d.pids = set(), None, set()
-    d.sm.notify = d.sm.open_progress = lambda *a, **k: None
-    d.sm.process_running_any = lambda names, d=d: bool({str(n).lower().removesuffix(".exe") for n in names} & d.names)
+    for k in d.kinds.values(): k.sm.notify = k.sm.open_progress = lambda *a, **k: None
+    for k in d.kinds.values(): k.sm.process_running_any = lambda names, d=d: bool({str(n).lower().removesuffix(".exe") for n in names} & d.names)
 LABELS = [""] if places == 1 else ["Save", "State"][:places]
 bad = collections.OrderedDict(); tally = collections.Counter()
 
 class Fault(Exception): pass
+class OldFault(Exception): pass                             # what the older version did wrong by itself: not a fault of this one
 
 def world(seed):
     r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0); DROP.update(left=None, gone=False)
     base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
-    trail = []; anc = {}; next_id = [0]; calm = [False]
+    trail = []; anc = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}
+    if upgrade:
+        for d in devs:
+            if vers[devs.index(d)] != "new": d.use(vers[devs.index(d)]); due[d.name] = r.randint(1, max(1, steps - 5))
     live_dir = lambda d, l: base / f"live{d.name}" / (f"card{l}" if l else "x") / "save"
     homes, away = {}, {}                                    # moves: where the entry points now, and where the game really is until the entry is changed
     if moves: homes.update({d.name: live_dir(d, "") for d in devs}); live_dir = lambda d, l: homes[d.name]
@@ -63,14 +71,12 @@ def world(seed):
             st["StepGroups"] = [{"Name": name, "Copies": [{"Name": "First", key: fwd(main_dir(d, "")), "Process": ["fzgame"]}, {"Name": "Second", key: fwd(second(d)), "Process": ["fzport"]}]}]
         d.whole = dict(conf[d.name]["Games"][0]); d.w = None; d.names.clear()
         if watch: real["write_text"](d.dir / "Games.json", json.dumps(conf[d.name]))
-        real_reach = d.sm.__dict__.setdefault("_real_reach", d.sm.reachable)
         def reach(p, timeout=None, d=d):
             p = Path(p)
             if d.offline and (p == nas or nas in p.parents): return False
             return p.exists()
-        d.offline = False; d.sm.reachable = reach
-        d.sm.prompt_choice = lambda *a: None
-        d.sm.ask = lambda *a: ""
+        d.offline = False
+        for k in d.kinds.values(): k.sm.reachable = reach; k.sm.prompt_choice = lambda *a: None; k.sm.ask = lambda *a: ""
     isold = lambda d: d.old
     nas_game = lambda: devs[0].sm.game_dir(nas, name)
     local_game = lambda d: devs[0].sm.game_dir(base / f"local{d.name}", name)
@@ -109,7 +115,9 @@ def world(seed):
     A = lambda i: anc.setdefault(i, {i})
     before = {}
     def note(text): trail.append(text)
+    actor = [None]
     def fault(kind, text):
+        if upgrade and actor[0] is not None and actor[0].old: raise OldFault(kind)
         raise Fault(kind, text)
     kept = set(); nas_valid = [None]
     def desc(new, old):              # may `new` take the place of `old` without a question?
@@ -180,7 +188,7 @@ def world(seed):
         todo = r.sample(ls, r.randint(1, len(ls))) if exists(d) else ls
         for l in todo:
             next_id[0] += 1; i = str(next_id[0]); old = dict(zip(LABELS, live(d)))[l]
-            anc[i] = {i} | (set(A(old)) if old else set())
+            anc[i] = {i} | (set(A(old)) if old else never_had.get(d.name, set()))
             p = live_dir(d, l); shutil.rmtree(p, ignore_errors=True); CLOCK.offset += 5
             skew = 0
             for n, t in files_of(i).items():
@@ -188,6 +196,7 @@ def world(seed):
         note(f"{d.name} plays {todo}: {live(d)}")
         check(d, "play", L0, played=True)
     def one(d, op, f, authorised=False, cut=None):
+        d.kind.turn(); actor[0] = d
         L0 = {e.name: live(e) for e in devs}; two0 = {e.name: both(e) for e in devs} if two else {}
         if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]      # every command reads Games.json again
         CUT.update(left=cut, dead=False, count=0, where="")
@@ -207,7 +216,7 @@ def world(seed):
             for t in list(d.sm.TURNS.values()): t[1].close()
             d.sm.TURNS.clear()
         note(f"{d.name} {op}{' OFFLINE' if d.offline else ''}{' CUT at ' + str(CUT['where'])[:200].replace(str(base), '') if was_cut else ''}{' NAS GONE at ' + DROP['where'].replace(str(base), '')[:200] if dropped else ''} -> {result}   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)}  base {(d.sm.get_base(d.name, name) or '-')[:6]} nas record {(d.sm.read_meta(nas_game()).get('digest') or '-')[:6]}")
-        if two: trail[-1] += f"   both {both(d)}" + (f" waits {list(instep.waiting(d.sm, d.name))}" if linked else "")
+        if two: trail[-1] += f"   both {both(d)}" + (f" waits {list(d.kind.mod('instep').waiting(d.sm, d.name))}" if linked else "")
         if was_cut: d.sm.BACKUP_LOCK = threading.Lock(); d.pids.clear()
         if was_cut: d.w = None; d.names.clear()             # the watcher starts again with the device
         if two and authorised: given_up[d.name] |= {i for i in two0[d.name] if i}
@@ -219,6 +228,9 @@ def world(seed):
                     if a != b and str(b).startswith("MIX") and b not in two0[e.name] and not was_cut: fault("SECOND MIXED", f"{e.name} {n}: {a} -> {b}")
                     if a and b and a != b and not str(a).startswith("MIX") and not str(b).startswith("MIX") and not desc(b, a) and a not in given_up[e.name]: fault("SECOND REPLACED UNASKED", f"{e.name} {n}: {a} -> {b} (anc {sorted(A(b), key=str)})")
         check(d, op, L0, authorised, cut=was_cut)
+        n = nas_now() if d.old else None                    # known (TODO 340): 15.6.0 calls a save "in step" that this device never had
+        if n and n[1] and d.sm.get_base(d.name, name) == d.sm.read_meta(nas_game()).get("digest") and not all(b is None or a is not None and desc(a, b) for a, b in zip(live(d), n[0])):
+            never_had[d.name] = {i for i in n[0] if i}; [A(i).update(never_had[d.name]) for i in live(d) if i]; tally["in step without having it (the old version)"] += 1
         CLOCK.offset += r.choice((3, 60, 600, 4000, 9000)) if not was_cut else r.choice((60, 600, 9000, 30000))
         return result
     ns = argparse.Namespace
@@ -241,7 +253,7 @@ def world(seed):
         def before():
             sm, st = d.sm, conf[d.name]["Settings"]; g = game(d); lg = local_game(d)
             if (lg / "Current").exists():
-                sm.renew_before_sending(g, st, d.plat, d.name)
+                if hasattr(sm, 'renew_before_sending'): sm.renew_before_sending(g, st, d.plat, d.name)      # not in 15.6.0
                 sm.push_to_nas(name, lg, nas_game(), d.name)
             def choose(title, message, labels):
                 if pick is None: return None
@@ -268,7 +280,7 @@ def world(seed):
     def op_settle(d):
         pick = r.choice(("mine", "nas")); asked = []
         if name not in d.sm.waiting_conflicts(d.name): return
-        if two and pick == "nas" and d.sm.waits_for_choice(d.sm.waiting_conflicts(d.name)[name].get("why", "")): given_up[d.name] |= {i for i in both(d) if i}      # goes through restore
+        if two and pick == "nas" and (d.old or d.sm.waits_for_choice(d.sm.waiting_conflicts(d.name)[name].get("why", ""))): given_up[d.name] |= {i for i in both(d) if i}      # goes through restore
         def f():
             def choose(g, det):
                 asked.append(1); l, n = live(d), split_ids(nas_game() / "Current"); supersede(d, n if pick == "nas" else l, [l if pick == "nas" else n]); return pick
@@ -300,6 +312,7 @@ def world(seed):
         return one(d, f"RESTORE (others too: {yes})", f, authorised=True)
     # ---- linked copies, the watcher, the sender
     def op_pick(d):
+        instep = d.kind.mod("instep")
         if name not in instep.waiting(d.sm, d.name): return
         now = dict(zip(("First", "Second"), both(d))); can = [n for n, i in now.items() if i and not str(i).startswith("MIX")]
         if not can: return
@@ -317,7 +330,7 @@ def world(seed):
                 if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)
                 if words[0] == "launchwatch": return d.sm.handed_to_watcher(int(words[1]), conf[d.name], d.plat)
                 raise RuntimeError(words)
-            d.w = pcwatch.Watcher(d.sm, d.plat, running=lambda: (set(d.names), set(d.pids)), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
+            d.w = d.kind.mod("pcwatch").Watcher(d.sm, d.plat, running=lambda: (set(d.names), set(d.pids)), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
         return d.w
     def looks(d, times, pause):
         def f():
@@ -325,6 +338,7 @@ def world(seed):
             return d.w.last[12:]
         return f
     def op_session(d, cut=None):
+        if d.old: return                                    # an older version's watcher is another one (and 15.6.0 has none on the Deck)
         N = nas_now()
         if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
         k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame")
@@ -337,6 +351,7 @@ def world(seed):
         return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
     def op_launched(d, cut=None):
         """Played through 'launch': it leaves the rest to the watcher (LaunchHandsOver), or Steam ends it together with the game."""
+        if d.old: return
         N = nas_now(); next_id[0] += 1; pid = 900000 + next_id[0]; lock = d.sm.launch_lock_path(d.name, name); handed = r.random() < .5
         if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
         k = 0 if not two else r.randrange(2); real["write_text"](lock, str(pid)); d.pids.add(pid); d.names.add(("fzgame", "fzport")[k] if linked else "fzgame"); began = FD.now()
@@ -348,7 +363,7 @@ def world(seed):
                                                                       "closed": FD.now().isoformat(timespec="seconds"), "at": CLOCK.now(), "version": "x", "left": []}))
             if r.random() < .8: one(d, "watcher (launch waits)", looks(d, 1, 3))
         d.pids.clear(); played = ident(rd(away[d.name])) if d.name in away else both(d)[k] if two else live(d)[0]
-        waits = (lambda: name in instep.waiting(d.sm, d.name)) if linked else lambda: False
+        waits = (lambda: name in d.kind.mod("instep").waiting(d.sm, d.name)) if linked else lambda: False
         x = one(d, f"watcher ({'handed over' if handed else 'launch was ended by Steam'})", looks(d, 14, 12), cut=cut)
         if cut is None and not DROP["where"] and d.name not in away and not waits():
             here = split_ids(local_game(d) / "Current")[0]; kept_there = [ident(rd(v)) for v in (local_game(d) / "Versions").iterdir()] if (local_game(d) / "Versions").is_dir() else []
@@ -357,10 +372,13 @@ def world(seed):
             if left: fault("A LAUNCH IS LEFT BEHIND", f"{d.name} {left}")
         DROP["where"] = ""; return x
     def op_look(d, cut=None):
+        if d.old: return
         N = nas_now()                                       # known, as in op_backup: a first backup here, newer by date
         if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
         return one(d, "watcher", looks(d, 3, 61), cut=cut)
     def op_sender(d, cut=None):
+        sendwaiting = d.kind.mod("sendwaiting")
+        if d.old or not sendwaiting: return
         def f():
             found = sendwaiting.look(d.sm, conf[d.name], d.plat, shim.sleep)
             return sendwaiting.send(d.sm, conf[d.name], d.plat, found, lambda *a: None) if found else "nothing"
@@ -397,7 +415,12 @@ def world(seed):
         if sender: ops += [(op_sender, 4)]
         if launches: ops += [(op_launched, 6)]
         if moves: ops += [(op_move, 2)]
-        for _ in range(steps):
+        def new_version(d):
+            due.pop(d.name); d.use("new"); d.w = None
+            note(f"{d.name} UPGRADES   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)} base {(d.sm.get_base(d.name, name) or '-')[:6]}"); tally["upgrades"] += 1
+        for turn_ in range(steps):
+            for d in devs:
+                if due.get(d.name) == turn_: new_version(d)
             d = r.choice(devs); op = r.choices([o for o, _ in ops], [w for _, w in ops])[0]
             d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender, op_launched)
             cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender, op_launched) else None
@@ -416,6 +439,8 @@ def world(seed):
         # the end: everything on, all choices made, and the NAS stays
         calm[0] = True
         for d in devs:
+            if d.name in due: new_version(d)
+        for d in devs:
             for l in list(out[d.name]): op_card(d)
             if d.name in away: op_move(d)
         for round_ in range(5):
@@ -431,6 +456,8 @@ def world(seed):
                 if len(set(both(d))) != 1: fault("THE TWO DIFFER AT THE END", f"{d.name} {both(d)}")
         i = nas_now()
         ok = True
+    except OldFault as f:
+        ok = True; tally[f"the old version itself: {f.args[0]}"] += 1
     except Fault as f:
         ok = False; bad.setdefault(f.args[0], []).append((seed, f.args[1], trail))
     except Exception as e:

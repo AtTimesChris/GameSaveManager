@@ -7,6 +7,8 @@ without a question. Nothing real is used: every device, save and NAS is a folder
           many.py 16 160 1 new,fd592a4 1 cuts        one device with an older version (a commit), with power cuts
 launches (with watch, since 15.9.25): games played through launch, which leaves its work to the watcher or is ended by Steam; the save must be backed up.
 moves (since 15.9.23): the folder of a game moves, and some time later its entry is pointed at the new place.
+upgrade (since 15.9.27): the device with the older version gets this one at a random step and goes on with its State and backups as they are, e.g.
+          many.py 16 160 1 new,50bf0cd 1 upgrade     what the older version did wrong before that is counted, but is no fault of this one.
 options since 15.9.14: switch (two emulators kept in step), hold (with switch: kept apart), steps (StepGroups: two linked programs), watch (the watcher sees games
 open and close and looks at the NAS), sender (the Deck's timer). switch and steps: one save place, not together. Three devices: new,new,new.
 goon (with policy=AutoNewest or AlwaysLocal, which replace a save without a question): that is no fault then, so the world goes on and shows whether one is lost.

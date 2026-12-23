@@ -1,14 +1,21 @@
-# To do — Game Save Manager 15.9.26
+# To do — Game Save Manager 15.9.27
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.26)
+## Open, best first (2026-12-23, after 15.9.27)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
+
+## Faults found by the attack of 2026-12-23 (15.9.27)
+338. [~] 🤖 ✅ (15.9.27, `tests/test_deck_upgrade.py`, random days `upgrade`) **A device that goes from 15.6.0 straight to the newest version** (M). One fault: a moved game, see `from_new_place`.
+339. [~] 🤖 ✅ (15.9.27, `tests/test_locked_files.py`) **Files that are read-only or open, clocks that are hours wrong, a repair that crosses an upload** (M).
+340. [ ] **15.6.0 calls a save "in step" that the device never had** (S, risky; found by the random days). A game without a save on the Deck got the NAS's backup as its history and was noted as in
+       step. When it is first played there from the beginning, before anything was fetched (`launch` without the NAS), the new save counts as newer: the NAS's save goes to Versions without a question. Left
+       open: 152 records on the PC look the same and are right; a correction at the first start would ask needless questions or fetch games that are not installed. Nothing is lost.
 
 ## Faults found in the review of 2026-12-22 (all reproduced on made-up games in 15.8.0)
 Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed before the Deck's timer is switched on and before any Deck watcher.

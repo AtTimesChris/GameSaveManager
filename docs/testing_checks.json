@@ -167,6 +167,8 @@
 {"id": "13zf.1", "where": "any", "say": "a moved game: an older save is not sent by itself", "ask": "After moving a game and changing its save folder: was Sync all quiet, or did it ask with the right two saves?", "topic": "Moved games"},
 {"id": "13zg.1", "where": "PC", "say": "a linked recomp is backed up by the watcher", "see": "PCWATCH +.*in step, backed up", "after": "15.9.24"},
 {"id": "13zh.1", "where": "PC", "say": "? in the game menu; the list opens where you were", "ask": "Game menu, ?: is each text clear? And did All games open on the same page again?", "topic": "Menus"},
+{"id": "13zi.1", "where": "Deck", "say": "the Deck went straight to the newest version", "ask": "Deck, after Upgrade and Sync all: no error, and only games that both devices changed asked you?", "topic": "Upgrade"},
+{"id": "13zi.2", "where": "PC", "say": "a save that is open is not half replaced", "ask": "Sync all with the emulator open: fetched, or 'is open in another program' and nothing changed?", "topic": "Fetch"},
 {"id": "13x.1", "where": "PC", "say": "game menu 15: the edit screen", "ask": "Game menu 15: are the six lines right for that game, and does Enter leave without a change?", "topic": "Edit a game"},
 {"id": "13x.2", "where": "PC", "say": "a changed entry is written after a yes", "see": "EDIT +.*: .* -> ", "after": "15.9.5"},
 {"id": "13x.3", "where": "PC", "say": "EDIT in gaming mode, B changes nothing", "ask": "Gaming mode, EDIT: does B at each question leave everything as it was?", "topic": "Edit a game"},

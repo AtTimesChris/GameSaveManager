@@ -1,5 +1,21 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.27
+  FIX     A Steam Deck (or PC) that goes straight from 15.6.0 to this version was tried in every way: it starts, keeps its settings, sends what waited,
+          and asks about saves that both devices changed. One fault came out: a game whose folder was moved while the old version was installed could
+          send an older line of play over the other device's save without a question. Now it asks. The same on a device that had only ever fetched
+          that game.
+  FIX     A save with a read-only file was never backed up on Windows, and a newer save could not be fetched over it. Both work now; a file that was
+          read-only stays read-only.
+  FIX     A newer save that was fetched while the game or its emulator still had one of the files open: half of the save was replaced, the other half not.
+          Now nothing is changed, the program says which file is open, and the next Sync all fetches it. When a fetch or restore fails for another
+          reason between two files, the save from before is put back at once.
+  FIX     A device whose clock is hours wrong took the other device's running upload for an old leftover, and both wrote at the same time. The clock of
+          the NAS counts now, also for the shared settings.
+  FIX     The very first upload of a game, cut off halfway, and an older version on the other device: that one took the half for a whole save. This
+          version no longer fetches it, and the device that began makes it whole.
+  FIX     Repairing a damaged backup on the NAS could cross the other device's upload of the same game. Now one waits for the other.
+
 15.9.26
   NEW     The menu of a game: ? says in a line what each choice does.
   BETTER  A list of games opens on the page of the game that you chose there last, instead of page 1, until you close the program.
