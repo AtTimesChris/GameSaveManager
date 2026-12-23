@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.9
+# To do — Game Save Manager 15.9.10
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.9)
+## Open, best first (2026-12-23, after 15.9.10)
 0. With AutoNewest a kept save is sent only at the next backup
 1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
 2. **59** note the emulator's version with each backup · **60** a changed Switch profile
@@ -201,7 +201,7 @@ outside service or system change (AGENTS.md §2.2).
 18. [x] (14.6.7) **Warn when a save suddenly shrinks** (S): e.g. under half its last backed-up size, ask before backing up.
 
 ### Keeping backups healthy and fast
-19. [ ] **Scheduled verify** (S, approval for the schedule): re-check every backup's digest weekly and report problems.
+19. [~] 🤖 ✅ (15.9.10: by the PC watcher, a few a day, no scheduled task needed) **Scheduled verify** (S, approval for the schedule): re-check every backup's digest weekly and report problems.
 20. [x] (14.7.1 free space in Status, 14.7.2 warning before Backup all / Sync all, 14.7.3 `space` report) **NAS / SD card space report** (S): free space, biggest games, biggest version histories; warn when low.
 21. [x] (14.6.8) **Remember file hashes during a run** (S): a changed save is hashed up to 3 times per backup today.
 22. [~] 🤖 ✍️ (repeat of 213) **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.

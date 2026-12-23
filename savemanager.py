@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.9"
+__version__ = "15.9.10"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -15124,12 +15124,18 @@ def run():
             def run_tool(args, cfg, plat):
                 sys.path.insert(0, str(SCRIPT_DIR))
                 module = __import__("steamsetup" if command == "steamsetup" else "healthcheck")
+
+                if getattr(args, "some", False):            # 15.9.10
+                    return module.verify_some(sys.modules[__name__], cfg, plat)
+
                 function = {"health": "health", "doctor": "health", "dashboard": "dashboard", "verify": "verify", "steamsetup": "run"}[command]
                 return getattr(module, function)(sys.modules[__name__], cfg, plat) or 0
 
             return run_tool
 
         sub.add_parser(name, help=helptext).set_defaults(func=make(name))
+
+    sub.choices["verify"].add_argument("--some", action="store_true", help="only a few, the ones not looked at for the longest time (the PC watcher does this once a day)")
 
     sub.add_parser("ids", help="find your own IDs (Steam, Rockstar, Ubisoft...) and save them in MyIDs.json").set_defaults(func=cmd_ids)
 

@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.9.9
+# Commands — Game Save Manager 15.9.10
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -715,10 +715,12 @@ options:
 ## verify
 
 ```text
-usage: savemanager.py verify [-h]
+usage: savemanager.py verify [-h] [--some]
 
 options:
   -h, --help  show this help message and exit
+  --some      only a few, the ones not looked at for the longest time (the PC
+              watcher does this once a day)
 ```
 
 ## doctor

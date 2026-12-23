@@ -9,6 +9,7 @@ It only LOOKS (the one write is a tiny test file that is deleted at once).
 
 import bisect
 import importlib
+import json
 import os
 import re
 import shutil
@@ -466,6 +467,13 @@ def check_pending(sm, config, platform):
         say("warn", f"{len(pending)} game(s) saved locally are not on the NAS yet", ", ".join(pending[:6]) + " (menu Y or the next launch sends them)")
     elif not unread and not older:                          # 15.9.0: only when every folder answered
         say("ok", "Everything saved locally is on the NAS")
+
+    checked = read_checked(sm, sm.get_device_name(settings, platform))      # 15.9.10
+
+    if checked:
+        bad, month = [n for n, entry in checked.items() if entry.get("bad")], f"{datetime.fromtimestamp(time.time() - 30 * 86400):%Y-%m-%d}"
+        say("warn" if bad else "ok", f"{sum(1 for entry in checked.values() if str(entry.get('when')) >= month)} backup(s) on the NAS were read and compared in the last "
+            f"30 days, {len(bad) or 'none'} not right", "; ".join(f"{n}: {checked[n]['bad']}" for n in bad[:4]) + (". Back the game up again, or restore an older version" if bad else ""))
 
     if older:
         say("warn", f"{len(older)} save(s) on the NAS are older than what this device had sent before", some(older) + ". Was the NAS put back to an "
@@ -1237,6 +1245,89 @@ def dashboard(sm, config, platform):
 # ----------------------------------------------------------------------
 # VERIFY
 # ----------------------------------------------------------------------
+def checked_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-checked.json"
+
+
+def read_checked(sm, device):
+    """15.9.10: {game folder on the NAS: {"when", "bad": "" or what is wrong}} of verify_some."""
+    try:
+        data = json.loads(checked_file(sm, device).read_text(encoding="utf-8"))
+        return {name: entry for name, entry in data.items() if isinstance(entry, dict)} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def what_is_wrong(sm, folder):
+    """Reads the shared copy of one game whole: "" = it is what its record says, None = cannot be said now, else what is wrong with it. Only reads."""
+    try:
+        if (folder / sm.PUSH_MARKER).exists():
+            return None                                     # somebody is sending it, or an upload that stopped: Sync looks after that
+
+        meta = sm.read_meta(folder)
+
+        if not meta.get("digest"):
+            return None
+
+        files = sm.list_files(folder / "Current", [], [])
+
+        if not files:
+            return "it holds no files" if meta.get("file_count") else None
+
+        if sm.folder_digest(files) != meta["digest"] and not sm.nas_copy_complete(folder, files):
+            return "its files are not the ones that were backed up"
+
+        return "the save in it is a zip of itself (RomM, before 15.8.1)" if part_of(sm, "romm").wrapped_saves(folder / "Current") else ""
+    except OSError:
+        return None
+
+
+def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 1024, again=3):
+    """
+    15.9.10 (TODO 19): the watcher runs this once a day while no game is open: the backups on the NAS that were not looked at for the longest time are
+    read whole and compared with their records, within these limits. So each one is looked at every few weeks, and a damaged one is known before it is
+    needed. Only reads; what is wrong is noted and said. Returns 2 when something is wrong, else 0.
+    """
+    settings = config.get("Settings", {})
+    device = sm.get_device_name(settings, platform)
+    primary, _ = sm.get_roots(settings, platform)
+
+    if not primary or sm.holiday_mode(settings, platform) or not sm.reachable(primary):
+        print("The NAS is not reachable, so nothing was checked.")
+        return 0
+
+    notes = read_checked(sm, device)
+    folders = [f for f in sm.game_folders(primary) if not f.name.startswith(("_", ".", "#", "@"))]
+    notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
+    until, done, read = time.time() + seconds, 0, 0
+
+    for folder in sorted(folders, key=lambda f: str(notes.get(f.name, {}).get("when") or "")):
+        if done >= games or time.time() > until or read > size:
+            break
+
+        wrong = what_is_wrong(sm, folder)
+
+        if wrong:                                           # another device may have been writing it just now
+            time.sleep(again)
+            wrong = what_is_wrong(sm, folder)
+
+        if wrong is not None:
+            done += 1
+            read += sum(p.stat().st_size for p in sm.list_files(folder / "Current", [], []).values())
+
+        notes[folder.name] = {"when": datetime.now().isoformat(timespec="seconds"), "bad": (notes.get(folder.name, {}).get("bad") or "") if wrong is None else wrong}
+
+        if wrong:
+            print(f"  {folder.name}: {wrong}")
+            sm.plog.warning("CHECKED  %s: %s", folder.name, wrong)
+
+    sm.write_json_atomic(checked_file(sm, device), notes, ensure_ascii=False)
+    bad = [name for name, entry in notes.items() if entry.get("bad")]
+    print(f"{done} backup(s) on the NAS were read and compared with their records. {'All of them are right.' if not bad else 'Not right: ' + ', '.join(bad[:8])}")
+    sm.plog.info("CHECKED  %d backup(s) on the NAS, %d not right", done, len(bad))
+    return 2 if bad else 0
+
+
 def verify(sm, config, platform):
     """Re-reads every Current backup and checks it still matches the fingerprint written when it was backed up."""
     settings = config.get("Settings", {})

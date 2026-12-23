@@ -1,0 +1,68 @@
+"""15.9.10 checks (TODO 19): a few backups on the NAS are read and compared each day. What and why (made-up games and NAS in a temporary folder):
+1     Right backups are called right, and it only reads: no file on the NAS changes.
+2-3   A file that changed after the backup, and a save that is a zip of itself, are found and named; the exit code says so.
+4     Repaired by the next backup: the next look takes it off the list.
+5     The ones not looked at for the longest time come first, a few each time, so all of them get their turn; a game that is gone leaves the notes.
+6     Nothing is said about a backup that is being sent just now, or about a NAS that is not there.
+7     The limits: number, time and size.
+8     The watcher: once a day, only while nothing is open; a damaged backup is a problem that stays until it is right again.
+9     The health check counts them."""
+import argparse, contextlib, io, json, os, shutil, sys, time, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import load, quiet, fresh
+from pathlib import Path
+progdir, work = sys.argv[1], sys.argv[2]
+fresh(work); w = Path(work).resolve(); nas, local = w / "nas", w / "local"; nas.mkdir(); local.mkdir(); res = []
+def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(str(detail).split(chr(10)))[:500]}")
+def check(name, test):
+    try: report(name, *test())
+    except Exception as error: report(name, False, f"{type(error).__name__}: {error}")
+os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep; os.environ.setdefault("APPDATA", str(w))
+fwd = lambda p: str(p).replace("\\", "/"); NAMES = [f"Game {n}" for n in range(6)]; P = "Windows"; d = w / "PC"; shutil.copytree(progdir, d)
+(d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": "PC", "KeepInStep": False, "PcWatch": True, "BackupRoots": {P: fwd(nas)}, "FallbackRoots": {P: fwd(local)}}, "Games": [{"Name": n, "Source": fwd(w / "s" / n), "Process": n.lower().replace(" ", "")} for n in NAMES]}))
+sm = load(d, "tsome"); quiet(sm); sm.make_windows_shortcut = lambda *a: None; sys.path.insert(0, str(d)); sys.modules["savemanager"] = sm; import healthcheck as h, pcwatch
+def hush(f, *a, **k):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): got = f(*a, **k)
+    return got, out.getvalue()
+c = sm.load_config(); st = c["Settings"]; G = {g["Name"]: g for g in c["Games"]}
+def play(n, text): p = w / "s" / n / "slot.sav"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+back = lambda n: hush(sm.backup_game, G[n], st, P, nas, "PC", False, False)
+for n in NAMES: play(n, "one " + n); back(n)
+some = lambda **k: hush(h.verify_some, sm, c, P, **dict({"again": 0}, **k)); notes = lambda: h.read_checked(sm, "PC")
+def age(n, days): data = notes(); data[n]["when"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - days * 86400)); h.checked_file(sm, "PC").write_text(json.dumps(data))
+tree = lambda: {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in nas.rglob("*") if p.is_file()}
+def one(): before = tree(); code, text = some(); return code == 0 and "6 backup(s)" in text and "All of them are right" in text and tree() == before and len(notes()) == 6, (code, text)
+check("1 right backups: said so, nothing on the NAS changes", one)
+def two(): (nas / "Game 1" / "Current" / "slot.sav").write_text("bits that fell over"); code, text = some(); return code == 2 and "Game 1: its files are not the ones" in text and notes()["Game 1"]["bad"] and not notes()["Game 2"]["bad"], text
+check("2 a backup whose file changed is found", two)
+def three():
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as z: z.writestr(zipfile.ZipInfo("slot.sav", h.part_of(sm, "romm").ZIP_STAMP), "the save")      # as romm.zip_bytes makes it
+    (w / "s" / "Game 3" / "slot.sav").write_bytes(inner.getvalue()); back("Game 3"); code, text = some(); return code == 2 and "Game 3: the save in it is a zip of itself" in text, text
+check("3 a save that is a zip of itself is found", three)
+def four(): play("Game 3", "whole again"); back("Game 3"); play("Game 1", "played on"); back("Game 1"); code, text = some(); return code == 0 and not any(e["bad"] for e in notes().values()), (code, text)
+check("4 after the next backup it is right again", four)
+def five():
+    for k, n in enumerate(NAMES): age(n, k + 1)
+    some(games=2); fresh_ = {n for n, e in notes().items() if e["when"][:10] == time.strftime("%Y-%m-%d")}; shutil.rmtree(nas / "Game 0"); some(games=2); return fresh_ == {"Game 5", "Game 4"} and "Game 0" not in notes(), (fresh_, notes())
+check("5 the longest not looked at first, a few each time; a game that is gone leaves the notes", five)
+def six():
+    f = nas / "Game 2" / "Current" / "slot.sav"; f.write_text("half"); m = nas / "Game 2" / sm.PUSH_MARKER; m.write_text(json.dumps({"device": "Deck"})); code, text = some(); m.unlink(); f.write_text("one Game 2"); away = w / "away"; nas.rename(away)
+    try: gone, said = some()
+    finally: away.rename(nas)
+    return code == 0 and "Game 2:" not in text and gone == 0 and "not reachable" in said, (text, said)
+check("6 nothing is said about one that is being sent, or without the NAS", six)
+def seven(): a, b, e = some(games=3)[1], some(seconds=-1)[1], some(size=0)[1]; return "3 backup(s)" in a and "0 backup(s)" in b and "1 backup(s)" in e, (a, b, e)
+check("7 number, time and size are limits", seven)
+def eight():
+    now, ran, said = [time.time()], [], []; h.checked_file(sm, "PC").unlink(missing_ok=True)
+    def command(*words): ran.append(words); return some()[0] if words[:1] == ("verify",) else 0
+    names = set(); x = pcwatch.Watcher(sm, running=lambda: (set(names), {1}), clock=lambda: now[0], command=command, notice=lambda *a: said.append(a[-1]))
+    look = lambda: hush(x.check_some, now[0]); names.add("game1"); hush(x.look); look(); opened = list(ran); names.clear(); x.open.clear(); (nas / "Game 4" / "Current" / "slot.sav").write_text("fell over"); look(); first = list(ran); told = [t for t in said if "Game 4" in t]; kept = "damaged Game 4" in x.troubles
+    look(); again = list(ran); play("Game 4", "new"); back("Game 4"); now[0] += 90000; look()
+    return opened == [] and first == [("verify", "--some")] == again and told and kept and len(ran) == 2 and "damaged Game 4" not in x.troubles, (opened, first, again, told, kept, ran, list(x.troubles))
+check("8 the watcher: once a day, not while a game is open, told and kept until it is right", eight)
+def nine(): text = hush(h.check_pending, sm, c, P)[1]; return "were read and compared in the last 30 days, none not right" in " ".join(text.split()), text
+check("9 the health check counts them", nine)
+print("\n".join(res))

@@ -386,6 +386,12 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
 
+### 13y. 15.9.10: the watcher checks a few backups a day
+
+Each step: what to do → *what you should see*.
+- [ ] **13y.1** PC: `python savemanager.py verify --some` → *"... backup(s) on the NAS were read and compared with their records. All of them are right."* %%t 13y.1%%
+- [ ] **13y.2** A day later, with the watcher running: `python savemanager.py health` → *A line "... backup(s) on the NAS were read and compared in the last 30 days", with a higher number.* %%t 13y.2%%
+
 ### 13x. 15.9.6: edit a game from the menu
 
 Each step: what to do → *what you should see*.

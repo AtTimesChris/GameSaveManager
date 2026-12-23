@@ -28,6 +28,7 @@ QUIET = 10                  # a save that changed less than this many seconds ag
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
 STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
 FETCH = 1800                # newer saves from the NAS while nothing is open
+CHECK_EVERY = 20 * 3600                                     # 15.9.10: a few backups on the NAS are read and compared once a day
 LAUNCH_LIMIT = 1800         # a 'launch' that is still busy this long after its game closed is not waited for any more
 LINK = "Game Save Manager watcher.lnk"
 UNIT = "game-save-manager-watcher.service"      # the Deck. Not "...-watch-<number>": those are the helpers of 'launch'
@@ -963,6 +964,7 @@ class Watcher:
         if self.platform == "Windows" and not self.open and not self.closed and not self.handing and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
             self.next_fetch = now + FETCH
             self.fetch()
+            self.check_some(now)
 
         self.solved("watcher")
 
@@ -1044,6 +1046,33 @@ class Watcher:
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
+    def check_some(self, now):
+        """
+        15.9.10 (TODO 19): once a day, right after a look at the NAS while nothing is open: a few backups there are read and compared with their
+        records (healthcheck.verify_some, a program of its own, a minute and a half at most). A damaged one is told, and stays in Status until it is right.
+        """
+        sys.path.insert(0, str(self.sm.SCRIPT_DIR))
+        import healthcheck
+        note, (primary, _) = healthcheck.checked_file(self.sm, self.device), self.sm.get_roots(self.settings, self.platform)
+
+        try:
+            if now - note.stat().st_mtime < CHECK_EVERY:
+                return
+        except OSError:
+            pass                                            # never done yet
+
+        if self.open or not primary or self.sm.holiday_mode(self.settings, self.platform) or not self.sm.reachable(primary):
+            return
+
+        self.command("verify", "--some")
+        bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
+
+        for name, wrong in bad.items():
+            self.problem("damaged " + name, f"The backup of {name} on the NAS is damaged: {wrong}. Back the game up again, or restore an older version.")
+
+        for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
+            self.solved(key)
+
     def fetch(self):
         """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU."""
         sm = self.sm
@@ -1105,7 +1134,7 @@ class Watcher:
 
 
 # ---------------------------------------------------------------- problems that stay visible
-KEPT = ("backup", "after", "instep", "settings", "watcher")     # a choice that waits is in NEEDS YOU already
+KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged")     # a choice that waits is in NEEDS YOU already
 
 
 def problems_file(sm, device):

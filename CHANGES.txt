@@ -1,5 +1,11 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.10
+  NEW     The PC watcher checks your backups by itself: once a day, while no game is open, it reads the few on the NAS that were not looked
+          at for the longest time (a minute and a half at most) and compares them with their records. So every backup is looked at every few
+          weeks, and you hear about a damaged one before you need it. It only reads. The health check says how many were checked in the
+          last 30 days.  verify --some  does it now;  verify  still checks them all.
+
 15.9.9
   FASTER  Every command ended with a wait of up to 20 seconds, also a game started through the launch option: the program compared each of
           its log files with the ones on the NAS. Now it asks once.
