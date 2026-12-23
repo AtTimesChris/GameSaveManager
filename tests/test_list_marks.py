@@ -6,7 +6,7 @@ played and not backed up, or a backup that never reached the NAS; you had to ope
 5     Gaming mode: the same marks, also behind a very long name, and every line fits into 88 columns."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); nas = w / "nas"; nas.mkdir(); (w / "local").mkdir(); res = []
@@ -41,7 +41,7 @@ sm.note_conflict("PC", "Both", "changed on both devices")
 WANT = {"Same": "", "Played": "[NOT BACKED UP]", "Waits": "[NOT ON THE NAS]", "Both": "[NEEDS YOU]", "Touched": "", "Never": "", LONG: "[NOT BACKED UP]"}
 def t1(): a = listed(); return a == WANT, a
 check("1 + 3 the marks of a list", t1)
-def t2(): time.sleep(1.1); r = after("Played"), after("Waits"); hush(sm.cmd_sync, argparse.Namespace(), conf(), P); quiet(sm); a = listed(); return a["Played"] == a["Waits"] == "", (r, a)
+def t2(): next_second(); r = after("Played"), after("Waits"); hush(sm.cmd_sync, argparse.Namespace(), conf(), P); quiet(sm); a = listed(); return a["Played"] == a["Waits"] == "", (r, a)
 check("2 the mark goes with the backup", t2)
 def t4():
     asked, real_open, scan = [], open, os.scandir

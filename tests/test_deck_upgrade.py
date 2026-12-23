@@ -13,7 +13,7 @@ runs as a process of its own, as on the Deck: Status first, then Sync all, twice
 7     A first upload of the PC that was cut off, for which 15.6.0 then wrote a record: it is not fetched, and the PC makes it whole (random days, seed 22002)."""
 import argparse, contextlib, hashlib, io, json, os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from datetime import datetime
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
@@ -59,9 +59,9 @@ for n in GAMES: shutil.copytree(w / "savePC" / n, w / "saveDeck" / n)
 base = {n: digest(w / "saveDeck" / n) for n in GAMES}; shared = sm.shared_folder(book["Settings"], "Windows"); state = w / "Deck" / "State"; (state / "shared-base").mkdir(parents=True)
 for f in shared.iterdir():
     if f.is_file() and f.suffix == ".json": shutil.copy2(f, state / "shared-base" / f.name)
-time.sleep(1.2)
+next_second()
 for n in ("PcNewer", "Both", "ToldOlder", "Mine", "Switch Old", "Moved"): made.append(pc(n, "two"))
-time.sleep(2.2)                                             # a backup within one second of the other counts as the same moment
+next_second(2)                                              # a backup within one second of the other counts as the same moment
 for n in ("DeckWaits", "Both", "ToldOlder", "Mine", "Versions"): save(w / "saveDeck" / n, "deck"); local(n, [("2026-12-01__10-00-00__Deck", "earlier")] if n == "Versions" else [])
 save(w / "saveDeck" / "Moved", "deck"); local("Moved"); g = w / "localDeck" / "Moved"; shutil.rmtree(g / "Current"); shutil.copytree(w / "localPC" / "Same" / "Current", g / "Current")
 b = json.loads((g / "meta.json").read_text()); b.update(source=str(w / "the old place"), digest=base["Moved"], newest_save_time="2026-01-01T10:00:00"); (g / "meta.json").write_text(json.dumps(b)); base["Moved"] = sm.read_meta(nas / "Moved")["digest"]      # fetched into the old place

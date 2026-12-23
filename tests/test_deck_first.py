@@ -135,7 +135,7 @@ def halfway(tag):
     sm.copy_atomic = cut
     try: backed_up(sm, "Echo")
     except OSError: pass
-    sm.copy_atomic = real; said.clear(); time.sleep(1.1); r = backed_up(sm, "Echo"); folder = next((w / tag / "local").rglob("Echo")); versions = sorted(p.name for p in (folder / "Versions").iterdir())
+    sm.copy_atomic = real; said.clear(); next_second(); r = backed_up(sm, "Echo"); folder = next((w / tag / "local").rglob("Echo")); versions = sorted(p.name for p in (folder / "Versions").iterdir())
     return sm, live, folder, versions, said, r
 def t11():
     sm, live, folder, versions, said, r = halfway("eleven"); half = [v for v in versions if v.endswith("__NotWhole")]; whole = [v for v in versions if v not in half]; rd = lambda p: {q.relative_to(p).as_posix(): q.read_text() for q in p.rglob("*") if q.is_file()}

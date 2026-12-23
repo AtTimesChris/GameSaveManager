@@ -12,7 +12,7 @@
 9     (Windows) A place where the read-only mark cannot be taken off: replacing and removing a file there end with an error, never as if it was done."""
 import argparse, contextlib, io, json, os, shutil, sys, time, types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 def loose(folder): [os.chmod(p, 0o666) for p in Path(folder).rglob("*") if p.is_file() and not os.access(p, os.W_OK)]
@@ -34,7 +34,7 @@ def hush(f, *a, **k):
 def play(dev, n, text, names=("a.sav", "b.sav")):
     clock[0] += 100
     for f in names: p = w / f"save{dev}" / n / f; p.parent.mkdir(parents=True, exist_ok=True); os.path.exists(p) and os.chmod(p, 0o666); p.write_text(f"{text} {f}"); os.utime(p, (clock[0],) * 2)
-def after(dev, n): s, p = D[dev]; c = s.load_config(); time.sleep(1.1); return hush(s.post_game_backup, next(g for g in c["Games"] if g["Name"] == n), c["Settings"], p, dev)
+def after(dev, n): s, p = D[dev]; c = s.load_config(); next_second(); return hush(s.post_game_backup, next(g for g in c["Games"] if g["Name"] == n), c["Settings"], p, dev)
 def syncall(dev, n): s, p = D[dev]; hush(s.cmd_syncall, argparse.Namespace(yes=True, only=n, skip="", preview=False), s.load_config(), p); quiet(s)
 def lock_files(folder): [os.chmod(p, 0o444) for p in Path(folder).iterdir()]
 files = lambda p: {q.relative_to(p).as_posix(): q.read_text().split()[0] for q in Path(p).rglob("*") if q.is_file()}
@@ -108,7 +108,7 @@ check("7 the lock of the one that took over stays", t7)
 def t8():
     out = []
     for n in ("Damaged", "Halfway"):
-        g = nas / n; play("PC", n, "one"); after("PC", n); syncall("Deck", n); play("Deck", n, "two"); c = deck.load_config(); time.sleep(1.1)
+        g = nas / n; play("PC", n, "one"); after("PC", n); syncall("Deck", n); play("Deck", n, "two"); c = deck.load_config(); next_second()
         (g / "Current" / "a.sav").write_text("bad a.sav"); real, tried = sm.copy_atomic, []
         if n == "Damaged": sm.write_json_atomic(sm.SCRIPT_DIR / "State" / "PC-checked.json", {n: {"bad": "x", "when": "2026-12-23T00:00:00"}})
         else: (g / sm.PUSH_MARKER).write_text(json.dumps({"device": "PC"}))

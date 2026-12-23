@@ -28,7 +28,7 @@ Found by the attacker in the first form of this change, or before it:
 20    The sentence of check 12 also when the linked program belongs to the emulator that is not the first one."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from datetime import datetime, timedelta
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
@@ -61,8 +61,8 @@ def play(folder, text, names=("a.sav", "b.sav", "c.sav")):
     for f in names: folder.mkdir(parents=True, exist_ok=True); (folder / f).write_text(f"{text} {f}"); os.utime(folder / f, (clock[0],) * 2)
 word = lambda p: "/".join(sorted({q.read_text().split()[0] for q in Path(p).rglob("*.sav")})) if Path(p).exists() else None
 conf = lambda dev="PC": D[dev][0].expand_games(D[dev][0].load_config(), D[dev][1]); game = lambda n, dev="PC": next(g for g in conf(dev)["Games"] if n in g["Name"])
-def syncall(dev): s, p = D[dev]; time.sleep(1.1); r = hush(s.cmd_syncall, argparse.Namespace(yes=True, only="", skip="", preview=False), conf(dev), p); quiet(s); return r
-def after(dev, n): s, p = D[dev]; time.sleep(1.1); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)[0]
+def syncall(dev): s, p = D[dev]; next_second(); r = hush(s.cmd_syncall, argparse.Namespace(yes=True, only="", skip="", preview=False), conf(dev), p); quiet(s); return r
+def after(dev, n): s, p = D[dev]; next_second(); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)[0]
 def sync_log(dev, f):
     """What the program says while f runs."""
     import logging
@@ -136,7 +136,7 @@ def t6():
     marker = w / "localDeck" / "Alpha" / deck.PUSH_MARKER; marker.write_text("x"); real = deck.renew_before_sending; deck.renew_before_sending = lambda *a: None
     try: hush(deck.cmd_sync, None, conf("Deck"), Q)
     finally: deck.renew_before_sending = real; quiet(deck)
-    deck.note_conflict("Deck", "Bravo", "both devices changed it"); play(live("Deck", "Charlie"), "two"); time.sleep(1.1); hush(deck.backup_game, game("Charlie", "Deck"), conf("Deck")["Settings"], Q, w / "localDeck", "Deck", False, True)
+    deck.note_conflict("Deck", "Bravo", "both devices changed it"); play(live("Deck", "Charlie"), "two"); next_second(); hush(deck.backup_game, game("Charlie", "Deck"), conf("Deck")["Settings"], Q, w / "localDeck", "Deck", False, True)
     pcwatch.write_problems(deck, "Deck", {"instep Linked": {"text": "Linked could not be copied", "when": "2026-12-01T10:00:00"}})
     leave("Deck"); found = [e["text"] for e in listed()["problems"]]; since = [e["since"] for e in listed()["problems"]]
     return len(found) == 4 and sum("Alpha was not sent (its last local backup stopped halfway" in t for t in found) == 1 and any("Bravo" in t and "choice" in t for t in found) and any("Charlie" in t and "only on that device" in t for t in found) \
@@ -263,8 +263,8 @@ check("19 a State folder that cannot be written stops nothing", t19)
 def t20():
     t = "0100000000A01000"; [linked(t, d) for d in D]
     for d in D: dated(emu(d, "Two") / t, "one", now - 5000); step(d)
-    after("PC", t); syncall("Deck"); step("Deck"); time.sleep(1.1); dated(emu("PC", "Two") / t, "two", now - 3000); step(); after("PC", t); plain = sync_log("Deck", lambda: syncall("Deck")); a = word(emu("Deck", "Two") / t)
-    time.sleep(1.1); dated(emu("PC", "Two") / t, "three", now - 2000); step(); after("PC", t); real = deck.do_pull
+    after("PC", t); syncall("Deck"); step("Deck"); next_second(); dated(emu("PC", "Two") / t, "two", now - 3000); step(); after("PC", t); plain = sync_log("Deck", lambda: syncall("Deck")); a = word(emu("Deck", "Two") / t)
+    next_second(); dated(emu("PC", "Two") / t, "three", now - 2000); step(); after("PC", t); real = deck.do_pull
     def pull(g, *r):
         if t in g["Name"]: dated(w / "recompDeck" / t / "save", "newer", now - 1000); state = instep.load_state(deck, "Deck"); state["groups"][f"Link {t}"]["digest"] = instep.look(deck, {"path": emu("PC", "Two") / t}, [])["digest"]; instep.save_state(deck, "Deck", state)
         return real(g, *r)

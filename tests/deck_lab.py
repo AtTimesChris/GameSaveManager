@@ -1,7 +1,7 @@
 """What test_deck_first.py and test_deck_more.py share: made-up devices with a local folder and a NAS, a watcher with a clock of its own, a backup, a launch."""
 import argparse, ast, contextlib, io, json, logging, os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = Path(sys.argv[1]), sys.argv[2]
 fresh(work); w = Path(work).resolve(); res = []; P = "Windows" if os.name == "nt" else "Linux"

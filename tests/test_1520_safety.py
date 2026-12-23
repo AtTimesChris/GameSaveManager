@@ -2,7 +2,7 @@
 forced to disk (no half file, no temporary file left behind); a restore waits while another program holds the backup turn and
 goes on when it is free."""
 import json, os, shutil, subprocess, sys, threading, time
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.environ["GSM_TEST_FSYNC"] = "1"      # 16.0: the other tests write without it
 from common import load, quiet, fresh
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]

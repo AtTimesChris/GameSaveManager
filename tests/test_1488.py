@@ -170,10 +170,23 @@ top = subprocess.run([sys.executable, "-B", "-I", str(d / "savemanager.py"), "-h
 found = re.search(r"\{([a-z0-9,_-]+)\}", top.stdout)
 commands = found.group(1).split(",") if found else []
 bad = []
-for command in commands:
+def help_here(command):
+    """16.0: in this process, as argparse answers -h before anything is loaded (a program started for each command took most of this file's time)."""
+    text, real = io.StringIO(), sys.argv
+    sys.argv = [str(d / "savemanager.py"), command, "-h"]
+    try:
+        with contextlib.redirect_stdout(text): sm.run()
+    except SystemExit as end: return end.code or 0, text.getvalue()
+    except Exception as error: return repr(error), text.getvalue()      # a "%" in a help text
+    finally: sys.argv = real
+    return "it went on after -h", text.getvalue()
+def help_apart(command):
     run = subprocess.run([sys.executable, "-B", "-I", str(d / "savemanager.py"), command, "-h"], capture_output=True,
                          text=True, timeout=60, stdin=subprocess.DEVNULL, cwd=str(d))
-    if run.returncode != 0 or "usage" not in run.stdout:
+    return run.returncode, run.stdout
+for command in commands:
+    code, text = (help_apart if command == commands[0] else help_here)(command)
+    if code != 0 or "usage" not in text or command not in text:
         bad.append(command)
 report("18 every command answers -h", len(commands) > 40 and not bad, (len(commands), bad))
 
