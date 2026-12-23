@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.15
+# Session Handoff — Game Save Manager 15.9.16
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -15,7 +15,7 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.15)
+### Release, step by step (as done for 15.8.1 to 15.9.16)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
@@ -26,13 +26,13 @@ in this file by the number of checks. After the commit remove the worktree and i
 
 ## Current state
 
-- **Versions:** PC 15.9.15 (installed 2026-12-23 08:07; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.15 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.15, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.16 (installed 2026-12-23 08:12; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.16 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.16, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1409 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.15. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1417 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.16. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -40,19 +40,18 @@ in this file by the number of checks. After the commit remove the worktree and i
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task: 15.9.16 (top of `docs/TODO.md`)
+### Next task: 15.9.17 (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
-1. Backup all asks two questions for each game, one after the other: several at a time (`at_once`), same results and the same order on the screen.
-2. **288** `doctor --fix`: the fixes that Status and `health` offer, each asked one by one.
-3. **59** the emulator's version with each backup · **296** typed search in More tools · **294** colour in Status · AutoNewest sends the kept save in the same run.
+1. **288** `doctor --fix`: the fixes that Status and `health` offer, each asked one by one.
+2. **59** the emulator's version with each backup · **296** typed search in More tools · **294** colour in Status · AutoNewest sends the kept save in the same run.
 After every change to backup, fetch, Sync or launch: random days, plain, with `cuts` and with `drops`, and the same with `steps`, `switch` and `watch sender` (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
 REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003); with `outs` a few are
 the made-up card itself (as many on 15.9.6). `Testing/helpers/release.sh <old> <new> <journal file> <message file>` does the whole release (not tracked; it stops at the first problem).
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.15 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.16 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
 2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
@@ -66,11 +65,26 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release.sh <old> <
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.15: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.16: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 08:12 — 15.9.16: Backup all asks the NAS about several games at a time
+
+**What was done**
+- `look_ahead` reads the records of all backups several at a time before a Backup all; `backup_one_game(ahead=...)` uses one only when the save here is that very save. Measured with 80 made-up
+  games in step and 10 ms for each question: 3.8 to 2.2 seconds. Checks: `tests/test_look_ahead.py`.
+
+**Decisions made**
+- A record read ahead never decides about a changed save, a damaged or half-made backup, or one that was filled from the NAS (`seeded`): the record is read again at the game's turn.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
 
 ### 2026-12-23 08:07 — 15.9.15: old memory cards beside a backup's folders no longer make it "not whole"
 

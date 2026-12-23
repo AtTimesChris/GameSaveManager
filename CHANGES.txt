@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.16
+  FASTER  Backup all: the program asked the NAS about each game one after the other, also when nothing had changed. Now it asks about several
+          games at a time before it begins; the results and their order are the same.
+
 15.9.15
   FIX     Whole emulators (DuckStation, PCSX2 ...) whose backup on the NAS still has old memory cards of an earlier folder layout beside its
           folders: Restore refused the newest backup as "not whole", another device could not fetch it, and verify, repair --deep and the

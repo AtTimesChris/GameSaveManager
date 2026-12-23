@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.15"
+__version__ = "15.9.16"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1868,10 +1868,10 @@ def ensure_helpers(game, game_folder, tag, source, platform):
         log.warning("Could not create the shortcut / launcher files: %s", error)
 
 
-def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False):
+def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, ahead=None):
     """Backs up one game (backup_one_game), then brings the other emulators' copies of a Switch game in step."""
     game = newest_switch_copy(game, platform)
-    result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet)
+    result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet, ahead=ahead)
 
     if result == "backed_up" and not dry_run:
         note_recent(device_name, game["Name"], device_name)                                 # 15.4.0
@@ -2290,8 +2290,25 @@ def keep_conflict_copy(game_folder, source_files, device_name, why):
         return None
 
 
-def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, trim=True):
+def look_ahead(games, backup_root, settings):
     """
+    15.9.16: {game: its record} of the backups that are there, asked several at a time before a Backup all goes through the games one by one.
+    Only for the quick answer "this save is the one in the backup"; for anything else the backup is looked at again at its turn.
+    """
+    def one(game):
+        try:
+            folder = game_dir(backup_root, game["Name"])
+            record = read_meta(folder)
+            return record if record.get("digest") and not record.get("seeded") and reachable(folder / "Current") else None
+        except Exception:
+            return None
+
+    return {game["Name"]: record for game, record in zip(games, at_once(one, games, settings)) if record}
+
+
+def backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, trim=True, ahead=None):
+    """
+    ahead (15.9.16): the record of this backup, read a moment ago (look_ahead).
     Layout:  <backup root>/<Game>/Current          the newest save (shared by all devices)
                                   /Versions/...    older saves (named by when + who wrote them)
                                   /meta.json       who wrote Current last, when, digest
@@ -2333,10 +2350,11 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     game_folder = game_dir(backup_root, name)
     current = game_folder / "Current"
     versions = game_folder / "Versions"
-    meta = read_meta(game_folder)
 
     log.info("Reading the game save folder...")
     source_files = save_set.files(include, exclude)
+    ahead = ahead if ahead and source_files and folder_digest(source_files) == ahead["digest"] else None
+    meta = ahead or read_meta(game_folder)
 
     # Fast path: if this save's fingerprint matches the one recorded in meta.json,
     # nothing changed - and nothing has to be read from the (maybe slow) backup folder.
@@ -2347,7 +2365,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     if damaged:
         _HASH_CACHE.clear()                                 # really read them: a fingerprint is remembered by size and date
 
-    if source_files and meta.get("digest") and reachable(current) and not halfway and not damaged:
+    if source_files and meta.get("digest") and (ahead or reachable(current)) and not halfway and not damaged:
         if folder_digest(source_files) == meta["digest"]:
             if not quiet:
                 log.info("No changes detected (checked by fingerprint)")
@@ -2371,6 +2389,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
                 log.info("Removed temporary files left by an interrupted copy.")
         except OSError:
             pass
+
+    if ahead:                                               # not the quick answer after all: everything from now on goes by the record of this moment
+        meta = read_meta(game_folder)
 
     backup_files = {k: v for k, v in list_files(current, [], []).items() if save_set.owns(k)}
 
@@ -3728,13 +3749,14 @@ def cmd_backup(args, config, platform):
     counts = {}
     failed = []
     done_games = []                                         # 14.8.9: for the automatic RomM sync
+    ahead = look_ahead(final, backup_root, settings) if len(final) > 1 and backup_root else {}      # 15.9.16
 
     with Progress("Backing up", total=len(final)) as bar:
         for game in final:
             bar.step(game["Name"])
 
             try:
-                result = backup_game(game, settings, platform, backup_root, device_name, args.dry_run, using_fallback)
+                result = backup_game(game, settings, platform, backup_root, device_name, args.dry_run, using_fallback, ahead=ahead.get(game["Name"]))
             except Exception:
                 log.exception("FAILED: %s", game["Name"])
                 failed.append(game["Name"])

@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.15
+# CLAUDE.md — Game Save Manager 15.9.16
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -117,7 +117,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   marker is there. A copy noted as damaged is compared file by file and made right (`known_damaged`, `repair_damaged`, 15.9.12): by its record alone it looks "unchanged" for ever. It is a watcher problem with the key `damaged <game>` until a later check finds it right.
 - Questions to the NAS are the time a user waits (15.9.7): list a folder once (`os.scandir`), never ask for each file or version. Sync all's first step skips a game that
   `in_step_already` knows from this device's own files (`State/<device>-versions-sent.json`), because its second step looks at every game; plain Sync skips nothing. Count before and
-  after with `tests/test_fewer_questions.py`.
+  after with `tests/test_fewer_questions.py`. Backup all asks ahead (`look_ahead`, 15.9.16): that record only serves "nothing changed"; anything else reads it again at its turn.
 - Edit a game (`editgame.py`, 15.9.6): `write` is the only way to Games.json there (old and new, notes, a yes); a new thing to change is one `edit_...` function and one line in
   `run`. Games that an emulator's entry makes (`Virtual`) have no entry of their own.
 - A NAS that goes away (15.9.5): Windows calls it "not found" (codes 53, 67) as well, and Python 3.14 hides every error in `exists()`, `is_dir()`, `rglob()`. So an empty list of

@@ -1,11 +1,11 @@
-# To do — Game Save Manager 15.9.15
+# To do — Game Save Manager 15.9.16
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.15)
-1. Backup all asks two questions for each game, one after the other · with AutoNewest a kept save is sent only at the next backup
+## Open, best first (2026-12-23, after 15.9.16)
+1. With AutoNewest a kept save is sent only at the next backup
 2. **59** note the emulator's version with each backup
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -72,6 +72,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
 336. [~] 🤖 ✅ (15.9.14: options `switch`, `hold`, `steps`, `watch`, `sender`, and three devices with `new,new,new`; four faults found and repaired, `tests/test_linked_copies.py`. Not in it yet: an edited entry, a moved folder, `launch` handing over to the watcher, the daily check) **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
        `sendwaiting` between the other commands, a third device, the edited entry and a moved folder. `tools/random_days/`.
+338. [~] 🤖 ✅ (15.9.16, `look_ahead`, `tests/test_look_ahead.py`; 80 games in step with 10 ms for each question: 3.8 to 2.2 seconds) **Backup all asks two questions for each game, one after the other** (S).
 337. [ ] **A fetch or restore that a power cut stops between two files is finished at the next start** (S-M, seen in the random days, options `steps cuts`): all files are on this device first
        (15.9.5), so the window is short, but the save is then part old, part new until you choose (the save from before is in Versions; both-changed is asked). A note with what still
        has to be put in place would let the next start finish it.
