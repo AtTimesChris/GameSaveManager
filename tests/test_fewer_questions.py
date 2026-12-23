@@ -9,7 +9,9 @@
 12    An error in the middle of a listing is an error, never a shorter list.
 13    (15.9.8) A NAS with groups (Emu/Switch ...): finding a game's folder asked the NAS each time; now once a minute for all. A game that still lies in the root,
       because it was not moved into its group yet, must still be found there.
-14    (15.9.8) The preview and Status look at several backups at a time and skip what is known to be in step: they must name the same waiting games."""
+14    (15.9.8) The preview and Status look at several backups at a time and skip what is known to be in step: they must name the same waiting games.
+15    (15.9.9) The logs go to the NAS at the end of every command: two questions for each of 200 files, 20 seconds each time. Now one listing. A log that
+      changed, a new one and one that is gone from the NAS are sent; old ones and all others are left alone."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -117,4 +119,15 @@ def fourteen():
     text = out.getvalue(); first = text.split("Step 1")[1].split("Would be")[0]; status = text.split("waiting to upload")[1][:200]
     return all(n in first and n in status for n in ("Game 12", "Game 23")) and "(2)" in first, (first, status)
 check("14 the preview and Status name the backups that wait", fourteen)
+def fifteen():
+    logs = d / "Logs" / "Other"; logs.mkdir(parents=True, exist_ok=True); (nas / "_GameSaveManager").mkdir(exist_ok=True); st = dict(conf()["Settings"], DeviceName="Other"); there = nas / "_GameSaveManager" / "logs" / "Other"; note = d / "State" / "Other-logs-sent.json"
+    for k in range(60): (logs / f"Run-{k:02}.log").write_text(f"line {k}")
+    os.utime(logs / "Run-59.log", (time.time() - 90 * 86400,) * 2); first = sm.push_logs(st, P); asked, kept = [0], {n: getattr(os, n) for n in ("stat", "scandir", "listdir")}; root = os.path.normcase(str(there))
+    def counted(f): return lambda p=".", *a, **k: (asked.__setitem__(0, asked[0] + os.path.normcase(str(p)).startswith(root)), f(p, *a, **k))[1]
+    for n, f in kept.items(): setattr(os, n, counted(f))
+    try: second = sm.push_logs(st, P)
+    finally: [setattr(os, n, f) for n, f in kept.items()]
+    (logs / "Run-01.log").write_text("line 1 and more"); (logs / "New.log").write_text("new"); (there / "Run-02.log").unlink(); third = sm.push_logs(st, P); note.unlink(); fourth = sm.push_logs(st, P)      # no note yet, as after the update: what is there is not sent again
+    return fourth == 0 and first == 59 and second == 0 and asked[0] <= 2 and third == 3 and rd(there) == {f.name: f.read_text() for f in logs.iterdir() if f.name != "Run-59.log"}, (first, second, asked, third, fourth, len(rd(there)))
+check("15 the logs at the end of every command: one question, and what changed is still sent", fifteen)
 print("\n".join(res))

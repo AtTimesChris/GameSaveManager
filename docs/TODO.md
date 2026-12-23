@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.8
+# To do — Game Save Manager 15.9.9
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.8)
+## Open, best first (2026-12-23, after 15.9.9)
 0. With AutoNewest a kept save is sent only at the next backup
 1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
 2. **59** note the emulator's version with each backup · **60** a changed Switch profile

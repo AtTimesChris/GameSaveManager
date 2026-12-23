@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.9
+  FASTER  Every command ended with a wait of up to 20 seconds, also a game started through the launch option: the program compared each of
+          its log files with the ones on the NAS. Now it asks once.
+
 15.9.8
   FASTER  Sync all's preview and Status: they read the backups on the NAS several at a time and leave out what is known to be in step. On a
           NAS that keeps its games in groups (Emu/Switch and so on) every action asks less, because finding a game's folder needs no

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.8"
+__version__ = "15.9.9"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -8669,6 +8669,8 @@ def push_logs(settings, platform):
     14.8.9: copies this device's logs of the last month to <NAS>/_GameSaveManager/logs/<device>/ so they can be read
     from another device (only when the NAS has the _GameSaveManager folder; never in Holiday mode). Only files that
     changed since the last copy are sent. Never stops anything. Returns the number of files copied.
+    15.9.9: this runs at the end of every command, also of "launch". It asked the NAS twice about each of 200 files (20 seconds on the user's
+    PC); now one listing, and State/<device>-logs-sent.json knows which of them are there as they are here.
     """
     try:
         if holiday_mode(settings, platform):
@@ -8685,25 +8687,44 @@ def push_logs(settings, platform):
         cutoff = time.time() - LOG_PUSH_DAYS * 86400
         files = [f for f in source.glob("*") if f.is_file()] if source.is_dir() else []
         files += [f for f in (SCRIPT_DIR / "Logs" / "crash.log", SCRIPT_DIR / "Logs" / "launch-calls.log") if f.is_file()]
-        copied = 0
+        copied, note, now = 0, SCRIPT_DIR / "State" / f"{device}-logs-sent.json", {}
+
+        try:
+            sent = json.loads(note.read_text(encoding="utf-8"))
+            sent = sent if isinstance(sent, dict) else {}
+        except (OSError, ValueError):
+            sent = {}
+
+        try:
+            with os.scandir(target) as listing:             # no note yet: the dates there decide once, as before (Windows gives them with the names)
+                there = {entry.name: 0 if sent else entry.stat().st_mtime for entry in listing}
+        except FileNotFoundError:
+            target.mkdir(parents=True, exist_ok=True)
+            there = {}
+
+        first = not sent
 
         for path in files:
             try:
                 stat = path.stat()
+                state = f"{stat.st_mtime_ns} {stat.st_size}"
+
+                if first and there.get(path.name, 0) >= stat.st_mtime:
+                    sent[path.name] = state
 
                 if stat.st_mtime < cutoff:
                     continue
 
-                destination = target / path.name
+                if path.name not in there or sent.get(path.name) != state:
+                    shutil.copy2(path, target / path.name)
+                    copied += 1
 
-                if destination.is_file() and destination.stat().st_mtime >= stat.st_mtime:
-                    continue
-
-                target.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, destination)
-                copied += 1
+                now[path.name] = state
             except OSError:
                 continue
+
+        if now != sent:
+            write_json_atomic(note, now, ensure_ascii=False)
 
         return copied
     except Exception:
