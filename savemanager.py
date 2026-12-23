@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.19"
+__version__ = "15.9.20"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -9480,6 +9480,16 @@ def offer_fixes(facts, config, platform):
                 run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))
 
 
+def in_colour(text, level):
+    """15.9.20 (TODO 294): the text in the colour of the health check ("ok", "warn", "fail") on a real screen; plain in a file, a pipe and gaming mode."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import healthcheck
+        return f"\033[{healthcheck.COLOURS[level]}m{text}\033[0m" if healthcheck.colour_on() else text
+    except Exception:
+        return text
+
+
 def status_screen(args, config, platform, facts):
     """
     One screen that answers "is everything OK?": version, device, Holiday mode, NAS reachable, clock,
@@ -9495,7 +9505,7 @@ def status_screen(args, config, platform, facts):
     print(f"  Game Save Manager {__version__} on {device_name} ({platform})")
 
     if holiday_mode(settings, platform):
-        print("  HOLIDAY MODE is on: backups stay local; the NAS is not used.")
+        print(in_colour("  HOLIDAY MODE is on: backups stay local; the NAS is not used.", "warn"))
 
         try:                                                # 14.7.2: home again?
             raw_root = settings.get("BackupRoots", {}).get(platform)
@@ -9513,7 +9523,7 @@ def status_screen(args, config, platform, facts):
             running, text = pcwatch.status(sys.modules[__name__], device_name)
             troubles = [t["text"] for t in pcwatch.problems(sys.modules[__name__], device_name).values()]
             facts["pc_watcher" if platform == "Windows" else "deck_watcher"] = {"running": running, "text": text, "problems": troubles}
-            print(f"  {'PC' if platform == 'Windows' else 'Deck'} watcher: {text}" + "".join(f"\n    not solved yet: {t}" for t in troubles))
+            print(f"  {'PC' if platform == 'Windows' else 'Deck'} watcher: {text}" + "".join(in_colour(f"\n    not solved yet: {t}", "warn") for t in troubles))
     except Exception:
         pass
 
@@ -9531,10 +9541,10 @@ def status_screen(args, config, platform, facts):
         if free < LOW_SPACE_BYTES:
             low_space.append(str(folder))
 
-        return f", {human_size(free)} free" + ("  ** LOW: backups may fail **" if free < LOW_SPACE_BYTES else "")
+        return f", {human_size(free)} free" + (in_colour("  ** LOW: backups may fail **", "fail") if free < LOW_SPACE_BYTES else "")
 
     if primary:
-        print(f"  NAS folder: {primary}  ->  {'reachable' + free_space(primary) if nas_ok else 'NOT reachable'}")
+        print(f"  NAS folder: {primary}  ->  {'reachable' + free_space(primary) if nas_ok else in_colour('NOT reachable', 'fail')}")
 
     if nas_ok:                                              # 14.8.7: explains slow syncs (Deck Wi-Fi)
         speed = nas_answer_ms(primary)
@@ -9542,21 +9552,21 @@ def status_screen(args, config, platform, facts):
         facts["nas"]["answer_ms"] = speed
 
         if speed is not None:
-            print(f"  NAS answer time: {speed} ms" + ("  (slow: syncs will take longer)" if speed > SLOW_NAS_MS else ""))
+            print(f"  NAS answer time: {speed} ms" + (in_colour("  (slow: syncs will take longer)", "warn") if speed > SLOW_NAS_MS else ""))
 
     nas_readonly = False      # 14.8.10: the write test took ~3 s on the NAS; Sync all still makes it before syncing
 
     if fallback:
         fallback_ok = reachable(fallback)
         facts["local"]["reachable"] = fallback_ok
-        print(f"  Local fallback: {fallback}  ->  {'reachable' + free_space(fallback) if fallback_ok else 'NOT reachable'}")
+        print(f"  Local fallback: {fallback}  ->  {'reachable' + free_space(fallback) if fallback_ok else in_colour('NOT reachable', 'fail')}")
 
     if nas_ok:
         skew = clock_skew(primary)
         facts["clock_ahead_of_nas_seconds"] = None if skew is None else round(skew)
 
         if skew is not None and abs(skew) > 120:
-            print(f"  Clock: this device is {abs(int(skew))} s {'ahead of' if skew > 0 else 'behind'} the NAS.")
+            print(in_colour(f"  Clock: this device is {abs(int(skew))} s {'ahead of' if skew > 0 else 'behind'} the NAS.", "warn"))
 
     if not shared_enabled(settings, platform):
         print("  Shared settings: off on this device (SharedConfig).")
@@ -9619,12 +9629,12 @@ def status_screen(args, config, platform, facts):
             if has_record:
                 backed_up.add(name)
 
-    def show(title, items, empty):
+    def show(title, items, empty, level="warn"):
         if not items:
             print(f"  {empty}")
             return
 
-        print(f"  {title} ({len(items)}):")
+        print(in_colour(f"  {title} ({len(items)}):", level) if level else f"  {title} ({len(items)}):")
 
         for item in items[:20]:
             print(f"     - {item}")
@@ -9635,7 +9645,7 @@ def status_screen(args, config, platform, facts):
     show("Local backups waiting to upload", waiting, "No local backups waiting to upload.")
 
     if nas_ok:
-        show("Being played on another device now", playing, "No game is being played on another device.")
+        show("Being played on another device now", playing, "No game is being played on another device.", None)
         show("Unfinished uploads (an upload stopped part way)", unfinished, "No unfinished uploads.")
 
         try:
@@ -9679,7 +9689,7 @@ def status_screen(args, config, platform, facts):
         unsaved = never_backed_up(games, settings, platform, backed_up, [primary])
 
         if unsaved:
-            show("Saves on this device that were never backed up (Backup all, or back up the game)", unsaved, "")
+            show("Saves on this device that were never backed up (Backup all, or back up the game)", unsaved, "", "fail")
 
     try:                                                    # 14.8.7: the last automatic RomM sync
         with open(romm_auto_file(), "r", encoding="utf-8") as f:
@@ -9704,7 +9714,7 @@ def status_screen(args, config, platform, facts):
         nas_down = bool(primary) and not nas_ok
         count = len(waiting) + len(unfinished) + len(typos) + len(notes) + len(low_space) + int(nas_down) + len(shared) + len(unsaved) + int(nas_readonly)
         facts["problems"] = count
-        print(f"  Problems: {count}")
+        print(in_colour(f"  Problems: {count}", "warn" if count else "ok"))
         return 1 if count else 0
 
     return 0

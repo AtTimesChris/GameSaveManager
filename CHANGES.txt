@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.20
+  BETTER  Status shows what is wrong in yellow or red, as the health check does: a NAS that cannot be reached, backups that wait, saves that were
+          never backed up, a disk that is nearly full. In a file, and for scripts, the text is the same as before.
+
 15.9.19
   BETTER  Sync all: when both devices changed a save and the one on this device is kept (you chose it, or your setting did), it is sent to the NAS
           at once. It went up only at the next backup or Sync, and until then the other device still got the old one. The save that was on the

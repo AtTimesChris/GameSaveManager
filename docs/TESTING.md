@@ -417,6 +417,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zc.1** When a game waits in NEEDS YOU: Sync all without gaming mode, "Keep this device's save" → *"this device's save is kept and sent; the one that was on the NAS is in Versions"; the game no longer waits.* %%t 13zc.1%%
 
+### 13zd. 15.9.20: colour in Status
+
+- [ ] **13zd.1** `python savemanager.py status` in a normal window → *What needs attention is yellow or red, the rest has no colour; no odd characters like `[33m`.* %%t 13zd.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.
