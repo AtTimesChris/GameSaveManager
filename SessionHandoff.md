@@ -43,10 +43,16 @@ in this file by the number of checks. After the commit remove the worktree and i
 ### Next task: 15.9.14 (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
-1. AutoNewest in Sync all: when this device's save wins it is kept, but sent only at the next backup or Sync; send it in the same run, the other save in Versions first.
-2. **59** the emulator's version with each backup, then "Open, best first" in `docs/TODO.md`.
-After every change to backup, fetch, Sync or launch: random days, plain, with `cuts` and with `drops` (for 1 also `policy=AutoNewest`: "REPLACED UNASKED" is normal there). "COPY LOST", "MIXED"
-and "LIVE REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003).
+1. **336** the random days learn what they do not know yet: Switch emulators kept in step, linked copies (`StepGroups`), the watcher and the sender beside the other commands, a third device.
+   They found nearly every serious fault of 15.9.0 to 15.9.5; fix what they find. Look first whether the made-up world itself is wrong.
+2. **335** a copy with files of an older layout is called "cut off".
+3. Backup all asks two questions for each game, one after the other: several at a time (`at_once`), same results and the same order on the screen.
+4. **288** `doctor --fix`: the fixes that Status and `health` offer, each asked one by one.
+5. **59** the emulator's version with each backup · **296** typed search in More tools · **294** colour in Status · AutoNewest sends the kept save in the same run.
+After every change to backup, fetch, Sync or launch: random days, plain, with `cuts` and with `drops` (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
+REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003); with `outs` a few are
+the made-up card itself (as many on 15.9.6). `Testing/helpers/release.sh <old> <new> <journal file> <message file>` does the whole release (not tracked; it stops at the first problem).
+**Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
 1. **The Deck, first of all:** Upgrade to 15.9.13 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
@@ -68,6 +74,22 @@ and "LIVE REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right 
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 07:50 — A test on the live folder stopped; the next task written down
+
+**What was done**
+- GitHub was red for 15.9.13: check 13 of `tests/test_fewer_questions.py` read two clocks within one tick of Windows. The test clears both listings now; the program was right.
+- `tests/common.py` refuses a program folder that holds a real `Games.json`.
+
+**Decisions made**
+- The user: go on in a fresh chat.
+
+**Open threads**
+- See "Next task".
+
+**Errors**
+- I ran one test by hand with the live folder as its program folder. It only copied (into `Testing/helpers`, everything, into itself) until I stopped it; nothing live was written, the copies are
+  removed. Hence the guard.
 
 ### 2026-12-23 04:51 — 15.9.13: all backups on the NAS were read; the check made fairer
 

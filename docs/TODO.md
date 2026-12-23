@@ -5,8 +5,8 @@ Planned and requested work. Tick with the version when built; never delete an un
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
 ## Open, best first (2026-12-23, after 15.9.13)
-0. With AutoNewest a kept save is sent only at the next backup
-1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
+0. **336** random days for emulators in step, the watcher and a third device · **335** files of an older layout
+1. Backup all asks two questions for each game, one after the other · with AutoNewest a kept save is sent only at the next backup
 2. **59** note the emulator's version with each backup
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -71,6 +71,8 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        backup sends it or calls it "older than the shared copy".
 334. [~] 🤖 ✅ (15.9.13) **The daily check notes each game at once** (S): `verify_some` writes `State/<device>-checked.json` only at its end, so a run that is stopped (a very large backup, the PC switched
        off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
+336. [ ] **Random days for what they do not know yet** (M): Switch emulators kept in step and `SwitchUnifyHold`, `StepGroups`, the watcher (`pcwatch.Watcher` with a made-up program list) and
+       `sendwaiting` between the other commands, a third device, the edited entry and a moved folder. `tools/random_days/`.
 335. [ ] **A copy with files of an older layout is called "cut off"** (S): `nas_copy_complete` counts files that lie beside the folders of a game with several save places (zEmu_PS1 -
        Duckstation_Full: 11 old cards, zEmu_PS2 - PCSX2_Full: 2), so another device would refuse such a copy. Both are used on the PC only today.
 331. [~] 🤖 ✅ (15.9.5: found with random days, option `drops`; also true for Python 3.11 with Windows' codes 53 and 67; `tests/test_nas_gone.py`) **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every

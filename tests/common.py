@@ -17,6 +17,9 @@ def quiet(sm):
         lg.handlers = [h for h in lg.handlers if isinstance(h, logging.FileHandler)]
 
 def fresh(work):
+    # A test copies its program folder first: started by hand on the live folder it copied all backups and settings, into itself (2026-12-23)
+    if len(sys.argv) > 1 and (Path(sys.argv[1]) / "Games.json").exists():
+        sys.exit("Refusing: this program folder holds a real Games.json. Use tests/run_all.py, or a worktree or an unpacked package as the program folder.")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
 
