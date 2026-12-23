@@ -1,10 +1,10 @@
-"""15.9.0 checks of the menus and small faults (TODO 286, 292, 295, 301 and three faults). What and why (a made-up PC and Deck, a made-up NAS,
+"""15.9.1 checks of the menus and small faults (TODO 286, 292, 295, 301 and three faults). What and why (a made-up PC and Deck, a made-up NAS,
 Steam and Quiver; no real save, Steam folder, NAS or Games.json):
 1-7   Games.json written by another tool holds an accent as a code ("Pok\\u00e9mon"). The repair of pasted Windows paths doubled its backslash, and the
       save folder was gone. The code must stay; a pasted path must still be repaired, also one with a folder called u00ab1; a file that can be
       read as it is keeps every code. The copy from before is only made when something changed.
-10-15 The shortcut "<game> - Original Save" in a backup folder was made once and opened the old place for ever after the save folder changed. It must
-      be made again then, and only then (each one costs a second of PowerShell); one from before 15.9.0 that is right is left alone; one that
+10-16 The shortcut "<game> - Original Save" in a backup folder was made once and opened the old place for ever after the save folder changed. It must
+      be made again then, and only then (each one costs a second of PowerShell); one from before 15.9.1 that is right is left alone; one that
       could not be made is tried again. On Windows a real shortcut is made in the temporary folder and read back.
 20-23 Every start asked the NAS about each backup folder, one by one. The listing must be read once, with the same games as result, also on a NAS
       whose games are in group folders, and a file that is no folder may not become a game.
@@ -79,7 +79,7 @@ check("6 a pasted folder called temp or new is still repaired in a file that can
 check("7 a folder typed behind a tool's path: only that backslash is doubled", lambda: (lambda r: (r == ([folder + "\\Slot"], False, 1), r))(books(tool + r"\Slot")))
 book.write_bytes(first)
 
-# ---------------------------------------------------------------- 10-15 the shortcut to the save folder
+# ---------------------------------------------------------------- 10-16 the shortcut to the save folder
 spot = w / "helpers"; one, two = w / "savePC" / "old place", w / "savePC" / "old place 2"
 for p in (one, two): p.mkdir(parents=True)
 def helpers(source): links.clear(); sm.ensure_helpers({"Name": "Zeta"}, spot, "", str(source), "Windows"); return [Path(t).name for _, t in links]
@@ -88,7 +88,7 @@ report("10 the shortcut is made, and not again while the save folder is the same
 report("11 another save folder in Games.json: it is made again for that one, once", helpers(two) == ["old place 2"] and helpers(two) == [], links)
 def twelve():
     (pc / "State" / "shortcuts.json").unlink(missing_ok=True); right = helpers(two); wrong = helpers(one); return (right == [] and wrong == ["old place"], (right, wrong))
-check("12 one from before 15.9.0 (no note): right = left alone, wrong = made again", twelve)
+check("12 one from before 15.9.1 (no note): right = left alone, wrong = made again", twelve)
 def thirteen():
     sm.make_windows_shortcut = lambda *a: links.append(("", str(a[1]))) or False; a, b = helpers(two), helpers(two); sm.make_windows_shortcut = fake_link; c = helpers(two)
     return a == b == c == ["old place 2"] and helpers(two) == [], (a, b, c)
@@ -100,6 +100,11 @@ if sys.platform.startswith("win"):
         sm.make_windows_shortcut = lambda *a: links.append(("", str(a[1]))) or real_link(*a); lnk.unlink(); note.unlink(); a = helpers(one); note.unlink(); b = helpers(one); c = helpers(two); note.unlink(); e = helpers(two)
         return (a, b, c, e) == (["old place"], [], ["old place 2"], []), (a, b, c, e)
     check("15 a real Windows shortcut: what it opens is read from it, 'old place' is not 'old place 2'", fifteen); sm.make_windows_shortcut = fake_link
+def deck_files():
+    place = w / "helpersDeck"; out = []
+    for source in (one, two, two): sm.ensure_helpers({"Name": "Zeta"}, place, "", str(source), "SteamDeck"); out.append((place / "Zeta - Original Save.desktop").read_text(encoding="utf-8"))
+    return f"URL={one.as_uri()}\n" in out[0] and f"URL={two.as_uri()}\n" in out[1] and out[1] == out[2] and (place / "Backup Zeta.sh").is_file() and (place / "Restore Zeta.sh").is_file(), out[1]
+check("16 the Deck's shortcut follows the save folder too", deck_files)
 
 # ---------------------------------------------------------------- 20-23 loading the games
 looks = {"nas": 0, "on": False}; real_stat = os.stat
@@ -159,6 +164,8 @@ WHY = "Both changed since the last common save (14 Jan 10:12): PC (this device) 
 def x_menu(): answering(""); return flat(hush(sm.choose_conflicts, sm.load_config(), P, ["Alpha"])[1])
 check("31 the question of X says who saved when, how long apart, and since when they differ", lambda: (lambda t: (WHY in t, t))(x_menu()))
 def menu14(): answering("14", "", "", "0"); return flat(hush(sm.game_menu, G["Alpha"], sm.load_config(), P)[1])
+def x_width(): answering(""); rows = hush(sm.choose_conflicts, sm.load_config(), P, ["Alpha", LONG])[1].splitlines(); rows = rows[next(n for n, l in enumerate(rows) if "Both changed since" in l):][:3]; return max(map(len, rows)) <= 83 and "hours later" in " ".join(rows), rows
+check("31b no line of the reason is wider than gaming mode's FULL MENU shows", x_width)
 check("32 so does 'Get the other device's save now' in the game menu", lambda: (lambda t: (WHY in t, t[-500:]))(menu14()))
 def launch(): seen = []; sm.prompt_choice = lambda title, message, labels: seen.append(message); hush(sm.pre_launch_check, G["Alpha"], st, P, "PC"); return flat(" ".join(seen))
 def all_games(): seen = []; sm.prompt_choice = lambda title, message, labels: seen.append(message); hush(sm.cmd_syncall, NS(yes=False, only="Alpha", skip="", preview=False), sm.load_config(), P); return flat(" ".join(seen))
@@ -213,10 +220,10 @@ def off():
 check("41 the NAS is off: the date of this device is there, and NEEDS YOU waits for the NAS once", off)
 def linked():
     entry = {"why": "played in more than one of them since they were the same", "copies": {"Eden": {"newest": "%d-01-20T18:02:00" % Y, "files": 1}, "Ryujinx": {"newest": "%d-01-21T09:14:00" % Y, "files": 1}}}
-    instep.save_state(sm, "PC", {"groups": {"Zelda": {"digest": "x", "when": "%d-01-14T10:12:00" % Y}}, "waiting": {"Zelda": entry}}); text = instep.reason(sm, "PC", "Zelda", entry)
+    instep.save_state(sm, "PC", {"groups": {"Zelda": {"digest": "x", "when": "%d-01-14T10:12:00" % Y}}, "waiting": {"Zelda": entry, "The Longest Zelda Game of Them All": entry}}); text = instep.reason(sm, "PC", "Zelda", entry)
     seen, _ = screens(["pick:NEEDS YOU", "back", "back"]); instep.state_file(sm, "PC").unlink()
     return text == "Played in more than one of them since they were the same (last the same on 14 Jan 10:12): Eden 20 Jan 18:02, Ryujinx 21 Jan 09:14, 15 hours apart." and any(
-        "CHOOSE: Zelda (emulator or recomp) (Eden 20 Jan 18:02, Ryujinx 21 Jan 09:14)" in flat(l) for s in seen for l in s), text
+        "CHOOSE: Zelda (emulator or recomp) (Eden 20 Jan 18:02, Ryujinx 21 Jan 09:14)" in flat(l) for s in seen for l in s) and any("CHOOSE: The Longest" in l and l.endswith("(Eden 20 Jan 18:02, Ryujinx 21 Jan 09:14)") for s in seen for l in s), (text, seen[2:3])
 check("42 linked emulators and recomps: the same, with the names of the programs", linked)
 
 # ---------------------------------------------------------------- 50-58 one line on the main menu
@@ -224,16 +231,24 @@ def line(config=None): c = config or sm.load_config(); return sm.menu_needs(c, P
 def fifty(): r = line(); return r[0].startswith(" NEEDS YOU: 2 things - 2 saves to choose (X)") and "not on the NAS" not in r[0] and len(r) == 2 and "Alpha" in r[1], r
 check("50 two saves to choose: the number, what they are and their names; the same backups are not called waiting as well", fifty)
 for g in ("Alpha", LONG): sm.note_conflict("PC", g, None); hush(sm.do_pull, G[g], st, P, "PC", sm.analyze_for_pull(G[g], st, P, "PC", nas)[1])
+def set_time(root, game, text):                             # when that backup was made: two steps of this test may fall in one second, and Sync calls those equally old
+    m = sm.game_dir(root, game) / "meta.json"; data = json.loads(m.read_text(encoding="utf-8")); old = data["last_backup"]; data["last_backup"] = text; m.write_text(json.dumps(data)); return old
+LOCAL = w / "localPC"
 check("51 nothing to do: Everything OK", lambda: (lambda r: (r == [" Everything OK"], r))(line()))
-save("PC", "Bravo", "one", at(2, 1, 10, 0)); played("PC", "Bravo"); save("PC", "Bravo", "two", at(2, 2, 10, 0)); played("PC", "Bravo", False)
+save("PC", "Bravo", "one", at(2, 1, 10, 0)); played("PC", "Bravo"); set_time(nas, "Bravo", "2026-01-01T10:00:00"); save("PC", "Bravo", "two", at(2, 2, 10, 0)); played("PC", "Bravo", False)
 check("52 a backup made while the NAS was away is named, without touching the NAS", lambda: (lambda r: (r[0][0][0] == " NEEDS YOU: 1 thing - 1 backup not on the NAS yet (Y)" and "Bravo" in r[0][0][1] and r[1] == 0, r))(nas_looks(line)))
 def older(game):                                            # sent straight to the NAS: the local folder stays behind, as before 15.8.1
-    save("PC", game, "one", at(2, 1, 10, 0)); played("PC", game); m = sm.game_dir(w / "localPC", game) / "meta.json"; data = json.loads(m.read_text()); data["last_backup"] = "2025-01-01T10:00:00"; m.write_text(json.dumps(data))
+    save("PC", game, "one", at(2, 1, 10, 0)); played("PC", game); set_time(LOCAL, game, "2025-01-01T10:00:00")
     save("PC", game, "two", at(2, 2, 10, 0)); hush(sm.backup_game, G[game], st, P, nas, "PC", False)
 def fiftythree():
     older("Charlie"); a = line(); sm.recent_file("PC").unlink(); b = line(); hush(sm.cmd_sync, None, sm.load_config(), P); c = line()
     return "Charlie" not in " ".join(a) and "Charlie" in " ".join(b) and c == [" Everything OK"], (a, b, c)
 check("53 a local backup that is only older: not named when a later save is known here; else until a Sync looked at the NAS", fiftythree)
+def tie():
+    save("PC", "Charlie", "three", at(2, 3, 10, 0)); played("PC", "Charlie", False); made = set_time(nas, "Charlie", "2026-01-01T10:00:00.100"); real = set_time(LOCAL, "Charlie", "2026-01-01T10:00:00.900")
+    hush(sm.cmd_sync, None, sm.load_config(), P); sm.recent_file("PC").unlink(); a = line(); kept = sendwaiting.read_notes(sm, "PC").get("Charlie"); set_time(LOCAL, "Charlie", real); hush(sm.cmd_sync, None, sm.load_config(), P); b = line()
+    return "Charlie" in " ".join(a) and not kept and b == [" Everything OK"] and (sm.game_dir(nas, "Charlie") / "Current" / "slot").read_text() == "three", (a, kept, b)
+check("53b a backup from the same second as the NAS copy is left alone by Sync: it stays named, and is never noted as an old one", tie)
 def fiftyfour():
     older("Delta"); sm.recent_file("PC").unlink(); a = line(); x = pcwatch.Watcher(sm, P, running=lambda: ({"none"}, set()), notice=lambda *n: None); found = x.waiting_here(nas); return "Delta" in " ".join(a) and not found and line() == [" Everything OK"], (a, found, line())
 check("54 the watcher's look at the NAS settles it too", fiftyfour)
@@ -243,7 +258,7 @@ def fiftyfive():
     sm.read_version = real_version; sm.pid_alive = real; lock.unlink(); pcwatch.write_problems(sm, "PC", {}); sm.NEWER_PROGRAM["version"] = None
     return a[0] == " NEEDS YOU: 3 things - 1 last session not backed up, 1 watcher problem, version 99.1.0 is on the NAS (U installs it)" and any("Echo" in l for l in a) and any("Something went wrong" in l for l in a) and "start the program again" in b[0], (a, b)
 check("55 a session that was not saved, a problem of the watcher and an upgrade are counted and named", fiftyfive)
-save("PC", "Bravo", "three", at(2, 3, 10, 0)); played("PC", "Bravo", False)
+set_time(nas, "Bravo", "2026-01-01T10:00:00"); save("PC", "Bravo", "three", at(2, 3, 10, 0)); played("PC", "Bravo", False)
 def holiday(): c = sm.load_config(); c["Settings"]["HolidayMode"] = True; r = line(c); return r == [" Everything OK"], r
 check("56 Holiday mode: backups stay here on purpose, so they are not a problem", holiday)
 def shown():
@@ -307,6 +322,8 @@ report("70 the only program in the game's own folder; uninstaller, crash handler
 report("71 more programs: the one that is called like the game; none is, then nothing", is_("Two Fit", "twofit") and is_("Nobody Knows"), (found.get("Two Fit"), found.get("Nobody Knows")))
 report("72 Unreal: the program that runs, not the small one that starts it", is_("Big Engine", "be-win64-shipping"), found.get("Big Engine"))
 report("73 never a name of several games: an emulator, one that another game has, one for two games", all(is_(n) for n in ("Emu Game", "Taken", "Shared A", "Shared B", "Steam Emu")), {n: found.get(n) for n in ("Emu Game", "Taken", "Shared A", "Shared B", "Steam Emu")})
+no, yes = "retroarch dolphin dolphin-emu python python3.11 pythonw java javaw steam explorer eden pcsx2-qt xenia_canary unins000 vc_redist.x64".split(), "witcher3 hollow_knight steamworld eldenring javelin".split()
+report("73b the names that belong to several games, whatever proposes them", not any(map(pcwatch.can_be_the_game, no)) and all(map(pcwatch.can_be_the_game, yes)), [n for n in no if pcwatch.can_be_the_game(n)] + [n for n in yes if not pcwatch.can_be_the_game(n)])
 report("74 the search stays in the game's own folder and not too deep: no shared folder, no AppData", all(is_(n) for n in ("Too Deep", "Coll One", "Coll Two", "Stray")), {n: found.get(n) for n in ("Too Deep", "Coll One", "Coll Two", "Stray")})
 report("75 Steam: the program behind the launch line, or the shortcut with the same name; a launcher beside the save is no proposal", is_("Steam Game", "steamgame") and is_("Launcher Only", "real"), (found.get("Steam Game"), found.get("Launcher Only")))
 report("76 the launch line that was used last", is_("Call Game", "callgame"), found.get("Call Game"))
@@ -318,8 +335,8 @@ def names(*answers, config=None):
     return {g["Name"]: g["Process"] for g in json.loads(book.read_text(encoding="utf-8"))["Games"] if g.get("Process")}, len(copies), asked, text, book.read_bytes() == before, c
 check("78 Enter at every question: nothing is written, no copy is made", lambda: (lambda r: (r[4] and r[1] == 0 and len(r[2]) == 7 and "Nothing was changed" in r[3], r[:3] + (r[3][-300:],)))(names()))
 check("79 a yes to a game and no to the last question: nothing is written", lambda: (lambda r: (r[4] and r[1] == 0 and "[y/N]" in r[2][-1], r[:3]))(names("1", "1", "0", "")))
-def writes():
-    got = names("1", "", "1", "0", "y"); wrote = {n: p for n, p in got[0].items() if n != "Known"}; games = {g["Name"]: g.get("Process") for g in got[5]["Games"]}
+def writes():                                               # asked from A to Z: Big Engine, Call Game, Launcher Only, Only One
+    got = names("1", "", "", "1", "0", "y"); wrote = {n: p for n, p in got[0].items() if n != "Known"}; games = {g["Name"]: g.get("Process") for g in got[5]["Games"]}
     return len(wrote) == 2 and got[1] == 1 and wrote.get("Only One") == "OnlyOne" and "Two Fit" not in wrote and wrote.get("Big Engine") == "BE-Win64-Shipping" and games["Only One"] == "OnlyOne", (wrote, got[1], got[2])
 check("80 yes: all answers in one change with one copy from before, written as on the disk, and the menu knows them", writes)
 check("81 a game that has a name is not asked about again", lambda: (lambda r: (len(r[2]) == 5 and "Only One" not in r[3], r[2]))(names()))

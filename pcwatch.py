@@ -6,7 +6,7 @@ what 'launch' does after a game: keep in step, backup, NAS. While nothing is ope
   python savemanager.py pcwatch --install  start it with Windows (a shortcut in your Startup folder) and now
   python savemanager.py pcwatch --remove   take that away and stop it
   python savemanager.py pcwatch --status
-  python savemanager.py pcwatch --names    games without a program name: proposes one, asks about each (15.9.0)
+  python savemanager.py pcwatch --names    games without a program name: proposes one, asks about each (15.9.1)
 Windows starts it with 'pcwatch --auto' (pythonw, no window): that one only runs while the setting PcWatch is on.
 
 On the Deck the same commands use a service of your own user (systemd, no password; a SteamOS update keeps it). There the service itself
@@ -150,7 +150,7 @@ def windows_programs():
 
 
 def windows_files():
-    """15.9.0: the full paths of the open programs. One that Windows does not tell about (another user's, the system's) is left out."""
+    """15.9.1: the full paths of the open programs. One that Windows does not tell about (another user's, the system's) is left out."""
     import ctypes
     from ctypes import wintypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -176,7 +176,7 @@ def windows_files():
 
 
 def program_files(proc="/proc"):
-    """15.9.0: the full paths of the open programs (on the Deck also a Windows program under Proton: Z: is the Deck's own disk)."""
+    """15.9.1: the full paths of the open programs (on the Deck also a Windows program under Proton: Z: is the Deck's own disk)."""
     if on_windows() and proc == "/proc":
         return windows_files()
 
@@ -558,7 +558,7 @@ class Watcher:
                 if game:
                     self.paths[game] = self.paths[game] + [c["path"] for c in group["copies"]]
 
-        seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.0
+        seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.1
         folders = {n: own_folders(n, self.paths[n][0], holds) for n in self.games if n not in seen}
         self.nameless = {n: found for n, found in folders.items() if found}
 
@@ -890,7 +890,7 @@ class Watcher:
 
     def learn(self):
         """
-        15.9.0 (TODO 286): the save of a game without a program name changed. Was exactly one program open that nobody knows and that is in the
+        15.9.1 (TODO 286): the save of a game without a program name changed. Was exactly one program open that nobody knows and that is in the
         game's own folder? Then that is remembered for 'pcwatch --names', which asks you. Games.json is never written from here.
         """
         if not self.nameless:
@@ -929,7 +929,7 @@ class Watcher:
         import sendwaiting                                  # 15.8.0: the Deck's timer uses the same check
         local = sendwaiting.not_synced(self.sm, self.settings, self.platform, self.device)
         found = sendwaiting.waiting(self.sm, self.settings, self.platform, self.device, primary, local)
-        sendwaiting.note_old(self.sm, self.device, {n: digest for n, (_, digest) in local.items() if n not in found})      # 15.9.0: for the main menu
+        sendwaiting.note_old(self.sm, self.device, {n: digest for n, (_, digest) in local.items() if n not in found})      # 15.9.1: for the main menu
         return found
 
     def send_waiting(self, primary):
@@ -1198,11 +1198,12 @@ def remove_service(sm, stop):
     return 0
 
 
-# ---------------------------------------------------------------- games without a program name (15.9.0, TODO 286)
+# ---------------------------------------------------------------- games without a program name (15.9.1, TODO 286)
 SEVERAL = {"retroarch", "steam", "steamwebhelper", "reaper", "explorer", "cmd", "conhost", "powershell", "pwsh", "wscript", "cscript", "rundll32", "py",
            "pythonw", "javaw", "dotnet", "electron", "wine", "wine64", "wineserver", "proton", "umu-run", "flatpak", "gamescope", "gamemoderun", "mangohud",
            "chrome", "msedge", "firefox", "quiver", "quiver launcher", "epicgameslauncher", "galaxyclient", "playnite.desktopapp",
-           "playnite.fullscreenapp", "upc", "ubisoftconnect", "eadesktop", "origin", "battle.net", "heroic", "lutris", "bottles", "dosbox", "scummvm"}
+           "playnite.fullscreenapp", "upc", "ubisoftconnect", "eadesktop", "origin", "battle.net", "heroic", "lutris", "bottles", "dosbox", "scummvm",
+           "xenia", "xenia_canary", "vita3k", "project64", "snes9x", "snes9x-x64", "emuhawk", "lime3ds", "sudachi", "torzu"}      # emulators steamsetup does not know
 HELPERS = re.compile(r"unins|protected_game|crash|setup|install|redist|launcher|updat|patcher|config|prereq|touchup|anticheat|battleye|helper|reporter|overlay|webview", re.I)
 NO_PROGRAM = (".bat", ".cmd", ".vbs", ".ps1", ".lnk", ".url", ".desktop", ".appimage")      # what runs then has another name
 GENERAL = {"program files", "program files (x86)", "programdata", "users", "public", "documents", "my games", "saved games", "appdata", "local", "locallow",
@@ -1450,7 +1451,7 @@ def add_names(sm, config, platform):
     print(f"\n{len(missing)} game(s) with a save on this device have no program name (Process in Games.json), so the watcher does not see them close.\n"
           "Looking for their programs ...")
     ideas = name_ideas(sm, config, platform, watcher, data, names)
-    known, picks, stop = [n for n in names if ideas[n]], {}, False
+    known, picks = [n for n in names if ideas[n]], {}
 
     for number, name in enumerate(known, start=1):
         options = list(ideas[name].items())
@@ -1543,7 +1544,7 @@ def show_status(sm, config, platform, device):
         print("\n".join(lines + [f"  Which games it cannot see is not known now ({error})."]))
         return
 
-    if windows and names:                                   # 15.9.0
+    if windows and names:                                   # 15.9.1
         lines += [f"  Not seen, no program name (Process) in Games.json: {len(names)} game(s). Fill them in: pcwatch --names"]
 
     if not windows:
@@ -1585,7 +1586,7 @@ def run(sm, config, platform, args):
     device = sm.get_device_name(config.get("Settings", {}), platform)
     windows = platform == "Windows"
 
-    if getattr(args, "names", False):                       # 15.9.0
+    if getattr(args, "names", False):                       # 15.9.1
         return add_names(sm, config, platform)
 
     if not windows:

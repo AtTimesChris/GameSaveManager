@@ -159,13 +159,16 @@ options:
 ## pcwatch
 
 ```text
-usage: savemanager.py pcwatch [-h] [--install] [--remove] [--status] [--auto]
+usage: savemanager.py pcwatch [-h] [--install] [--remove] [--status] [--names]
+                              [--auto]
 
 options:
   -h, --help  show this help message and exit
   --install   start it with Windows / with the Deck, and now
   --remove    do not start it by itself any more, and stop it
   --status    is it running? On the Deck also: which games it cannot see
+  --names     games without a program name (Process): proposes one, asks about
+              each, then writes them
   --auto      how Windows (while the setting PcWatch is on) and the Deck's
               service start it: no window
 ```

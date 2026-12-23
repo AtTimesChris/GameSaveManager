@@ -47,13 +47,13 @@ def not_synced(sm, settings, platform, device):
     synced, asks = sm.read_state(device), sm.waiting_conflicts(device)      # 15.9.0: not the ones where you chose "keep mine"
     folders = list(sm.game_folders(fallback))
 
-    with ThreadPoolExecutor(max_workers=8) as pool:         # 15.9.0: the main menu asks this too: 400 records in 0.07 instead of 0.4 seconds
-        records = list(pool.map(sm.read_meta, folders))
+    with ThreadPoolExecutor(max_workers=8) as pool:         # 15.9.1: the main menu asks this too: 400 records in 0.07 instead of 0.4 seconds
+        records = list(pool.map(lambda folder: sm.read_meta(folder) if (folder / "Current").is_dir() else {}, folders))
 
     for folder, mine in zip(folders, records):
         name = mine.get("game") or folder.name
 
-        if mine.get("digest") and mine["digest"] != synced.get(name) and name not in asks and (folder / "Current").is_dir():
+        if mine.get("digest") and mine["digest"] != synced.get(name) and name not in asks:
             found[name] = (folder, mine["digest"])
 
     return found
@@ -74,7 +74,7 @@ def waiting(sm, settings, platform, device, primary, local=None):
 
 
 def note_old(sm, device, names):
-    """15.9.0: remembers of these local backups {game: fingerprint} that the NAS had the same save or a newer one: they wait for nothing."""
+    """15.9.1: remembers of these local backups {game: fingerprint} that the NAS had the same save or a newer one: they wait for nothing."""
     notes, mine = read_notes(sm, device), kept_mine(sm, device)
     new = {n: {"digest": d, "when": time.time(), "old": True, "mine": n in mine} for n, d in names.items()
            if d and not (notes.get(n, {}).get("old") and notes[n].get("digest") == d and bool(notes[n].get("mine")) == (n in mine))}
@@ -85,7 +85,7 @@ def note_old(sm, device, names):
 
 def here_only(sm, config, platform):
     """
-    15.9.0: {game: (folder, fingerprint)} of the backups that, as far as this device knows, still have to go to the NAS. For the main menu:
+    15.9.1: {game: (folder, fingerprint)} of the backups that, as far as this device knows, still have to go to the NAS. For the main menu:
     reads only files of this device. Left out is what the NAS is known to have, or to have newer: as a look at the NAS noted (note_old), and
     when this device remembers a later save of the game (State/<device>-recent.json).
     """

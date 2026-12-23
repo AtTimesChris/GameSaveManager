@@ -120,13 +120,13 @@ _PASTED_TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"(\s*:)?')
 _PASTED_VALUE_LINE = re.compile(r'^(\s*(?:"[^"]*"\s*:\s*)?")(.*)("\s*,?\s*)$')
 
 
-_BACKSLASHES = re.compile(r"\\\\|\\u[0-9A-Fa-f]{4}|\\")      # in a JSON file: a doubled one, a letter written as a code (15.9.0), a single one
+_BACKSLASHES = re.compile(r"\\\\|\\u[0-9A-Fa-f]{4}|\\")      # in a JSON file: a doubled one, a letter written as a code (15.9.1), a single one
 
 
 def _fix_pasted_path(value, valid=False):
     """
     A path as pasted from Explorer (single backslashes) -> what JSON needs (double). Correct values come back unchanged.
-    15.9.0: other tools write an accent as a code ("Pok\\u00e9mon"), and that is right as it is. Only when nothing in a path was doubled and it has
+    15.9.1: other tools write an accent as a code ("Pok\\u00e9mon"), and that is right as it is. Only when nothing in a path was doubled and it has
     more single ones, it was pasted and is a folder called u00e9...: then the file cannot be read as it is. valid = it can: codes stay.
     """
     if "\\" not in value or not _PASTED_PATH_START.match(value):
@@ -173,7 +173,7 @@ def repair_pasted_paths(path=None):
 
     lines = text.splitlines(keepends=True)
     fixed = []
-    valid = bool(re.search(r"\\u[0-9A-Fa-f]{4}", text)) and _is_json(text)                      # 15.9.0: only looked at when it matters
+    valid = bool(re.search(r"\\u[0-9A-Fa-f]{4}", text)) and _is_json(text)                      # 15.9.1: only looked at when it matters
 
     for number, line in enumerate(lines):
         body = line.rstrip("\r\n")
@@ -1758,7 +1758,7 @@ def make_windows_shortcut(link_path, target):
 
 
 def shortcut_opens(link, folder):
-    """15.9.0: does this shortcut open this folder? Read from the file itself: Windows writes the start folder in it as [length][text]."""
+    """15.9.1: does this shortcut open this folder? Read from the file itself: Windows writes the start folder in it as [length][text]."""
     try:
         text = str(folder).encode("utf-16-le")
         return ((len(text) // 2).to_bytes(2, "little") + text).lower() in Path(link).read_bytes().lower()
@@ -1768,9 +1768,9 @@ def shortcut_opens(link, folder):
 
 def keep_shortcut(link, folder):
     """
-    15.9.0: makes the shortcut to the save folder when it is missing or was made for another folder. It was made only when missing, so after
+    15.9.1: makes the shortcut to the save folder when it is missing or was made for another folder. It was made only when missing, so after
     a move in Games.json it went on opening the old place. State/shortcuts.json (on this device) says for which folder it was made;
-    without a note there (made before 15.9.0) the shortcut itself says it.
+    without a note there (made before 15.9.1) the shortcut itself says it.
     """
     note = SCRIPT_DIR / "State" / "shortcuts.json"
 
@@ -4025,7 +4025,7 @@ def cmd_sync(args, config, platform):
     failed = []
     not_now = []
     stale = 0
-    known_there = set()                                     # 15.9.0: games of which the NAS has this save or a newer one
+    known_there = set()                                     # 15.9.1: games of which the NAS has this save or a newer one
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
     by_folder = {game_dir(fallback, g["Name"]).name: g for g in config.get("Games", [])}
 
@@ -4044,7 +4044,8 @@ def cmd_sync(args, config, platform):
                 failed.append(local_game.name)
                 continue
 
-            if status in ("same", "stale_local", "nas_newer"):
+            # an older local backup, but not one made in the same second as the NAS's: that one is still only here
+            if status in ("same", "nas_newer") or status == "stale_local" and not local_backup_waiting(local_game, game_dir(primary, local_game.name)):
                 known_there.add(game_name)
 
             if status == "pushed":
@@ -4067,7 +4068,7 @@ def cmd_sync(args, config, platform):
                 else:
                     conflicts.append(game_name)
 
-    try:                                                    # 15.9.0: or the main menu would call them "not on the NAS yet"
+    try:                                                    # 15.9.1: or the main menu would call them "not on the NAS yet"
         sys.path.insert(0, str(SCRIPT_DIR))
         import sendwaiting
         differ = sendwaiting.not_synced(sys.modules[__name__], settings, platform, device_name)
@@ -4318,7 +4319,7 @@ def pre_launch_check(game, settings, platform, device_name):
                 log.warning("The game has already started - not asking about the cloud save now (nothing was changed).")
                 return True
 
-            message += "\n\n" + conflict_why(game, settings, platform, device_name,                                      # 15.9.0: the game waits by now
+            message += "\n\n" + conflict_why(game, settings, platform, device_name,                                      # 15.9.1: the game waits by now
                                              {"local_newest": local_newest, "game_folder": game_folder, "behind": behind})
             choice = prompt_choice(f"Save conflict - {name}", message, labels)
 
@@ -7049,7 +7050,7 @@ def game_folders(root):
 
 def game_folder_names(root):
     """
-    15.9.0: the names of the folders in game_folders(root). The listing itself says what is a folder; asking is_dir() for each one was a
+    15.9.1: the names of the folders in game_folders(root). The listing itself says what is a folder; asking is_dir() for each one was a
     question to the NAS per game, at every start of the program.
     """
     root, names = Path(root), set()
@@ -7572,7 +7573,7 @@ def choose_conflicts(config, platform, names=None, choose=None):
         print("\n  " + conflict_text(game, details, device_name))
         print("\n" + "\n".join(compare_lines(game, details.get("remote_files", {}), details.get("local_files", {}),      # 15.5.0
                                              (f"N: from {details.get('device')}", "M: mine, this device"))
-                               + why_lines(conflict_why(game, settings, platform, device_name, details))) + "\n")        # 15.9.0
+                               + why_lines(conflict_why(game, settings, platform, device_name, details))) + "\n")        # 15.9.1
         pick = ask(f"  N = use the save from {details.get('device')} (yours goes to Versions)   M = keep mine   "
                    f"Enter = later: ").strip().lower()
         return {"n": "nas", "m": "mine"}.get(pick)
@@ -7734,7 +7735,7 @@ def cmd_syncall(args, config, platform):
             elif side:
                 use_remote = side == "nas"
             elif interactive:
-                because = conflict_why(game, settings, platform, device_name, details)          # 15.9.0
+                because = conflict_why(game, settings, platform, device_name, details)          # 15.9.1
                 message = (f"{name}\n\n{'The save on this device is older than the NAS save.' if details.get('behind') else 'Both devices changed this save.'}{said}\n\n"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
                            f"{len(details['local_files'])} file(s)\n\n"
@@ -9562,7 +9563,7 @@ def tools_items(config, platform):
 
     items.append(("Find moved games: save folders that are gone, and where they are now (asks before each change)",          # 15.9.0
                   lambda: run_module("moved", config, platform, argparse.Namespace(fix=True))))
-    items.append(("Games the watcher cannot see: give them their program name (asks one by one)",                            # 15.9.0
+    items.append(("Games the watcher cannot see: give them their program name (asks one by one)",                            # 15.9.1
                   lambda: run_module("pcwatch", config, platform, argparse.Namespace(names=True))))
     return items
 
@@ -10038,32 +10039,32 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 
 def day_text(when):
-    """15.9.0: a moment as '20 Dec 18:02', with the year when it is not this year's."""
+    """15.9.1: a moment as '20 Dec 18:02', with the year when it is not this year's."""
     moment = datetime.fromtimestamp(when)
     return f"{moment.day} {MONTHS[moment.month - 1]} {'' if moment.year == datetime.now().year else str(moment.year) + ' '}{moment:%H:%M}"
 
 
 def apart_text(seconds):
-    """15.9.0: '15 hours' for the time between two saves."""
+    """15.9.1: '15 hours' for the time between two saves."""
     minutes = int(abs(seconds) // 60)
     number, word = (minutes, "minute") if minutes < 90 else (round(minutes / 60), "hour") if minutes < 48 * 60 else (round(minutes / 1440), "day")
     return "less than a minute" if not number else f"{number} {word}{'' if number == 1 else 's'}"
 
 
 def record_time(record, key):
-    """15.9.0: a date in a record (meta.json) in seconds, or None."""
+    """15.9.1: a date in a record (meta.json) in seconds, or None."""
     try:
         return datetime.fromisoformat(str(record[key])).timestamp()
     except (KeyError, ValueError, OSError):
         return None
 
 
-COMMON_SAVES = {}                                           # 15.9.0: what last_common_save found in this run
+COMMON_SAVES = {}                                           # 15.9.1: what last_common_save found in this run
 
 
 def last_common_save(name, settings, platform, device_name):
     """
-    15.9.0: when the save was made that this device last had in common with the NAS, or None when no copy of it is here to prove it. The
+    15.9.1: when the save was made that this device last had in common with the NAS, or None when no copy of it is here to prove it. The
     fingerprint of that save is in State/<device>.json; the local backup or one of its versions still holds it. Reads at most 64 MB, only here.
     """
     base, fallback = get_base(device_name, name), get_roots(settings, platform)[1]
@@ -10102,7 +10103,7 @@ def last_common_save(name, settings, platform, device_name):
 
 def two_sides(game, settings, platform, device_name, details=None, primary=None):
     """
-    15.9.0 (TODO 292): (when the save here was made, when the one on the NAS, which device made that). Each is None when no file or record
+    15.9.1 (TODO 292): (when the save here was made, when the one on the NAS, which device made that). Each is None when no file or record
     says it. details: what the question already knows; primary: the NAS folder when it answers and there are no details.
     """
     if details is None:
@@ -10118,7 +10119,7 @@ def two_sides(game, settings, platform, device_name, details=None, primary=None)
 
 def conflict_why(game, settings, platform, device_name, details=None, primary=None):
     """
-    15.9.0 (TODO 292): why a save waits for your choice, in one text: "Both changed since the last common save (14 Dec 10:12): PC (this device)
+    15.9.1 (TODO 292): why a save waits for your choice, in one text: "Both changed since the last common save (14 Dec 10:12): PC (this device)
     20 Dec 18:02, Deck 21 Dec 09:14, 15 hours later." Only what files and records say; what is not known is left out.
     """
     name = game["Name"]
@@ -10167,8 +10168,8 @@ def conflict_why(game, settings, platform, device_name, details=None, primary=No
         return ""
 
 
-def why_lines(text, width=100):
-    """15.9.0: conflict_why as lines for the screen."""
+def why_lines(text, width=80):
+    """15.9.1: conflict_why as lines for the screen (gaming mode's FULL MENU cuts what is wider than 83)."""
     import textwrap
     return textwrap.wrap(text, width, initial_indent="  ", subsequent_indent="  ")
 
@@ -11069,7 +11070,7 @@ def big_menu(config, platform, keys=None):
     # ---------------------------------------------------------------- one game
     def pick_side(game, details):
         lines = compare_lines(game, details.get("remote_files", {}), details.get("local_files", {}), (f"From {details.get('device')}", "This device"))
-        why = conflict_why(game, settings, platform, device_name, details)                  # 15.9.0: under the comparison
+        why = conflict_why(game, settings, platform, device_name, details)                  # 15.9.1: under the comparison
 
         if why:
             lines = lines or textwrap.wrap(conflict_text(game, details, device_name), 80)
@@ -11301,7 +11302,7 @@ def big_menu(config, platform, keys=None):
     asked_nas = {"until": 0, "root": None}
 
     def nas_now():
-        """15.9.0: the NAS folder when it answers, else None. Asked again after a minute, so a NAS that is off is waited for once."""
+        """15.9.1: the NAS folder when it answers, else None. Asked again after a minute, so a NAS that is off is waited for once."""
         if time.time() > asked_nas["until"]:
             big_header("NEEDS YOU ...")
             root = get_roots(settings, platform)[0]
@@ -11314,13 +11315,14 @@ def big_menu(config, platform, keys=None):
         return instep.reason(sys.modules[__name__], device_name, name, entry)
 
     def who_and_when(name, text, sides):
-        """15.9.0: 'CHOOSE: Name  (PC 20 Dec 18:02, Deck 21 Dec 09:14)': a long name gives way, the dates do not."""
+        """15.9.1: 'CHOOSE: Name  (PC 20 Dec 18:02, Deck 21 Dec 09:14)': a long name gives way, the dates do not."""
         shown = ", ".join(f"{who} {day_text(when)}" for who, when in sides if when)
-        room = GAMING_COLS - 13 - len(shown) - len(text)
-        return f"CHOOSE: {big_cut(name, max(20, room)) if shown else name}{text}" + (f"  ({shown})" if shown else "")
+        room = lambda: GAMING_COLS - 10 - len(f"CHOOSE: {text}  ({shown})")      # big_choose cuts a line at the window's width - 10
+        text = text if not shown or room() >= min(20, len(name)) else ""         # the names of the programs say it too
+        return f"CHOOSE: {big_cut(name, max(10, room())) if shown else name}{text}" + (f"  ({shown})" if shown else "")
 
     def needs_you_why():
-        """15.9.0 (TODO 292): NEEDS YOU with who saved what and when, and a page that says it in full."""
+        """15.9.1 (TODO 292): NEEDS YOU with who saved what and when, and a page that says it in full."""
         waiting, steps, by_name = waiting_conflicts(device_name), step_waiting(device_name), {g["Name"]: g for g in config["Games"]}
         primary = nas_now() if waiting else None
         items, mark = [], "  (emulator or recomp)"
@@ -11340,10 +11342,10 @@ def big_menu(config, platform, keys=None):
         def explain():
             for name in sorted(waiting):
                 if name in by_name:
-                    print(f"\n{name}\n" + "\n".join(why_lines(conflict_why(by_name[name], settings, platform, device_name, None, primary), 80)))
+                    print(f"\n{name}\n" + "\n".join(why_lines(conflict_why(by_name[name], settings, platform, device_name, None, primary))))
 
             for name, entry in sorted(steps.items()):
-                print(f"\n{name}\n" + "\n".join(why_lines(step_why(name, entry), 80)))
+                print(f"\n{name}\n" + "\n".join(why_lines(step_why(name, entry))))
 
         return items + ([("WHY DO THESE WAIT?  (who saved what, and when)", "pad", explain)] if steps or set(waiting) & set(by_name) else [])
 
@@ -11369,7 +11371,7 @@ def big_menu(config, platform, keys=None):
         import instep
         copies = list(entry.get("copies") or {})
         lines = instep.comparison(sys.modules[__name__], settings, platform, name)
-        lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                    # 15.9.0
+        lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                    # 15.9.1
         picked = big_choose(name.upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
         return ("Left for later." if picked is None or picked >= len(copies)
                 else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
@@ -12545,7 +12547,7 @@ def expand_perfile(config, platform):
     primary, fallback = get_roots(settings, platform)
     backed_up = set()
 
-    for root in (primary, fallback) if any(game.get("PerFileSource" + suffix) for game in config["Games"]) else ():      # 15.9.0
+    for root in (primary, fallback) if any(game.get("PerFileSource" + suffix) for game in config["Games"]) else ():      # 15.9.1
         if root and reachable(root):
             try:
                 backed_up.update(game_folder_names(root))
@@ -12978,7 +12980,7 @@ def game_menu(game, config, platform):
         elif choice == "14":                                # 14.8.1
             def ask_side(g, details):
                 print("\n" + conflict_text(g, details, device_name))
-                print("\n".join(why_lines(conflict_why(g, settings, platform, device_name, details))))                      # 15.9.0
+                print("\n".join(why_lines(conflict_why(g, settings, platform, device_name, details))))                      # 15.9.1
                 answer = ask(f"Both devices changed this save.  N = use the one from {details.get('device')} (yours goes to Versions)   "
                              f"M = keep mine   Enter = decide later: ").strip().lower()
                 return {"n": "nas", "m": "mine"}.get(answer)
@@ -13097,8 +13099,8 @@ def menu_help(platform, primary, waiting, last=None):
     return [f"  {k.upper()}  {MENU_HELP[k]}" for k in shown] + ["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."]
 
 
-NEWER_PROGRAM = {"version": None}                           # 15.9.0: the newer version the start of the program saw on the NAS
-LEAVING = {"asked": False}                                  # 15.9.0: Q asks once
+NEWER_PROGRAM = {"version": None}                           # 15.9.1: the newer version the start of the program saw on the NAS
+LEAVING = {"asked": False}                                  # 15.9.1: Q asks once
 
 
 def some_names(names, most=4):
@@ -13108,7 +13110,7 @@ def some_names(names, most=4):
 
 def menu_needs(config, platform, choices, problems):
     """
-    15.9.0 (TODO 295): the lines under the title of the main menu: "Everything OK", or what needs you, with the names. Only from files of
+    15.9.1 (TODO 295): the lines under the title of the main menu: "Everything OK", or what needs you, with the names. Only from files of
     this device: the NAS is not asked, so it never waits. choices: the saves to choose; problems: what the watcher could not do.
     """
     settings = config.get("Settings", {})
@@ -13147,7 +13149,7 @@ def menu_needs(config, platform, choices, problems):
 
 def may_leave(config, platform):
     """
-    15.9.0 (TODO 301): Q in the main menu: True = close. Asks once when a backup made here is not on the NAS yet and the NAS answers now. The
+    15.9.1 (TODO 301): Q in the main menu: True = close. Asks once when a backup made here is not on the NAS yet and the NAS answers now. The
     NAS is only looked at when this device knows of such a backup, and never in gaming mode (there B is Q).
     """
     if LEAVING["asked"] or BIG_STATE.get("ask"):
@@ -13217,7 +13219,7 @@ def service_menu(config, platform):
         MENU_NEEDS.clear()
         MENU_NEEDS.update(waiting_choice)
 
-        print("\n".join(menu_needs(config, platform, waiting_choice, watcher_problems(device_name))))      # 15.9.0
+        print("\n".join(menu_needs(config, platform, waiting_choice, watcher_problems(device_name))))      # 15.9.1
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
@@ -13251,7 +13253,7 @@ def service_menu(config, platform):
             last = choice
 
         if choice in ("q", ""):
-            if may_leave(config, platform):                 # 15.9.0
+            if may_leave(config, platform):                 # 15.9.1
                 return 0
         elif choice == "?":
             print("\n" + "\n".join(menu_help(platform, primary, waiting_choice, last)))
@@ -14638,7 +14640,7 @@ def run():
         try:
             with timed("Newer version, other devices (NAS)"):
                 newer = newer_on_nas(config, platform)
-                NEWER_PROGRAM["version"] = newer[0] if newer else None   # 15.9.0: the line under the menu's title says it
+                NEWER_PROGRAM["version"] = newer[0] if newer else None   # 15.9.1: the line under the menu's title says it
                 lagging = devices_lagging(config.get("Settings", {}), platform)
 
             for other, version, behind in lagging:          # 15.2.0

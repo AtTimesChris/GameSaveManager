@@ -325,7 +325,7 @@ def comparison(sm, settings, platform, group_name):
 
 
 def reason(sm, device, name, entry):
-    """15.9.0 (TODO 292): why a game waits for a choice, from the notes: when its copies were last the same, which program saved when."""
+    """15.9.1 (TODO 292): why a game waits for a choice, from the notes: when its copies were last the same, which program saved when."""
     times = {copy: sm.record_time(info, "newest") for copy, info in (entry.get("copies") or {}).items()}
     known = [(copy, when) for copy, when in times.items() if when]
     before = (load_state(sm, device).get("groups") or {}).get(name) or {}
