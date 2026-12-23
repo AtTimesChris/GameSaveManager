@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.17
+# Session Handoff — Game Save Manager 15.9.18
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -15,7 +15,7 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.17)
+### Release, step by step (as done for 15.8.1 to 15.9.18)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
@@ -26,13 +26,13 @@ in this file by the number of checks. After the commit remove the worktree and i
 
 ## Current state
 
-- **Versions:** PC 15.9.17 (installed 2026-12-23 08:20; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.17 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.17, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.18 (installed 2026-12-23 08:25; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.18 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.18, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1428 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.17. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1437 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.18. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -40,7 +40,7 @@ in this file by the number of checks. After the commit remove the worktree and i
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task: 15.9.18 (top of `docs/TODO.md`)
+### Next task: 15.9.19 (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
 1. **59** the emulator's version with each backup: most emulators name none in their file, see the TODO · **296** typed search in More tools · **294** colour in Status · AutoNewest sends the kept save in the same run.
@@ -50,7 +50,7 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release.sh <old> <
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.17 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.18 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
 2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
@@ -64,11 +64,27 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release.sh <old> <
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.17: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.18: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 08:25 — 15.9.18: a fetch or restore that a power cut stopped is finished at the next start
+
+**What was done**
+- TODO 337, seen in the random days of this morning: `apply_restore` writes a note (`State/<device>-halfway-<game>.json`) before the first file is put in place; `finish_half_way`, called when the program
+  starts (also for `launch`), ends it. What comes after a fetch is now one function, `after_put`. Checks: `tests/test_half_way.py`; the random days do the same at the start of every command.
+
+**Decisions made**
+- Only when each file is still the old one or already the new one, and no other program holds the turn: a save that was played on is never touched.
+- A restore by hand that was cut off waits in NEEDS YOU afterwards: the question about the other devices was never answered, and no answer is a no.
+
+**Open threads**
+- None.
+
+**Errors**
+- None.
 
 ### 2026-12-23 08:20 — 15.9.17: doctor --fix
 

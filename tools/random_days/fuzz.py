@@ -180,7 +180,10 @@ def world(seed):
         CUT.update(left=cut, dead=False, count=0, where="")
         was_cut = False; result = None
         if drops and not calm[0] and r.random() < .35 and op in ("after game", "backup", "sync", "syncall", "launch", "watcher", "sender"): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
-        try: result = quietly(f)
+        def command():                                      # as savemanager.main: a fetch that a power cut stopped is finished first (15.9.18)
+            if hasattr(d.sm, "finish_half_way") and d.sm.finish_half_way(conf[d.name], d.plat): tally["finished"] += 1
+            return f()
+        try: result = quietly(command)
         except PowerCut: was_cut = True
         except OSError as problem:                          # the command stops with a message; what counts is what it leaves behind
             if not DROP["gone"]: raise

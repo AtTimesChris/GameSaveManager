@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.17"
+__version__ = "15.9.18"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -3196,6 +3196,116 @@ def put_in_place(copy, target):
         copy_atomic(copy, target)
 
 
+def file_stamp(path):
+    """[size, time] of a file, None when it is not there."""
+    try:
+        seen = Path(path).stat()
+        return [seen.st_size, seen.st_mtime]
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def same_stamp(one, other):
+    return one == other or bool(one and other) and one[0] == other[0] and abs(one[1] - other[1]) <= TIME_TOLERANCE_SECONDS
+
+
+def note_half_way(device_name, name, ready, removes, by_hand, shared_meta, newer):
+    """
+    15.9.18 (TODO 337): written when all files of a fetch or restore are on this device and before the first is put in place. A power cut between two of
+    them left a save that is part old, part new. With this note the next start finishes it (finish_half_way).
+    """
+    note = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-halfway-{safe_name(name)}.json"
+    places = [[str(copy), str(target.resolve() if target.is_symlink() else target)] for _, target, copy in ready]
+    write_json_atomic(note, {"game": name, "when": datetime.now().isoformat(timespec="seconds"), "by_hand": by_hand, "shared": shared_meta, "newer": newer,
+                             "files": [[copy, target, file_stamp(target), file_stamp(copy)] for copy, target in places],
+                             "remove": [[str(path), file_stamp(path)] for path in removes]}, ensure_ascii=False)
+    return note
+
+
+def finish_half_way(config, platform):
+    """
+    15.9.18: a fetch or restore that a power cut stopped between two files is finished: all its files are on this device already. Only when nothing
+    else happened since: each file is still the old one or already the new one. If you played meanwhile it is left as it is, and Sync all asks as it did.
+    Returns the names of the games that are whole again. Never raises, reads one folder of this device when there is nothing to do.
+    """
+    settings, done = config.get("Settings", {}), []
+    device_name = get_device_name(settings, platform)
+
+    try:
+        notes = sorted((SCRIPT_DIR / "State").glob(f"{safe_name(device_name)}-halfway-*.json"))
+    except OSError:
+        return done
+
+    for note in notes:
+        with save_turn("backup", say=False) as free:        # held by the program that is putting these files in place right now
+            if not free:
+                continue
+
+            try:
+                info = json.loads(note.read_text(encoding="utf-8"))
+                name, files, removes = info["game"], info["files"], info["remove"]
+                folders = {Path(copy).parent for copy, _, _, _ in files}
+                game = next((g for g in config.get("Games", []) if g["Name"] == name), None)
+                here = [(Path(copy), Path(target), old, new, file_stamp(target)) for copy, target, old, new in files]
+                whole = game is not None and all(
+                    same_stamp(now, new) and now is not None or same_stamp(now, old) and same_stamp(file_stamp(copy), new) for copy, _, old, new, now in here) and all(
+                    file_stamp(path) is None or same_stamp(file_stamp(path), old) for path, old in removes)
+
+                if whole:
+                    for copy, target, _, new, now in here:
+                        if copy.exists():
+                            put_in_place(copy, target)
+
+                    for path, _ in removes:
+                        Path(path).unlink(missing_ok=True)
+
+                    save_set = get_save_set(game, settings, platform)
+
+                    for folder in save_set.folders() if save_set else []:
+                        remove_empty_folders(folder)
+
+                note.unlink()
+
+                for folder in folders:                      # only a folder of our own name goes
+                    if re.fullmatch(re.escape(FETCH_FOLDER) + "[0-9a-f]{6}" + re.escape(COPY_TEMP), folder.name):
+                        shutil.rmtree(folder, ignore_errors=True)
+
+                if not whole:
+                    plog.warning("HALFWAY  %s: a fetch or restore was cut off at %s, and its files changed since: left as they are", name, info.get("when"))
+                    continue
+
+                after_put(game, settings, platform, device_name, save_set, info.get("shared"), info.get("newer"), info.get("by_hand"))
+
+                if info.get("by_hand"):                     # the question after a restore was never asked: no answer = no
+                    note_conflict(device_name, name, RESTORED_HERE)
+
+                plog.info("HALFWAY  %s: the fetch or restore that was cut off at %s is finished", name, info.get("when"))
+                done.append(name)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                plog.warning("HALFWAY  %s could not be finished now: %s", note.name, error)
+
+    return done
+
+
+def after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root=None):
+    """The end of a fetch or restore: the other emulators, the linked programs and the local backup follow the save that is here now."""
+    if game.get("SwitchCopies"):
+        try:
+            keep_copies_in_step(game, settings, platform, device_name, active_root, restored=True)
+        except Exception:
+            log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
+
+    placed = folder_digest(save_set.files([], [])) if step_groups_of(settings, platform, game) else None
+    own = [Path(base) for _, base in save_set.locations] + [Path(str(c["path"])) for c in game.get("SwitchCopies") or []] if by_hand else []
+    stepped = step_now(settings, platform, "after a fetch or restore", restored=own)          # 15.0.0
+
+    # 15.9.14: a linked program had newer work and that is the save here now: to be sent, not "a part of the shared copy" (it never went up)
+    if placed and any(what == "copy" for _, what, _, _ in stepped) and folder_digest(save_set.files([], [])) != placed:
+        newer = True
+
+    renew_local_backup(game, settings, platform, device_name, shared_meta, newer)      # 15.8.1
+
+
 @in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
                   restore_files, dest_files, changes, remove_extra, by_hand=False):
@@ -3282,7 +3392,14 @@ def apply_restore(game, settings, platform, device_name, save_set,
         log.warning("%s: not every file could be read (%s). Nothing of your save here was changed.", game["Name"], error)
         return None
 
+    halfway = None
+
     try:
+        try:
+            halfway = note_half_way(device_name, game["Name"], ready, [dest_files[c["file"]] for c in removes] if remove_extra else [], by_hand, shared_meta, newer)      # 15.9.18
+        except OSError as error:
+            log.warning("%s: no note could be written for a power cut (%s).", game["Name"], error)
+
         for name, target, copy in ready:
             home = next((base for _, base in save_set.locations if base == target or base in target.parents), None)
 
@@ -3292,6 +3409,11 @@ def apply_restore(game, settings, platform, device_name, save_set,
             put_in_place(copy, target.resolve() if target.is_symlink() else target)
             copied += 1
             flog.info("COPIED %s -> %s", restore_files[name], target)
+    except Exception:                                       # not a power cut: said to you, and the save from before is in Versions
+        if halfway:
+            halfway.unlink(missing_ok=True)
+
+        raise
     finally:
         for folder in on_the_way:
             shutil.rmtree(folder, ignore_errors=True)
@@ -3316,21 +3438,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
         for folder in save_set.folders():
             remove_empty_folders(folder)
 
-    if game.get("SwitchCopies"):
-        try:
-            keep_copies_in_step(game, settings, platform, device_name, active_root, restored=True)
-        except Exception:
-            log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
+    if halfway:
+        halfway.unlink(missing_ok=True)
 
-    placed = folder_digest(save_set.files([], [])) if step_groups_of(settings, platform, game) else None
-    own = [Path(base) for _, base in save_set.locations] + [Path(str(c["path"])) for c in game.get("SwitchCopies") or []] if by_hand else []
-    stepped = step_now(settings, platform, "after a fetch or restore", restored=own)          # 15.0.0
-
-    # 15.9.14: a linked program had newer work and that is the save here now: to be sent, not "a part of the shared copy" (it never went up)
-    if placed and any(what == "copy" for _, what, _, _ in stepped) and folder_digest(save_set.files([], [])) != placed:
-        newer = True
-
-    renew_local_backup(game, settings, platform, device_name, shared_meta, newer)      # 15.8.1
+    after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root)
     return copied
 
 
@@ -15311,6 +15422,9 @@ def run():
 
     if steam_note:
         plog.info("STEAMID  %s", steam_note)
+
+    if args.command not in ("version", "upgrade") and config["Games"] and finish_half_way(config, platform):      # 15.9.18: also before a game starts
+        config = expand_games(load_config(), platform)
 
     started = time.time()
     REACH_TIMEOUT["seconds"] = float(config.get("Settings", {}).get("NasReachableSeconds", 5))
