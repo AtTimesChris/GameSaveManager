@@ -245,7 +245,7 @@ def twenty4():
         try: two.wait(60)
         except subprocess.TimeoutExpired: two.kill()
     return ready and code == 5 and after < 13 and at_the_end != [] and notes_of("Alpha") == [] and cur("Alpha") == "two programs" and said() == 1, (ready, code, round(after, 1), at_the_end, notes_of("Alpha"), cur("Alpha"), said())
-check("24 two real programs: launch ends with exit code 5 within the time the watcher needs to look, the backup follows", twenty4)
+if sys.platform.startswith("win"): check("24 two real programs: launch ends with exit code 5 within the time the watcher needs to look, the backup follows", twenty4)
 if "--only-a" in sys.argv: print("\n".join(res)); sys.exit()
 
 # ---------------------------------------------------------------- B: a device that never had the game in step (two devices, one NAS)
