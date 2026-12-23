@@ -13,6 +13,7 @@ python savemanager.py                 # interactive menu (GameSaveManager.bat / 
 python savemanager.py version
 python savemanager.py <command> -h
 python -B -I tests/run_all.py [folder]                          # whole suite on a temporary copy (a folder must hold every program file)
+# GSM_TEST_JOBS=8 in the environment: more test files at a time (default 4), about a minute on this PC
 python -B -I tools/release.py --overlay Testing/<version>        # suite + package, stops at a failure (--install: also installs and tests again)
 python -B -I tools/build_package.py --overlay Testing/<version>  # only build the upgrade zip
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
@@ -120,10 +121,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   yours, built in, the emulators' lists (PCSX2, DuckStation, Dolphin), ROM file names (Switch). Tests set `GSM_GAME_LISTS=""`.
 - Furthest save (`saveread.py`, 15.5.0): readers get {relative name: Path} and return facts; `judge` calls a copy furthest only when nothing in it is
   lower than elsewhere (never a date or size); general rules are `guess` ("probably"); `odd` names copies of another game. Comparing only reads;
-  `use_copy` goes through `restore_version` / `instep.choose`.
+  `use_copy` goes through `restore_version` / `instep.choose`. Every restore by hand ends in `choose_after_restore` (no answer = no; 15.9.3 / 15.9.4).
   When both devices changed a save, `conflict_policy` decides: `Furthest` is the default (15.9.2, the user's wish), then `Ask` / `AutoNewest` / `AlwaysLocal`. `saveread.settles`
   names a side only with a reader in `SETTLES` (every slot exact, nothing further on the other side, not damaged, not a new game); anything else is asked. A new reader goes
-  into `SETTLES` only when it reports every slot, never only the best or the sum. A save put back on purpose is decided by neither (`never_by_date`). Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
+  into `SETTLES` only when it reports every slot, never only the best or the sum (six were refused in 15.9.4: `docs/SAVE_FORMATS.md`). `every_slot` is for the comparison screen only. A save put back on purpose is decided by neither (`never_by_date`). Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
 - Memory cards (`memcards.py`, 15.6.0): one fact per game on a card, always `guess`; "unread" keeps fingerprints, so a game that differs and cannot be
   read stops `judge`. Only text the game writes itself; a GameCube text is a date, never a play time. Echoes: place `OP_...` = the opening (20 hearts = the start).
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.
