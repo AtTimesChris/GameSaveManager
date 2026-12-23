@@ -1,13 +1,13 @@
-# To do — Game Save Manager 15.9.16
+# To do — Game Save Manager 15.9.17
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.16)
+## Open, best first (2026-12-23, after 15.9.17)
 1. With AutoNewest a kept save is sent only at the next backup
 2. **59** note the emulator's version with each backup
-3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
+3. **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
 
@@ -275,7 +275,9 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
        show up on the other (merge, never overwrite).
 58. [~] 🤖 ✍️ (repeat of 310) **"Save folder moved?" helper** (M). When a source goes missing (game update, emulator reinstall), look for the
        same files nearby and offer the new path.
-59. [ ] **Record the game / emulator version with each backup** (M). Warn before restoring a save made by a newer
+59. [ ] **Record the game / emulator version with each backup** (M; looked at on 2026-12-23: of the five emulator programs beside the save folders on the PC only ShadPS4 names a
+       version in its file; Citron, RPCS3 and RetroArch have none, and an AppImage on the Deck neither. A date or fingerprint of the program would say "another one", not "newer": the
+       warning would be a guess. Left open). Warn before restoring a save made by a newer
        emulator or game version into an older one.
 60. [~] 🤖 ✅ (15.9.11, `switchunify.other_profiles`) **Switch profile change warning** (S). Notice when a yuzu-family emulator's user profile folder changes after a
        reinstall, so saves don't look "missing".
@@ -876,7 +878,7 @@ holds only two `version.json` files and the user may delete it by hand.
 285. [~] 🤖 ✅ (15.7.0) **`pcwatch --status` shows the last five things it did** (S).
 286. [~] 🤖 ✅ (15.9.1) **Watcher: games with no Process name** (M): offer to add one, from the running programs seen when the save changed.
 287. [ ] **Backup after a recomp's own launcher** (S): the recomps that have no entry of their own are listed in health as "only kept in step".
-288. [ ] **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
+288. [~] 🤖 ✅ (15.9.17, `healthcheck.fix`, `tests/test_doctor_fix.py`) **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
 289. [ ] **Status --json for the Deck's Decky plugin** (S): the same facts in one file on the NAS after every Sync all.
 290. [x] (15.5.0, as the comparison screen) **Restore preview in the game menu** (S): what would change (files added, replaced, removed) before a restore.
 291. [ ] **Export / import one game's settings** (S): its Games.json entry as a small file, for the other device.

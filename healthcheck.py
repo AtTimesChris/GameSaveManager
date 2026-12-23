@@ -547,6 +547,21 @@ def check_switch(sm, config, platform):
             "T More tools > Auto-assign categories")
 
 
+def other_copies(sm, platform):
+    """(how many shortcuts have the manager's launch line, [(name, the program it starts)] of those that start another copy of it)."""
+    steamsetup, total, wrong = part_of(sm, "steamsetup"), 0, []
+    here = os.path.normcase(os.path.normpath(str(Path(sm.__file__).resolve())))
+
+    for path in steamsetup.shortcut_files(sm, platform):
+        for name, script in steamsetup.managed_scripts(path):
+            total += 1
+
+            if os.path.normcase(os.path.normpath(script)) != here:
+                wrong.append((name, script))
+
+    return total, wrong
+
+
 def check_steam(sm, config, platform):
     title("Steam shortcuts")
 
@@ -571,16 +586,8 @@ def check_steam(sm, config, platform):
     elif account and mine:
         say("ok", "Steam is logged in with the account your save paths use")
 
-    here = os.path.normcase(os.path.normpath(str(Path(sm.__file__).resolve())))
-    total = 0
-    wrong = []
-
-    for path in paths:
-        for name, script in steamsetup.managed_scripts(path):
-            total += 1
-
-            if os.path.normcase(os.path.normpath(script)) != here:
-                wrong.append(f"{name} -> {script}")
+    total, wrong = other_copies(sm, platform)
+    wrong = [f"{name} -> {script}" for name, script in wrong]
 
     if not total:
         say("info", "No shortcut has the manager's launch line yet (menu O sets it up)")
@@ -1070,6 +1077,97 @@ def check_extras(sm, config, platform):
         say("ok", f"RomM answers ({len(data.get('links') or {})} linked games)")
     except Exception as error:
         say("warn", "RomM does not answer", f"Is it running, and is the address in RomM.json still right? ({type(error).__name__})")
+
+
+def fix(sm, config, platform):
+    """
+    15.9.17 (TODO 288) 'doctor --fix': what the program can put right itself, one question for each kind; Enter = no. Every answer goes to the
+    command that did it before, with the questions of its own, so nothing here decides about a save. In this order: a save is backed up
+    before it is compared, chosen before it is sent, and the copies on the NAS are looked at last. Returns 0 when nothing is left to do.
+    """
+    settings = config.get("Settings", {})
+    device, (primary, _) = sm.get_device_name(settings, platform), sm.get_roots(settings, platform)
+    nas = bool(primary) and not sm.holiday_mode(settings, platform) and sm.reachable(primary)
+    names = {g["Name"]: g for g in config.get("Games", [])}
+
+    def sessions():
+        found = sm.unfinished_sessions(device, config["Games"])
+
+        def work():
+            for game, lock in found:
+                result, there = sm.back_up_unfinished(game, lock, config, platform)
+                print(f"  {game['Name']}: {result}, NAS {there}")
+
+        return [game["Name"] for game, _ in found], work
+
+    def linked():
+        return sorted(sm.step_waiting(device)), lambda: part_of(sm, "instep").ask_waiting(sm, settings, platform)
+
+    def choices():
+        found = sorted(set(sm.waiting_conflicts(device)) & set(names)) if nas else []
+        return found, lambda: sm.choose_conflicts(config, platform, found)
+
+    def waiting():
+        sender = part_of(sm, "sendwaiting")
+        found = sender.waiting(sm, settings, platform, device, primary) if nas else {}
+        return sorted(found), lambda: sender.send(sm, config, platform, found)
+
+    def copies():
+        found = [i["game"] for i in sm.find_repairs(config, platform) or [] if i["kind"] in ("refill", "marker")] if nas else []
+        return found, lambda: sm.cmd_repair(types.SimpleNamespace(fix=True, deep=False), config, platform)
+
+    def moved():
+        module, data = part_of(sm, "moved"), sm.read_games_json()[0]
+        search = module.Search(sm, data, data.get("Settings", {}), platform)
+        search.start()
+        return [j["places"][0]["path"] for j in search.jobs if j["found"]], lambda: module.fix(sm, config, search)
+
+    def shortcuts():
+        return [name for name, _ in other_copies(sm, platform)[1]], lambda: part_of(sm, "steamsetup").run(sm, config, platform, relink=True)
+
+    steps = ((sessions, "were not backed up after the last time you played", "Back them up now?"),
+             (linked, "have a different save in two linked programs", "Choose one by one?"),
+             (choices, "changed on two devices", "Choose one by one?"),
+             (waiting, "are backed up on this device only", "Send them to the NAS now?"),
+             (copies, "have a copy on the NAS with files missing, while this device has that very save", "Copy the missing files in again?"),
+             (moved, "save folder(s) are gone and may be somewhere else now", "Look at them one by one?"),
+             (shortcuts, "Steam shortcut(s) start another copy of the program", "Point them at this one? (Steam is closed for it, you are asked first)"))
+    offered = left = 0
+    print("\nWhat can be put right here (Enter = leave it as it is):")
+
+    if not nas:
+        print("  The NAS is not used or not reachable now: what needs it is left out.")
+
+    for look, what, question in steps:
+        before = offered
+
+        try:
+            found, work = look()
+
+            if not found:
+                continue
+
+            offered += 1
+            print(f"\n  {len(found)} {what if look in (moved, shortcuts) else 'game(s) ' + what}: {some(found)}")
+
+            if sm.ask(f"  {question} [y/N]: ").strip().lower() != "y":
+                left += 1
+                continue
+
+            sm.plog.info("DOCTOR   %s: %s", look.__name__, ", ".join(map(str, found[:8])))
+            work()
+            left += bool(look()[0])                         # looked at again: what is still there is not called done
+        except Exception as error:
+            offered, left = before + 1, left + 1
+            sm.plog.exception("DOCTOR   %s stopped", look.__name__)
+            print(f"  This could not be looked at or put right: {error}")
+
+    if not offered:
+        print("  Nothing. What the health check names besides this needs you: it says what to do.")
+    else:
+        print(f"\n{offered - left} of {offered} put right" + (f", {left} left as it is." if left else "."))
+
+    return 1 if left else 0
 
 
 def health(sm, config, platform):

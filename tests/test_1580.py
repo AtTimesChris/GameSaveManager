@@ -85,5 +85,5 @@ r, out = act(remove=True); report("10g remove: switched off, both files gone", r
 codes["enable"] = 1; r, out = act(install=True); report("10h systemd refuses: said, with the way back", r == 1 and "no bus" in out and "--remove" in out, out)
 r, out = act("Windows", install=True); report("10i on the PC: it is the watcher's job", r == 1 and "pcwatch" in out, out)
 labels = lambda p: [x[0] for x in sm.tools_items(config, p)]
-report("11 More tools: after the older lines on the Deck, not on the PC", any(x.startswith("Send waiting") for x in labels(P)[-4:]) and not any(x.startswith("Send waiting") for x in labels("Windows")))
+report("11 More tools: after the older lines on the Deck, not on the PC", (lambda at: at("Furthest save of one") < at("Send waiting") < at("Find moved"))(lambda word: next((n for n, x in enumerate(labels(P)) if x.startswith(word)), -1)) and not any(x.startswith("Send waiting") for x in labels("Windows")))
 print("\n".join(res))

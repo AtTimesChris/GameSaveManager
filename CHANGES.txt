@@ -1,5 +1,11 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.17
+  NEW     doctor --fix  (or More tools, last line: "Put right what can be put right here"): after the health check the program offers what it can put
+          right itself, one question for each kind: a game that was not backed up after playing, two different saves, backups that are only on
+          this device, a copy on the NAS with files missing, save folders that moved, Steam shortcuts that start another copy of the program.
+          Enter always means no. Each yes starts the command that did it before.
+
 15.9.16
   FASTER  Backup all: the program asked the NAS about each game one after the other, also when nothing had changed. Now it asks about several
           games at a time before it begins; the results and their order are the same.

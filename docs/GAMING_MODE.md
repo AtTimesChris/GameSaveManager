@@ -56,6 +56,7 @@ menu runs with the controller: its choices are lines, and only what needs text o
 | RomM: pair, links whose save is gone | **missing** | direct (ROMM) |
 | Keep emulators and recomps in step | only a waiting choice | direct (CHECKS) |
 | Mend the NAS copies, categories from Steam, Switch one save, launch option, editor schema, group the folders, pictures, Quiver, PC watcher | **missing** | direct (MORE TOOLS) |
+| Put right what can be put right here (15.9.17) | - | direct (MORE TOOLS) |
 | Game names by ID | new | direct (SET UP) |
 
 ## Still better on the desktop

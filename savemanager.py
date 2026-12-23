@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.16"
+__version__ = "15.9.17"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -10158,7 +10158,7 @@ def run_module(module_name, config, platform, args):
 TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
-                  ("Checks and space", ("Check the NAS", "Mend the NAS", "Space used", "Support bundle")),
+                  ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
                   ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
 
 
@@ -10252,6 +10252,8 @@ def tools_items(config, platform):
                   lambda: run_module("moved", config, platform, argparse.Namespace(fix=True))))
     items.append(("Games the watcher cannot see: give them their program name (asks one by one)",                            # 15.9.1
                   lambda: run_module("pcwatch", config, platform, argparse.Namespace(names=True))))
+    items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
+                  lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
     return items
 
 
@@ -15239,11 +15241,15 @@ def run():
                     return module.verify_some(sys.modules[__name__], cfg, plat)
 
                 function = {"health": "health", "doctor": "health", "dashboard": "dashboard", "verify": "verify", "steamsetup": "run"}[command]
-                return getattr(module, function)(sys.modules[__name__], cfg, plat) or 0
+                code = getattr(module, function)(sys.modules[__name__], cfg, plat) or 0
+                return module.fix(sys.modules[__name__], cfg, plat) if getattr(args, "fix", False) else code      # 15.9.17
 
             return run_tool
 
         sub.add_parser(name, help=helptext).set_defaults(func=make(name))
+
+    for name in ("doctor", "health"):
+        sub.choices[name].add_argument("--fix", action="store_true", help="after the checks: put right what the program can, one question for each kind")
 
     sub.choices["verify"].add_argument("--some", action="store_true", help="only a few, the ones not looked at for the longest time (the PC watcher does this once a day)")
 

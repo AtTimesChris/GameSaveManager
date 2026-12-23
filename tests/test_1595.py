@@ -365,8 +365,8 @@ check("83 the watcher remembers the one unknown program in the game's folder tha
 check("84 what it remembered is proposed", lambda: (lambda f: (f["Learned"] == ["x"] and f["Too Deep"] == ["deep"], (f["Learned"], f["Too Deep"])))(ideas()))
 def second(): minute(lib / "Learned/y.exe"); minute(lib / "Learned/y.exe", saved="Learned/save/s"); r = ideas()["Learned"]; return r == [] and len(pcwatch.remembered_programs(sm, "PC")["Learned"]) == 2, r
 check("85 later another program fits as well: then nothing is proposed", second)
-def lines(): text = hush(pcwatch.show_status, sm, sm.load_config(), P, "PC")[1]; labels = [l for l, _ in sm.tools_items(sm.load_config(), P)]; deck = [l for l, _ in D["Deck"][0].tools_items(D["Deck"][2], "SteamDeck")]; return "pcwatch --names" in text and "Known" not in text and labels[-1] == deck[-1] and labels[-1].startswith("Games the watcher cannot see"), (text, labels[-1])
-check("86 pcwatch --status says how many and what to do; the line in More tools is the last one on both devices", lines)
+def lines(): text = hush(pcwatch.show_status, sm, sm.load_config(), P, "PC")[1]; labels = [l for l, _ in sm.tools_items(sm.load_config(), P)]; deck = [l for l, _ in D["Deck"][0].tools_items(D["Deck"][2], "SteamDeck")]; return "pcwatch --names" in text and "Known" not in text and all(any(a.startswith("Find moved") and b.startswith("Games the watcher cannot see") for a, b in zip(l, l[1:])) for l in (labels, deck)), (text, labels[-1])
+check("86 pcwatch --status says how many and what to do; its line in More tools keeps its place on both devices", lines)
 def deck_paths():
     proc = w / "proc"
     for n, words in ((1, ["/usr/bin/python3", "/x/proton", "run", "Z:\\home\\deck\\Games\\Foo\\foo.exe"]), (2, ["/opt/bar/bar.x86_64", "-w"]), (3, ["/usr/bin/python3", "/gsm/savemanager.py", "launch", "Foo", "--", "/a/b.exe"])):

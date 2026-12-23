@@ -408,6 +408,11 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13za.1** Menu, Restore, the entry of all DuckStation (or PCSX2) cards, choose the newest backup, then type anything but YES → *It shows what would change and no longer says "That copy is not whole". "Cancelled." and nothing is changed.* %%t 13za.1%%
 
+### 13zb. 15.9.17: doctor --fix
+
+- [ ] **13zb.1** `python savemanager.py doctor --fix`, Enter at each question → *After the health check: one question for each thing it can put right, with the names; after Enter everywhere nothing is changed.* %%t 13zb.1%%
+- [ ] **13zb.2** The same, `y` at one of them → *The screen of that command, as you know it; at the end it says how many were put right.* %%t 13zb.2%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.
