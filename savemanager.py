@@ -56,7 +56,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.29"
+__version__ = "15.9.30"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4027,7 +4027,11 @@ def cmd_backup(args, config, platform):
 
             return 1
     else:
-        selected = list(games)
+        gone = put_away(config.get("Settings", {}), platform)      # 15.9.30
+        selected = [g for g in games if g["Name"] not in gone]
+
+        if len(selected) < len(games):
+            print(f"{len(games) - len(selected)} game(s) that you put away are left out (main menu H shows them).")
 
     skip_names = {s.lower() for s in args.skip}
     final = []
@@ -6247,7 +6251,7 @@ def group_games(config, platform, group):
     wanted = group.strip().lower()
     result = []
 
-    for game in available_games(config["Games"], settings, platform):
+    for game in available_games(config["Games"], settings, platform, away=True):      # 15.9.30: it may have been played
         names = [c.lower() for c in game_categories(game, state)] + [str(game.get("Platform", "")).lower()]
 
         if wanted in names:
@@ -9061,7 +9065,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -12450,6 +12454,9 @@ def big_menu(config, platform, keys=None):
                 ("SHOW IN THE LISTS AGAIN" if game_flag(state, game, "Hidden") else "HIDE FROM THE LISTS", "open",
                  lambda: set_flag(device_name, game, "Hidden", not game_flag(state, game, "Hidden"))),
                 ("STATUS: PLAYING / FINISHED / DROPPED", "open", lambda: status_screen(game)),
+                (("TAKE BACK INTO THE LISTS AND SYNC ALL" if game["Name"] in put_away(settings, platform) else
+                  "PUT AWAY ON EVERY DEVICE  (nothing is deleted)"), "do",      # 15.9.30
+                 lambda: print(put_game_away(game, config, back=game["Name"] in put_away(settings, platform)))),
                 ("EDIT: SAVE FOLDER, FILES, VERSIONS, PROGRAMS", "pad", lambda: run_module("editgame", config, platform, NS(entry=game))),      # 15.9.6
             ]
 
@@ -12480,8 +12487,9 @@ def big_menu(config, platform, keys=None):
 
     def sorted_games():
         state = load_menu_state(device_name)
-        here = available_games(config["Games"], settings, platform)
-        visible = [g for g in here if not game_flag(state, g, "Hidden")]
+        here = available_games(config["Games"], settings, platform, away=True)
+        gone = put_away(settings, platform)
+        visible = [g for g in here if not game_flag(state, g, "Hidden") and g["Name"] not in gone]
         return state, visible, [g for g in here if g not in visible]
 
     def categories():
@@ -14077,14 +14085,57 @@ def cmd_switch(args, config, platform):
     return 0
 
 
-def available_games(games, settings, platform):
-    """Only games that have a save path on THIS device."""
-    return [g for g in games if resolve_source(g, settings, platform)]
+def put_away(settings, platform):
+    """
+    15.9.30 (TODO 16): the names of the games that you put away (Settings.PutAway, shared by all devices): gone from the lists, Backup all and Sync all. Their entry,
+    save and backups stay, and a game that you play is backed up as always. One that waits for your choice here counts as not put away until you chose.
+    """
+    away = settings.get("PutAway")
+
+    if not isinstance(away, dict) or not away:
+        return set()
+
+    device_name = get_device_name(settings, platform)
+    return set(away) - set(waiting_conflicts(device_name)) - set(step_waiting(device_name))
+
+
+def available_games(games, settings, platform, away=False):
+    """Only games that have a save path on THIS device, without the ones that you put away (away=True: those as well)."""
+    gone = set() if away else put_away(settings, platform)
+    return [g for g in games if g["Name"] not in gone and resolve_source(g, settings, platform)]
+
+
+def put_game_away(game, config, back=False):
+    """Puts a game away on every device, or takes it back. Changes one line in the settings, nothing else. Returns what happened, in words."""
+    name = game["Name"]
+
+    def change(data):
+        away = data.setdefault("Settings", {}).setdefault("PutAway", {})
+
+        if back:
+            away.pop(name, None)
+        else:
+            away[name] = datetime.now().strftime("%Y-%m-%d")
+
+        if not away:
+            del data["Settings"]["PutAway"]
+
+    if edit_games_json(change) is None:
+        return "Nothing was changed."
+
+    config.setdefault("Settings", {})
+    away = dict(config["Settings"].get("PutAway") or {})
+    away.pop(name, None) if back else away.update({name: "now"})
+    config["Settings"]["PutAway"] = away
+    plog.info("AWAY     %s: %s", name, "taken back" if back else "put away")
+    return (f"{name} is back in the lists, Backup all and Sync all." if back else
+            f"{name} is put away on every device: not in the lists, Backup all and Sync all any more. Its save and all backups stay. H, Hidden, shows it.")
 
 
 MENU_NEEDS = set()                                          # 15.2.0 (TODO 202): names that need a choice, set by the main menu
 
 
+MENU_AWAY = set()                                           # 15.9.30: the games that you put away
 MENU_WAITS = set()                                          # 15.9.29 (TODO 128): backups made here that are not on the NAS yet
 MENU_UNSAVED = set()                                        # ... and saves of the page on the screen that are newer than their backup
 MARK_SECONDS = 0.6                                          # a page of a list never waits longer than this for its marks
@@ -14173,6 +14224,9 @@ def marks(state, game):
 
     if game_flag(state, game, "Hidden"):
         text += " [H]"
+
+    if game["Name"] in MENU_AWAY:
+        text += " [PUT AWAY]"
 
     return text
 
@@ -14271,6 +14325,7 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     13: "Status: playing, finished or dropped; only a note for yourself.",
     14: "Get the other device's save now: fetches it when it is newer. Asks when both devices changed the save.",
     15: "Edit: the save folder, which files count, how many versions are kept, the program names. Shows old and new before it writes.",
+    16: "Put away: for a game you are done with. Gone from the lists, Backup all and Sync all on every device; its save and backups stay. 16 again takes it back.",
     0: "Back to the menu before."}
 
 
@@ -14301,6 +14356,9 @@ def game_menu(game, config, platform):
                             or state["played"].get(game["Name"])) + ")")
         print("14  Get the other device's save now")
         print("15  Edit this game (save folder, files, versions, program names)")
+        gone = game["Name"] in put_away(settings, platform)
+        print("16  " + ("Take it back into the lists, Backup all and Sync all (every device)" if gone else
+                       "Put it away on every device (out of the lists, Backup all, Sync all; nothing is deleted)"))
         print(" ?  What each line does")
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
@@ -14362,6 +14420,11 @@ def game_menu(game, config, platform):
                 return {"n": "nas", "m": "mine"}.get(answer)
 
             print("\n" + pull_now(game, config, platform, ask_side))
+            ask("\nPress Enter to continue...")
+        elif choice == "16":
+            print("\n" + put_game_away(game, config, back=game["Name"] in put_away(settings, platform)))
+            MENU_AWAY.clear()
+            MENU_AWAY.update(put_away(settings, platform))
             ask("\nPress Enter to continue...")
         elif choice == "15":                                # 15.9.6
             run_module("editgame", config, platform, argparse.Namespace(entry=game))
@@ -14461,7 +14524,7 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "x": "Choose: games whose save changed in two places (two devices, or two linked programs). You pick the one to keep.",
     "s": "Search: type part of a game's name.", "a": "All games on this device, by name; type part of a name to jump.",
     "c": "Categories: games by genre or platform.", "r": "Recent backups: what was backed up last, and by which device.",
-    "p": "Pinned games (pin one in its game menu).", "f": "Favourites.", "h": "Hidden games (hidden from the lists, still backed up).",
+    "p": "Pinned games (pin one in its game menu).", "f": "Favourites.", "h": "Hidden games (left out of the lists), and the ones you put away.",
     "n": "Add a game: from the catalogue, by looking for its save folder, or typed in.", "m": "My IDs: your Steam and other IDs that save paths need.",
     "g": "Settings: the numbered list of settings, with what each one does now.", "o": "Steam setup: lets Steam start games through this program (save check before, backup after).",
     "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
@@ -14576,9 +14639,11 @@ def service_menu(config, platform):
 
     while True:
         state = load_menu_state(device_name)
-        here = available_games(games, settings, platform)
-        visible = [g for g in here if not game_flag(state, g, "Hidden")]
-        hidden = [g for g in here if game_flag(state, g, "Hidden")]
+        here = available_games(games, settings, platform, away=True)
+        MENU_AWAY.clear()
+        MENU_AWAY.update(put_away(settings, platform))
+        hidden = [g for g in here if game_flag(state, g, "Hidden") or g["Name"] in MENU_AWAY]
+        visible = [g for g in here if g not in hidden]
         pinned = [g for g in visible if game_flag(state, g, "Pinned")]
         favourites = [g for g in visible if game_flag(state, g, "Favourite") and g not in pinned]
         played = sorted(state["played"], key=lambda n: state["played"][n], reverse=True)

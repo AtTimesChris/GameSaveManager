@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.30
+  NEW     Put a game away (game menu 16, also in gaming mode): for a game you are done with. It is gone from the lists, Backup all and Sync all on every
+          device that has this version. Its entry, your save and all backups stay, and when you play it after all it is backed up as always. H, Hidden, in the
+          main menu shows it, and 16 takes it back. "Hide" (7) is still there: only out of the lists, only on this device.
+
 15.9.29
   NEW     A list of games says behind the name what is not right: [NOT BACKED UP] = played since the last backup on this device, [NOT ON THE NAS] = the backup
           still has to go up, [NEEDS YOU] = two different saves (this one was there already). Also in gaming mode. The NAS is not asked for it.

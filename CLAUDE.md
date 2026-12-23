@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.29
+# CLAUDE.md — Game Save Manager 15.9.30
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -100,6 +100,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   take `save_turn("settings")`: two programs of this folder never do it at once; never hold a turn while a game runs. Temporary copies end
   in `.gsm-part`; never delete a `.part` / `.tmp` that `is_our_temp` does not call ours.
 - Gaming mode (`big_menu`): every screen fits 88 x 30 (test_14816 draws them); tests pick lines by name, never by position.
+- Games put away (`Settings.PutAway`, 15.9.30): `available_games` leaves them out; whatever follows a played game (launch, watcher, a group, `backup <name>`) must still take them (`away=True`).
 - More tools are numbered in the order they are appended (differs per device): never group or test by fixed numbers.
 - Steam: only the profile logged in last (`steamsetup.current_profile_files`); never every `userdata` folder.
 - Switch games called by a title ID keep that name (it is their NAS folder and sync base); `also_known` shows a name in brackets

@@ -1268,13 +1268,13 @@ def dashboard(sm, config, platform):
                 if name not in metas or stamp > metas[name][0]:
                     metas[name] = (stamp, meta.get("last_device", "?"), where)
 
-    here = []
+    here, away = [], sm.put_away(settings, platform)        # 15.9.30
 
     with progress(sm, "Finding the games that are on this device", total=len(config["Games"])) as bar:
         for game in config["Games"]:
             bar.step(game.get("Name", ""))
 
-            if sm.resolve_source(game, settings, platform) and not game.get("Hidden"):
+            if sm.resolve_source(game, settings, platform) and not game.get("Hidden") and game["Name"] not in away:
                 here.append(game)
 
     title("Not backed up for more than %d days (games that exist on this device)" % days)

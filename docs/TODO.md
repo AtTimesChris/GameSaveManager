@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.29
+# To do — Game Save Manager 15.9.30
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.29)
+## Open, best first (2026-12-23, after 15.9.30)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -217,7 +217,7 @@ outside service or system change (AGENTS.md §2.2).
 13. [ ] **Offer to add games that Steam setup finds but Games.json lacks** (S–M), running findsaves for each.
 14. [~] 🤖 ✅ (15.9.6, `editgame.py`) **Edit a game from the menu** (M): paths, Include/Exclude, ConflictPolicy, VersionCount, process names.
 15. [ ] **Rename a game safely** (M): renames the NAS and local backup folders, State and menu-state keys together.
-16. [ ] **Archive / remove a game** (S): hide it everywhere, keep its backups.
+16. [~] 🤖 ✅ (15.9.30, `Settings.PutAway`, `put_away`, `tests/test_put_away.py`; nothing is ever removed) **Archive / remove a game** (S): hide it everywhere, keep its backups.
 17. [x] (14.6.7) **Stop the same game being launched twice** (S): a per-game lock in `launch` (old roadmap item, not built).
 18. [x] (14.6.7) **Warn when a save suddenly shrinks** (S): e.g. under half its last backed-up size, ask before backing up.
 

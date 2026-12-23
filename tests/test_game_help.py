@@ -23,7 +23,7 @@ def screens(run, *typed):
 started = []; sm.monitor_game = sm.cmd_backup = sm.cmd_restore = lambda *a: started.append(1)
 seen, _ = screens(lambda: sm.game_menu(conf["Games"][0], conf, "Windows"), "?", "", "0")
 numbers = lambda text, end: [int(m) for m in re.findall(rf"^ {{0,2}}(\d+){end}", text, re.M)]
-report("1 a text for every line of the menu, nothing started", sorted(numbers(seen[0], "  ")) == sorted(numbers(seen[1], ": ")) == list(range(16)) and " ?  What" in seen[0] and not started, (numbers(seen[0], "  "), numbers(seen[1], ": ")))
+report("1 a text for every line of the menu, nothing started", sorted(numbers(seen[0], "  ")) == sorted(numbers(seen[1], ": ")) == list(range(17)) and " ?  What" in seen[0] and not started, (numbers(seen[0], "  "), numbers(seen[1], ": ")))
 report("2 it fits the window", max(map(len, seen[1].splitlines())) <= 88 and len(seen[1].splitlines()) <= 30, len(seen[1].splitlines()))
 pick = lambda title, games, *typed: screens(lambda: sm.pick_game(title, games, state), *typed)
 _, g = pick("All games", games, "n", "n", "3"); seen, again = pick("All games", games, "3")

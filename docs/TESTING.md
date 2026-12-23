@@ -451,6 +451,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zk.1** Play a game without the launch option and without the watcher, save, close it; main menu A → *[NOT BACKED UP] behind its name; after a backup (game menu 1) the mark is gone. The list opens as fast as before.* %%t 13zk.1%%
 - [ ] **13zk.2** Gaming mode, GAMES > ALL GAMES A-Z → *The same marks; no line is wider than the screen.* %%t 13zk.2%%
 
+### 13zl. 15.9.30: put a game away
+
+- [ ] **13zl.1** Open a game you are done with, 16 → *It says that it is put away. Main menu A does not show it, H does, with [PUT AWAY]; Sync all does not name it.* Then H, that game, 16 → *It is back.* %%t 13zl.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.
