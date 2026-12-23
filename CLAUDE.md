@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.23
+# CLAUDE.md — Game Save Manager 15.9.24
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -131,6 +131,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - `doctor --fix` (`healthcheck.fix`, 15.9.17): one look and one question for each kind, then the command that already did it; a new repair is one more pair in `steps`. It decides nothing about a save itself.
 - Another save folder for an entry (15.9.23): `from_new_place` compares the save there with the last backup here (`source` and `of_fetch` in its record, the folders made anew by a fetch, the versions); not newer work
   on that one = `NEW_PLACE` in NEEDS YOU, on every way to the NAS. Random days: option `moves`.
+- Shared settings are written only inside `sharing_turn` (a lock file on the NAS, two minutes) and `save_turn("settings")`, after `_as_read` says that both copies are still what was merged (15.9.24).
 - Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a
   yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.
 - `healthcheck.look_into` lists every NAS folder once for all checks; what waits for the NAS is decided by `sendwaiting` alone (`waiting`, `not_synced`; `here_only` for the menu).

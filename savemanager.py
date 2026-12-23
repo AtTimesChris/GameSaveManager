@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.23"
+__version__ = "15.9.24"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -14977,7 +14977,13 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
         base = _MISSING
 
     if nas is _MISSING:                                    # first device: put this one on the NAS
-        _save_shared(folder, name, mine, device_name)
+        with sharing_turn(folder, device_name) as turn:
+            if not turn or nas_path.exists():
+                plog.info("SHARED   %s: the other device is sharing just now - done on the next run", name)
+                return ""
+
+            _save_shared(folder, name, mine, device_name)
+
         write_json_atomic(base_path, mine, ensure_ascii=False)
         plog.info("SHARED   %s put on the NAS (first copy)", name)
         return "nas"
@@ -15055,15 +15061,18 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
         if merged != mine and had_notes and not _notes_ok(interactive):
             return ""
 
-        if not _nas_copy_still(nas_path, nas):       # 14.7.1: it changed while the question was on screen
-            plog.info("SHARED   %s: the other device changed the NAS copy just now - first share on the next run", name)
-            return ""
+        with save_turn("settings", 60) as here, sharing_turn(folder, device_name) as there:      # 15.9.24
+            why = _as_read(folder, name, local, nas) if here and there else "another program or device is saving it"
 
-        if merged != nas:
-            _save_shared(folder, name, merged, device_name)
+            if why:                                         # 14.7.1: it changed while the question was on screen
+                plog.info("SHARED   %s: %s - first share on the next run", name, why)
+                return ""
 
-        if merged != mine:
-            _save_local(name, _with_local(name, merged, local))
+            if merged != nas:
+                _save_shared(folder, name, merged, device_name)
+
+            if merged != mine:
+                _save_local(name, _with_local(name, merged, local))
 
         write_json_atomic(base_path, merged, ensure_ascii=False)
         plog.info("SHARED   %s: first share done", name)
@@ -15113,26 +15122,78 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
     if merged != mine and had_notes and not _notes_ok(interactive):
         return ""
 
-    if not _nas_copy_still(nas_path, nas):
-        plog.info("SHARED   %s: the other device changed the NAS copy just now - merged on the next run", name)
-        return ""
+    with save_turn("settings", 60) as here, sharing_turn(folder, device_name) as there:      # 15.9.24: nobody writes either copy between the look and the saving
+        why = _as_read(folder, name, local, nas) if here and there else "another program or device is saving it"
 
-    if merged != mine:
-        _save_local(name, _with_local(name, merged, local))
-        result = "here"
-        plog.info("SHARED   %s updated here from the NAS", name)
+        if why:
+            plog.info("SHARED   %s: %s - merged on the next run", name, why)
+            return ""
 
-        if not quiet:
-            print(f"Shared settings: {name} updated from the other device's changes.")
+        if merged != mine:
+            _save_local(name, _with_local(name, merged, local))
+            result = "here"
+            plog.info("SHARED   %s updated here from the NAS", name)
 
-    if merged != nas:
-        _save_shared(folder, name, merged, device_name)
-        result = result or "nas"
-        plog.info("SHARED   %s sent to the NAS", name)
+            if not quiet:
+                print(f"Shared settings: {name} updated from the other device's changes.")
+
+        if merged != nas:
+            _save_shared(folder, name, merged, device_name)
+            result = result or "nas"
+            plog.info("SHARED   %s sent to the NAS", name)
 
     write_json_atomic(base_path, merged, ensure_ascii=False)
     say_gone()
     return result
+
+
+class sharing_turn:
+    """
+    15.9.24: one device at a time writes the shared files. Both looked at the NAS copy, found it unchanged and wrote: the change of the first was gone, and at its next start
+    that device took it for removed on purpose. The lock is a file that only one can make; two minutes old, its device stopped in the middle.
+    False when the other one is at it (waits two seconds at most): then nothing is written, and the next run does it.
+    """
+    def __init__(self, folder, device_name):
+        self.lock, self.device, self.mine = Path(folder) / "sharing.lock", device_name, False
+
+    def __enter__(self):
+        for attempt in range(8):
+            try:
+                with open(self.lock, "x", encoding="utf-8") as f:
+                    f.write(self.device)
+
+                self.mine = True
+                return True
+            except FileExistsError:
+                try:
+                    if time.time() - self.lock.stat().st_mtime > 120:
+                        self.lock.unlink(missing_ok=True)
+                        continue
+                except OSError:
+                    pass                                    # gone just now, or being removed: look again
+            except PermissionError:
+                pass                                        # Windows: the other one is removing it at this moment
+
+            time.sleep(0.25)
+
+        return False
+
+    def __exit__(self, *_):
+        if self.mine:
+            unlink_retry(self.lock, must=False)
+
+
+def _as_read(folder, name, local, nas):
+    """15.9.24: "" = both copies are still what was read, and it is our turn on the NAS and here: write now. Else the reason."""
+    try:
+        here = _read_json(SCRIPT_DIR / name, notes_allowed=(name == "Games.json"))[0]
+    except (OSError, ValueError):
+        return "this device's file cannot be read just now"
+
+    if here is not local and here != local:
+        return "it was changed on this device just now"
+
+    return "" if _nas_copy_still(folder / name, nas) else "the other device changed the NAS copy just now"
 
 
 def _nas_copy_still(nas_path, seen):

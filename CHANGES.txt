@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.24
+  FIX     The PC and the Deck sharing their settings at the same moment: a game or setting that you had just added or changed on one device could
+          disappear from Games.json on both. The same when Games.json was changed on this device while it was being shared. Now one at a time
+          writes; the other one follows at its next start.
+
 15.9.23
   FIX     A game that was moved to another drive or launcher: Sync all fetched the other device's newer save into the old folder, and when the entry
           was then pointed at the new folder (Edit, "Find moved games", or by hand), the older save from there was sent over the newer one
