@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.20"
+__version__ = "15.9.21"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -10391,9 +10391,15 @@ def tools_items(config, platform):
     return items
 
 
+def tools_like(items, text):
+    """15.9.21 (TODO 296): the numbers of the tools whose line holds every word that was typed, in any order; capitals do not matter."""
+    words = text.lower().split()
+    return [n for n, (label, _) in enumerate(items, start=1) if words and all(word in label.lower() for word in words)]
+
+
 def tools_menu(config, platform):
     device = get_device_name(config.get("Settings", {}), platform)
-    items = tools_items(config, platform)
+    items, only = tools_items(config, platform), None
 
     while True:
         print()
@@ -10405,7 +10411,7 @@ def tools_menu(config, platform):
 
         for heading, starts in TOOLS_SECTIONS:
             numbers = [n for n, (label, _) in enumerate(items, start=1)
-                       if n not in shown and any(label.startswith(start) for start in starts)]
+                       if n not in shown and (only is None or n in only) and any(label.startswith(start) for start in starts)]
 
             if numbers:
                 print(f"\n {heading}")
@@ -10414,11 +10420,23 @@ def tools_menu(config, platform):
                     shown.add(number)
                     print(f" {number:>2}  {items[number - 1][0]}")
 
-        print("\n  Q  Quit")
-        choice = ask("\nSelect: ").strip().lower()
+        print("\n  Q  Quit" if only is None else "\n  Q  The whole list")
+        choice = ask("\nSelect: " if BIG_STATE.get("ask") else "\nSelect (a number, or a word to look for): ").strip().lower()
 
         if choice in ("q", ""):
-            return 0
+            if only is None:
+                return 0
+
+            only = None                                     # 15.9.21: from what was found back to the whole list
+            continue
+
+        if not choice.isdigit():
+            only = tools_like(items, choice) or None
+
+            if only is None:
+                print(f"\nNo tool has '{choice}' in its line.")
+
+            continue
 
         if choice.isdigit() and 1 <= int(choice) <= len(items):
             label, action = items[int(choice) - 1]

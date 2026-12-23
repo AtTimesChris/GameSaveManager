@@ -163,6 +163,7 @@
 {"id": "13zb.2", "where": "PC", "say": "one repair from doctor --fix", "see": "DOCTOR +[a-z]+:", "after": "15.9.16"},
 {"id": "13zc.1", "where": "any", "say": "a save kept in Sync all is sent at once", "see": "this device's save is kept and sent", "after": "15.9.18"},
 {"id": "13zd.1", "where": "PC", "say": "colour in Status", "ask": "status: is what needs attention yellow or red, without odd characters?", "topic": "Status"},
+{"id": "13ze.1", "where": "PC", "say": "typing a word in More tools", "ask": "More tools, type romm: only those lines, and does Enter bring the whole list back?", "topic": "More tools"},
 {"id": "13x.1", "where": "PC", "say": "game menu 15: the edit screen", "ask": "Game menu 15: are the six lines right for that game, and does Enter leave without a change?", "topic": "Edit a game"},
 {"id": "13x.2", "where": "PC", "say": "a changed entry is written after a yes", "see": "EDIT +.*: .* -> ", "after": "15.9.5"},
 {"id": "13x.3", "where": "PC", "say": "EDIT in gaming mode, B changes nothing", "ask": "Gaming mode, EDIT: does B at each question leave everything as it was?", "topic": "Edit a game"},

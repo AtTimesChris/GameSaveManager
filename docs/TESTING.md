@@ -421,6 +421,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zd.1** `python savemanager.py status` in a normal window → *What needs attention is yellow or red, the rest has no colour; no odd characters like `[33m`.* %%t 13zd.1%%
 
+### 13ze. 15.9.21: a word in More tools
+
+- [ ] **13ze.1** Main menu T, type `romm`, then Enter → *Only the RomM lines, with their own numbers; Enter brings the whole list back. Nothing was started.* %%t 13ze.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

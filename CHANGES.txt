@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.21
+  NEW     More tools: type a word (or a few) instead of a number, and only the tools with that word in their line are shown, with the numbers they
+          always have. Enter goes back to the whole list. In gaming mode nothing changes.
+
 15.9.20
   BETTER  Status shows what is wrong in yellow or red, as the health check does: a NAS that cannot be reached, backups that wait, saves that were
           never backed up, a disk that is nearly full. In a file, and for scripts, the text is the same as before.
