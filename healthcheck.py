@@ -375,7 +375,7 @@ def with_records(sm, read):
         return records[folder.name][0] if folder.name in records else sm.read_meta(folder)
 
     names = dict(vars(sm), read_meta=read_meta)
-    names["local_backup_waiting"] = types.FunctionType(sm.local_backup_waiting.__code__, names)
+    names["local_backup_waiting"] = types.FunctionType(sm.local_backup_waiting.__code__, names, argdefs=sm.local_backup_waiting.__defaults__)
     return types.SimpleNamespace(**names)
 
 

@@ -1346,6 +1346,9 @@ def writable(path):
         return False
 
 
+RENAME_PAUSES = (0.1, 0.3, 0.9, 2.2, 4.0)       # 16.0: was 0.5, 1, 1.5, 2, 2.5: together the same 7.5 s, but most refusals are over within 0.1 s
+
+
 def replace_retry(src, dst, tries=6):
     """
     os.replace that tries again for a few seconds. On a NAS share (or with an antivirus / indexer watching the folder)
@@ -1363,7 +1366,7 @@ def replace_retry(src, dst, tries=6):
                 raise
 
             if not (freed and attempt == 0):
-                time.sleep(0.5 * (attempt + 1))
+                time.sleep(RENAME_PAUSES[min(attempt, len(RENAME_PAUSES) - 1)])
 
 
 def rename_version(temp, target):
@@ -9025,18 +9028,20 @@ def at_once(ask_nas, items, settings):
         return list(pool.map(ask_nas, items))
 
 
-def local_backup_waiting(local_folder, nas_folder):
+def local_backup_waiting(local_folder, nas_folder, remote=None):
     """
     14.7.7: True when a local backup still has to go to the NAS. Decided by the save's fingerprint, as Sync does:
     the same fingerprint on both sides is the same save, whatever the dates say. (Status used to compare the dates
     and kept listing games whose NAS copy was identical but had been written earlier.)
+    remote (16.0): the record on the NAS, when the caller has read it already.
     """
     local = read_meta(local_folder)
 
     if not local.get("last_backup") and not local.get("digest"):
         return False
 
-    remote = read_meta(nas_folder)
+    if remote is None:
+        remote = read_meta(nas_folder)
 
     if local.get("digest") and remote.get("digest") and local["digest"] == remote["digest"]:
         return False                   # the same save on both sides
@@ -10652,6 +10657,31 @@ def status_screen(args, config, platform, facts):
 
     waiting, playing, unfinished, looked = [], [], [], []
     backed_up = set()                                       # 14.8.7: folder names with a backup record
+    there = {}                                              # 16.0: {folder on the NAS: (its record, played elsewhere, an upload marker)}, read once
+
+    if nas_ok:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def look(game_folder):                              # 14.8.10: 8 at a time (each NAS read waits on the network)
+            if game_folder.name.startswith(("_", ".")):
+                return None
+
+            try:                                            # 16.0: one listing says which of the three files there are
+                with os.scandir(game_folder) as listing:
+                    names = {entry.name for entry in listing}
+            except OSError:
+                if not game_folder.is_dir():
+                    return None
+
+                names = {"meta.json", PLAYING_MARKER, PUSH_MARKER}      # it cannot be listed: ask for each, never "nothing there"
+
+            return (read_meta(game_folder) if "meta.json" in names else {},
+                    playing_elsewhere(game_folder, device_name) if PLAYING_MARKER in names else None,
+                    PUSH_MARKER in names and (game_folder / PUSH_MARKER).exists())
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            folders = list(game_folders(primary))
+            there = {folder: found for folder, found in zip(folders, pool.map(look, folders)) if found}
 
     if fallback and reachable(fallback):
         for game_folder in game_folders(fallback):
@@ -10664,32 +10694,22 @@ def status_screen(args, config, platform, facts):
             backed_up.add(game_folder.name)
             looked.append(game_folder)
 
-        waits_ = at_once(lambda f: local_backup_waiting(f, game_dir(primary, f.name)), looked, settings) if nas_ok else [True] * len(looked)      # 15.9.8
+        def waits_here(folder):
+            shared = game_dir(primary, folder.name)
+            return local_backup_waiting(folder, shared, there[shared][0] if shared in there else None)
+
+        waits_ = at_once(waits_here, looked, settings) if nas_ok else [True] * len(looked)      # 15.9.8
         waiting += [f.name for f, waits in zip(looked, waits_) if waits]                    # 14.7.7
 
-    if nas_ok:
-        from concurrent.futures import ThreadPoolExecutor
+    for folder, (record, other, busy) in there.items():
+        if other:
+            playing.append(f"{folder.name} (on {other[0]} since {other[1]})")
 
-        def look(game_folder):                              # 14.8.10: 8 at a time (each NAS read waits on the network)
-            if not game_folder.is_dir() or game_folder.name.startswith(("_", ".")):
-                return None
+        if busy:
+            unfinished.append(folder.name)
 
-            record = read_meta(game_folder)
-            return (game_folder.name, playing_elsewhere(game_folder, device_name), (game_folder / PUSH_MARKER).exists(),
-                    bool(record.get("last_backup") or record.get("digest")))     # records from v12 have only a digest
-
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            looked = [r for r in pool.map(look, list(game_folders(primary))) if r]
-
-        for name, other, busy, has_record in looked:
-            if other:
-                playing.append(f"{name} (on {other[0]} since {other[1]})")
-
-            if busy:
-                unfinished.append(name)
-
-            if has_record:
-                backed_up.add(name)
+        if record.get("last_backup") or record.get("digest"):      # records from v12 have only a digest
+            backed_up.add(folder.name)
 
     def show(title, items, empty, level="warn"):
         if not items:
@@ -16464,6 +16484,7 @@ def cmd_share(args, config, platform):
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
 SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
+NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json")      # 16.0: notes about what was sent, and what is only kept to be quick
 
 
 RULES_FILE = "rules.json"
@@ -16531,6 +16552,8 @@ def backup_settings_to_nas(settings, platform):
     Copies this device's settings (Games.json, MyIDs.json, the title files and State/*.json) to
     <NAS>/_GameSaveManager settings/<device>/<date>/, one folder per day, newest 14 kept. If the PC's disk dies or the
     Deck is reset, everything needed to carry on is on the NAS. Never stops the caller.
+    16.0: every backup and every Sync all copied all of them again, one after the other (7 to 31 s on the user's PC). Now only what is not in the
+    folder of today as it is here: State/<device>-settings-sent.json knows that, and one listing says which names are there.
     """
     try:
         primary, _ = get_roots(settings, platform)
@@ -16538,20 +16561,64 @@ def backup_settings_to_nas(settings, platform):
         if not primary or not reachable(primary):
             return None
 
-        device_folder = nas_dir(primary, NAS_SETTINGS) / safe_name(get_device_name(settings, platform))
-        target = device_folder / datetime.now().strftime("%Y-%m-%d")
+        device = safe_name(get_device_name(settings, platform))
+        device_folder = nas_dir(primary, NAS_SETTINGS) / device
+        day = datetime.now().strftime("%Y-%m-%d")
+        target = device_folder / day
         files = [SCRIPT_DIR / name for name in SETTINGS_FILES]
         files += sorted((SCRIPT_DIR / "State").glob("*.json")) if (SCRIPT_DIR / "State").is_dir() else []
+        note, there, new_day = SCRIPT_DIR / "State" / f"{device}-settings-sent.json", set(), False
+
+        try:
+            before = json.loads(note.read_text(encoding="utf-8"))
+            sent = dict(before["files"]) if (before["day"], before["folder"]) == (day, str(device_folder)) else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            before, sent = None, {}
+
+        for folder, start in ((target, ""), (target / "State", "State/")):
+            try:
+                with os.scandir(folder) as listing:
+                    there.update(start + entry.name for entry in listing)
+            except FileNotFoundError:
+                new_day = new_day or folder == target
+
+        now, todo = {}, []
 
         for path in files:
-            if path.is_file():
-                relative = path.relative_to(SCRIPT_DIR)
-                copy_atomic(path, target / relative)
+            if path.is_file() and not path.name.endswith(NOT_IN_SETTINGS_COPY):
+                stamp = path.stat()                         # before the copy: a change during it goes along the next time
+                name, state = path.relative_to(SCRIPT_DIR).as_posix(), f"{stamp.st_mtime_ns} {stamp.st_size}"
 
-        days = sorted(p for p in device_folder.iterdir() if p.is_dir())
+                if name in there and sent.get(name) == state:
+                    now[name] = state
+                else:
+                    todo.append((path, name, state))
 
-        for old in days[:-KEEP_SETTINGS_DAYS]:
-            shutil.rmtree(old, ignore_errors=True)
+        def copy_one(item):
+            path, name, state = item
+
+            try:
+                copy_atomic(path, target / name)
+                now[name] = state
+            except OSError as error:                        # the others still go; this one is not noted, so the next time it is tried again
+                return error
+
+        try:
+            failed = [error for error in at_once(copy_one, todo, settings) if error]
+        finally:
+            after = {"day": day, "folder": str(device_folder), "files": dict(sorted(now.items()))}
+
+            if after != before:
+                write_json_atomic(note, after, ensure_ascii=False)
+
+        if failed:
+            raise failed[0]
+
+        if new_day:
+            days = sorted(p for p in device_folder.iterdir() if p.is_dir())
+
+            for old in days[:-KEEP_SETTINGS_DAYS]:
+                shutil.rmtree(old, ignore_errors=True)
 
         log.info("Settings copied to the NAS: %s", target)
         return target
