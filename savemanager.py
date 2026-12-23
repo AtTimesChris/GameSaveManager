@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.7"
+__version__ = "15.9.8"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -7474,6 +7474,7 @@ def layout_file(root):
     return new if (Path(root) / NAS_PROGRAM_DIR).is_dir() else old
 LAYOUT_MIN_VERSION = "14.8.0"
 _LAYOUT_CACHE = {}                     # str(root) -> (when read, groups)
+_ROOT_CACHE = {}                       # 15.9.8: str(root) -> (when read, names in it, when the groups were read)
 LAYOUT_CACHE_SECONDS = 60              # a root grouped by the other device is noticed within a minute
 
 
@@ -7528,6 +7529,10 @@ def game_dir(root, game_name):
         return root / leaf
 
     nested = root / sub / leaf
+    loose = names_in_root(root)
+
+    if loose is not None and leaf not in loose:             # 15.9.8: this was a question to the NAS for every game, several times over
+        return nested
 
     try:
         if not nested.exists() and (root / leaf).exists():
@@ -7536,6 +7541,24 @@ def game_dir(root, game_name):
         pass
 
     return nested
+
+
+def names_in_root(root):
+    """15.9.8: what lies directly in a grouped root (the games that were not moved into their group yet are there), read once a minute like the
+    groups themselves; None when it cannot be read."""
+    key = str(root)
+    cached = _ROOT_CACHE.get(key)
+
+    if cached and time.time() - cached[0] < LAYOUT_CACHE_SECONDS and _LAYOUT_CACHE.get(key, (0,))[0] <= cached[2]:
+        return cached[1]
+
+    try:
+        names = set(os.listdir(root))
+    except OSError:
+        return None
+
+    _ROOT_CACHE[key] = (time.time(), names, _LAYOUT_CACHE.get(key, (0,))[0])
+    return names
 
 
 def game_folders(root):
@@ -7796,6 +7819,20 @@ def cmd_layout(args, config, platform):
     return 0
 
 
+def at_once(ask_nas, items, settings):
+    """15.9.8: [ask_nas(item) ...] in the same order, several at a time (Settings.CheckThreads, default 6): most of it is waiting for the NAS."""
+    items = list(items)
+    threads = max(1, min(16, int(settings.get("CheckThreads", 6) or 1)))
+
+    if threads == 1 or len(items) < 2:
+        return [ask_nas(item) for item in items]
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        return list(pool.map(ask_nas, items))
+
+
 def local_backup_waiting(local_folder, nas_folder):
     """
     14.7.7: True when a local backup still has to go to the NAS. Decided by the save's fingerprint, as Sync does:
@@ -7994,10 +8031,11 @@ def syncall_preview(args, config, platform, primary, fallback):
     waiting = []
 
     if fallback and reachable(fallback):
-        for folder in game_folders(fallback):
-            if folder.is_dir() and (folder / "Current").exists():
-                if read_meta(folder).get("last_backup") and local_backup_waiting(folder, game_dir(primary, folder.name)):
-                    waiting.append(folder.name)
+        there, synced, sent = {f.name for f in game_folders(primary)}, read_state(device_name), read_sent(device_name)
+        chosen = {n for n, e in load_conflicts(device_name).items() if e.get("keep") == "mine"}
+        folders = [f for f in game_folders(fallback) if f.is_dir() and (f / "Current").exists() and read_meta(f).get("last_backup")
+                   and not in_step_already(f, there, synced, sent, chosen)]      # 15.9.8: as Sync all itself; the others several at a time
+        waiting = [f.name for f, waits_ in zip(folders, at_once(lambda f: local_backup_waiting(f, game_dir(primary, f.name)), folders, settings)) if waits_]
 
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
     quick = analyze_many(games, settings, platform, device_name, primary, "Looking at every game (nothing is changed)")
@@ -9287,7 +9325,7 @@ def status_screen(args, config, platform, facts):
             else:
                 print(f"  {other} runs the same version ({version}).")
 
-    waiting, playing, unfinished = [], [], []
+    waiting, playing, unfinished, looked = [], [], [], []
     backed_up = set()                                       # 14.8.7: folder names with a backup record
 
     if fallback and reachable(fallback):
@@ -9299,9 +9337,10 @@ def status_screen(args, config, platform, facts):
                 continue
 
             backed_up.add(game_folder.name)
+            looked.append(game_folder)
 
-            if not nas_ok or local_backup_waiting(game_folder, game_dir(primary, game_folder.name)):     # 14.7.7
-                waiting.append(game_folder.name)
+        waits_ = at_once(lambda f: local_backup_waiting(f, game_dir(primary, f.name)), looked, settings) if nas_ok else [True] * len(looked)      # 15.9.8
+        waiting += [f.name for f, waits in zip(looked, waits_) if waits]                    # 14.7.7
 
     if nas_ok:
         from concurrent.futures import ThreadPoolExecutor

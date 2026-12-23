@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.8
+  FASTER  Sync all's preview and Status: they read the backups on the NAS several at a time and leave out what is known to be in step. On a
+          NAS that keeps its games in groups (Emu/Switch and so on) every action asks less, because finding a game's folder needs no
+          question any more.
+
 15.9.7
   FASTER  Sync all asks the NAS far less: with 300 games and 8 kept versions each, 668 questions instead of 11,163 when nothing has to be
           done (the first Sync all after this update still takes a little longer). The backup after a game asks 9 instead of 37. Nothing is

@@ -6,7 +6,10 @@
 10    more versions than are kept: still trimmed.
 11    list_files gives what it gave before (compared with a plain walk): folders in folders, our own temporary files and the emulators' records left out, Include and
       Exclude, one single file, a folder that is not there.
-12    An error in the middle of a listing is an error, never a shorter list."""
+12    An error in the middle of a listing is an error, never a shorter list.
+13    (15.9.8) A NAS with groups (Emu/Switch ...): finding a game's folder asked the NAS each time; now once a minute for all. A game that still lies in the root,
+      because it was not moved into its group yet, must still be found there.
+14    (15.9.8) The preview and Status look at several backups at a time and skip what is known to be in step: they must name the same waiting games."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -97,4 +100,21 @@ def twelve():
     finally: os.scandir = real
     return got == "an error", got
 check("12 an error in the middle of a listing is never a shorter list", twelve)
+def thirteen():
+    layout = sm.layout_file(nas); layout.parent.mkdir(parents=True, exist_ok=True); layout.write_text(json.dumps({"groups": [["Game 2", "Grp/Two"]]})); sm._LAYOUT_CACHE.clear()
+    loose = sm.game_dir(nas, "Game 21"); (nas / "Grp" / "Two").mkdir(parents=True); shutil.move(str(nas / "Game 22"), str(nas / "Grp" / "Two" / "Game 22")); sm._LAYOUT_CACHE.clear()
+    asked, real = [0], os.stat
+    def counted(p, *a, **k): asked[0] += "Game 22" in str(p); return real(p, *a, **k)
+    os.stat = counted
+    try: moved = [sm.game_dir(nas, "Game 22") for _ in range(20)][-1]; new = sm.game_dir(nas, "Game 29 is new")
+    finally: os.stat = real
+    return loose == nas / "Game 21" and moved == nas / "Grp" / "Two" / "Game 22" and new == nas / "Grp" / "Two" / "Game 29 is new" and asked[0] == 0 and sm.game_dir(nas, "Game 11") == nas / "Game 11", (loose, moved, new, asked)
+check("13 a NAS with groups: found without a question for each game, also one that still lies in the root", thirteen)
+def fourteen():
+    for n in ("Game 12", "Game 23"): play(n, "waits here"); to_local(n)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out): sm.cmd_syncall(argparse.Namespace(yes=True, only="", skip="", preview=True), conf(), P); sm.cmd_status(argparse.Namespace(json=False, problems=False), conf(), P)
+    text = out.getvalue(); first = text.split("Step 1")[1].split("Would be")[0]; status = text.split("waiting to upload")[1][:200]
+    return all(n in first and n in status for n in ("Game 12", "Game 23")) and "(2)" in first, (first, status)
+check("14 the preview and Status name the backups that wait", fourteen)
 print("\n".join(res))

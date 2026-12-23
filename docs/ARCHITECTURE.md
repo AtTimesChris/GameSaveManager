@@ -28,6 +28,7 @@ Safety and approval rules are in `AGENTS.md`.
   record describes puts its files back (`make_whole`, not while the other one is still sending: 2 hours), and nobody can choose such a copy (`NOT_WHOLE`).
 - Sync all (15.9.7): step 1 = `cmd_sync(quick=True)`: local backups that `in_step_already` knows to be in step are not asked about; step 2 = `analyze_for_pull` for every game, one listing and
   one record each, several at a time. `versions_here` / `read_sent`: which kept versions the NAS has already.
+- `game_dir` (15.9.8) finds a game in a grouped root without a question: `names_in_root` is read once a minute, like the groups. Several questions at a time: `at_once`.
 - Temporary files (15.2.0): `copy_atomic` writes `<name>.<6 random signs>.gsm-part` (15.9.0) (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
   skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
 - `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
