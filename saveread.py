@@ -544,7 +544,7 @@ def judge(readings):
 
 def further_there(sm, game, here, there):
     """
-    15.9.0: what is further in the save on the NAS (there) than in the one of this device (here), both {relative name: Path}: a text, or ""
+    15.9.1: what is further in the save on the NAS (there) than in the one of this device (here), both {relative name: Path}: a text, or ""
     when nothing is, or when it cannot be read. For a device without a sync history, whose newer date says nothing. One thing is enough
     (one game on a memory card, one slot): that one would be lost, however far the rest is. It never chooses, so a guess counts too.
     """

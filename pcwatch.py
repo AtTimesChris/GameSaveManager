@@ -453,7 +453,7 @@ class Watcher:
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
         self.month, self.waiting = f"{datetime.now():%m}", set()
         self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
-        self.handing = set()                                # 15.9.0: (name in the lock file, number) of the launches whose work waits here
+        self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.troubles = {}
         self.load()
         self.troubles = read_problems(sm, self.device)
@@ -572,7 +572,7 @@ class Watcher:
           busy    {game}  it, or its helper on the Deck (launchwatch), is still at work
           killed  {game: (lock, number)}  its lock names a program that is gone (launch_was_killed): Steam's Exit game ended it with
                           the game, and nobody else makes the backup
-        15.9.0: a launch that left its work here (handed_work) is busy until that is done.
+        15.9.1: a launch that left its work here (handed_work) is busy until that is done.
         A game in none of them changed after its launch had ended (a launcher handed over to a second program): it is the watcher's.
         """
         done, busy, killed = set(), set(), {}
@@ -728,7 +728,7 @@ class Watcher:
 
         return not waits
 
-    # ---- 15.9.0 (TODO 324): what 'launch' leaves here after the game (setting LaunchHandsOver, savemanager.hand_over)
+    # ---- 15.9.1 (TODO 324): what 'launch' leaves here after the game (setting LaunchHandsOver, savemanager.hand_over)
     def notes_of_launch(self, ending):
         start = self.launch_file("").name[:-5]
         return [(note.name[len(start):-len(ending)], note) for note in sorted((self.sm.SCRIPT_DIR / "State").glob(start + "*" + ending))]
@@ -741,6 +741,11 @@ class Watcher:
         for leaf, note in self.notes_of_launch(".note"):
             try:
                 os.replace(note, note.with_suffix(".taken"))
+                # At the same moment as launch takes it back, Windows lets both succeed: then the note is gone, and it is launch's work.
+                # The work here begins only when that launch has ended, with a note that is still there: never both, never nobody.
+                if not note.with_suffix(".taken").exists():
+                    continue
+
                 self.log(f"{leaf} closed: its 'launch' may end, the backup is made here")
             except OSError:
                 pass                                        # 'launch' took it back just now, or something has it open: the next look
@@ -820,7 +825,7 @@ class Watcher:
 
         names, numbers = self.running()
         launched = self.launched(numbers)
-        self.handed_work(now, numbers)                      # 15.9.0
+        self.handed_work(now, numbers)                      # 15.9.1
 
         for program in self.programs:
             if program in names and program not in self.open:
@@ -910,7 +915,7 @@ class Watcher:
 
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
-                                                     "takes": ["launch"],             # 15.9.0: takes_launches
+                                                     "takes": ["launch"],             # 15.9.1: takes_launches
                                                      "problems": [f"{t['text']}" for t in self.troubles.values()],
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:
@@ -1100,7 +1105,7 @@ def status(sm, device):
 
 
 def takes_launches(sm, device):
-    """15.9.0: does a watcher run that understands the note of 'launch' (handed_work)? One from before 15.9.0 does not say that it does."""
+    """15.9.1: does a watcher run that understands the note of 'launch' (handed_work)? One from before 15.9.1 does not say that it does."""
     start = sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch"
 
     try:

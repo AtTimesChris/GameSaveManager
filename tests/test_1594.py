@@ -1,4 +1,4 @@
-"""15.9.0 checks: launch gives its work to the PC watcher (TODO 324), and a device that never had a game in step. What and why (made-up games, saves
+"""15.9.1 checks: launch gives its work to the PC watcher (TODO 324), and a device that never had a game in step. What and why (made-up games, saves
 and one made-up NAS in a temporary folder; no real save, NAS, Steam or watcher of this computer):
 1-23  Steam shows a game as running until 'launch' has made the backup and the upload (30 seconds and more), as if "Exit game" does not work.
       With the setting LaunchHandsOver launch leaves a note and ends as soon as the PC watcher has taken it. What must never happen: that both do
@@ -126,7 +126,7 @@ def six():
     file.write_text(json.dumps(data)); pcwatch.let_go(hold); took.append((pcwatch.takes_launches(sm, "PC"), launch("Echo", "no watcher")[1], cur("Echo"))); globals()["hold"] = pcwatch.only_one(d)
     x.file("stop").write_text("stop"); took.append((pcwatch.takes_launches(sm, "PC"), launch("Echo", "stopping")[1], cur("Echo"))); x.file("stop").unlink()
     return "takes" in data and [t[0] for t in took] == [False] * 3 and all(t[1] < 8 for t in took) and [t[2] for t in took] == ["old watcher", "no watcher", "stopping"], took
-check("6 a watcher from before 15.9.0, one that does not run, one that is being stopped: launch does it itself and does not wait", six)
+check("6 a watcher from before 15.9.1, one that does not run, one that is being stopped: launch does it itself and does not wait", six)
 def seven():
     x = watcher(); x.look(); did.clear(); real = sm.write_json_atomic
     def full(path, data, **k):
@@ -149,12 +149,13 @@ def ten():
         taken.unlink(missing_ok=True); one.write_text(str(os.getpid())); sm.write_json_atomic(note, {"pid": os.getpid(), "game": "Race", "started": "x", "closed": "x", "at": 1}); go = threading.Barrier(2); won = []
         def take():
             go.wait()
-            try: os.replace(note, taken); won.append("watcher")
+            try: os.replace(note, taken)
             except OSError: pass
         t = threading.Thread(target=take); t.start(); go.wait(); until = time.perf_counter() + n % 30 * 0.0003
         while time.perf_counter() < until: pass             # sometimes one is first, sometimes the other
         if sm.take_back(one): won.append("launch")
-        t.join(); both += len(won) == 2; nobody += not won; mine += won == ["launch"]
+        t.join(); won += ["watcher"] if taken.exists() else []      # what counts is the note that is left when both are done (pcwatch.handed_work)
+        both += len(won) == 2; nobody += not won; mine += won == ["launch"]
     [p.unlink(missing_ok=True) for p in (one, note, taken)]; sys.setswitchinterval(pace)
     return both == nobody == 0 and 0 < mine < 300, f"both {both}, nobody {nobody}, launch {mine}, watcher {300 - mine}"
 check("10 both reach for the note at the same moment, 300 times: always exactly one gets it", ten)
