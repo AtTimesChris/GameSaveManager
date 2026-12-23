@@ -6,7 +6,10 @@
 5     The clock of this device is 3 hours ahead of the NAS: an upload of the other device that has just begun is respected. Before: "older than 2 hours", both wrote at once.
 6     The same for the lock of the shared settings, and an old lock is still taken over when the clock is 3 hours behind.
 7     A device that took too long does not remove the lock of the one that took over.
-8     Repairing a damaged copy, or one whose upload stopped halfway, has the game to itself: another device that begins now waits. No marker is left behind."""
+4b    The same at the very first fetch of a game, when there was no save here: what was placed goes again with the folders made for it, an empty folder that was there
+      stays, and the next Sync all fetches it all without a question. Before: a part of the save stayed and was called "changed on both devices".
+8     Repairing a damaged copy, or one whose upload stopped halfway, has the game to itself: another device that begins now waits. No marker is left behind.
+9     (Windows) A place where the read-only mark cannot be taken off: replacing and removing a file there end with an error, never as if it was done."""
 import argparse, contextlib, io, json, os, shutil, sys, time, types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -20,7 +23,7 @@ def check(name, test):
     try: report(name, *test())
     except Exception as error: report(name, False, f"{type(error).__name__}: {error}")
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
-fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["ReadOnly", "Fetched", "Open", "Broken", "Clock", "Damaged", "Halfway"]
+fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["ReadOnly", "Fetched", "Open", "Broken", "Clock", "Damaged", "Halfway", "First", "FirstNew"]
 for dev, plat in (("PC", "Windows"), ("Deck", "SteamDeck")):
     d = w / dev; d.mkdir(); (w / f"local{dev}").mkdir(); [shutil.copy2(f, d) for f in Path(progdir).iterdir() if f.is_file() and f.name != "Games.json"]; key = "Source" + ("" if plat == "Windows" else plat)
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "BackupRoots": {plat: fwd(nas)}, "FallbackRoots": {plat: fwd(w / f"local{dev}")}}, "Games": [{"Name": n, key: fwd(w / f"save{dev}" / n)} for n in NAMES]}))
@@ -61,6 +64,21 @@ def t4():
     finally: sm.put_in_place = real
     mid = live("Broken"), left(), len(count); syncall("PC", "Broken"); return mid == (ONE, [], 3) and live("Broken") == TWO, (mid, live("Broken"))
 check("4 a fetch that fails between two files is undone", t4)
+def t4b():
+    out = []
+    for n in ("First", "FirstNew"):
+        here = w / "savePC" / n; play("Deck", n, "two", ("a.sav", "b.sav", "sub/c.sav")); after("Deck", n); real, count = sm.put_in_place, []
+        if n == "First": here.mkdir(parents=True); (here / "empty").mkdir()
+        def put(copy, target):
+            count.append(1)
+            if len(count) == 3: target.parent.mkdir(parents=True, exist_ok=True); raise OSError("the drive is gone for a moment")
+            return real(copy, target)
+        sm.put_in_place = put
+        try: syncall("PC", n)
+        finally: sm.put_in_place = real
+        mid = len(count), sorted(p.name for p in here.rglob("*")) if here.exists() else None, left(); syncall("PC", n); out.append((mid, live(n), n in sm.waiting_conflicts("PC")))
+    whole = {"a.sav": "two", "b.sav": "two", "sub/c.sav": "two"}; return out == [((3, ["empty"], []), whole, False), ((3, None, []), whole, False)], out
+check("4b a first fetch that fails between two files leaves nothing", t4b)
 class Shifted:
     """This device's clock is some hours wrong; the files of the NAS keep the NAS's own time."""
     def __init__(self, hours): self.hours = hours
@@ -103,4 +121,14 @@ def t8():
         mid = on_nas(n); marker = (g / sm.PUSH_MARKER).exists(); syncall("Deck", n); out.append((bool(tried) and tried[0][1] != "pushed", mid == ONE, marker, on_nas(n)))
     return out == [(True, True, False, {"a.sav": "two", "b.sav": "two"})] * 2, out
 check("8 a repair has the game to itself", t8)
+def t9():
+    d = w / "marked"; d.mkdir(); src, dst = d / "new", d / "old"; src.write_text("new"); dst.write_text("old"); os.chmod(dst, 0o444); real, said = os.chmod, []
+    os.chmod = lambda *a, **k: None
+    try:
+        for f in (lambda: sm.replace_retry(src, dst, 3), lambda: sm.unlink_retry(dst, True, 3), lambda: sm.unlink_retry(dst, False, 3)):
+            try: said.append(f())
+            except PermissionError: said.append("error")
+    finally: os.chmod = real
+    return said == ["error", "error", False] and dst.read_text() == "old", said
+if os.name == "nt": check("9 a read-only mark that stays: an error, never 'done'", t9)
 print("\n".join(res)); loose(w)

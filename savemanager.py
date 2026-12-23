@@ -1356,13 +1356,13 @@ def replace_retry(src, dst, tries=6):
             os.replace(src, dst)
             return
         except OSError:
-            if os.name == "nt" and writable(dst):           # 15.9.27: Windows does not replace a read-only file
-                continue
+            freed = os.name == "nt" and writable(dst)       # 15.9.27: Windows does not replace a read-only file
 
-            if attempt == tries - 1:
+            if attempt == tries - 1:                        # in every case: a share may ignore the change of that mark
                 raise
 
-            time.sleep(0.5 * (attempt + 1))
+            if not (freed and attempt == 0):
+                time.sleep(0.5 * (attempt + 1))
 
 
 def unlink_retry(path, must=True, tries=6):
@@ -1375,8 +1375,7 @@ def unlink_retry(path, must=True, tries=6):
             Path(path).unlink(missing_ok=True)
             return True
         except PermissionError as error:
-            if os.name == "nt" and writable(path):
-                continue
+            freed = os.name == "nt" and writable(path)      # 15.9.27
 
             if attempt == tries - 1:
                 if must:
@@ -1385,7 +1384,8 @@ def unlink_retry(path, must=True, tries=6):
                 log.warning("%s could not be removed now (%s) - it is removed by the next upload.", path, error)
                 return False
 
-            time.sleep(0.2 * (attempt + 1))
+            if not (freed and attempt == 0):
+                time.sleep(0.2 * (attempt + 1))
 
 
 COPY_TEMP = ".gsm-part"     # 15.2.0: was ".part", which games use themselves (Zelda's slot00.part), so a leftover could not be told apart
@@ -3361,15 +3361,21 @@ def held_open(paths):
     return None
 
 
-def put_back(ready, placed, kept, old_files):
+def put_back(new_files, new_folders, kept, old_files):
     """
-    15.9.27: a fetch or restore that failed between two files (no power cut) is undone from the safety copy, so the save is not half of each. placed = how many
-    files of `ready` were reached. True when the save is the one from before.
+    15.9.27: a fetch or restore that failed between two files (no power cut) is undone from the safety copy, so the save is not half of each. new_files and
+    new_folders: what was not there before; they go again (a folder only when it is empty). kept is None when there was no save here: then that is all.
+    True when the save is the one from before.
     """
     try:
-        for name, target, _ in ready[:placed]:
-            if name not in old_files:
-                unlink_retry(target)
+        for target in new_files:
+            unlink_retry(target)
+
+        for folder in sorted(new_folders, key=lambda p: len(p.parts), reverse=True):
+            try:
+                folder.rmdir()
+            except OSError:
+                pass                                        # not made, or something else is in it
 
         for name, path in old_files.items():
             if not path.is_file() or not same_copy(kept / name, path):
@@ -3377,7 +3383,7 @@ def put_back(ready, placed, kept, old_files):
 
         return True
     except OSError as error:
-        log.warning("The save from before could not be put back (%s). It is whole in %s.", error, kept)
+        log.warning("The save from before could not be put back (%s). %s", error, f"It is whole in {kept}." if kept else "There was none: a part of the new one is here.")
         return False
 
 
@@ -3606,6 +3612,8 @@ def apply_restore(game, settings, platform, device_name, save_set,
         return None
 
     halfway = None
+    new_files = [target for _, target, _ in ready if not os.path.lexists(target)]
+    new_folders = {folder for target in new_files for folder in target.parents if not folder.exists()}
 
     try:
         try:
@@ -3623,7 +3631,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             copied += 1
             flog.info("COPIED %s -> %s", restore_files[name], target)
     except Exception:                                       # not a power cut: said to you, and the save from before is in Versions
-        put_back(ready, copied + 1, kept, dest_files) if kept else None      # 15.9.27
+        put_back(new_files, new_folders, kept, dest_files)  # 15.9.27
         if halfway:
             halfway.unlink(missing_ok=True)
 
