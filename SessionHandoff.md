@@ -15,7 +15,7 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.26)
+### Release, step by step (as done for 15.8.1 to 15.9.27)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
@@ -26,13 +26,13 @@ in this file by the number of checks. After the commit remove the worktree and i
 
 ## Current state
 
-- **Versions:** PC 15.9.26 (installed 2026-12-23 09:33; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.26 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.26, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.27 (installed 2026-12-23 10:10; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.27 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.27, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1494 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.26. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1521 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.27. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -51,7 +51,7 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.26 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.27 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
 2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
@@ -65,11 +65,35 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.26: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.27: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 10:10 — 15.9.27: the Deck from 15.6.0 to the newest version; locked files and wrong clocks
+
+**What was done**
+- Random days know the word `upgrade`: a device begins on an older version (`new,50bf0cd`), with its own helper modules, and gets the new files at a random step with its State, settings and backups as they are.
+  What the old version does wrong by itself is counted apart. `tests/test_deck_upgrade.py`: the straight way with hand-made State files of 15.6.0 (Status, Sync all twice, shared settings, a grouped NAS).
+- Repaired: a moved game sent an older line over the other device's save (`from_new_place`, seeds 6004, 6623, 6705, 6831, 6925; 6831 without any upgrade); half a first upload that 15.6.0 had
+  "adopted" was fetched (seed 22002).
+- The attack on 15.9.14 to 15.9.26 (`tests/test_locked_files.py`, 10 checks; the first 8 fail on 15.9.26): read-only files were never backed up on Windows; a file held open left half of each save after a fetch
+  (`held_open`, `put_back`); a clock hours ahead took a running upload for a leftover (`age_there`); `repair_damaged` and `make_whole` wrote without having the game (`claim_upload`).
+- Found by the main chat when it read the code, repaired before the release (checks 4b and 9): `replace_retry` / `unlink_retry` could end as if it was done when a read-only mark cannot be taken off; a very
+  first fetch that failed between two files left a part of the save, which the next Sync all then called "changed on both devices".
+- Suite 1521 checks, 0 failed. Random days on the final code: 216 worlds with `drops`, `cuts` and both, half of them with an upgrade: all fine. The other kinds (plain, steps, switch, moves, watch, two places,
+  three devices) and `together.py` (plain, steps, switch kill): all fine, run just before that last repair.
+
+**Decisions made**
+- A file that was read-only stays read-only after a fetch. An old folder that still holds the save fetched last, beside a new place with another save, asks once.
+- TODO 340 stays open: a correction of old records is riskier than what it prevents (nothing is lost there).
+
+**Open threads**
+- Not tried on the user's screen: TESTING 13zi.1 (Deck), 13zi.2.
+
+**Errors**
+- The first form of the new rule took a record copied from the NAS for this device's own; `tests/test_new_place.py` showed it.
 
 ### 2026-12-23 09:33 — 15.9.26: ? in the game menu, game lists open where you were
 
