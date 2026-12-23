@@ -4,14 +4,13 @@ Planned and requested work. Tick with the version when built; never delete an un
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-22, every open item checked against the code)
-0. **331** Python 3.14 and a NAS that is gone; gaming mode RESTORE / UNDO without the question of 329; AutoNewest sends the kept save only at the next backup
-1. **213** fewer NAS reads before a launch and in Sync all
-2. **25** on the Deck: remount the NAS before giving up
-3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
-4. **310** find and fix moved games · **14** edit a game from the menu · **301** ask before leaving with backups waiting
-5. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
-6. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS
+## Open, best first (2026-12-23, after 15.9.1)
+0. **331** Python 3.14 and a NAS that is gone; gaming mode's RESTORE and UNDO do not ask the question of 329; with AutoNewest a kept save is sent only at the next backup
+1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
+2. **14** edit a game from the menu · **59** note the emulator's version with each backup · **60** a changed Switch profile
+3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
+4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
+5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
 
 ## Faults found in the review of 2026-12-22 (all reproduced on made-up games in 15.8.0)
 Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed before the Deck's timer is switched on and before any Deck watcher.
