@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.15
+  FIX     Whole emulators (DuckStation, PCSX2 ...) whose backup on the NAS still has old memory cards of an earlier folder layout beside its
+          folders: Restore refused the newest backup as "not whole", another device could not fetch it, and verify, repair --deep and the
+          restore drill called it damaged. It is right and can be used again; the old cards are left where they are.
+
 15.9.14
   FIX     Games that are kept the same in two programs (an emulator and a recomp): you restored an older version, and when the other program
           held a newer save, that one took its place again at once. Now the version you restore goes to both; what the other program had is

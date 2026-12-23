@@ -158,6 +158,7 @@
 {"id": "13y.1", "where": "PC", "say": "a few backups are checked", "see": "CHECKED +[1-9][0-9]* backup", "after": "15.9.9"},
 {"id": "13y.2", "where": "PC", "say": "the health check counts the checked backups", "ask": "health, a day later: does the number of checked backups go up?", "topic": "Daily check"},
 {"id": "13z.1", "where": "PC", "say": "a restored version reaches the linked program", "ask": "Linked game (emulator and recomp): after Restore of an older version, did the other program show that save too?", "topic": "Keep in step"},
+{"id": "13za.1", "where": "PC", "say": "the newest backup of a whole emulator can be restored", "ask": "Restore of the DuckStation or PCSX2 entry, newest backup: did it show the changes instead of 'not whole'?", "topic": "Restore"},
 {"id": "13x.1", "where": "PC", "say": "game menu 15: the edit screen", "ask": "Game menu 15: are the six lines right for that game, and does Enter leave without a change?", "topic": "Edit a game"},
 {"id": "13x.2", "where": "PC", "say": "a changed entry is written after a yes", "see": "EDIT +.*: .* -> ", "after": "15.9.5"},
 {"id": "13x.3", "where": "PC", "say": "EDIT in gaming mode, B changes nothing", "ask": "Gaming mode, EDIT: does B at each question leave everything as it was?", "topic": "Edit a game"},

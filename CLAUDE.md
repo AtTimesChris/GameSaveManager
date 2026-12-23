@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.14
+# CLAUDE.md — Game Save Manager 15.9.15
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -109,7 +109,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Waiting backups (`sendwaiting.py`, 15.8.0): `waiting()` serves the PC watcher and the Deck's timer (systemd --user, `sendwaiting --install`, run by the
   user). `look()` runs every 15 minutes before anything is loaded: keep it free of the log and, when nothing waits, of the NAS.
 - No save leaves the NAS without a version: an upload keeps the copy that is there unless this device holds it (`held_here`), the plain `backup` never lets a newer date win when
-  both devices changed a save (15.9.0). A record may name places that it does not count (`not_counted`: a card that is out); a fetch takes such a place whole or not at all.
+  both devices changed a save (15.9.0). Files of an older layout may lie beside the folders of a game with several save places: a list of backup files that is compared with a record or put in place goes through
+  `in_its_places` (15.9.15). A record may name places that it does not count (`not_counted`: a card that is out); a fetch takes such a place whole or not at all.
 - Another Switch profile (15.9.11): `switchunify.other_profiles` names a folder beside the one in Games.json only when it holds newer game saves and no entry uses it (the emulators make
   folders there that are no profiles).
 - The daily check (15.9.10): `healthcheck.verify_some` through the watcher's `check_some`, notes in `State/<device>-checked.json`; it only reads, and says nothing certain while an upload

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.14"
+__version__ = "15.9.15"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -708,6 +708,15 @@ class SaveSet:
                 return path / rest
 
         return None
+
+
+def in_its_places(game, files):
+    """
+    15.9.15: of the files in a backup ({name: path}) the ones that belong to it. A game with several save places has a folder for each in its
+    backup; files of an older layout may lie beside those folders. No backup counts them and no place takes them, but the copy then looked
+    "cut off" and was refused by Restore and by a fetch. When all files lie loose it is a copy of that older layout: left as it is.
+    """
+    return ({name: path for name, path in files.items() if "/" in name} or files) if (game or {}).get("Locations") else files
 
 
 def get_save_set(game, settings, platform):
@@ -3502,7 +3511,7 @@ def cmd_restore(args, config, platform):
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
 
-    restore_files = list_files(point["path"], include, exclude)
+    restore_files = in_its_places(game, list_files(point["path"], include, exclude))
     dest_files = save_set.files(include, exclude)
     if Path(point["path"]).name == "Current" and not nas_copy_complete(Path(point["path"]).parent, restore_files):      # 15.9.5
         print("\n" + NOT_WHOLE)
@@ -4566,7 +4575,7 @@ def pre_launch_check(game, settings, platform, device_name):
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    remote_files = list_files(current, include, exclude)
+    remote_files = in_its_places(game, list_files(current, include, exclude))
 
     if not remote_files:
         return True
@@ -7350,7 +7359,7 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     if local_files and base == remote_digest and not details["behind"]:
         return "local_ahead", details
 
-    remote_files = list_files(current, include, exclude)
+    remote_files = in_its_places(game, list_files(current, include, exclude))
     details["remote_files"] = remote_files
     details["remote_newest"] = max((p.stat().st_mtime for p in remote_files.values()), default=0)
     details["local_newest"] = max((p.stat().st_mtime for p in local_files.values()), default=None)
@@ -7973,7 +7982,7 @@ def find_repairs(config, platform, deep=False):
             include = game.get("Include", [])
             exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
             local_files = save_set.files(include, exclude) if save_set and save_set.exists() else {}
-            nas_files = list_files(folder / "Current", include, exclude)
+            nas_files = in_its_places(game, list_files(folder / "Current", include, exclude))
 
             if local_files and folder_digest(local_files) == digest:
                 wrong = sorted(k for k in local_files if _listing(local_files)[k] != _listing(nas_files).get(k))
@@ -8053,7 +8062,7 @@ def cmd_repair(args, config, platform):
                 for relative in item["wrong"]:
                     copy_atomic(item["files"][relative], folder / "Current" / relative)
 
-            if nas_copy_complete(folder, list_files(folder / "Current", [], [])):
+            if nas_copy_complete(folder, in_its_places(next((g for g in config["Games"] if g["Name"] == item["game"]), None), list_files(folder / "Current", [], []))):
                 marker = folder / PUSH_MARKER
 
                 if marker.exists() and time.time() - marker.stat().st_mtime >= 7200:
@@ -9815,6 +9824,7 @@ def cmd_drill(args, config, platform):
         picks = picks[:max(1, args.count)]
 
     failed = 0
+    used = {game_dir(primary, g["Name"]).name: g for g in config["Games"] if g.get("Locations")}      # 15.9.15
     print()
 
     for folder in picks:
@@ -9837,7 +9847,8 @@ def cmd_drill(args, config, platform):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
 
-            ok = folder_digest(not_in(list_files(Path(temp), [], []), meta.get("not_counted"))) == meta["digest"]
+            copied, game = list_files(Path(temp), [], []), used.get(folder.name)
+            ok = any(folder_digest(not_in(these, meta.get("not_counted"))) == meta["digest"] for these in (copied, in_its_places(game, copied)))
 
         failed += 0 if ok else 1
         print(f"  {'PASS' if ok else 'FAIL'}  {folder.name}: {len(files)} file(s), {human_size(size)}"
@@ -11178,7 +11189,7 @@ def restore_version(game, version_path, config, platform):
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    restore_files = {k: v for k, v in list_files(Path(version_path), [], []).items() if Path(k).name != PIN_FILE}
+    restore_files = in_its_places(game, {k: v for k, v in list_files(Path(version_path), [], []).items() if Path(k).name != PIN_FILE})
     current_files = save_set.files(include, exclude)
 
     if not restore_files:

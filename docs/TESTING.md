@@ -404,6 +404,10 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*. Take a linked game (an emulator and its recomp) that you do not mind; both closed.
 - [ ] **13z.1** Game menu, Restore, an older version, YES; then open the game in the OTHER program → *The older save is there too. Your save from before comes back with Undo (game menu 9), what the other program had is in `Backups\Keep in step`.* %%t 13z.1%%
 
+### 13za. 15.9.15: Restore of a whole emulator
+
+- [ ] **13za.1** Menu, Restore, the entry of all DuckStation (or PCSX2) cards, choose the newest backup, then type anything but YES → *It shows what would change and no longer says "That copy is not whole". "Cancelled." and nothing is changed.* %%t 13za.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

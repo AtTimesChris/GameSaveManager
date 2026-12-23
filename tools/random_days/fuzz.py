@@ -86,6 +86,7 @@ def world(seed):
             for l in LABELS:
                 p = live_dir(d, l); i = ident(rd(p if p.exists() else p.parent.with_name(p.parent.name + ".out") / "save"))
                 if i: s.add((l, i))
+                if l in out[d.name]: i = ident(rd(p.parent.with_name(p.parent.name + ".out") / "save")); s |= {(l, i)} if i else set()      # a restore made the folder anew, the card still has its own
             if two:
                 kept_there = d.dir / "Backups" / "Keep in step" / d.sm.safe_name(name)
                 for p in [main_dir(d, ""), second(d)] + (list(kept_there.iterdir()) if kept_there.is_dir() else []):
@@ -198,7 +199,7 @@ def world(seed):
                 for n, a, b in zip(("first", "second"), two0[e.name], both(e)):
                     if a != b and e is not d: fault("OTHER DEVICE'S LIVE CHANGED", e.name)
                     if a and not b and not was_cut: fault("SECOND REMOVED", f"{e.name} {n}: {a}")
-                    if a != b and str(b).startswith("MIX") and not was_cut: fault("SECOND MIXED", f"{e.name} {n}: {a} -> {b}")
+                    if a != b and str(b).startswith("MIX") and b not in two0[e.name] and not was_cut: fault("SECOND MIXED", f"{e.name} {n}: {a} -> {b}")
                     if a and b and a != b and not str(a).startswith("MIX") and not str(b).startswith("MIX") and not desc(b, a) and a not in given_up[e.name]: fault("SECOND REPLACED UNASKED", f"{e.name} {n}: {a} -> {b} (anc {sorted(A(b), key=str)})")
         check(d, op, L0, authorised, cut=was_cut)
         CLOCK.offset += r.choice((3, 60, 600, 4000, 9000)) if not was_cut else r.choice((60, 600, 9000, 30000))

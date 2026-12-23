@@ -1360,6 +1360,7 @@ def verify(sm, config, platform):
     with ThreadPoolExecutor(max_workers=8) as pool:         # 15.9.0: several at a time, and only the games you asked for
         folders = [f for f, there in zip(listed, pool.map(lambda f: (f / "Current").exists(), listed)) if there]
 
+    used = {sm.game_dir(root, g["Name"]).name: g for g in config.get("Games", []) if g.get("Locations")}      # 15.9.15: files of an older layout beside its folders
     print(f"\nChecking {len(folders)} backup(s) in {root} (reads every file, so it can take a while) ...")
     bad = []
     unknown = 0
@@ -1374,12 +1375,13 @@ def verify(sm, config, platform):
                 continue
 
             try:
-                digest = sm.folder_digest(sm.list_files(folder / "Current", [], []))
+                files = sm.in_its_places(used.get(folder.name), sm.list_files(folder / "Current", [], []))
+                digest = sm.folder_digest(files)
             except OSError as error:
                 bad.append((folder.name, f"cannot read: {error}"))
                 continue
 
-            if digest != meta["digest"] and not sm.nas_copy_complete(folder, {}):      # 15.9.0: also a record that leaves a place out
+            if digest != meta["digest"] and not sm.nas_copy_complete(folder, files):      # 15.9.0: also a record that leaves a place out
                 bad.append((folder.name, "files differ from the fingerprint"))
 
             if number % 10 == 0:
