@@ -634,8 +634,8 @@ def steam_user_folder(sm, platform):
     return folders[0] if len(folders) == 1 and folders[0].is_dir() else None
 
 
-def steam_installed(steam):
-    """{app id: (steamapps folder, folder name of the game)} of the games Steam has installed on this device."""
+def steam_installed(steam, wanted=None):
+    """{app id: (steamapps folder, folder name of the game)} of the games Steam has installed on this device (wanted: only these ids)."""
     found, places = {}, {os.path.normcase(steam): steam}
 
     for name in ("steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"):
@@ -649,11 +649,16 @@ def steam_installed(steam):
 
     for place in places.values():
         try:
-            for manifest in (place / "steamapps").glob("appmanifest_*.acf"):
-                folder = vdf_part(text_vdf(manifest), "AppState", "installdir")
-                found.setdefault(manifest.stem.split("_", 1)[1], (place / "steamapps", folder if isinstance(folder, str) else ""))
+            manifests = [(m.stem.split("_", 1)[1], m) for m in (place / "steamapps").glob("appmanifest_*.acf")]
         except OSError:                                     # a drive that is not connected
             continue
+
+        manifests = [(appid, m) for appid, m in manifests if appid not in found and (wanted is None or appid in wanted)]
+
+        with ThreadPoolExecutor(max_workers=8) as pool:     # 15.9.1: one by one 174 of them took 11 seconds
+            for (appid, _), data in zip(manifests, pool.map(text_vdf, [m for _, m in manifests])):
+                folder = vdf_part(data, "AppState", "installdir")
+                found.setdefault(appid, (place / "steamapps", folder if isinstance(folder, str) else ""))
 
     return found
 
@@ -692,7 +697,8 @@ def cloud_files(user, platform):
     From remotecache.vdf, Steam's own list per game. Left out: games that are not installed (Steam does not sync them), games with the
     cloud switched off, files Steam has let go of.
     """
-    installed, files, remotes, off = steam_installed(user.parents[1]), [], [], set()
+    folders = sorted(user.iterdir())
+    installed, files, remotes, off = steam_installed(user.parents[1], {f.name for f in folders}), [], [], set()
 
     for name in ("7/remote/sharedconfig.vdf", "config/localconfig.vdf"):
         for data in text_vdf(user / name).values():
@@ -701,11 +707,13 @@ def cloud_files(user, platform):
             off |= {"all"} if vdf_part(ours, "cloudenabled") == "0" else set()
             off |= {appid for appid, value in apps.items() if vdf_part(value, "cloudenabled") == "0"} if isinstance(apps, dict) else set()
 
-    for folder in sorted(user.iterdir()) if "all" not in off else ():
-        if folder.name not in installed or folder.name in off:
-            continue
+    folders = [f for f in folders if f.name in installed and f.name not in off] if "all" not in off else []
 
-        listed = next((part for part in text_vdf(folder / "remotecache.vdf").values() if isinstance(part, dict)), {})
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        caches = list(pool.map(lambda folder: text_vdf(folder / "remotecache.vdf"), folders))
+
+    for folder, cache in zip(folders, caches):
+        listed = next((part for part in cache.values() if isinstance(part, dict)), {})
         listed = {name: entry for name, entry in listed.items() if isinstance(entry, dict) and vdf_part(entry, "persiststate") in ({}, "", "0")}
         remote, places = folder / "remote", {}
 

@@ -4,7 +4,9 @@
 4-5   After a game: "both changed" was only in the log. It must wait in NEEDS YOU, and only when both really changed.
 6     A backup straight to the NAS, then one through the local folder: the save in between went from the NAS without a version. It must be kept.
 7     The local folder still has an older save than the one this device backed up straight to the NAS: a launch must not send the old one.
-8     The usual case, played and backed up again and again: no second copy of the same save is made."""
+8     The usual case, played and backed up again and again: no second copy of the same save is made.
+9-10  (15.9.1) A game with two save places, one of them missing on the device that sent the save: a fetch takes that place whole or not at all.
+      File by file it put one old file into a newer save, a mix of two saves."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -55,4 +57,17 @@ got = hush(s.push_to_nas, "Foxtrot", w / "localPC" / "Foxtrot", nas / "Foxtrot",
 report("7 the older local backup is not sent over this device's own newer one", got == "stale_local" and cur("Foxtrot") == "four", (got, cur("Foxtrot")))
 for n in range(5): play("PC", "Golf", f"day {n}"); after("PC", "Golf")
 report("8 five days of play: each older save once in Versions", sorted(kept("Golf")) == [f"day {n}" for n in range(4)] and cur("Golf") == "day 4", kept("Golf"))
+s, plat, c, st, G = D["PC"]; there, here = w / "copy" / "Current", w / "here"
+def place(root, files):
+    shutil.rmtree(root, ignore_errors=True); out = {}
+    for n, (text, when) in files.items(): p = root / n; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text); os.utime(p, (when,) * 2); out[n] = p
+    return out
+class Places:                                               # both places are here
+    locations = []; missing = lambda self, game: []; exists = lambda self: True
+def plan(state_here, state_there):
+    copy = place(there, {"Save/a": ("new", 5000), **{f"State/{n}": (f"there {n}", state_there) for n in ("a", "b")}}); (there.parent / "meta.json").write_text(json.dumps({"digest": "x", "not_counted": ["State"]}))
+    mine = place(here, {"Save/a": ("old", 1000), "State/a": ("here", state_here), "State/c": ("here", state_here)})
+    return sorted((x["action"], x["file"]) for x in hush(s.describe_fetch, copy, mine, there, {"Name": "Two"}, Places(), st, plat))
+got = plan(9000, 2000); report("9 the place here is newer: nothing of the old one comes in, not even a file that is missing here", got == [("REPLACE", "Save/a")], got)
+got = plan(2000, 9000); report("10 the place in the copy is newer: it comes whole, and nothing of the old one stays between it", got == [("ADD", "State/b"), ("REMOVE", "State/c"), ("REPLACE", "Save/a"), ("REPLACE", "State/a")], got)
 print("\n".join(res))

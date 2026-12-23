@@ -7056,11 +7056,14 @@ def nas_copy_complete(game_folder, remote_files):
 def describe_fetch(restore_files, local_files, current, game, save_set, settings, platform):
     """
     15.9.0: describe_restore for a shared copy (`current` = its Current folder). A place the writing device does not have is not part of
-    the save it sent: what is here of it is never removed because of that, and only replaced by something newer. And a place that is gone
-    from this device for now (a card that is out) is not made anew: the old one would come back over it.
+    the save it sent: what is here of it stays, unless the one in the copy is newer. 15.9.1: the whole place or nothing of it; file by file
+    one old file came into a newer save. And a place that is gone from this device for now (a card that is out) is not made anew: the old
+    one would come back over it.
     """
-    changes, leave = describe_restore(restore_files, local_files), read_meta(Path(current).parent).get("not_counted")
-    kept = lambda c: leave and not not_in({c["file"]: 0}, leave) and c["action"] != "ADD" and c["note"] != "backup is NEWER"
+    changes, leave = describe_restore(restore_files, local_files), read_meta(Path(current).parent).get("not_counted") or ()
+    newest = lambda files, place: max((p.stat().st_mtime for name, p in files.items() if name.startswith(place + "/")), default=0)
+    stays = [place for place in leave if newest(local_files, place) and newest(local_files, place) + TIME_TOLERANCE_SECONDS >= newest(restore_files, place)]
+    kept = lambda c: stays and not not_in({c["file"]: 0}, stays)
     out = places_gone(game, save_set, settings, platform)
 
     if out:
