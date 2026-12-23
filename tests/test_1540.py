@@ -158,13 +158,13 @@ report("6e afterwards keys are menu moves again", not sm.BIG_STATE.get("typing")
 # ---------------------------------------------------------------- gaming mode
 os.environ["SteamGameId"] = "1"                              # started by Steam, as in Big Picture: ask() gave "" there before
 big = lambda *keys: out_of(sm.big_menu, conf(), "Windows", keys=list(keys))
-code, out = big("pick:FULL MENU", "pick:All games", "pick:Beta", "pick:Backup now", "select", "pick:Back", "back", "back")
+code, out = big("pick:MORE  >", "pick:FULL MENU", "pick:All games", "pick:Beta", "pick:Backup now", "select", "pick:Back", "back", "back", "back")
 report("7a FULL MENU: all games > Beta > backup, only with choices", (nas / "Beta").is_dir() or (loc / "Beta").is_dir(), out[-900:])
 report("7b after it nothing is left switched on", not sm.BIG_STATE.get("ask") and not sm.BIG_STATE.get("pressed") and sm.launched_by_steam() and sm.ask("x") == "")
-code, out = big("pick:FULL MENU", "pick:Search", "type:gam", "pick:Set category", "type:My shelf", "back", "back", "back")
+code, out = big("pick:MORE  >", "pick:FULL MENU", "pick:Search", "type:gam", "pick:Set category", "type:My shelf", "back", "back", "back", "back")
 state = sm.load_menu_state("PC")
 report("7c FULL MENU: search and category with the keyboard", "My shelf" in json.dumps(state["categories"]), state["categories"])
-code, out = big("pick:MORE TOOLS", "pick:RESTORE AND HISTORY", "pick:Recently", "select", "back", "back", "back")
+code, out = big("pick:MORE  >", "pick:MORE TOOLS", "pick:RESTORE AND HISTORY", "pick:Recently", "select", "back", "back", "back", "back")
 report("7d MORE TOOLS: the same list as T, by heading", "Beta" in out and "by PC" in out, out[-600:])
 code, out = big("pick:LATEST SAVE CHANGES", "pick:Beta", "back", "back", "back")
 report("7e LATEST SAVE CHANGES: game, time and device, opens the game", "Beta   (by PC)" in out and "BACK UP NOW" in out, out[-600:])
@@ -179,10 +179,10 @@ code, out = big("pick:SETTINGS", "pick:Versions to keep", "pick:ANOTHER", "type:
 report("7i another number for a number setting", json.loads((d / "Games.json").read_text())["Settings"].get("VersionCount") == 77, out[-300:])
 code, out = big("pick:SETTINGS", "pick:Versions to keep", "pick:ANOTHER", "type:abc", "select", "back", "back")
 report("7j a wrong number changes nothing", json.loads((d / "Games.json").read_text())["Settings"].get("VersionCount") == 77 and "not changed" in out)
-code, out = big("pick:SET UP", "pick:GAME NAMES BY ID", "select", "back", "back")
+code, out = big("pick:MORE  >", "pick:SET UP", "pick:GAME NAMES BY ID", "select", "back", "back", "back")
 report("7k SET UP > game names by ID", "called by its ID" in out, out[-300:])
 before = (d / "Games.json").read_text()
-code, out = big("pick:SET UP", "pick:ADD A GAME", "pick:I know the save folder", "type:Delta", "type:" + str(saves / "Alpha"), "type:", "back", "back", "back", "back", "back")
+code, out = big("pick:MORE  >", "pick:SET UP", "pick:ADD A GAME", "pick:I know the save folder", "type:Delta", "type:" + str(saves / "Alpha"), "type:", "back", "back", "back", "back", "back", "back")
 report("7l SET UP > ADD A GAME by typing: name, folder, program", '"Delta"' in (d / "Games.json").read_text(), out[-700:])
 
 # ---- every new screen fits the Deck's window
@@ -195,8 +195,8 @@ real_size, real_out = sm.big_screen_size, sys.stdout
 sm.big_screen_size = lambda: (sm.GAMING_COLS, sm.GAMING_ROWS)
 sys.stdout = Screen()
 try:
-    sm.big_menu(conf(), "Windows", keys=["pick:FULL MENU", "pick:More tools", "down", "back", "back", "pick:MORE TOOLS", "pick:SETUP", "back", "back", "pick:GAMES  >", "pick:SEARCH", "down", "back",
-                                         "back", "pick:GAMES  >", "pick:ALL GAMES", "pick:Alpha", "back", "back", "back", "pick:SET UP", "back", "back"])
+    sm.big_menu(conf(), "Windows", keys=["pick:MORE  >", "pick:FULL MENU", "pick:More tools", "down", "back", "back", "pick:MORE TOOLS", "pick:SETUP", "back", "back", "back", "pick:GAMES  >", "pick:SEARCH", "down", "back",
+                                         "back", "pick:GAMES  >", "pick:ALL GAMES", "pick:Alpha", "back", "back", "back", "pick:MORE  >", "pick:SET UP", "back", "back", "back"])
     it = iter(["back"])
     sm.big_ask("Go ahead with this question that is rather long, longer than a line of the window is wide, so it is wrapped? [y/N]: ", "\n".join(f"line {n} " + "x" * 120 for n in range(60)), lambda: next(it), "L")
 finally:
@@ -224,7 +224,7 @@ def act():
 hit = []
 real_items = sm.tools_items
 sm.tools_items = lambda c, p: [("Backup all games", act)]
-code, out = big("pick:MORE TOOLS", "pick:EVERY DAY", "pick:Backup all", "back", "select", "back", "back", "back")
+code, out = big("pick:MORE  >", "pick:MORE TOOLS", "pick:EVERY DAY", "pick:Backup all", "back", "select", "back", "back", "back", "back")
 sm.tools_items = real_items
 report("9 B there leaves the action: nothing is done", hit == [] and "nothing more was done" in out, (hit, out[-400:]))
 os.environ.pop("SteamGameId")

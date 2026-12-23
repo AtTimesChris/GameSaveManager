@@ -59,7 +59,7 @@ report("3e remembered as needing a choice", "Zelda" in sm.load_conflicts("Deck")
 # menus
 code, out = capture(sm.tools_menu, conf(), "Windows", answers=["q"])
 report("4 Tools menu headings", "Every day" in out and "RomM" in out and "Setup" in out, out[:400])
-big_keys = ["pick:PROGRAM", "back", "back"]
+big_keys = ["pick:MORE  >", "pick:PROGRAM", "back", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=big_keys)
 report("5a gaming mode: NEEDS YOU note and up-to-date line", "NEEDS YOU: 1" in out and "PROGRAM IS UP TO DATE" in out, out[:700])
 

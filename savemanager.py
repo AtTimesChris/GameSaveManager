@@ -7369,6 +7369,17 @@ SETTING_ITEMS = [
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
 ]
+# 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
+# list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
+SETTINGS_FIRST = ("ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "HolidayMode", "KeepInStep", "RommAutoSync", "PlayingWarning", "PcWatch",
+                  "DeckWatchFetch", "GamingTextSize")
+SETTINGS_RARE = ("VersionThinAfterDays", "NasPushSeconds", "SlowNasSeconds", "NasReachableSeconds", "WaitAfterGameExitSeconds", "ProgressAfterSeconds",
+                 "StaleBackupDays", "KeepLogDays", "BackupRoots", "FallbackRoots")
+
+
+def setting_key(item):
+    """The key of a line of SETTING_ITEMS in Games.json: its own, or the section with a value for each device."""
+    return item[2] or item[1]
 
 
 def cmd_settings(args, config, platform):
@@ -7381,11 +7392,17 @@ def cmd_settings(args, config, platform):
         print(" Settings  (this device: " + platform + ")")
         print("=" * 60)
 
-        for number, (title, section, key, kind, note) in enumerate(SETTING_ITEMS, start=1):
-            value = settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
-            print(f" {number:>2}  {title}\n       now: {value}    ({note})")
+        numbered = list(enumerate(SETTING_ITEMS, start=1))  # 16.0: the most used first; the numbers stay the same
+        first = sorted((n for n in numbered if setting_key(n[1]) in SETTINGS_FIRST), key=lambda n: SETTINGS_FIRST.index(setting_key(n[1])))
 
-        print("  0  Back")
+        for heading, group in (("Most used", first), ("The rest", [n for n in numbered if n not in first])):
+            print(f"\n {heading}")
+
+            for number, (title, section, key, kind, note) in group:
+                value = settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
+                print(f" {number:>2}  {title}\n       now: {value}    ({note})")
+
+        print("\n  0  Back")
         pick = ask("\nChange which one? ").strip()
 
         if pick in ("0", ""):
@@ -12848,8 +12865,8 @@ def big_pause(seconds):
 def big_menu(config, platform, keys=None):
     """
     The gaming-mode menu: big lines, moved with the D-pad (or arrows / W S), A or Enter to choose, B or Esc to go
-    back. 14.8.16: a short first screen with folders (GAMES, BACK UP AND RESTORE, CHECKS, ROMM, SETTINGS, PROGRAM),
-    so every screen fits the window. 15.4.0: MORE TOOLS, SET UP and FULL MENU run the normal menus: their questions become lines to
+    back. 14.8.16: a short first screen with folders, so every screen fits the window (16.0: GAMES, BACK UP AND RESTORE,
+    CHECKS, SETTINGS and MORE, which holds ROMM, MORE TOOLS, SET UP, PROGRAM and FULL MENU). 15.4.0: MORE TOOLS, SET UP and FULL MENU run the normal menus: their questions become lines to
     choose (big_ask), and only what needs text opens the on-screen keyboard (big_type). keys: an iterator of "up" / "down" /
     "left" / "right" / "select" / "back" / "pick:<text>" / "type:<text>" (tests).
     """
@@ -13026,6 +13043,10 @@ def big_menu(config, platform, keys=None):
 
             place = picked
             act(*items[picked])
+
+    def folders(*pairs):
+        """Lines that open a folder each: (label, what builds its lines)."""
+        return [(name, "open", (lambda n=name, b=build: folder(n.rstrip(" >"), b))) for name, build in pairs]
 
     # ---------------------------------------------------------------- one game
     def pick_side(game, details):
@@ -13419,7 +13440,7 @@ def big_menu(config, platform, keys=None):
             return change
 
         if kind == "text" or isinstance(now, dict):
-            return lambda: f"{title}: it differs per device. FULL MENU > Settings changes it."
+            return lambda: f"{title}: it differs per device. MORE > FULL MENU > Settings changes it."
 
         if kind == "bool":
             return lambda: save_setting(key, not bool(now), title)
@@ -13443,7 +13464,7 @@ def big_menu(config, platform, keys=None):
 
         return lambda: save_setting(key, options[picked], title)
 
-    def settings_folder():
+    def settings_folder(rare=False):
         def line(item):
             title, section, key, kind, note = item
             now = settings.get(section, {}).get(platform, "-") if section else settings.get(key, setting_default(note))
@@ -13458,8 +13479,10 @@ def big_menu(config, platform, keys=None):
             return (f"{title}: {shown}", "open", change)
 
         # 15.9.1: only what does something on this device, so that the list fits one screen (FULL MENU > Settings has all of them)
+        # 16.0: what is rarely changed is one step further, so that new settings have room
         idle = (lambda title: title.endswith("(Deck)") or title.startswith("Deck:")) if platform == "Windows" else (lambda title: title.startswith(("PC:", "PC watcher")))
-        return [line(item) for item in SETTING_ITEMS if not idle(item[0])]
+        items = [line(item) for item in SETTING_ITEMS if not idle(item[0]) and (setting_key(item) in SETTINGS_RARE) == rare]
+        return items if rare else items + folders(("RARELY NEEDED  >", lambda: settings_folder(rare=True)))
 
     def switch(key, label):
         return (f"{label.upper()}: {'ON' if settings.get(key, False) else 'OFF'}", "do",
@@ -13600,6 +13623,11 @@ def big_menu(config, platform, keys=None):
             ("SUPPORT BUNDLE  (a zip to ask for help)", "do", lambda: cmd_bundle(NS(), config, platform)),
         ]
 
+    def more_folder():
+        """16.0: what is not needed every day, so that the first screen stays short."""
+        return folders(("ROMM  >", romm_folder), ("MORE TOOLS  >", tools_folder), ("SET UP  >", setup_folder), ("PROGRAM  >", program_folder)) + [
+            ("FULL MENU  (everything, with the controller)", "open", full_menu)]
+
     code = 0
     position = 0                       # the main menu keeps its place when a screen is left
 
@@ -13609,18 +13637,15 @@ def big_menu(config, platform, keys=None):
             items = [(f"NEEDS YOU   ({len(need)})", "open", lambda: folder("NEEDS YOU", needs_you_why))] if need else []
             items += [sync_item, ("RECENT GAMES", "open", recent_games), ("LATEST SAVE CHANGES", "open", latest_saves),
                       ("FAVOURITES AND PINNED", "open", marked_games)]
-            items += [(name, "open", (lambda n=name, b=build: folder(n.rstrip(" >"), b))) for name, build in (
-                ("GAMES  >", games_folder), ("BACK UP AND RESTORE  >", backup_folder), ("CHECKS  >", checks_folder),
-                ("ROMM  >", romm_folder), ("MORE TOOLS  >", tools_folder), ("SET UP  >", setup_folder),
-                ("SETTINGS  >", settings_folder), ("PROGRAM  >", program_folder))]
-            items += [("FULL MENU  (everything, with the controller)", "open", full_menu)]
+            items += folders(("GAMES  >", games_folder), ("BACK UP AND RESTORE  >", backup_folder), ("CHECKS  >", checks_folder),
+                             ("SETTINGS  >", settings_folder), ("MORE  >", more_folder))
             others = other_device_problems(short=True)      # 15.9.33
             items += [(f"THE OTHER DEVICE   ({others})"[:76], "open", other_device)] if others else []
             items += [update_item] if update else []
             notes = []
 
             if just_updated:                                # 14.8.15: said once after an update restarted the menu
-                notes.append(f"Updated {just_updated}. PROGRAM > LAST RESULT shows what the update printed.")
+                notes.append(f"Updated {just_updated}. MORE > PROGRAM > LAST RESULT shows what the update printed.")
                 just_updated = ""
 
             if need:

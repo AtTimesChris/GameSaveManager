@@ -86,7 +86,7 @@ report("6 summary: problems first, then the rest", summary[0].startswith("WARNIN
 keys = ["pick:GAMES  >", "pick:ALL GAMES", "pick:One Game", "pick:RESTORE A VERSION", "select", "pick:NO", "back", "back", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=keys)
 report("7a ALL GAMES and RESTORE screens", "ALL GAMES" in out and "RESTORE: ONE GAME" in out and "Newest first" in out, out[-600:])
-keys = ["pick:ROMM", "pick:BY ITSELF", "select", "back", "back"]
+keys = ["pick:MORE  >", "pick:ROMM", "pick:BY ITSELF", "select", "back", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=keys)
 data = json.loads((d / "Games.json").read_text())
 report("7b switch RomM sync by itself", data["Settings"].get("RommAutoSync") is True and "is now ON" in out, out[-300:])

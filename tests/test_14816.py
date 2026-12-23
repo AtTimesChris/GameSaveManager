@@ -43,7 +43,7 @@ real_size = sm.big_screen_size
 sm.big_screen_size = lambda: (sm.GAMING_COLS, sm.GAMING_ROWS)
 sm.note_conflict("PC", "Solo", "changed on both devices")
 keys = ["pick:NEEDS YOU", "back", "pick:GAMES  >", "pick:ALL GAMES", "pick:A", "pick:Aame 0", "back", "back", "back", "pick:CATEGORIES", "back", "back",
-        "pick:BACK UP AND", "back", "pick:CHECKS", "back", "pick:ROMM", "back", "pick:SETTINGS", "back", "pick:PROGRAM", "back", "back"]
+        "pick:BACK UP AND", "back", "pick:CHECKS", "back", "pick:MORE  >", "pick:ROMM", "back", "back", "pick:SETTINGS", "pick:RARELY NEEDED", "back", "back", "pick:MORE  >", "pick:PROGRAM", "back", "back", "back"]
 code, out = menu(keys)
 screens = split_screens(out)
 too_tall = [(len(s.rstrip("\n").splitlines()), s.splitlines()[1]) for s in screens if len(s.rstrip("\n").splitlines()) > sm.GAMING_ROWS - 1]
@@ -109,7 +109,7 @@ now = json.loads((d / "Games.json").read_text())["Settings"]
 report("5b settings: a number, a switch (default on -> off), a text one is typed (15.4.0; the same name = not changed)", now.get("VersionCount") == 50 and now.get("PlayingWarning") is False
        and "not changed" in out, (now, out[-200:]))
 code, out = menu(["pick:CHECKS", "pick:HEALTH", "select", "pick:DASHBOARD", "select", "pick:DEVICES", "select", "pick:FOLDERS", "select", "pick:SPACE", "select", "pick:NO BACKUP FOR", "select",
-                  "pick:PROBLEM LINES", "select", "pick:CHECK THE NAS", "select", "back", "pick:PROGRAM", "pick:WHAT'S NEW", "select", "pick:SUPPORT", "select", "back",
+                  "pick:PROBLEM LINES", "select", "pick:CHECK THE NAS", "select", "back", "pick:MORE  >", "pick:PROGRAM", "pick:WHAT'S NEW", "select", "pick:SUPPORT", "select", "back", "back",
                   "pick:BACK UP AND", "pick:RECENT BACKUPS", "select", "pick:PINNED VERSIONS", "select", "pick:SEND WAITING", "select", "back", "back"])
 report("5c every other folder item runs without an error or a typed question", "stopped with an error" not in out, re.findall(r".*stopped with an error.*", out))
 

@@ -103,7 +103,7 @@ report("7 no blank lines when they would not fit: all 8 shown", "Item 7" in out 
 capture(sm.big_menu, conf(), "Windows", keys=["pick:CHECKS", "pick:STATUS", "select", "back", "back"])
 last = d / "Logs" / "PC" / "Gaming-last-result.txt"
 report("8a the last result is kept", last.is_file() and "STATUS" in last.read_text(encoding="utf-8").upper(), last)
-code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:PROGRAM", "pick:LAST RESULT", "select", "back", "back"])
+code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:MORE  >", "pick:PROGRAM", "pick:LAST RESULT", "select", "back", "back", "back"])
 report("8b LAST RESULT shows it again", "SUMMARY:" in out and "LAST RESULT" in out, out[-400:])
 os.environ["SAVEMANAGER_UPDATED"] = "14.8.14 -> 14.8.15"
 code, out = capture(sm.big_menu, conf(), "Windows", keys=["back"])

@@ -754,12 +754,12 @@ def jump_picture(ctx):
 
 @step("13k.1", "Gaming mode: FULL MENU as lines to choose (picture for you)", area="gaming mode", where="onscreen")
 def full_menu_picture(ctx):
-    pic = console_run(ctx, ["w", "w", "a"], "13k.1_full_menu", command=" bigmenu")
+    pic = console_run(ctx, ["w", "w", "a", "w", "w", "a"], "13k.1_full_menu", command=" bigmenu")
     return "needs you", "Look at the picture: the normal menu as lines (Sync all, Backup all now, Restore ...), nothing cut off.", [pic]
 
 
 @step("13k.2", "Gaming mode: the on-screen keyboard (picture for you)", area="gaming mode", where="onscreen")
 def keyboard_picture(ctx):
     gsm(ctx, "instep", "--yes")                             # a choice waits, so the line "Choose" is always there: Search is the fifth
-    pic = console_run(ctx, ["w", "w", "a", "s", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
+    pic = console_run(ctx, ["w", "w", "a", "w", "w", "a", "s", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
     return "needs you", "Look at the picture: the letters in rows, [ ] around one of them, and 'fake' typed behind the >.", [pic]
