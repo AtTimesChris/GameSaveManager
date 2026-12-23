@@ -1,5 +1,11 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.7
+  FASTER  Sync all asks the NAS far less: with 300 games and 8 kept versions each, 668 questions instead of 11,163 when nothing has to be
+          done (the first Sync all after this update still takes a little longer). The backup after a game asks 9 instead of 37. Nothing is
+          checked less: what waits, a newer save of the other device, a missing folder or an upload that stopped halfway is still noticed.
+  SAFER   An error while a folder is being listed is never taken for "there are fewer files", also with newer versions of Python.
+
 15.9.6
   NEW     Change a game from the menu: the last line of the game menu (15), EDIT in gaming mode, or  edit "<game>".  The save folder on this
           device, which files count, what happens when both devices changed the save, how many versions are kept, and the program names.

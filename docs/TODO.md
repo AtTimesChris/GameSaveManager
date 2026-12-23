@@ -1,12 +1,12 @@
-# To do — Game Save Manager 15.9.6
+# To do — Game Save Manager 15.9.7
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.6)
+## Open, best first (2026-12-23, after 15.9.7)
 0. With AutoNewest a kept save is sent only at the next backup
-1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
+1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
 2. **59** note the emulator's version with each backup · **60** a changed Switch profile
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -609,7 +609,7 @@ holds only two `version.json` files and the user may delete it by hand.
 211. [x] Upgrade's temporary folder removed at exit.
 212. [ ] **RomM over plain http** (S, user's choice): the token crosses the home network unencrypted; RomM behind
        https (reverse proxy on the NAS) would fix it. Nothing to change in the program.
-213. [ ] **Sync all preview / pre-launch speed** (M): dominated by NAS waits (8-10 s for ~320 games, already 8 at a
+213. [~] 🤖 ✅ (15.9.7: 11,163 questions became 668 for 300 games with 8 versions; before a game 16 became 9, after it 37 became 9) **Sync all preview / pre-launch speed** (M): dominated by NAS waits (8-10 s for ~320 games, already 8 at a
        time); a per-device "nothing changed since" index on the NAS would cut most reads.
 214. [x] (cause given by the user: they were copying files to the NAS at the time) **NAS was very slow during the review** (03:00-03:15: the same Status took 3 s, then 25-166 s): something else
        was using the NAS (Deck sync, scrub, snapshot?). Worth a look in DSM Resource Monitor if it happens again.

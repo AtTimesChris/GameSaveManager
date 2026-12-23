@@ -40,6 +40,7 @@ menu runs with the controller: its choices are lines, and only what needs text o
 |---|---|---|
 | 1 Start monitoring | **missing** | direct (WATCH IT NOW; three quick B presses stop it before the game starts) |
 | 2 Backup, 3 Restore, 4 Details, 9 Undo, 12 Export, 13 Status, 14 Other device's save | direct | direct |
+| 15 Edit this game (15.9.6) | direct (EDIT) | direct (EDIT) |
 | 5 Pin, 6 Favourite, 7 Hide | direct | direct |
 | 8 Set category | **missing** | direct (choose one, or type a new one) |
 | 10 Pin a version | direct, without a label | direct; with a label: full menu |

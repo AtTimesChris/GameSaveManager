@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.6"
+__version__ = "15.9.7"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1223,8 +1223,9 @@ EMULATOR_RECORDS = {"ExtraData0", "ExtraData1", "ExtraData_"}
 def list_files(root, include, exclude):
     """
     { "relative/path": Path } for every file under root, at every folder depth.
-    rglob("*") walks the whole tree; is_file() just skips the folder entries.
     If root is a single file, that one file is returned.
+    15.9.7: one question for a folder (os.scandir gives the kind with the name), not one more for each file. A folder without permission is left
+    out as before; any other error is raised, also with Python 3.14, where rglob() gave a shorter list without a word.
     """
     root = Path(root)
     files = {}
@@ -1236,17 +1237,26 @@ def list_files(root, include, exclude):
     if not root.exists():
         return files
 
-    for path in root.rglob("*"):
-        if not path.is_file():
+    folders = [("", root)]
+
+    while folders:
+        above, folder = folders.pop()
+
+        try:
+            with os.scandir(folder) as listing:
+                entries = list(listing)
+        except PermissionError:
             continue
 
-        relative = path.relative_to(root).as_posix()
+        for entry in entries:
+            relative = above + entry.name
 
-        if relative in EMULATOR_RECORDS or path.name.endswith(COPY_TEMP):          # 15.2.0: half a copy left by a crash
-            continue
-
-        if is_wanted(relative, include, exclude):
-            files[relative] = path
+            if entry.is_dir(follow_symlinks=False):
+                folders.append((relative + "/", entry.path))
+            elif relative in EMULATOR_RECORDS or entry.name.endswith(COPY_TEMP):    # 15.2.0: half a copy left by a crash
+                continue
+            elif is_wanted(relative, include, exclude) and entry.is_file():
+                files[relative] = root / relative
 
     return files
 
@@ -3856,23 +3866,71 @@ def backup_time(meta):
         return None
 
 
+VERSIONS_FAILED = set()      # 15.9.7: the games of which a version could not be sent in this run
+
+
+def versions_here(local_game):
+    """15.9.7: how many versions this device's backup folder holds and which is the last one, as one text (only a look at this device)."""
+    try:
+        names = [name for name in os.listdir(local_game / "Versions") if not name.endswith(".partial")]
+        return f"{len(names)} {max(names, default='')}"
+    except FileNotFoundError:
+        return "0 "
+    except OSError:
+        return "?"
+
+
+def sent_file(device_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-versions-sent.json"
+
+
+def read_sent(device_name):
+    """15.9.7: {game folder: versions_here() when all of them were on the NAS the last time}."""
+    try:
+        data = json.loads(sent_file(device_name).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def in_step_already(local_game, there, synced, sent, chosen):
+    """
+    15.9.7, only for Sync all, whose second step looks at every game on the NAS anyway: is there nothing in this local backup that could wait for
+    the NAS? Its save is the one that was last in step, its versions were all sent, and the game has its folder there. Asks the NAS nothing.
+    """
+    own = read_meta(local_game)
+    return bool(own.get("digest") and synced.get(own.get("game") or local_game.name) == own["digest"] and local_game.name in there and not own.get("seeded")
+                and (own.get("game") or local_game.name) not in chosen and sent.get(local_game.name) == versions_here(local_game) != "?"
+                and not (local_game / PUSH_MARKER).exists())
+
+
 def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
     """
     Copies version folders the NAS does not have yet (newest first), each one whole or not at
     all (copied under a .partial name, then renamed). Lower priority than the save itself.
     """
     local_versions = local_game / "Versions"
+    VERSIONS_FAILED.discard(local_game.name)
 
     if not local_versions.exists():
         return 0
 
-    nas_versions = nas_game / "Versions"
-    nas_versions.mkdir(parents=True, exist_ok=True)
-
-    for leftover in nas_versions.glob("*.partial"):
-        shutil.rmtree(leftover, ignore_errors=True)
-
     folders = [f for f in local_versions.iterdir() if f.is_dir() and not f.name.endswith(".partial")]
+
+    if not folders:
+        return 0
+
+    nas_versions = nas_game / "Versions"
+
+    try:                                                    # 15.9.7: one listing, not a question for each version
+        there = set(os.listdir(nas_versions))
+    except FileNotFoundError:
+        nas_versions.mkdir(parents=True, exist_ok=True)
+        there = set()
+
+    for leftover in (name for name in there if name.endswith(".partial")):
+        shutil.rmtree(nas_versions / leftover, ignore_errors=True)
+
     folders.sort(key=version_time, reverse=True)
     copied = 0
 
@@ -3881,7 +3939,7 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
     for folder in folders[:keep]:
         target = nas_versions / folder.name
 
-        if target.exists():
+        if folder.name in there:
             continue
 
         temp = nas_versions / (folder.name + ".partial")
@@ -3893,15 +3951,17 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
         except OSError as error:
             shutil.rmtree(temp, ignore_errors=True)
             failures += 1
+            VERSIONS_FAILED.add(local_game.name)
             log.warning("Could not copy the version %s to the NAS (%s). It will be tried again next time.", folder.name, error)
 
             if failures >= 2:                       # the share keeps refusing: stop here, the save itself is already safe
                 break
 
-    try:
-        trim_versions(nas_versions, keep)
-    except OSError as error:
-        log.warning("Could not trim the old versions on the NAS (%s).", error)
+    if copied or len(there) > keep:                         # 15.9.7: nothing came and there are not too many: nothing to trim
+        try:
+            trim_versions(nas_versions, keep)
+        except OSError as error:
+            log.warning("Could not trim the old versions on the NAS (%s).", error)
 
     return copied
 
@@ -4017,6 +4077,9 @@ def make_whole(local_game, nas_game, device_name):
 
     if not marker.exists() or being_uploaded(nas_game, device_name) or read_meta(local_game).get("not_counted") or (local_game / PUSH_MARKER).exists():
         return
+
+    if not read_meta(nas_game).get("digest") or read_meta(nas_game)["digest"] != read_meta(local_game).get("digest"):
+        return                                              # this device's backup is not the save of that record
 
     log.warning("%s: an upload to the NAS copy had stopped halfway - it is made whole again.", nas_game.name)
     mirror_folder(local_game / "Current", nas_game / "Current")
@@ -4212,9 +4275,18 @@ def cmd_sync(args, config, platform):
     known_there = set()                                     # 15.9.1: games of which the NAS has this save or a newer one
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
     by_folder = {game_dir(fallback, g["Name"]).name: g for g in config.get("Games", [])}
+    sent, in_step = read_sent(device_name), 0               # 15.9.7
+    quick = getattr(args, "quick", False)                   # Sync all: its second step looks at every game on the NAS
+    there = {f.name for f in game_folders(primary)} if quick else set()
+    synced, chosen = (read_state(device_name), {n for n, e in load_conflicts(device_name).items() if e.get("keep") == "mine"}) if quick else ({}, set())
 
     with Progress("Sending local backups to the NAS", total=len(folders)) as bar:
         for number, local_game in enumerate(folders, start=1):
+            if quick and in_step_already(local_game, there, synced, sent, chosen):
+                in_step += 1
+                bar.step(local_game.name)
+                continue
+
             log.info("[%d/%d] %s", number, len(folders), local_game.name)
             bar.step(local_game.name)
 
@@ -4227,6 +4299,9 @@ def cmd_sync(args, config, platform):
                 log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
                 failed.append(local_game.name)
                 continue
+
+            if status in ("same", "pushed") and local_game.name not in VERSIONS_FAILED:
+                sent[local_game.name] = versions_here(local_game)
 
             # an older local backup, but not one made in the same second as the NAS's: that one is still only here
             if status in ("same", "nas_newer") or status == "stale_local" and not local_backup_waiting(local_game, game_dir(primary, local_game.name)):
@@ -4251,6 +4326,14 @@ def cmd_sync(args, config, platform):
                     not_now.append((game_name, "another device is uploading this game right now"))
                 else:
                     conflicts.append(game_name)
+
+    try:                                                    # 15.9.7: what Sync all need not ask about the next time
+        write_json_atomic(sent_file(device_name), sent, ensure_ascii=False)
+    except OSError:
+        plog.debug("sync: the versions that were sent were not noted", exc_info=True)
+
+    if in_step:
+        log.info("Nothing waits in the local backups of %d other game(s).", in_step)
 
     try:                                                    # 15.9.1: or the main menu would call them "not on the NAS yet"
         sys.path.insert(0, str(SCRIPT_DIR))
@@ -7160,26 +7243,31 @@ def analyze_for_pull(game, settings, platform, device_name, root):
     game_folder = game_dir(root, name)
     current = game_folder / "Current"
 
-    if not current.exists():
+    try:                                                    # 15.9.7: one look at the folder instead of a question for each of the two
+        with os.scandir(game_folder) as listing:
+            there = {entry.name: entry for entry in listing}
+    except FileNotFoundError:
         return "nocloud", {}
 
-    marker = game_folder / PUSH_MARKER
+    if "Current" not in there:
+        return "nocloud", {}
 
-    if marker.exists() and time.time() - marker.stat().st_mtime < 7200:
+    if PUSH_MARKER in there and time.time() - (game_folder / PUSH_MARKER).stat().st_mtime < 7200:
         return "busy", {}
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
     local_files = save_set.files(include, exclude)
     local_digest = folder_digest(local_files) if local_files else None
-    remote_digest = current_digest(game_folder, name)
+    meta = read_meta(game_folder)
+    remote_digest = meta.get("digest") or current_digest(game_folder, name)
 
     if not remote_digest:
         return "nocloud", {}
 
     base = get_base(device_name, name)
     details = {"save_set": save_set, "local_files": local_files, "remote_digest": remote_digest,
-               "device": read_meta(game_folder).get("last_device") or "another device",
+               "device": meta.get("last_device") or "another device", "stopped": PUSH_MARKER in there,
                "game_folder": game_folder, "current": current, "include": include, "exclude": exclude}
 
     if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest):       # 15.7.0
@@ -8043,7 +8131,7 @@ def cmd_syncall(args, config, platform):
 
     if fallback and reachable(fallback) and any((f / "Current").exists() for f in game_folders(fallback)):
         log.info("Step 1: sending saves that were waiting for the NAS ...")
-        cmd_sync(argparse.Namespace(), config, platform)
+        cmd_sync(argparse.Namespace(quick=True), config, platform)
         setup_logging("SyncAll", device_name)
 
     if any(what == "copy" for _, what, _, _ in step_now(settings, platform, "before Sync all")):      # 15.0.0
@@ -8116,6 +8204,9 @@ def cmd_syncall(args, config, platform):
                 results[state] += 1
 
                 if state == "uptodate" and details:
+                    if details.get("stopped") and fallback:     # 15.9.7: an upload of another save to it stopped halfway
+                        make_whole(game_dir(fallback, name), details["game_folder"], device_name)
+
                     set_base(device_name, name, details["remote_digest"])
                     note_conflict(device_name, name, None)      # 14.8.12
 

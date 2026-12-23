@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.6
+# CLAUDE.md — Game Save Manager 15.9.7
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -109,6 +109,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   user). `look()` runs every 15 minutes before anything is loaded: keep it free of the log and, when nothing waits, of the NAS.
 - No save leaves the NAS without a version: an upload keeps the copy that is there unless this device holds it (`held_here`), the plain `backup` never lets a newer date win when
   both devices changed a save (15.9.0). A record may name places that it does not count (`not_counted`: a card that is out); a fetch takes such a place whole or not at all.
+- Questions to the NAS are the time a user waits (15.9.7): list a folder once (`os.scandir`), never ask for each file or version. Sync all's first step skips a game that
+  `in_step_already` knows from this device's own files (`State/<device>-versions-sent.json`), because its second step looks at every game; plain Sync skips nothing. Count before and
+  after with `tests/test_fewer_questions.py`.
 - Edit a game (`editgame.py`, 15.9.6): `write` is the only way to Games.json there (old and new, notes, a yes); a new thing to change is one `edit_...` function and one line in
   `run`. Games that an emulator's entry makes (`Virtual`) have no entry of their own.
 - A NAS that goes away (15.9.5): Windows calls it "not found" (codes 53, 67) as well, and Python 3.14 hides every error in `exists()`, `is_dir()`, `rglob()`. So an empty list of

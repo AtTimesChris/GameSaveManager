@@ -159,7 +159,7 @@ report("13 the first answer shows how the others moved", "moved like yRecomp_Ban
 report("14 a game that went to another folder of the launcher is found too; the path keeps its own way of writing", source("yRecomp_Zelda") == str(ports / "GC" / "Zelda" / "saves") and source("yRecomp_Kirby") == fwd(ports / "N64" / "Kirby" / "saves"), (source("yRecomp_Zelda"), source("yRecomp_Kirby")))
 other = json.loads(before); now = json.loads(book.read_text(encoding="utf-8"))
 report("14b nothing else in Games.json is different", [g["Name"] for g, h in zip(other["Games"], now["Games"]) if g != h] == ["yRecomp_Banjo", "yRecomp_Kirby", "yRecomp_Zelda"] and [g["Name"] for g, h in zip(other["Settings"]["StepGroups"], now["Settings"]["StepGroups"]) if g != h] == ["Banjo"])
-game = sm.game_dir(nas, "yRecomp_Banjo"); old = rd(game / "Current"); versions = lambda: [rd(v) for v in (game / "Versions").iterdir()]; many = len(versions()); how = back_up()
+game = sm.game_dir(nas, "yRecomp_Banjo"); old = rd(game / "Current"); versions = lambda: [rd(v) for v in (game / "Versions").glob("*")]; many = len(versions()); how = back_up()
 report("15 the first backup is an ordinary one: backed up, the new file in it, the old save in Versions, no conflict",
        how["yRecomp_Banjo"][0] == "backed_up" and rd(game / "Current") == dict(old, **{"slot5.sav": "Banjo played on"}) and old in versions() and len(versions()) == many + 1 and not sm.load_conflicts("PC"), (how["yRecomp_Banjo"], versions(), sm.load_conflicts("PC")))
 report("15b a game that only moved: nothing to back up", how["yRecomp_Zelda"][0] == "unchanged", how["yRecomp_Zelda"])
