@@ -5,7 +5,7 @@ Planned and requested work. Tick with the version when built; never delete an un
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
 ## Open, best first (2026-12-22, every open item checked against the code)
-0. **314-321**, **326-329** (faults left over from the review); **322** the Deck watcher with **323**; then **325** the furthest save, **324**, and the small ones 25, 292, 295, 301
+0. **331** Python 3.14 and a NAS that is gone; gaming mode RESTORE / UNDO without the question of 329; AutoNewest sends the kept save only at the next backup
 1. **213** fewer NAS reads before a launch and in Sync all
 2. **25** on the Deck: remount the NAS before giving up
 3. **59** note the emulator's version with each backup · **32** warn when Steam Cloud syncs the same folder · **60** a changed Switch profile
@@ -41,7 +41,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 
 323. [~] 🤖 ✅ (15.9.0) **PC watcher: a game whose `launch` was ended by Steam** (S, with 322). `session["ours"]` stays set when Steam's Exit game ends `launch` together
        with the game, so the watcher says "nothing to do" and nobody backs up. The Deck has `launch_was_killed` for this; the watcher should use it too.
-324. [ ] **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
+324. [~] 🤖 ✅ (15.9.1) **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
        watcher. Now Steam shows the game as running until backup and upload are done (Lost Odyssey: 30 s; the limit for the upload is 25 s + 10 s).
 325. [~] 🤖 ✅ (15.9.0) **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
        AlwaysLocal. Only when `saveread.judge` names one copy, both were read by an exact reader (never `guess`, never `unread`), and it is the same game
@@ -203,7 +203,7 @@ outside service or system change (AGENTS.md §2.2).
 22. [~] 🤖 ✍️ (repeat of 213) **Faster pre-launch check** (S): skip listing the NAS folder when meta.json already proves nothing changed.
 23. [ ] (14.7.6: the checks run 6 at a time; uploads and fetches still one by one) **Back up / sync several games at once** (M): a few in parallel for Backup all and Sync all on a fast NAS.
 24. [x] (14.6.8) **Retry all NAS writes, not just renames** (S): short retries for copies too (Deck Wi-Fi drops).
-25. [ ] **Try to remount the NAS on the Deck before giving up** (S): call NasAutoMount once if the share is missing.
+25. [~] 🤖 ✍️ (2026-12-23: cannot work: the mount script needs the sudo password, and its systemd automount connects again by itself) **Try to remount the NAS on the Deck before giving up** (S): call NasAutoMount once if the share is missing.
 
 ### Emulators
 26. [ ] **Ready-made entries for more emulators** (M): RetroArch (per core), PPSSPP, Cemu, RPCS3, Xenia, Azahar/Citra.
@@ -861,24 +861,24 @@ holds only two `version.json` files and the user may delete it by hand.
 283. [ ] **PC watcher: a log-only week** (S, planned): `PcWatch: "log"` writes what it would do, nothing else.
 284. [ ] **PC watcher in the gaming menu's PROGRAM folder** (S): status line (Windows only).
 285. [~] 🤖 ✅ (15.7.0) **`pcwatch --status` shows the last five things it did** (S).
-286. [ ] **Watcher: games with no Process name** (M): offer to add one, from the running programs seen when the save changed.
+286. [~] 🤖 ✅ (15.9.1) **Watcher: games with no Process name** (M): offer to add one, from the running programs seen when the save changed.
 287. [ ] **Backup after a recomp's own launcher** (S): the recomps that have no entry of their own are listed in health as "only kept in step".
 288. [ ] **`doctor --fix`** (M): the fixes Status offers, plus relinking Steam shortcuts after a move.
 289. [ ] **Status --json for the Deck's Decky plugin** (S): the same facts in one file on the NAS after every Sync all.
 290. [x] (15.5.0, as the comparison screen) **Restore preview in the game menu** (S): what would change (files added, replaced, removed) before a restore.
 291. [ ] **Export / import one game's settings** (S): its Games.json entry as a small file, for the other device.
-292. [ ] **A "why" for each conflict** (S): NEEDS YOU says which device wrote which save and when.
+292. [~] 🤖 ✅ (15.9.1) **A "why" for each conflict** (S): NEEDS YOU says which device wrote which save and when.
 
 ### UI / UX
 293. [ ] **? on the game menu and More tools** (S): the main menu has it since 15.2.0.
 294. [ ] **Colour in Status** (S): problem lines yellow / red on a screen, as in the health check.
-295. [ ] **Main menu: one line "everything OK" or the number of problems** (S): from the same facts as Status, without the NAS reads.
+295. [~] 🤖 ✅ (15.9.1) **Main menu: one line "everything OK" or the number of problems** (S): from the same facts as Status, without the NAS reads.
 296. [ ] **Typed search also in More tools** (S): type part of a tool's name.
 297. [ ] **Remember the last page of a game list** (S).
 298. [~] 🤖 ✅ (15.7.0) **Clearer "nothing to do" after Sync all** (S): one summary line first.
 299. [~] 🤖 ✍️ (repeat of 171) **Dates in one style everywhere** (S, item 171): the same day/month/year in menus, Status and Details.
 300. [ ] **Help line for each setting** (S): the Settings list shows what each value means when chosen.
-301. [ ] **Confirm before leaving with backups waiting** (S): Q asks once when a backup waits for the NAS.
+301. [~] 🤖 ✅ (15.9.1) **Confirm before leaving with backups waiting** (S): Q asks once when a backup waits for the NAS.
 
 ### Other
 302. [x] (15.5.0) **Tests run in parallel** (M): the suite takes about 4 minutes; four at a time would make it about one.

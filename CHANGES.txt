@@ -8,7 +8,14 @@ GAME SAVE MANAGER - CHANGES
           hour over one of twenty. When the progress can be read and the NAS copy is further, you are asked.
   FIX     A game with two save places, one missing on the other device: a fetch could put one old file into a newer save there. Now the
           whole place comes, or nothing of it (since 15.9.0).
-  FASTER  The health check reads Steam's files several at a time.
+  NEW     Games the watcher cannot see because Games.json has no program name:  pcwatch --names  (also the last line of More tools) proposes
+          one for each and asks one by one. Nothing is changed without your answer.
+  NEW     When two saves differ, NEEDS YOU and the question say which device saved when, and which save was the last one they had in common.
+  NEW     The main menu says in one line "Everything OK", or what needs you. It asks the NAS nothing for it.
+  NEW     Q in the main menu asks once when a backup made here is not on the NAS yet and the NAS is there: send it now, leave it, or go back.
+  FIX     Folder names with accents that another program wrote into Games.json as codes are no longer damaged.
+  FIX     The shortcut "Original Save" in a backup folder follows when the save folder of the game changes.
+  FASTER  The health check reads Steam's files several at a time, and at the start the NAS is asked once for its list of games.
 
 15.9.0
   NEW     Steam Deck: the watcher. Games opened without the launch option (from Quiver, an emulator, the desktop) are backed up when they

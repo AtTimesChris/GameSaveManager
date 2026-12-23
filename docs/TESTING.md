@@ -379,6 +379,15 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
 
+### 13u. 15.9.1: launch ends with the game, names for the watcher, the main menu
+
+Each step: what to do → *what you should see*.
+- [ ] **13u.1** PC: Settings (G), last line: "launch ends with the game, the watcher backs up" on. Start a game through its launch option from Steam, save, close it → *Steam shows Play again within about 15 seconds; the log has "Handing the backup over" and a minute later the game is backed up (Details, 4).* %%t 13u.1%%
+- [ ] **13u.2** The same with Steam's own Stop / Exit game → *Steam lets go at once, and the game is backed up all the same.* %%t 13u.2%%
+- [ ] **13u.3** PC: `python savemanager.py pcwatch --names` → *For each game without a program name a proposal; its number = yes, Enter = leave it. A game you gave a name is backed up when it closes, also without the launch option.* %%t 13u.3%%
+- [ ] **13u.4** Main menu → *One line under the title: "Everything OK", or what needs you.* %%t 13u.4%%
+- [ ] **13u.5** A save in NEEDS YOU → *It says which device saved when, and the last save they had in common.* %%t 13u.5%%
+
 ### 13t. 15.9.0: moved games, the furthest save, the health check
 
 Each step: what to do → *what you should see*.
