@@ -1,0 +1,135 @@
+"""
+Two programs and two devices at the same moment (2026-12-23, TODO 275). The random days (many.py) do one thing after the other; here real processes of the
+program run side by side on made-up saves: on each device a "menu" (Sync all, Sync, the check before a game) and a "watcher" (plays, then backs up; the sender),
+all on one made-up NAS, without waiting for each other. Meanwhile and afterwards:
+  - a save that was once whole in a backup folder (Current or Versions, here or on the NAS) is still somewhere at the end
+  - no save, backup or version is a mix of two saves; the record on the NAS fits its files
+  - when everything is quiet and the choices are made, all devices and the NAS have the same save
+    python -B tools/random_days/together.py [seconds, default 25] [groups at the same time, default 2] [first number, default 1]
+Nothing real is used: every device, save and NAS is a folder in the temporary directory.
+"""
+import argparse, contextlib, importlib.util, io, json, logging, os, random, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+GAMES, DEVICES = ("Alpha", "Bravo", "Charlie"), (("PC", "Windows"), ("Deck", "SteamDeck"))
+fwd = lambda p: str(p).replace("\\", "/")
+
+def load(folder):
+    sys.path.insert(0, str(folder)); spec = importlib.util.spec_from_file_location("savemanager", Path(folder) / "savemanager.py")
+    sm = importlib.util.module_from_spec(spec); sys.modules["savemanager"] = sm; spec.loader.exec_module(sm)
+    assert str(sm.SCRIPT_DIR).lower() == str(Path(folder).resolve()).lower() and "gsm-together-" in str(folder)
+    sm.setup_logging = lambda *a, **k: Path(folder) / "Logs" / "x.log"; sm.make_windows_shortcut = lambda *a: None; sm.ensure_helpers = lambda *a: None
+    for lg in (sm.log, sm.flog, sm.plog): lg.handlers = [logging.NullHandler()]; lg.propagate = False
+    return sm
+
+def ident(folder):
+    """The number of the save in this folder; None = none, "MIX" = files of more than one."""
+    names, ids = set(), set()
+    try:
+        for p in Path(folder).rglob("*"):
+            if p.is_file() and not p.name.endswith(".gsm-part") and p.name != "PINNED.txt":
+                names.add(p.relative_to(folder).as_posix()); ids.add(p.read_text(errors="replace").split("|")[0])
+    except OSError: return "?"
+    return None if not names else ids.pop() if len(ids) == 1 and names == {"a.sav", "b.sav", "sub/c.sav"} else "MIX"
+
+def quietly(f, *a, **k):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): return f(*a, **k)
+ns = argparse.Namespace
+
+class Device:
+    def __init__(self, base, dev):
+        self.base, self.dev, self.plat = Path(base), dev, dict(DEVICES)[dev]; self.sm = load(self.base / f"prog{dev}"); self.sm.prompt_choice = lambda *a: None; self.sm.ask = lambda *a: ""
+    conf = property(lambda self: self.sm.load_config())
+    def game(self, n): return next(g for g in self.conf["Games"] if g["Name"] == n)
+    def syncall(self): return quietly(self.sm.cmd_syncall, ns(yes=True, only="", skip="", preview=False), self.conf, self.plat)
+    def sync(self): return quietly(self.sm.cmd_sync, ns(), self.conf, self.plat)
+    def launch(self, n): return quietly(self.sm.pre_launch_check, self.game(n), self.conf["Settings"], self.plat, self.dev)
+    def after(self, n): return quietly(self.sm.post_game_backup, self.game(n), self.conf["Settings"], self.plat, self.dev)
+    def play(self, n, number):
+        """The game writes its save while no fetch is putting one in place (a game that saves during a fetch is another question)."""
+        with self.sm.save_turn("backup", 60):
+            folder = self.base / f"save{self.dev}" / n
+            for f in ("a.sav", "b.sav", "sub/c.sav"): p = folder / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(f"{number}|{f}" + "x" * (len(number) * 7 % 40))
+    def sender(self):
+        import sendwaiting
+        found = sendwaiting.look(self.sm, self.conf, self.plat, lambda s: None)
+        return quietly(sendwaiting.send, self.sm, self.conf, self.plat, found, lambda *a: None) if found else None
+
+def worker(base, dev, role, seconds, seed):
+    d, r, until, k = Device(base, dev), random.Random(f"{seed}{dev}{role}"), time.time() + float(seconds), 0
+    while time.time() < until:
+        n = r.choice(GAMES); k += 1
+        try:
+            if role == "menu": r.choice((d.syncall, d.syncall, d.sync, lambda: d.launch(n)))()
+            elif r.random() < .8: d.play(n, f"{dev}{k}"); d.after(n)
+            else: d.sender()
+        except Exception as error:
+            import traceback; print(f"CRASH {dev} {role}: {traceback.format_exc()[-700:]}"); return 1
+        time.sleep(r.random() * .3)
+    print(f"{dev} {role}: {k}"); return 0
+
+def group(seed, seconds):
+    base = Path(tempfile.mkdtemp(prefix="gsm-together-")).resolve(); repo = Path(__file__).resolve().parents[2]; (base / "nas").mkdir(); wrong, seen = [], {}
+    os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
+    for dev, plat in DEVICES:
+        prog = base / f"prog{dev}"; prog.mkdir(); (base / f"local{dev}").mkdir(); [shutil.copy2(f, prog) for f in [*repo.glob("*.py"), repo / "CHANGES.txt"]]; key = "Source" + ("" if plat == "Windows" else plat)
+        (prog / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "VersionCount": 5000, "ConflictPolicy": "Ask", "BackupRoots": {plat: fwd(base / "nas")}, "FallbackRoots": {plat: fwd(base / f"local{dev}")}},
+                                                     "Games": [{"Name": n, key: fwd(base / f"save{dev}" / n)} for n in GAMES]}))
+    def kept():
+        """{(game, save number)} of every whole copy in a backup folder now."""
+        found = set()
+        for root in ("nas", "localPC", "localDeck"):
+            for n in GAMES:
+                g = base / root / n
+                try: folders = [g / "Current"] + ([v for v in (g / "Versions").iterdir() if v.is_dir() and not v.name.endswith(".partial")] if (g / "Versions").is_dir() else [])
+                except OSError: continue
+                for f in folders:
+                    i = seen.get(f) if f.name != "Current" else None
+                    i = i or ident(f)
+                    if i not in (None, "?", "MIX"): found.add((n, i)); seen.update({f: i} if f.name != "Current" else {})
+        return found
+    jobs = [subprocess.Popen([sys.executable, "-B", __file__, "worker", str(base), dev, role, str(seconds), str(seed)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for dev, _ in DEVICES for role in ("menu", "watcher")]
+    ever = set()
+    while any(j.poll() is None for j in jobs): ever |= kept(); time.sleep(.1)
+    said = [j.communicate()[0].strip() for j in jobs]; wrong += [s[:900] for j, s in zip(jobs, said) if j.returncode]
+    seen.clear(); now = kept(); lost = ever - now
+    if lost: wrong.append(f"LOST: {sorted(lost)}")
+    r = subprocess.run([sys.executable, "-B", __file__, "end", str(base)], capture_output=True, text=True); wrong += [l for l in (r.stdout + r.stderr).splitlines() if l.strip()] if r.returncode else []
+    after = kept()
+    if ever - after: wrong.append(f"LOST AT THE END: {sorted(ever - after)}")
+    print(f"group {seed}: {', '.join(said)[:200]}; {len(ever)} saves seen in backups; {'fine' if not wrong else 'WRONG'}" + "".join(f"\n   {x}" for x in wrong), flush=True)
+    if wrong and "-k" in sys.argv: print("   kept:", base)
+    else: shutil.rmtree(base, ignore_errors=True)
+    return not wrong
+
+def end(base):
+    """Everything is quiet: each device in turn, the other one's save is taken when it asks; then all must be the same."""
+    base, bad = Path(base), []; sub = [sys.executable, "-B", __file__, "calm", str(base)]
+    for _ in range(3):
+        for dev, _ in DEVICES:
+            time.sleep(1.1); r = subprocess.run([*sub, dev], capture_output=True, text=True)
+            if r.returncode: bad.append(f"CRASH at the end {dev}: {(r.stdout + r.stderr)[-600:]}")
+    sm = load(base / "progPC")
+    for n in GAMES:
+        g = base / "nas" / n; four = [ident(base / f"save{d}" / n) for d, _ in DEVICES] + [ident(g / "Current")]
+        if len(set(four)) != 1 or "MIX" in four: bad.append(f"{n}: NO AGREEMENT {four} {[json.loads((base / f'prog{d}' / 'State' / f'{d}-conflicts.json').read_text()).get(n) if (base / f'prog{d}' / 'State' / f'{d}-conflicts.json').exists() else None for d, _ in DEVICES]}")
+        if (g / "Current").is_dir() and sm.folder_digest(sm.list_files(g / "Current", [], [])) != sm.read_meta(g).get("digest"): bad.append(f"{n}: the record on the NAS does not fit")
+        if (g / ".push-in-progress.json").exists(): bad.append(f"{n}: an upload marker is left on the NAS")
+        for root in ("nas", "localPC", "localDeck"):
+            for v in (base / root / n / "Versions").iterdir() if (base / root / n / "Versions").is_dir() else []:
+                if ident(v) == "MIX": bad.append(f"{n}: a mixed version {root}/{v.name}: {[p.read_text()[:12] for p in v.rglob('*') if p.is_file()]}")
+    print("\n".join(bad)); return bool(bad)
+
+def calm(base, dev):
+    d = Device(base, dev); d.syncall()
+    for n in list(d.sm.waiting_conflicts(dev)): quietly(d.sm.settle_one, d.game(n), d.conf, d.plat, lambda *a: "nas")
+    d.syncall(); return 0
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["worker"]: sys.exit(worker(*a[1:]))
+    if a[:1] == ["end"]: sys.exit(end(a[1]))
+    if a[:1] == ["calm"]: sys.exit(calm(a[1], a[2]))
+    if a[:1] == ["group"]: sys.exit(not group(int(a[1]), float(a[2])))
+    numbers = [x for x in a if x.isdigit()] + ["25", "2", "1"][len([x for x in a if x.isdigit()]):]; seconds, many, start = map(int, numbers)
+    runs = [subprocess.Popen([sys.executable, "-B", __file__, "group", str(start + i), str(seconds), *[x for x in a if x == "-k"]]) for i in range(many)]
+    sys.exit(max(p.wait() for p in runs))

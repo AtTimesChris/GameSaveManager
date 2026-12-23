@@ -1,10 +1,11 @@
-# To do — Game Save Manager 15.9.21
+# To do — Game Save Manager 15.9.22
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.21)
+## Open, best first (2026-12-23, after 15.9.22)
+1. Random days for `launch` handing over to the watcher, an edited entry and a moved folder; `together.py` with linked programs
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -861,7 +862,7 @@ holds only two `version.json` files and the user may delete it by hand.
 272. [~] 🤖 ✅ (15.2.0) **Two programs edit Games.json at once** (S): `edit_games_json` takes `save_turn("settings")` so two menus never overwrite each other's change.
 273. [~] 🤖 ✍️ (already built: 15.2.0) **Shared settings while the watcher reloads** (S): the watcher reads Games.json during a share; read only a complete file (size settled).
 274. [~] 🤖 ✅ (15.7.0: named as a backup that hung) **Time limit for a hanging NAS during a backup by the watcher** (S): the child gets 30 minutes; log it as a problem with the game's name.
-275. [ ] **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.
+275. [~] 🤖 ✅ (15.9.22, `tools/random_days/together.py`: real processes side by side, two programs on each of two devices; found that two uploads could begin at once, `claim_upload`, `tests/test_same_moment.py`) **Test: a whole backup / restore cycle under the watcher** (M): two programs at once on made-up saves, nothing lost.
 
 ### Security and privacy
 276. [~] 🤖 ✅ (15.7.0: a token with a line break came back in Python's message; the address is still shown, on your own screen and log only) **RomM token in memory dumps / logs** (S): make sure exceptions from `romm.Api` never print the token or the full address.

@@ -1,5 +1,14 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.22
+  FIX     The PC and the Deck sending the same game to the NAS in the very same second: both began, and the copy or a version on the NAS could
+          become a mix of two saves. Now only one of them can begin; the other keeps its save here and sends it later, or asks you.
+  FIX     "Backup" straight to the NAS did not look whether another device was sending that game. Now your save goes to the local folder then, and
+          is sent at the next backup or Sync.
+  FIX     A save on the NAS that changes while it is being fetched is not put in place; the next Sync all fetches the new one.
+  FIX     An upload could end with an error at its very last step, although everything had been sent, when the other device was just reading the
+          same small file. The other device then waited up to two hours for that game.
+
 15.9.21
   NEW     More tools: type a word (or a few) instead of a number, and only the tools with that word in their line are shown, with the numbers they
           always have. Enter goes back to the whole list. In gaming mode nothing changes.

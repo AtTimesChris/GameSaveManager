@@ -315,6 +315,8 @@ def world(seed):
         k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame")
         one(d, "watcher (open)", looks(d, 2, 6))
         CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None)
+        N = nas_now()
+        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])      # its first save here: known, as in op_backup
         if r.random() < .3: one(d, "watcher (still open)", looks(d, 4, 120), cut=cut); cut = None
         d.names.clear(); CLOCK.offset += 5
         return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
