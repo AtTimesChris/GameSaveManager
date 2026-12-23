@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.1
+  NEW     PC, setting "launch ends with the game, the watcher backs up" (LaunchHandsOver, default off): with the PC watcher running, launch
+          gives the backup to it and ends, so Steam shows the game as closed after seconds instead of half a minute. When the watcher does
+          not answer within 12 seconds, launch does everything itself, as before.
+  FIX     A device that never had a game in step sent its own save over the one on the NAS when it was newer by date, also a new game of one
+          hour over one of twenty. When the progress can be read and the NAS copy is further, you are asked.
+  FIX     A game with two save places, one missing on the other device: a fetch could put one old file into a newer save there. Now the
+          whole place comes, or nothing of it (since 15.9.0).
+  FASTER  The health check reads Steam's files several at a time.
+
 15.9.0
   NEW     Steam Deck: the watcher. Games opened without the launch option (from Quiver, an emulator, the desktop) are backed up when they
           close, and linked copies are kept in step. Switch it on once on the Deck:  python savemanager.py pcwatch --install  or the last

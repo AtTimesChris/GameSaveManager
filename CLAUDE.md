@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.0
+# CLAUDE.md — Game Save Manager 15.9.1
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,

@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.0"
+__version__ = "15.9.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -11480,7 +11480,9 @@ def big_menu(config, platform, keys=None):
 
             return (f"{title}: {shown}", "open", change)
 
-        return [line(item) for item in SETTING_ITEMS]
+        # 15.9.1: only what does something on this device, so that the list fits one screen (FULL MENU > Settings has all of them)
+        idle = (lambda title: title.endswith("(Deck)")) if platform == "Windows" else (lambda title: title.startswith(("PC:", "PC watcher")))
+        return [line(item) for item in SETTING_ITEMS if not idle(item[0])]
 
     def switch(key, label):
         return (f"{label.upper()}: {'ON' if settings.get(key, False) else 'OFF'}", "do",

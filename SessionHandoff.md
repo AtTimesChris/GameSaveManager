@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.0
+# Session Handoff — Game Save Manager 15.9.1
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-15: `docs/HANDOFF_ARCHIVE.md`.

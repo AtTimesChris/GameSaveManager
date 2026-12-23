@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.9.0
+# Commands — Game Save Manager 15.9.1
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -244,13 +244,15 @@ options:
 ## launchwatch
 
 ```text
-usage: savemanager.py launchwatch [-h] pid
+usage: savemanager.py launchwatch [-h] [--handed] pid
 
 positional arguments:
   pid
 
 options:
   -h, --help  show this help message and exit
+  --handed    used by the PC watcher: what a launch that has ended left to it
+              (setting LaunchHandsOver)
 ```
 
 ## recent
