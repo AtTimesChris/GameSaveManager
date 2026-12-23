@@ -18,6 +18,8 @@ PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
 launches = "launches" in sys.argv
 if launches and not watch: raise SystemExit("launches goes with watch")
+bells = "bells" in sys.argv                                 # 2026-12-23: the other device's watcher hears an upload
+if bells and not watch: raise SystemExit("bells goes with watch")
 import threading
 upgrade = "upgrade" in sys.argv                             # 2026-12-23: a device with an older version gets the new one at a random step
 if upgrade:
@@ -39,7 +41,7 @@ class OldFault(Exception): pass                             # what the older ver
 
 def world(seed):
     r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0); DROP.update(left=None, gone=False)
-    base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"
+    base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"; [(nas / "_GameSaveManager" / "settings" / d.name).mkdir(parents=True) for d in devs]
     trail = []; anc = {}; full = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}
     if upgrade:
         for d in devs:
@@ -345,11 +347,14 @@ def world(seed):
                 if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)
                 if words[0] == "launchwatch": return d.sm.handed_to_watcher(int(words[1]), conf[d.name], d.plat)
                 raise RuntimeError(words)
-            d.w = d.kind.mod("pcwatch").Watcher(d.sm, d.plat, running=lambda: (set(d.names), set(d.pids)), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {})
+            d.w = d.kind.mod("pcwatch").Watcher(d.sm, d.plat, running=lambda: (set(d.names), set(d.pids)), clock=CLOCK.now, command=command, notice=lambda *a: None, helper=lambda *a: None, files=lambda *a: {},
+                                                   **({"commands": lambda: [(5, ["/usr/bin/gamescope-wl", "--steam"])]} if bells else {}))      # bells: the Deck is in gaming mode, or it fetches nothing
         return d.w
     def looks(d, times, pause):
         def f():
-            for _ in range(times): watcher(d).look(); CLOCK.offset += pause
+            for _ in range(times):
+                watcher(d).look(); hears = getattr(d.w, "listening", None); hears.join() if hears else None      # one thing after the other, also here
+                CLOCK.offset += pause
             return d.w.last[12:]
         return f
     def op_session(d, cut=None):
@@ -391,6 +396,21 @@ def world(seed):
         N = nas_now()                                       # known, as in op_backup: a first backup here, newer by date
         if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
         return one(d, "watcher", looks(d, 3, 61), cut=cut)
+    def op_bells(d, cut=None):
+        """d looks at the NAS; e plays and sends its save; d hears that. When nothing stood in the way d has the save after two minutes."""
+        e = r.choice([x for x in devs if x is not d])
+        if d.old or e.old or not exists(d) or not exists(e): return
+        for x in (d, e):                                    # known, as in op_backup
+            N = nas_now()
+            if N and by_date(x): supersede(x, live(x), [N[0]])
+        d.names.clear(); one(d, "watcher (before the bell)", looks(d, 5, 40)); play(e); sent = one(e, "after game", lambda: after_game(e))
+        N, base_ = nas_now(), d.sm.get_base(d.name, name); d.w.looked_at, d.w.next_fetch = CLOCK.now(), CLOCK.now() + 1800      # it was awake all the time, and its half hour has just begun
+        ready = N and N[1] and not N[2] and N[0] == live(e) and base_ and not two and d.name not in away and not out[d.name] and name not in d.sm.load_conflicts(d.name)
+        was = ready and d.sm.folder_digest(d.sm.get_save_set(game(d), conf[d.name]["Settings"], d.plat).files([], [])) == base_
+        one(d, "watcher (the bell)", looks(d, 12, 10), cut=cut); tally["bells"] += 1
+        if was and cut is None:
+            tally["bells that had to bring the save"] += 1
+            if live(d) != N[0]: fault("THE BELL WAS NOT HEARD", f"{d.name} {live(d)} nas {N[:2]} sent {sent}: {d.w.history[-3:]}")
     def op_sender(d, cut=None):
         sendwaiting = d.kind.mod("sendwaiting")
         if d.old or not sendwaiting: return
@@ -428,6 +448,7 @@ def world(seed):
         if linked: ops += [(op_pick, 3)]
         if watch: ops += [(op_session, 6), (op_look, 3)]
         if sender: ops += [(op_sender, 4)]
+        if bells: ops += [(op_bells, 5)]
         if launches: ops += [(op_launched, 6)]
         if moves: ops += [(op_move, 2)]
         if forget: ops += [(op_forget, 1.5)]

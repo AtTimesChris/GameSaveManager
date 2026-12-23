@@ -57,7 +57,8 @@ class Device:
             if (self.base / "two").exists() and int(re.sub("[^0-9]", "", number)) % 2: folder = self.base / f"save{self.dev}" / (n + " second")
             for f in ("a.sav", "b.sav", "sub/c.sav"): p = folder / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(f"{number}|{f}" + "x" * (len(number) * 7 % 40))
     def sender(self):
-        import sendwaiting
+        import sendwaiting, otherdevices; settings, nas = self.conf["Settings"], self.base / "nas"      # 16.0: the bell of the other device, read while its two programs write it
+        for text in otherdevices.bells(self.sm, settings, self.plat, nas, otherdevices.bell_names(self.sm, settings, self.plat, nas)).values(): assert json.loads(text)["device"] != self.dev, text
         found = sendwaiting.look(self.sm, self.conf, self.plat, lambda s: None)
         return quietly(sendwaiting.send, self.sm, self.conf, self.plat, found, lambda *a: None) if found else None
 
@@ -75,7 +76,7 @@ def worker(base, dev, role, seconds, seed):
     print(f"{dev} {role}: {k}"); return 0
 
 def group(seed, seconds):
-    base = Path(tempfile.mkdtemp(prefix="gsm-together-")).resolve(); repo = Path(__file__).resolve().parents[2]; (base / "nas").mkdir(); wrong, seen = [], {}
+    base = Path(tempfile.mkdtemp(prefix="gsm-together-")).resolve(); repo = Path(__file__).resolve().parents[2]; (base / "nas" / "_GameSaveManager" / "settings").mkdir(parents=True); wrong, seen = [], {}
     os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
     for dev, plat in DEVICES:
         prog = base / f"prog{dev}"; prog.mkdir(); (base / f"local{dev}").mkdir(); [shutil.copy2(f, prog) for f in [*repo.glob("*.py"), repo / "CHANGES.txt"]]; key = "Source" + ("" if plat == "Windows" else plat)
@@ -87,6 +88,7 @@ def group(seed, seconds):
         if "switch" in sys.argv:
             for k, g in enumerate(book["Games"]): g.update(SwitchTitleID=f"01000000000{k}A000", SwitchCopies=[{"path": other(g["Name"]), "emulator": "Second"}])
         if "steps" in sys.argv or "switch" in sys.argv: (base / "two").write_text("")
+        if "kill" in sys.argv: (base / "kill").write_text("")
         (prog / "Games.json").write_text(json.dumps(book))
     def kept():
         """{(game, save number)} of every whole copy in a backup folder now."""
@@ -143,6 +145,9 @@ def end(base):
         for root in ("nas", "localPC", "localDeck"):
             for v in (base / root / n / "Versions").iterdir() if (base / root / n / "Versions").is_dir() else []:
                 if ident(v) == "MIX": bad.append(f"{n}: a mixed version {root}/{v.name}: {[p.read_text()[:12] for p in v.rglob('*') if p.is_file()]}")
+    for dev, _ in DEVICES:                                  # 16.0: each device rang, and nothing of it is left half written
+        there = sorted(p.name for p in (base / "nas" / "_GameSaveManager" / "settings" / dev).glob("*"))
+        if "last-upload.json" not in there or any(n.startswith("last-upload.json.") for n in there) and not (base / "kill").exists(): bad.append(f"the bell of {dev}: {there}")
     print("\n".join(bad)); return bool(bad)
 
 def calm(base, dev):

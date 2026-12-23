@@ -33,6 +33,8 @@ SLOW = 5                    # seconds for one small file on the NAS: then it han
 RETRY = 3600                # 15.9.35: a backup that failed is tried again after this long
 UNSEEN = 600                # 15.9.35: the Deck: saves that changed while no known program was open
 FETCH = 1800                # newer saves from the NAS while nothing is open
+RINGS = 120                 # 16.0: many uploads on the other device, one after the other: a whole look at most this often
+AWAY = 300                  # 16.0: the NAS does not answer: the other devices' bells are asked for again after this
 CHECK_EVERY = 20 * 3600                                     # 15.9.10: a few backups on the NAS are read and compared once a day
 LAUNCH_LIMIT = 1800         # a 'launch' that is still busy this long after its game closed is not waited for any more
 LINK = "Game Save Manager watcher.lnk"
@@ -568,6 +570,8 @@ class Watcher:
         self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
         self.next_unseen, self.next_tell, self.born, self.looked, self.resting, self.later, self.telling = 0, 0, self.clock(), {}, {}, {}, None      # 15.9.35, see unseen
         self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
+        self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
+        self.rang, self.rung, self.send_now = False, 0, set()
         self.troubles = {}
         self.load()
         self.troubles = read_problems(sm, self.device)
@@ -803,7 +807,23 @@ class Watcher:
                 self.problem("backup " + name, f"{self.called(name)} could not be backed up (see the log).")
 
         self.needs_you()
+        self.not_there_yet(good)
         return good
+
+    def not_there_yet(self, names):
+        """
+        16.0: these saves were backed up a moment ago. One that only got to the local folder (a slow NAS, an upload that took too long) is sent in a minute; it
+        waited for the next look at the NAS, up to half an hour. Reads only this device's files.
+        """
+        try:
+            import sendwaiting
+            late = set(names) & set(sendwaiting.here_only(self.sm, self.config, self.platform)) if names else set()
+
+            if late:
+                self.send_now |= late
+                self.next_fetch = min(self.next_fetch, self.clock() + MINUTE)
+        except Exception as error:
+            self.log(f"could not look whether {', '.join(sorted(names)[:3])} is on the NAS ({error})")
 
     def changed(self, program, since):
         return sorted(n for n in self.programs.get(program, ()) if n in self.games and self.newest(n) > since)
@@ -833,6 +853,7 @@ class Watcher:
 
         if theirs and not games:
             self.log(f"{program} closed: started through the program, nothing to do")
+            self.not_there_yet(theirs)
             return True
 
         if any(now - self.newest(n) < QUIET for n in games) and now - session["at"] < STILL_WRITING:
@@ -934,6 +955,7 @@ class Watcher:
             waits = name in self.sm.waiting_conflicts(self.device)
             self.log(f"{name}: {'waits for your choice (NEEDS YOU)' if waits else 'has no save folder here, nothing to back up' if code == 3 else 'backed up'}"
                      " (handed over by 'launch')")
+            self.not_there_yet({name})
 
     def give_up(self, taken, name, why):
         """The lock file stays: the next start of the program asks to back this session up."""
@@ -960,7 +982,7 @@ class Watcher:
             return False
 
         if self.looked_at is not None and now - self.looked_at > WOKE:
-            self.awake, self.next_fetch = now, 0            # 15.9.36: it slept; what the PC sent meanwhile is fetched as soon as the NAS answers
+            self.awake, self.next_fetch, self.next_listen = now, 0, 0      # 15.9.36: it slept; what the PC sent meanwhile is fetched as soon as the NAS answers
 
         names, numbers = self.running()
         started = []
@@ -1083,11 +1105,22 @@ class Watcher:
             self.next_tell = now + FETCH
             self.tell()
 
+        if (self.next_listen <= now < self.next_fetch and not self.open and not self.closed and not self.handing and not self.playing
+                and not self.busy() and self.may_fetch()):
+            self.listen()                                   # 16.0
+
         if now >= self.next_fetch and self.may_fetch() and not self.open and not self.closed and not self.handing and not self.busy() and not self.something_open():
             self.next_fetch = now + FETCH
+            rang, self.rang = self.rang, False
+            self.rung = now if rang else self.rung
 
-            if not self.fetch() and now - self.awake < WAKING:
-                self.next_fetch = now + MINUTE              # 15.9.36: just awake: the Wi-Fi is not there yet
+            if not self.fetch():
+                self.heard = {}                             # 16.0: whatever rings when the NAS is back counts as news
+                self.awake = now if rang else self.awake    # a save waits there: as after waking up
+
+                if now - self.awake < WAKING:               # 15.9.36: just awake: the Wi-Fi is not there yet. 16.0: it mostly comes within seconds
+                    self.next_fetch = now + (2 * LOOK if now - self.awake < 2 * MINUTE else MINUTE)
+                    self.next_minute = min(self.next_minute, self.next_fetch)
 
             if self.platform == "Windows":
                 self.check_some(now)
@@ -1203,6 +1236,55 @@ class Watcher:
             self.cloud = (f"{datetime.now():%Y-%m-%d}", set(healthcheck.steam_cloud_games(self.sm, self.config, self.platform) or ()))
 
         return name in self.cloud[1]
+
+    def listen(self):
+        """
+        16.0: has another device sent a save since the last time? Each one leaves a small file on the NAS at every upload (otherdevices.ring); another text in
+        it starts the ordinary look for newer saves at the next look, which decides everything as before. The Deck looked at 18:30, the PC sent at 18:35,
+        and the save was there after 19:00. Only while nothing is open, and beside the watcher's work, for the NAS may not answer.
+        """
+        if self.listening and self.listening.is_alive():
+            return                                          # the NAS hangs: one question at a time
+
+        def ask():
+            sm = self.sm
+
+            try:
+                primary, _ = sm.get_roots(self.settings, self.platform)
+
+                if sm.holiday_mode(self.settings, self.platform) or not primary:
+                    return
+
+                if not sm.reachable(primary):               # away from home: no pile of questions that hang
+                    self.next_listen = self.clock() + AWAY
+                    return
+
+                if self.hear(primary) or self.send_now:
+                    self.rang = True
+                    self.next_fetch = min(self.next_fetch, max(self.clock(), self.rung + RINGS))
+                    self.next_minute = min(self.next_minute, self.next_fetch)
+            except Exception as error:
+                self.next_listen = self.clock() + AWAY
+                self.sm.plog.info("PCWATCH  could not ask whether another device sent a save (%s)", error)
+
+        import threading
+        self.listening = threading.Thread(target=ask, daemon=True)
+        self.listening.start()
+
+    def hear(self, primary):
+        """
+        Reads the bells of the other devices. True: one of them is another one than at the last time. The very first reading only remembers: a look at the NAS
+        follows it (the one soon after the start). Each look reads them as well, before it asks for the games: what rings after that is news.
+        """
+        import otherdevices
+        names = self.bell_names
+
+        if names is None:
+            names = self.bell_names = otherdevices.bell_names(self.sm, self.settings, self.platform, primary)
+
+        found, before = otherdevices.bells(self.sm, self.settings, self.platform, primary, names), self.heard
+        self.heard = {**(before or {}), **found}
+        return before is not None and any(before.get(device) != text for device, text in found.items())
 
     def newer_there(self, programs):
         """
@@ -1431,8 +1513,16 @@ class Watcher:
         if not primary or not sm.reachable(primary):
             return False
 
-        if self.platform == "Windows" or not self.timer_sends():      # 15.9.36: the Deck's timer does this work already
+        if self.platform == "Windows" or self.send_now or not self.timer_sends():      # 15.9.36: the Deck's timer does this work already, 16.0: but only every 15 minutes
+            self.send_now = set()
             self.send_waiting(primary)
+
+        self.bell_names, self.next_listen = None, 0         # 16.0: a device that is new on the NAS is heard from now on
+
+        try:
+            self.hear(primary)                              # what rang until now is brought by this look
+        except Exception as error:
+            sm.plog.info("PCWATCH  could not ask whether another device sent a save (%s)", error)
 
         self.other_devices(primary)
 
@@ -1456,6 +1546,7 @@ class Watcher:
 
                 if slow > 1:                                # once is a NAS whose disks were asleep
                     self.log("the NAS answers very slowly: looking for newer saves goes on later")
+                    self.next_fetch = self.clock() + AWAY   # 16.0: a bell was heard perhaps: not after half an hour
                     return True                             # 15.9.36: 60 games of it would hold up the watcher for half an hour
 
                 if not meta or self.tried.get(name, ("", 0, 0))[0] == meta["digest"] and self.clock() < self.tried[name][2]:
@@ -1494,6 +1585,11 @@ class Watcher:
                 if text.startswith("Fetched"):
                     fetched += 1
                     self.log(f"{name}: {text.split('.')[0]}")
+                    late = self.now_open()                  # 16.0: started between the last question and this moment: it may have read the save from before
+
+                    if late and name in self.programs.get(late, {name}):
+                        self.problem("newer " + name, f"{self.called(name)}: a newer save was fetched at the moment that {late} was started. If the game shows your old save, "
+                                     "close it without saving and start it again.")
                 elif text.startswith("Could not fetch"):
                     folder = sm.game_dir(primary, name)
                     times = self.tried[name][1] + 1 if self.tried.get(name, ("",))[0] == meta["digest"] else 1
@@ -1522,7 +1618,7 @@ class Watcher:
             self.reload()
 
         self.needs_you()
-        return True
+        return sm.reachable(primary)                        # 16.0: gone in the middle, every record looked like "nothing there"
 
     def timer_sends(self):
         """Is the timer of sendwaiting.py switched on (the Deck)?"""

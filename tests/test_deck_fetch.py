@@ -58,7 +58,7 @@ def two(tag, games=None, **settings):
     def go(seconds, step=20):
         for _ in range(int(seconds // step)):
             now[0] += step; hush(x.look)
-            if getattr(x, "asking", None): x.asking.join()
+            for t in (getattr(x, "asking", None), getattr(x, "listening", None)): t.join() if t else None      # 16.0: listen
     here = lambda n="Eve": {p.name: p.read_text() for p in (w / (tag + "dk") / n).rglob("*") if p.is_file()}
     old = lambda n="Eve": [p.read_text() for r in ((tag + "dk") + "/local", (tag + "pc") + "/nas") for f in (w / r).rglob(n) for p in f.glob("Versions/*/s.dat")]
     return dict(x=x, dk=dk, pc=pc, watch=watch, now=now, did=did, told=told, names=names, lines=lines, down=down, go=go, here=here, old=old, tag=tag)

@@ -5,12 +5,15 @@ once at its start, in the background, and shows it in the main menu, gaming mode
     Deck: Zelda was not sent (its last local backup stopped halfway), since 2 days
 The list is made from files of this device only, and goes with the logs at the end of a command (push_logs), when the NAS is known to answer. It is
 written again only when it changed, or when it is half a day old. Nothing here ever asks, changes a save or stops anything.
+16.0  The bell: settings/<device>/last-upload.json names the last save that this device sent. The watcher of each other device reads it every minute and
+looks for newer saves when it is another one than before (pcwatch.Watcher.listen). It decides nothing: a bell that is lost costs a wait until the next half hour.
 """
-import json, threading, time
+import json, os, threading, time
 from datetime import datetime
 
 AGAIN = 12 * 3600                                           # an unchanged list gets a new date after this
 FORGET = 60                                                 # days: the list of a device that nobody uses any more
+GROUPS_DEEP = 6                                             # how far above a game's folder the root of the NAS is looked for
 SEEN = {"lists": []}                                        # what the background look found: [(device, data)]
 
 
@@ -120,6 +123,41 @@ def send_list(sm, config, platform, primary):
     except Exception:
         sm.plog.debug("the problems of this device were not sent", exc_info=True)
         return False
+
+
+# ---------------------------------------------------------------- 16.0: the bell
+BELL = "last-upload.json"
+
+
+def ring(sm, nas_game, device, game, digest):
+    """This device just sent a save of this game (its folder on the NAS is nas_game). Always the whole file, never read first: only the last one counts."""
+    for root in list(nas_game.parents)[:GROUPS_DEEP]:       # a game may lie in a group folder: Emu/Switch/<game>
+        if (root / sm.NAS_PROGRAM_DIR).is_dir() or (root / sm.NAS_SETTINGS).is_dir():
+            sm.write_json_atomic(sm.nas_dir(root, sm.NAS_SETTINGS) / sm.safe_name(device) / BELL,
+                                 {"device": device, "game": game, "digest": digest, "when": datetime.now().isoformat(timespec="milliseconds")}, ensure_ascii=False)
+            return True
+
+    return False                                            # a folder without the program's own one: nobody listens there
+
+
+def bell_names(sm, settings, platform, primary):
+    """The folders of the other devices on the NAS. An error when the NAS does not answer."""
+    me = sm.safe_name(sm.get_device_name(settings, platform))
+    folder = sm.nas_dir(primary, sm.NAS_SETTINGS)
+    return sorted(name for name in os.listdir(folder) if name != me) if folder.is_dir() else []
+
+
+def bells(sm, settings, platform, primary, names):
+    """{device: the text of its bell}; a device without one (an older version) is left out."""
+    folder, found = sm.nas_dir(primary, sm.NAS_SETTINGS), {}
+
+    for name in names:
+        try:
+            found[name] = (folder / name / BELL).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            continue
+
+    return found
 
 
 # ---------------------------------------------------------------- the other devices' lists

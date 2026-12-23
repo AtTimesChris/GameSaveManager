@@ -2058,6 +2058,19 @@ def note_trouble(device_name, kind, why, only=None):
         plog.debug("a problem was not noted", exc_info=True)
 
 
+def tell_others(nas_game, device_name, game_name, digest):
+    """
+    16.0: this device's save is on the NAS now: the other devices' watchers hear it within a minute (otherdevices.ring). Always the last thing of an upload: the
+    marker is gone and the base is set, so whoever hears it finds a complete copy, and a bell that hangs or fails changes nothing. Never fails.
+    """
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import otherdevices
+        otherdevices.ring(sys.modules[__name__], Path(nas_game), device_name, game_name, digest)
+    except Exception:
+        plog.debug("the other devices were not told of an upload", exc_info=True)
+
+
 def conflicts_file(device_name):
     """14.8.12: State/<device>-conflicts.json - the saves waiting for your choice on this device."""
     return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-conflicts.json"
@@ -2807,15 +2820,21 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
             # 15.9.0: it stopped between the last file and its record; or a place that was missing is back and holds what the backup has
             # 15.9.5: on the NAS as well. It was called in step here, but without its record the other device never took it
+            new = False                                     # 16.0: a shared copy that nobody could take until now
+
             if halfway or not is_fallback and stopped_here(game_folder, device_name, meta) or meta.get("seeded") or (meta.get("not_counted") and meta.get("digest") != digest and nas_copy_complete(game_folder, {})):
                 write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
                 unlink_retry(game_folder / PUSH_MARKER, must=False)
+                new = not is_fallback
             elif meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
                 write_json_atomic(game_folder / "meta.json", dict(meta, digest=digest))     # 15.7.0: the same save, today's fingerprint
                 log.info("The record of this backup was brought up to date (the save is the same).")
 
             if not is_fallback:
                 set_base(device_name, name, digest)
+
+            if new:
+                tell_others(game_folder, device_name, name, digest)
 
             ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
 
@@ -3031,6 +3050,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     if not is_fallback:
         set_base(device_name, name, digest)
         note_conflict(device_name, name, None)              # 14.8.12: settled
+        tell_others(game_folder, device_name, name, digest)      # 16.0
 
     write_info(game, source, current, differences, game_folder, device_name)
     ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
@@ -4979,6 +4999,7 @@ def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False):
     unlink_retry(marker, must=False)
     set_base(device_name, game_name, local_digest)
     upload_settled(device_name, game_name, True)
+    tell_others(nas_game, device_name, game_name, local_digest)      # 16.0
     return "pushed"
 
 
@@ -5137,6 +5158,7 @@ def sync_game_folder(local_game, primary, device_name):
             set_base(device_name, game_name, local_digest)
 
         upload_settled(device_name, game_name, True)         # 16.0: as push_to_nas: nothing was replaced and nothing is left to choose
+        tell_others(main_game, device_name, game_name, local_digest)      # 16.0
         return "pushed", game_name
 
     chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
@@ -5180,6 +5202,7 @@ def sync_game_folder(local_game, primary, device_name):
             set_base(device_name, game_name, local_digest)
 
         upload_settled(device_name, game_name, True)         # 15.8.1: sent; the check for another game's save counts again
+        tell_others(main_game, device_name, game_name, local_digest)      # 16.0
         return "pushed", game_name
 
     if main_digest and record_digest(main_game, main_digest) == local_digest:
