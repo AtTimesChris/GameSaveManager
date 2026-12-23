@@ -268,3 +268,69 @@ def run(sm, config, platform, args):
 
     print(f"\nUpdated {updated} emulator cop{'y' if updated == 1 else 'ies'}. Safety copies are in each game's Versions.")
     return 0
+
+
+# ---------------------------------------------------------------- 15.9.11 (TODO 60): the emulator saves into another user profile
+def other_profiles(sm, raw, platform, program=None, since=0):
+    """
+    A yuzu-type emulator (Eden, Citron, Suyu, Lichii ...) keeps the saves of each user profile in a folder of its own. After a reinstall or an update
+    it may make a new profile, and then the folder in Games.json is backed up for ever while nothing new comes into it. Named is only a folder next to
+    it that holds games with a save newer than everything in the one that is backed up (or newer than `since`), and that no entry uses.
+    raw: the config as it is in the file. program: only the entries of this one. -> [{"entry", "used", "other", "games", "newest"}]. Only reads this device.
+    """
+    settings, suffix, places = raw.get("Settings", {}), "" if platform == "Windows" else platform, []
+
+    for entry in raw.get("Games", []):
+        text = entry.get("SwitchSource" + suffix) if isinstance(entry, dict) else None
+
+        if text:
+            places.append((entry, Path(sm.expand_path(str(text), settings, platform))))
+
+    def saves(folder, stop_after=None):
+        """(newest save, [title ids]) of a profile folder; the newest one is enough to know when it is over stop_after."""
+        newest, titles = 0, []
+
+        try:
+            for title in folder.iterdir():
+                if re.fullmatch(r"[0-9A-Fa-f]{16}", title.name):
+                    last = max((p.stat().st_mtime for p in sm.list_files(title, [], []).values()), default=0)
+
+                    if last:
+                        titles.append((last, title.name.upper()))
+                        newest = max(newest, last)
+        except OSError:
+            pass
+
+        return newest, [name for last, name in sorted(titles, reverse=True) if stop_after is None or last > stop_after]
+
+    used, found = {sm.same_path_key(path) for _, path in places}, []
+
+    for entry, path in places:
+        if program is not None and program not in {plain_name(name) for name in sm.process_names(entry)}:
+            continue
+
+        if not re.fullmatch(r"[0-9A-Fa-f]{32}", path.name) or not path.parent.is_dir():
+            continue
+
+        here = max(saves(path)[0] + 60, since)              # a minute: the same save copied there by hand is no new one
+
+        for other in sorted(path.parent.iterdir()):
+            if (re.fullmatch(r"[0-9A-Fa-f]{32}", other.name) and other.name.strip("0") and sm.same_path_key(other) not in used
+                    and sm.same_path_key(other) not in {sm.same_path_key(f["other"]) for f in found}):
+                newest, games = saves(other, here)
+
+                if newest > here and games:
+                    found.append({"entry": entry.get("Name"), "used": path, "other": other, "games": games, "newest": newest})
+
+    return found
+
+
+def plain_name(name):
+    name = str(name).lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def other_profile_text(sm, found):
+    """One sentence for a person."""
+    return (f"{found['entry']}: the emulator saves into another user profile now ({len(found['games'])} game(s), last {sm.format_time(found['newest'])}), and that folder is "
+            f"not backed up: {found['other']}")

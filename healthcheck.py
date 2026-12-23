@@ -511,6 +511,10 @@ def check_switch(sm, config, platform):
             "each holds every game; restoring one can overwrite another game's progress")
         say("info", "Fix: T More tools > Switch: one save for all emulators (or: python savemanager.py switchunify)")
 
+    for found in switchunify.other_profiles(sm, raw, platform):      # 15.9.11
+        say("warn", switchunify.other_profile_text(sm, found), "Change SwitchSource of that entry in Games.json to this folder (or choose the old profile in the emulator); "
+            "the saves of both stay where they are")
+
     stale = 0
 
     for game in config["Games"]:

@@ -1,13 +1,13 @@
-# To do — Game Save Manager 15.9.10
+# To do — Game Save Manager 15.9.11
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.10)
+## Open, best first (2026-12-23, after 15.9.11)
 0. With AutoNewest a kept save is sent only at the next backup
 1. `health` spends 9 of its 20 seconds on "Uploads and markers"; Backup all asks two questions for each game
-2. **59** note the emulator's version with each backup · **60** a changed Switch profile
+2. **59** note the emulator's version with each backup
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
@@ -268,7 +268,7 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
        same files nearby and offer the new path.
 59. [ ] **Record the game / emulator version with each backup** (M). Warn before restoring a save made by a newer
        emulator or game version into an older one.
-60. [ ] **Switch profile change warning** (S). Notice when a yuzu-family emulator's user profile folder changes after a
+60. [~] 🤖 ✅ (15.9.11, `switchunify.other_profiles`) **Switch profile change warning** (S). Notice when a yuzu-family emulator's user profile folder changes after a
        reinstall, so saves don't look "missing".
 61. [x] (14.7.5) **Sync all preview** (S). Show what Sync all would upload, fetch or ask about, before it does anything.
 62. [ ] **Helper container on the DS920+** (L, approval: Docker). Run the status page, scheduled verify and phone

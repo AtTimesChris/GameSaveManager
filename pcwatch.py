@@ -759,6 +759,7 @@ class Watcher:
             return False                                    # still being written (a file dated in the future: not for ever)
 
         if not games and not step:
+            self.other_profile(program, session)
             return True
 
         ended = " ('launch' was ended together with the game, so the backup is made here)" if set(fresh) & set(killed) else ""
@@ -1046,6 +1047,17 @@ class Watcher:
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
+    def other_profile(self, program, session):
+        """15.9.11 (TODO 60): an emulator closed and none of its saves changed. Did it save into another user profile, which nobody backs up?"""
+        try:
+            sys.path.insert(0, str(self.sm.SCRIPT_DIR))
+            import switchunify
+
+            for found in switchunify.other_profiles(self.sm, self.sm.load_config(), self.platform, program, session["since"]):
+                self.problem("profile " + str(found["entry"]), switchunify.other_profile_text(self.sm, found) + ". The health check says what to do.")
+        except (OSError, ValueError) as error:
+            self.log(f"could not look for another profile of {program} ({error})")
+
     def check_some(self, now):
         """
         15.9.10 (TODO 19): once a day, right after a look at the NAS while nothing is open: a few backups there are read and compared with their
@@ -1065,6 +1077,15 @@ class Watcher:
             return
 
         self.command("verify", "--some")
+        profiles = [k for k in self.troubles if k.startswith("profile ")]
+
+        if profiles:                                        # 15.9.11: put right in Games.json or in the emulator meanwhile?
+            import switchunify
+            still = {f"profile {found['entry']}" for found in switchunify.other_profiles(self.sm, self.sm.load_config(), self.platform)}
+
+            for key in set(profiles) - still:
+                self.solved(key)
+
         bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
 
         for name, wrong in bad.items():
@@ -1134,7 +1155,7 @@ class Watcher:
 
 
 # ---------------------------------------------------------------- problems that stay visible
-KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged")     # a choice that waits is in NEEDS YOU already
+KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged", "profile")     # a choice that waits is in NEEDS YOU already
 
 
 def problems_file(sm, device):

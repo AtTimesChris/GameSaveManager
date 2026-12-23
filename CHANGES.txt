@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.11
+  NEW     Switch emulators (Eden, Citron, Suyu, Lichii ...): after a reinstall or an update an emulator may save into a new user profile, and
+          then the old folder was backed up for ever while your new saves were in no backup. The health check now names such a folder, and
+          the watcher tells you when the emulator closes. Nothing is changed by itself.
+
 15.9.10
   NEW     The PC watcher checks your backups by itself: once a day, while no game is open, it reads the few on the NAS that were not looked
           at for the longest time (a minute and a half at most) and compares them with their records. So every backup is looked at every few
