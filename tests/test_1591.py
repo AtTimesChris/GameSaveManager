@@ -188,15 +188,16 @@ report("17 Sync all: the save on the NAS is further, although the one here is NE
 report("18 the save that was here is in Versions", deck in kept(nas, "Alpha") + kept(w / "localDeck", "Alpha"), "")
 line = "The save from PC is further and is used: Play time 21:10 h against 18:02 h. The other one is kept in Versions."
 report("19 screen and log say which one won and why", line in out and line in log, out[-500:])
-conflict("Bravo", deck, pc, newer="PC"); out, log = syncall("Bravo")
-report("20 this device is further, although the NAS copy is newer: kept here, nothing asked, nothing on the NAS lost yet", live("Deck", "Bravo") == pc and cur("Bravo") == deck and not asked and "The save of this device is further and is used: Play time 21:10 h against 18:02 h" in out, out[-500:])
-order, real = [], sm.mirror_folder
+conflict("Bravo", deck, pc, newer="PC")
+order, real = [], sm.mirror_folder                          # 15.9.19: sent in the same Sync all; before, only at the next backup
 def mirror(src, dst, *a, **k): order.append((str(nas) in str(dst), deck in kept(nas, "Bravo"))); return real(src, dst, *a, **k)
 sm.mirror_folder = mirror
-try: result = played("Deck", "Bravo")
+try: out, log = syncall("Bravo")
 finally: sm.mirror_folder = real
+report("20 this device is further, although the NAS copy is newer: kept here and sent, nothing asked", live("Deck", "Bravo") == pc == cur("Bravo") and not asked and "The save of this device is further and is used: Play time 21:10 h against 18:02 h" in out, out[-500:])
+result = played("Deck", "Bravo")
 turn_pc = syncall("Bravo", dev="PC")[0]
-report("21 the next backup sends it; the PC's save was in Versions BEFORE the shared copy was replaced; the PC gets the further one", cur("Bravo") == live("PC", "Bravo") == pc and deck in kept(nas, "Bravo") and (True, True) in order and (True, False) not in order, (result, order))
+report("21 the next backup has nothing to do; the PC's save was in Versions BEFORE the shared copy was replaced; the PC gets the further one", cur("Bravo") == live("PC", "Bravo") == pc and deck in kept(nas, "Bravo") and (True, True) in order and (True, False) not in order, (result, order))
 conflict("Charlie", deck, pc, newer="PC"); hush(sm.backup_game, G["Charlie"], st, plat, w / "localDeck", "Deck", False, True); syncall("Charlie"); hush(sm.cmd_sync, None, D["Deck"][2], plat); quiet(sm); fallback = st["FallbackRoots"]
 conflict("Delta", deck, pc, newer="PC"); syncall("Delta"); hush(sm.backup_game, G["Delta"], st, plat, nas, "Deck", False, False)
 report("22 the same when 'Sync' or a direct backup sends it", cur("Charlie") == pc == cur("Delta") and deck in kept(nas, "Charlie") and deck in kept(nas, "Delta"), (cur("Charlie") == pc, cur("Delta") == pc))

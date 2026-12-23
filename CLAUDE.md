@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.18
+# CLAUDE.md — Game Save Manager 15.9.19
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -78,7 +78,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   `State/<device>-conflicts.json` (`note_conflict`, `waiting_conflicts`, `keep_mine`, `settle_one`). "Known here" does not mean
   "newer here": every state goes through `analyze_for_pull` (`behind_shared` finds an older save).
 - The local backup follows the save (15.8.1): Sync sends the local backup folder, not the save. Whatever replaces a save (fetch, restore, choice) ends in
-  `renew_local_backup`; before a send `renew_before_sending`; "keep mine" goes through `keep_this_save`, never `keep_mine` alone.
+  `renew_local_backup`; before a send `renew_before_sending`; "keep mine" goes through `keep_this_save`, never `keep_mine` alone; Sync all
+  sends it in the same run (`keep_and_send`, 15.9.19).
 - Switch: emulators kept in step (`SwitchUnify`; `SwitchUnifyHold` = left alone). An upload that looks like another game's save is
   stopped in `wrong_save` / `stop_wrong_upload`; never add a way to the NAS without it. Ryujinx folders: `ryujinx_index` decides.
   NAS file dates are upload times: judge age by `newest_save_time` in meta.json.

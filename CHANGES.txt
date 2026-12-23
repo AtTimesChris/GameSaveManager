@@ -1,5 +1,10 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.19
+  BETTER  Sync all: when both devices changed a save and the one on this device is kept (you chose it, or your setting did), it is sent to the NAS
+          at once. It went up only at the next backup or Sync, and until then the other device still got the old one. The save that was on the
+          NAS goes to Versions, as always.
+
 15.9.18
   FIX     A power cut (or a flat battery on the Deck) in the very moment that a fetched or restored save was put in place left a save that was
           part old, part new. The program now finishes it the next time it starts, also before a game starts from Steam. If you had played

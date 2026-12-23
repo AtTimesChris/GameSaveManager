@@ -413,6 +413,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zb.1** `python savemanager.py doctor --fix`, Enter at each question → *After the health check: one question for each thing it can put right, with the names; after Enter everywhere nothing is changed.* %%t 13zb.1%%
 - [ ] **13zb.2** The same, `y` at one of them → *The screen of that command, as you know it; at the end it says how many were put right.* %%t 13zb.2%%
 
+### 13zc. 15.9.19: the save you keep is sent at once
+
+- [ ] **13zc.1** When a game waits in NEEDS YOU: Sync all without gaming mode, "Keep this device's save" → *"this device's save is kept and sent; the one that was on the NAS is in Versions"; the game no longer waits.* %%t 13zc.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

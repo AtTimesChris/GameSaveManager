@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.18"
+__version__ = "15.9.19"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -8398,8 +8398,26 @@ def cmd_syncall(args, config, platform):
     further = {}                                            # 15.9.1
     pulled = []
     conflicts = []
-    kept = []
+    kept, sent = [], set()
     failed = []
+
+    def keep_and_send(game, details):
+        """15.9.19: this device's save was chosen: sent now (it waited for the next Sync, and until then the other device had the old one)."""
+        name = game["Name"]
+        set_base(device_name, name, details["remote_digest"])
+        keep_this_save(game, settings, platform, device_name)
+        kept.append(name)
+
+        try:
+            result, nas_status = post_game_backup(game, settings, platform, device_name)
+
+            if nas_status in ("pushed", "same", "NAS direct") and result in ("backed_up", "unchanged"):
+                sent.add(name)
+        except Exception:
+            log.exception("%s: this device's save is kept, but could not be sent now", name)
+
+        log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
+                 " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
 
     # 14.7.6: every game is checked first, several at a time. A game that needs anything done is then checked again
     # on its own right before it is done, exactly as before, so nothing is ever decided on an old answer.
@@ -8489,8 +8507,7 @@ def cmd_syncall(args, config, platform):
             policy = conflict_policy(game, settings)
 
             if policy == "AlwaysLocal":
-                set_base(device_name, name, details["remote_digest"])
-                kept.append(name)
+                keep_and_send(game, details)
                 continue
 
             by_itself = not never_by_date(device_name, name)
@@ -8522,8 +8539,7 @@ def cmd_syncall(args, config, platform):
                 if choice == 0:
                     use_remote = True
                 elif choice == 1:
-                    set_base(device_name, name, details["remote_digest"])
-                    kept.append(name)
+                    keep_and_send(game, details)
                     continue
                 else:
                     conflicts.append(name)
@@ -8537,13 +8553,12 @@ def cmd_syncall(args, config, platform):
                 log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
                 (pulled if ok else failed).append(name)
             else:
-                set_base(device_name, name, details["remote_digest"])
-                kept.append(name)
+                keep_and_send(game, details)
 
     log.info("")
     log.info("=" * 45)
     log.info("Sync all finished")
-    log.info("  %s", syncall_in_short(uploaded, pulled, later, conflicts, failed))              # 15.7.0
+    log.info("  %s", syncall_in_short(uploaded + sorted(sent), pulled, later + [n for n in kept if n not in sent], conflicts, failed))              # 15.7.0
     log.info("  Already up to date : %d", results["uptodate"])
     log.info("  Uploaded (newer here / not on the NAS yet): %d", len(uploaded))
 
@@ -8560,6 +8575,9 @@ def cmd_syncall(args, config, platform):
 
     if kept:
         log.info("  Kept this device's save in a conflict: %d (%s)", len(kept), ", ".join(kept[:5]))
+
+        if len(sent) < len(kept):
+            log.warning("  Of these still to be sent: %s", ", ".join([n for n in kept if n not in sent][:5]))
 
     if conflicts:
         log.warning("  NEEDS YOUR DECISION (two different saves): %s", "; ".join(conflicts))
@@ -8591,11 +8609,6 @@ def cmd_syncall(args, config, platform):
 
     for name in uploaded + pulled:
         note_conflict(device_name, name, None)
-
-    by_name = {g["Name"]: g for g in games}
-
-    for name in kept:                                       # 14.8.20: the next upload is your choice, whatever its date
-        keep_this_save(by_name[name], settings, platform, device_name)
 
     LAST_SYNC["conflicts"] = list(conflicts)
     romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
