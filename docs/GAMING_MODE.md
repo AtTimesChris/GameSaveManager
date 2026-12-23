@@ -26,7 +26,7 @@ menu runs with the controller: its choices are lines, and only what needs text o
 | R Recent backups | a list to read only | direct (LATEST SAVE CHANGES: each line opens its game) |
 | N Add a game | **missing** | direct (SET UP) |
 | M My IDs | **missing** | direct (SET UP) |
-| G Settings | switches and some numbers; names and folders **missing** | direct, every number and text too |
+| G Settings | switches and some numbers; names and folders **missing** | direct, every number and text too; only the settings that do something on this device (15.9.1: the list was longer than the screen), all of them in FULL MENU |
 | O Steam setup | **missing** | full menu, but Steam must be closed for it: it says so and changes nothing. Do this one in desktop mode |
 | L Steam launch line | **missing** | direct (SET UP) |
 | I Desktop icon (Deck) | **missing** | direct (MORE TOOLS) |

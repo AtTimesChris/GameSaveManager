@@ -1,52 +1,91 @@
-# Session Handoff — Game Save Manager 15.9.1
+# Session Handoff — Game Save Manager 15.9.2
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
-`docs/DATA_CHANGES.md`. Journal entries before 2026-12-15: `docs/HANDOFF_ARCHIVE.md`.
+`docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
 
 **How this file is kept (user, 2026-12-09):** do not wait for the end of a session. Add a journal entry after every finished piece of work,
 after every decision, and whenever the task changes, with four headings: What was done / Decisions made / Open threads / Errors.
 Newest entry first. "Current state" below is rewritten each time.
 
+## Start here in a new chat
+
+1. This section and "Current state" are enough to begin. Read "Next task" when the user says to go on; the journal only for the reason behind something.
+2. `git status` and `git log -3` in the main folder: clean, and `main` = `origin/main`. `python savemanager.py version` = the version below.
+3. Work in a git worktree of its own, cut from `main` (`git worktree add -b next/<version> Testing/wt-<version> main`), never in the main folder: that is the live program.
+4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
+   anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
+
+### Release, step by step (as done for 15.8.1 to 15.9.2)
+Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
+`python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
+`python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
+an ancestor and nothing else is changed there), then `git restore` for the documents and tests · suite again · push · look at GitHub's run.
+
 ## Current state
 
-- **Versions:** PC 15.9.1 (installed 2026-12-23 01:34; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
-  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.1 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
-  2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
-  `tools/old/` (not tracked).
-- **Tests:** `python -B -I tests/run_all.py` = 1302 checks (about 1.7 minutes, four files at a time, slowest first), all pass on the installed 15.9.1. GitHub runs them on Windows and Linux at
-  every push of `main`, and the Deck's own parts on a real Linux (`tests/deck_real.py`). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
-  `tools/commands_doc.py`. Releases: `tools/release.py`.
-- **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
-  `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
-  is for the user to delete by hand.
-- **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it). 27 links before 15.3.1; 15.3.1 finds 56
-  more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
+- **Versions:** PC 15.9.2 (installed 2026-12-23; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.2 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.2, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+  history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
+- **Worktrees left:** `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
+  two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
+- **Tests:** `python -B -I tests/run_all.py` = 1303 checks (about 1.7 minutes), all pass on the installed 15.9.2. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+  Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: 36 off-screen steps; the four newest passed on
+  2026-12-22, the whole set last on 2026-12-21; 5 on-screen steps only take pictures that someone must look at. Full notes: `docs/TEST_NOTES.md`.
+- **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
+- **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
+  layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
+- **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
+
+### Next task: 15.9.3 (top of `docs/TODO.md`)
+In this order; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (`tests/test_1593b.py`), then the smallest change.
+1. Rest of 329: gaming mode's own RESTORE and UNDO ask "should your other devices get this save too?" as `cmd_restore` does; no answer = no, B never starts anything.
+2. AutoNewest in Sync all: when this device's save wins it is kept, but sent only at the next backup or Sync; send it in the same run, the other save in Versions first.
+3. 331: Python 3.14 and a NAS that is gone, only where the program would then copy, remove or adopt something (as check 42 in `tests/test_1593.py` shows it).
+4. 333: more games that `Furthest` can decide.
+5. 213: fewer questions to the NAS before a launch and in Sync all; measure first (300 games, 20 ms a question), leave it when the gain is under 20 percent.
+6. 14: edit a game from the menu.
+After 1 to 4: random days, plain, with `cuts` and with `policy=AutoNewest` ("REPLACED UNASKED" is normal there, "COPY LOST" and "MIXED" never are). A single "NAS REPLACED UNASKED" with `cuts`
+right after a power cut in the middle of an upload and a choice by the user is known and fine.
 
 ### Waiting on the user
-**First, on the Deck:** Upgrade to 15.9.1 (menu U), then Sync all: it fetches the three repaired Mario saves. Do not start those games on the Deck before that, and
-switch the timer (13p) and the watcher (13r) on only after it.
-00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
-   shared test-mark writer replacing its older notes (all three projects).
-0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
-   (every file in them is also kept under its right game); Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup.
-000. TESTING 13l in Big Picture: does Steam's button stay on Stop, and does the Steam Controller move the menu (13l.2, not proven)?
-00. TESTING 13k (15.4.0). RomM: confirm Mario Kart World, FEFW ROM and Crash Tag Team Racing (ROMM > LINK NEW GAMES, or More tools). 11 ID-named Switch
-   games and Devil May Cry 3 SE are not in RomM at all: only adding the ROMs there makes a link possible.
-0. TESTING 13j (15.3.1: Big Picture flicker and controller, Sync all linking, More tools RomM item). In RomM: the file
-   `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" (RomM's match is wrong; the link goes by the file).
-1. TESTING 13g (watcher: icon, menu, stop, restart after the next Upgrade, findsaves speed, a fetch from the Deck) and 13h (the 15.2.0 items).
-2. The Deck: update to 15.9.1 (Upgrade, menu U), then TESTING 13d / 13e.
-3. Older open items: TESTING 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there), sections 2-8, 12 (RomM), 15, 16; `repair --fix`
-   (TESTING 3.2); Sonic 4 ep2 (3.4); Pokopia entries (TODO 98); RetroAchievements (TODO 139).
-4. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
+1. **The Deck, first of all:** Upgrade to 15.9.2 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
+   (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
+2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13u, 13t, 13s.
+3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its
+   NAS copy is empty and there is no save on the PC) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
+   them is also kept under its right game) · Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup · the shared test-mark writer replacing its older notes (all three projects).
+4. **RomM:** confirm Mario Kart World, FEFW ROM and Crash Tag Team Racing (ROMM > LINK NEW GAMES, or More tools). 11 ID-named Switch games and Devil May Cry 3 SE are not in RomM at all: only
+   adding the ROMs there makes a link possible. The file `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" there (RomM's match is wrong; the link goes by the file).
+5. **Older screen tests:** 13o, 13m, 13n, 13l in Big Picture (does Steam's button stay on Stop, does the Steam Controller move the menu: 13l.2, not proven), 13k, 13j (flicker, controller,
+   Sync all linking), 13g (watcher: icon, menu, stop, a fetch from the Deck), 13h, sections 2-8, 12 (RomM), 15, 16; `repair --fix` (3.2); Pokopia entries (TODO 98);
+   RetroAchievements (TODO 139).
+6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.1: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.2: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
-- Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
+- Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 02:20 — 15.9.2: Furthest is the default, all documents brought up to date
+
+**What was done**
+- `conflict_policy`: one place for the policy, `Furthest` when nothing is set; the sentence when it cannot decide is now "Not certain which save is further: ...". `saveread` loads however the
+  program was started. Check 43 in `tests/test_1591.py`; suite 1303 passed; a hundred random worlds with power cuts without a new fault.
+- Documents: this file has "Start here in a new chat", the release steps and the next task; entries before 2026-12-22 went to `docs/HANDOFF_ARCHIVE.md`; CLAUDE.md, ARCHITECTURE, WATCHER_PLAN,
+  GAMING_MODE, SAVE_FORMATS, TESTING, TODO and the local `Save folders.md` checked against the code.
+
+**Decisions made**
+- The user: Furthest is the default wherever the saves can be read. Understood as: read exactly, every slot (never by a guess); else the question stays.
+- More readers for it: TODO 333.
+
+**Open threads**
+- See "Next task" above.
+
+**Errors**
+- None.
 
 ### 2026-12-23 01:45 — 15.9.1 built, installed and pushed
 
@@ -88,7 +127,7 @@ switch the timer (13p) and the watcher (13r) on only after it.
 **Errors**
 - Two test runs were started in the wrong folder or on an old copy and said nothing about the new code; done again on the package itself.
 
-### 2026-12-22 — 15.9.0: thirteen faults fixed on `claude/faults-15-9-0-4f9de2` (not installed, not merged)
+### 2026-12-22 20:15 — 15.9.0: thirteen faults fixed (joined and installed on 2026-12-23)
 
 **What was done**
 - TODO 314-321, 326-329 and 330, each with checks in `tests/test_1590.py` (58). A reviewer then proved seven faults in the first form of these fixes and
@@ -100,7 +139,7 @@ switch the timer (13p) and the watcher (13r) on only after it.
 - A place that was here and is gone (card out) is not made anew by a fetch. When it comes back and the NAS has another one, the user is asked.
 
 **Open threads**
-- `docs/PATCH_faults.md`: one line for `healthcheck.py`, which is changed in another worktree. Without it the check of all backups calls a copy without one place damaged.
+- (Done on 2026-12-23: the line for `healthcheck.py` is in.)
 - Not done: gaming mode's own RESTORE and UNDO do not ask the new question; `push_versions` can still bring a version whose content is on the NAS under another
   name; a place renamed in Games.json still makes the copy "cut off"; with VersionCount 1, UNDO can find an older save after one more backup.
 
@@ -207,115 +246,3 @@ switch the timer (13p) and the watcher (13r) on only after it.
 
 **Errors**
 - Found by the new tests before the install: the first form of `check_copies` took a game that keeps saving for a disk fault.
-
-### 2026-12-16 04:00 — 15.6.0: memory cards and Ocarina read, odd copies explained, token rights
-
-**What was done**
-- `memcards.py`: PS1, PS2 and GameCube cards game by game (time, percent, level from the save's name; hearts in two Zelda games). Ocarina (Switch 2, Longshot) and
-  Tears of the Kingdom from `progress.sav`. Real library: 340 fine, 1 further elsewhere (two cards only on the NAS), 1 not sure (PCSX2_Full reads the same).
-- Odd Deck copies (read only): "Sparks of Hope" 12/12/26 22:43 = Axiom Verge, identical to its NAS copy; "Echoes" 11/12/26 21:39 = Echoes' save.meta + Fire Emblem
-  Three Houses + Pokemon Brilliant Diamond; every file is also kept under its right game (or in another Echoes version, for save.meta).
-- RomM.json and Backups/RomM: only the user's account (`romm.only_yours`). Old script to `tools/old/`.
-- Public repo: the user's Steam account number was in `tests/test_1550.py` (15.5.0) and the handoff archive; taken out, test_public_repo now looks for it.
-
-**Decisions made**
-- A card is never "further" while another game on it differs and cannot be read. Cards are always "probably".
-- What an entry leaves out (`Exclude`) is left out of its older backups too when comparing.
-
-**Open threads**
-- The Steam account number stays in the git history (removing it needs a rewritten history and a force push; not done).
-- Not read: the games listed in SAVE_FORMATS ("Only compared, not read").
-
-**Errors**
-- 15.5.0 ranked an Echoes save from the opening (20 hearts) above the real one (11). Fixed.
-- AutoTester 13n.1 failed once: versions left by other steps; the step no longer depends on them.
-
-### 2026-12-16 01:50 — 15.5.0: the furthest save, one comparison screen, review of security and speed, root folder
-
-**What was done**
-- `saveread.py`: `furthest` (all games / one game and choose), 11 exact readers and 2 general rules. Real library (reads only, 2 minutes): 337 games fine, 5 with
-  copies that cannot be read (3 whole-emulator entries, Longshot, Zelda Ocarina Switch 2), 2 conflict copies of something else. 15 saves here can be read.
-- One comparison (`sm.compare_lines`) in Restore, changed on both devices, keep in step, furthest; normal menus and gaming mode.
-- Review, fixed: RomM token followed redirects; no limit on a RomM zip; RomM.json readable by all on the Deck; bundle kept host names and Steam ids; no check for
-  room before a backup; a package could not be compared between devices (package code). RomM list 151 s -> 24 s.
-- Root: three "- Example" files to `examples/`. Tests run four at a time.
-
-**Decisions made**
-- Program files stay in the root: the Deck's 14.8.21 installer takes plain file names only and would leave a moved module out; shortcuts and the watcher use the root.
-- Choosing is always the user's: nothing is replaced by `furthest` on its own.
-
-**Open threads**
-- RomM.json on Windows is readable by every account of this PC (the folder's own rights): changing rights there needs the user's yes. RomM is used over http.
-- The package code is shown, not enforced. Not a full line-by-line review of `savemanager.py`; splitting it (TODO 306) not started.
-- Readers wanted: Ocarina Switch 2 / Longshot (`progress.sav`), memory cards (PS1, PS2, GameCube).
-
-**Errors**
-- None installed. Found by looking at real saves: hearts in Echoes are one byte (read 267 instead of 11).
-
-### 2026-12-16 00:45 — 15.4.1 to 15.4.3: Big Picture Stop/Start, RomM folder saves, 16 names, full test notes
-
-**What was done**
-- Big Picture "Stop" -> "Start": Steam writes `steam_appid.txt` into this folder and misreads it at the next start (wrong app id in `gameprocess_log.txt`).
-  The program removes it at every start. Proven with three starts through Steam in desktop mode.
-- From Steam on Windows the .bat opens `conhost.exe` (Steam gave the controller its desktop layout in every Big Picture run so far).
-- RomM: `content_hash` of a zip is made from its contents: `zip_fingerprint`. Real `romm list`: 88 in step, 1 really changed.
-- Link question: typed numbers are linked now (the user had typed 1 2 3 and got 0 links). 16 Switch names. Two handoff notes: "No watcher for this launch" reworded.
-- `docs/TEST_NOTES.md` from `docs/test_notes.json` (`tools/test_notes.py`): what, why, expected, happened. The five on-screen tests pass.
-
-**Decisions made**
-- The user: yes to removing steam_appid.txt; yes to both RomM fixes; test notes always complete; commit and push once the tests pass.
-
-**Open threads**
-- The controller in Big Picture is not proven (13l.2). If it still fails: look for "OnFocusWindowChanged to game window" in Steam's `controller_ui.txt`.
-- The three RomM games are still not linked (13l.4). RomM timed out three times around 00:15-00:30, then answered: cause not known.
-
-**Errors**
-- 15.4.1 and 15.4.2 were installed with half a fix: the number in the file is negative after a right start. 15.4.2 was built on a wrong guess (Steam writing later).
-- test_1530 used a now named ID; on-screen step 13k.2 counted menu lines wrong. Both tests corrected.
-
-### 2026-12-15 19:10 — The recomps moved to Quiver Launcher: paths repointed
-
-**What was done**
-- `D:\Games\Recomp2` is gone (moved by the user). 22 paths in Games.json and 7 Steam shortcuts now point at `D:\Quiver Launcher` (`docs/DATA_CHANGES.md`).
-  Checked after: every new path exists, nothing else in Games.json changed, Steam runs again. No game was started, no backup or sync run.
-
-**Decisions made**
-- The user's yes: Games.json and Steam, the certain matches only. A one-off script did it, no program code changed.
-
-**Open threads**
-- 19:18: the other six recomp shortcuts fixed too, straight to the game's program (the user: recomps never through Quiver, for the controller). Six other games
-  are gone from their folder: deleted by the user, who keeps their shortcuts and entries for a later download: never offer to remove them.
-- SMM2 and Astro Bot start directly now too (they went through QuiverLauncher.exe).
-- Lost Odyssey from Steam worked (19:10: 45 s, backup checked, NAS the same). The line "No watcher for this launch (only used on the Deck)" reads as if the PC
-  watcher were off: it is the Deck's helper. Reword it in the next version (`start_launch_watcher`).
-- 11 Windows shortcuts (desktop, Start menu) still point at Recomp2. Vandal Hearts' `saves` folder is empty.
-- Idea: TODO 310, find and fix moved games.
-
-**Errors**
-- None in the change. `quiver --fix` is not good enough for a move (TODO 310).
-
-### 2026-12-15 12:30 — 15.4.0: the full menu with the controller, one table of game IDs, RomM by name, the watcher's last saves
-
-**What was done**
-- Gaming mode: `ask()` goes to `big_ask` while a normal menu runs there (`pad`); `read_question` turns printed choices into lines, `big_type` is the
-  on-screen keyboard, `_BigHold` keeps the menu's text off the screen (no flicker). New: FULL MENU, MORE TOOLS, SET UP, LATEST SAVE CHANGES, FAVOURITES AND
-  PINNED, search, category, versions / compare, watch now, RomM link / pair, typed settings. Comparison: `docs/GAMING_MODE.md`.
-- `gameids.py`: one table (Switch, Switch 2, PS2, PS1, GameCube), your own names in `GameIDs.json` (shared), then the lists of PCSX2 / DuckStation / Dolphin
-  (25,235 names on this PC, no internet). Command `gameid`.
-- romm.py: PS2 and GameCube by name when RomM lacks the code, initials ("FEFW ROM"), never a .part file, no match without a word in common.
-- Watcher icon: the last three save changes from `State/<device>-recent.json` (`note_recent`).
-- Read-only dry run on the real RomM: the three games above are offered; the rest of the user's list is not in RomM's Switch (94) / PS2 (45) lists.
-- The gaming menu was driven in a hidden real console with key presses on a made-up copy (menus, typing, a backup): works. A controller was not tried.
-
-**Decisions made**
-- The user's yes: "build all and work away" (2026-12-15). One ID table for every system (IDs cannot clash), names matched by name are still confirmed by the user.
-- B never starts anything; where Enter would and there is no cancel, B leaves the action. Steam is never closed from Big Picture.
-
-**Open threads**
-- 16 Switch IDs on this PC have no name (`gameid` lists them). RomM's log: "Sigil extraction failed" some 100,000 times, because unpacked WiiU / Switch 2 games
-  lie in the library as loose files; harmless, only a large log.
-
-**Errors**
-- `tests/run_all.py`: Windows drops an empty environment variable when it starts a program, so GSM_SWITCH_GAMES="" never reached the tests; now a list of nothing.
-
-

@@ -157,3 +157,11 @@ waits · nothing changed: no backup · emulator open, save quiet: backup only ·
 new version: starts again · problem in one game: the others go on · choice needed: NEEDS YOU, nothing copied · removed: no shortcut, no process left.
 
 By hand: save in Lichii opened directly, close it, open the recomp: it carries on. Task Manager: no visible load. Restart Windows: it runs.
+
+## Launch hands over (15.9.1, setting `LaunchHandsOver`, PC only)
+
+Why: Steam shows a game as running until `launch` has backed it up and uploaded it (30 seconds and more), as if "Exit game" does not work. How: after the game `launch` writes
+`State/<device>-launch-<game>.note` (its number, times, what is left to do) and waits up to 12 seconds. The watcher renames the note to `.taken`: that is its answer, and `launch` ends.
+The watcher starts the work when that `launch` has ended and the note is still there; after three stops halfway it gives up and says so. No answer: `launch` deletes the note and does
+the work itself. Both reaching at the same moment: Windows may let both calls succeed, then the note is gone and it is launch's work. The watcher announces that it can do this
+(`"takes": ["launch"]` in its sign of life), so an older watcher is never asked. The Deck could do the same later: there `launchwatch` already backs up when Steam ends `launch`.

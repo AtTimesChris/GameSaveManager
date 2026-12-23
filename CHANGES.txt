@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.2
+  CHANGED When both devices changed a save, the one that is further in the game is now used by itself, without you setting anything (before,
+          you were always asked). Only when every slot of both saves can be read exactly: Zelda Ocarina of Time (Switch 2), Tears of the
+          Kingdom, Metroid Dread, Pokemon Scarlet and A Link to the Past for now. For every other game, and whenever it is not certain, you
+          are asked as before, with the reason. The save that is not used is always in Versions. Back to always asking: Settings, "When both
+          devices changed a save", Ask (or ConflictPolicy for one game).
+
 15.9.1
   NEW     PC, setting "launch ends with the game, the watcher backs up" (LaunchHandsOver, default off): with the PC watcher running, launch
           gives the backup to it and ends, so Steam shows the game as closed after seconds instead of half a minute. When the watcher does

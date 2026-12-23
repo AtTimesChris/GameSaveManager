@@ -1,7 +1,7 @@
 """15.9.0 checks, TODO 325: the furthest save settles a conflict by itself (ConflictPolicy "Furthest"). What and why:
 The user asked for it: when both devices changed a save, take the one that is further instead of asking or taking the newest. The danger is a save
 that looks further and hides a loss, so most checks here are about NOT deciding.
-2     the setting has a fourth value and the default is still Ask.
+2     the setting has a fourth value, and it is the default since 15.9.2; without any setting a further save settles it, an unclear one is asked (43).
 3-13  saveread.settles: it names a copy only when every slot was read by itself and none is lower, missing or different without being further. A
       further slot 1 must never hide a lost slot 2, a new game in an old slot, an unknown file or a save that cannot be read.
 14-16 Readers that guess, see only the best or the sum of all slots, or only one small thing (Echoes: hearts), never decide; every reader stands in the one list with its reason; the
@@ -31,7 +31,7 @@ master = w / "program"; shutil.copytree(progdir, master)
 
 tick = [0]
 def stamp(author): tick[0] += 1; return time.strftime("%Y-%m-%d__%H-%M-%S", time.localtime(time.time() - 9000 + tick[0])) + "__" + author
-NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo"]
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango"]
 for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
     d = w / dev; shutil.copytree(master, d); (w / f"local{dev}").mkdir()
     (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "ConflictPolicy": "Furthest", "BackupRoots": {plat: fwd(nas)},
@@ -42,7 +42,7 @@ for m in ("saveread", "gameids", "memcards"): sys.modules.pop(m, None)
 sys.path.insert(0, str(w / "Deck")); sys.modules["savemanager"] = sm; import saveread as r, memcards
 assert r.__file__.startswith(str(w)) and str(sm.SCRIPT_DIR).startswith(str(w))
 item = next(i for i in sm.SETTING_ITEMS if i[2] == "ConflictPolicy")
-report("2 Settings: Furthest after the three that were there, the default is still Ask", item[3] == ("Ask", "AutoNewest", "AlwaysLocal", "Furthest") and sm.setting_default(item[4]) == "Ask", item)
+report("2 Settings: Furthest after the three that were there, and it is the default (15.9.2)", item[3] == ("Ask", "AutoNewest", "AlwaysLocal", "Furthest") and sm.setting_default(item[4]) == "Furthest", item)
 
 # ---------------------------------------------------------------- made-up saves, laid out as in docs/SAVE_FORMATS.md
 H = 3600
@@ -202,7 +202,7 @@ conflict("Delta", deck, pc, newer="PC"); syncall("Delta"); hush(sm.backup_game, 
 report("22 the same when 'Sync' or a direct backup sends it", cur("Charlie") == pc == cur("Delta") and deck in kept(nas, "Charlie") and deck in kept(nas, "Delta"), (cur("Charlie") == pc, cur("Delta") == pc))
 
 a, b = zelda(30 * H, 5 * H), zelda(28 * H, 6 * H); conflict("Echo", a, b, base=zelda(20 * H, 4 * H)); preview = syncall("Echo", preview=True)[0]; out, log = syncall("Echo")
-why = "Furthest could not decide: slot_01 is further on this device, slot_00 on the NAS."
+why = "Not certain which save is further: slot_01 is further on this device, slot_00 on the NAS."
 report("23 not sure, with --yes: both saves stay as they are, it is listed for you, and one line says why", live("Deck", "Echo") == b and cur("Echo") == a and why in out and why in log and "NEEDS YOUR DECISION" in out and "Echo" in sm.waiting_conflicts("Deck") and not asked, out[-700:])
 out, _ = syncall("Echo", yes=False, says=2); question = asked[0] if asked else ("", [])
 policy("Ask"); syncall("Echo", yes=False, says=2); plain = asked[0]; policy("Furthest")
@@ -277,4 +277,9 @@ report("34 the slowest reader (Pokemon Scarlet, 4 MB in 6000 scrambled parts)", 
 conflict("Romeo", pc, deck, newer="PC"); sm.note_conflict("Deck", "Romeo", sm.RESTORED_HERE); out, _ = syncall("Romeo"); shown = syncall("Romeo", preview=True)[0]; got, log = launch("Romeo")
 report("42 you restored an older save here and it waits for your choice: the further one on the NAS never takes its place by itself", got is True and live("Deck", "Romeo") == deck and cur("Romeo") == pc
        and "is further and is used" not in out + shown + log and "Romeo" in sm.waiting_conflicts("Deck"), (out[-300:], shown[-300:], log[-300:]))
+# ---------------------------------------------------------------- the default (15.9.2)
+data = json.loads((w / "Deck" / "Games.json").read_text()); data["Settings"].pop("ConflictPolicy"); (w / "Deck" / "Games.json").write_text(json.dumps(data)); c = sm.load_config(); D["Deck"] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]}); G.clear(); G.update(D["Deck"][4]); st.clear(); st.update(c["Settings"])
+conflict("Sierra", pc, deck, newer="Deck"); out, _ = syncall("Sierra"); one = live("Deck", "Sierra") == pc and deck in kept(nas, "Sierra") + kept(w / "localDeck", "Sierra") and not asked
+conflict("Tango", a, b, base=zelda(20 * H, 4 * H)); syncall("Tango", yes=False, says=2); two = len(asked) == 1 and live("Deck", "Tango") == b and cur("Tango") == a
+report("43 nothing set: a further save settles it by itself, one that is not certain is asked", "ConflictPolicy" not in st and one and two, (one, two, out[-300:]))
 print("\n".join(res))

@@ -1,8 +1,8 @@
-# CLAUDE.md — Game Save Manager 15.9.1
+# CLAUDE.md — Game Save Manager 15.9.2
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
-restore, a Steam launch wrapper and, on the PC, a watcher for games opened outside it. Version: `__version__` in `savemanager.py`;
+restore, a Steam launch wrapper and a watcher for games opened outside it (PC and Deck). Version: `__version__` in `savemanager.py`;
 the first line of this file and of README.md name it too. The general rules (cause first, how changes are shown, data safety,
 what was not tested, commit and push) are in the global `~/.claude/CLAUDE.md`.
 
@@ -17,6 +17,7 @@ python -B -I tools/release.py --overlay Testing/<version>        # suite + packa
 python -B -I tools/build_package.py --overlay Testing/<version>  # only build the upgrade zip
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
 python -B -I tools/check_testing.py                             # which of the user's screen tests the logs prove (skill /check-testing)
+python -B tools/random_days/many.py 10 120 1 new,new 1 direct    # random days on made-up devices, about a minute (options at its top)
 python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]  # the user's test steps run on a sandbox copy, marks [~] 🤖 in TESTING.md
 ```
 
@@ -25,7 +26,9 @@ The AutoTester (`AutoTester/`, from `D:\Program Files - Mine\zzz AutoTester`; ne
 every step). A new feature adds a step there with its TESTING id. On-screen steps take the mouse and keyboard: only with the user's yes.
 
 Tests are in `tests/test_<version>.py`; `run_all.py` copies the program files only (no Games.json, State, Logs, Backups) to a temporary
-folder, and `common.py` refuses to load the live folder.
+folder, and `common.py` refuses to load the live folder. GitHub Actions (`.github/workflows/tests.yml`) runs them at every push of `main` or `ci/**` on Windows and on
+Linux (Python 3.14 there), and `tests/deck_real.py` with real services as a user `deck`: look at it after a push (`gh run list`). A check must pass there too: log files
+and version folders are named by the second, and on a fast machine two steps share one.
 
 ## Rules
 
@@ -60,8 +63,8 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 
 ## Architecture in brief (detail: docs/ARCHITECTURE.md)
 
-- `savemanager.py` (~12,000 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam launch wrapper,
-  upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py` receive the
+- `savemanager.py` (~15,000 lines) is the program: CLI (argparse at the bottom), menu, backup/restore/sync, Steam launch wrapper,
+  upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py`, `moved.py` receive the
   main module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Program files are flat (no sub folders; the Deck's older installer would skip them, and the Steam shortcuts and the watcher point at the root): the installer copies them and cannot make folders. A new program file goes in
   `PROGRAM_FILES` and in `FILES` in `tests/run_all.py`. Pictures live base64-encoded in `artwork.py`, unpacked into `art/`.
@@ -83,6 +86,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - PC watcher (`pcwatch.py`): started with Windows (Startup shortcut, `pythonw`, `--auto`; setting `PcWatch`, which a 15.1.x shortcut
   counts as on while it is never written), one per folder (a Windows mutex), an icon by the clock with a menu to stop it. It never asks; it runs `instep --yes` / `backup <game>` / `sync` (15.7.0: backups only on this PC, each once) as a separate program, leaves a game owned
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.
+- The Deck's watcher (15.9.0) is the same `Watcher`: `proc_programs` reads /proc (also for `launch` and keep in step: only the program itself counts, never a folder or another
+  word of that name), a service of the user's own (`pcwatch --install`, run by the user), fcntl keeps it to one, no icon, no fetch. `--status` names the games it cannot see.
+- `LaunchHandsOver` (15.9.1, PC, default off): `hand_over` leaves `State/<device>-launch-<game>.note`; the watcher renames it to `.taken` (its answer) and works only after that
+  launch has ended, with a note that is still there. No answer in 12 s = launch takes it back and does everything. Never both, never nobody (`tests/test_1594.py`).
 - Deck: Steam's Exit game kills `launch` with the game, so what must happen after a game also belongs in `cmd_launchwatch`
   (`launchgroup` the same: `watched_group`, lock `Group - <name>`).
 - Work that writes saves or backups from a new place takes `save_turn("backup")` / `save_turn("instep")` (`@in_turn`); Games.json edits
@@ -99,6 +106,11 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   record with `record_digest` (records from before 15.0 counted ExtraData0 / 1). Files go into a game's folder only through `copy_atomic`.
 - Waiting backups (`sendwaiting.py`, 15.8.0): `waiting()` serves the PC watcher and the Deck's timer (systemd --user, `sendwaiting --install`, run by the
   user). `look()` runs every 15 minutes before anything is loaded: keep it free of the log and, when nothing waits, of the NAS.
+- No save leaves the NAS without a version: an upload keeps the copy that is there unless this device holds it (`held_here`), the plain `backup` never lets a newer date win when
+  both devices changed a save (15.9.0). A record may name places that it does not count (`not_counted`: a card that is out); a fetch takes such a place whole or not at all.
+- Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a
+  yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.
+- `healthcheck.look_into` lists every NAS folder once for all checks; what waits for the NAS is decided by `sendwaiting` alone (`waiting`, `not_synced`; `here_only` for the menu).
 - RomM: Sync all links by itself only certain matches (`romm.sure_links`: a Switch title ID, also in RomM's file name; a GameCube code,
   which RomM may keep as hex; a PS2 / PS1 disc code); name matches wait for `romm link --all` or `romm update` (More tools).
 - Gaming mode runs the normal menus too (FULL MENU, MORE TOOLS, SET UP; 15.4.0): every question must go through `ask()` (a module that
@@ -108,7 +120,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   yours, built in, the emulators' lists (PCSX2, DuckStation, Dolphin), ROM file names (Switch). Tests set `GSM_GAME_LISTS=""`.
 - Furthest save (`saveread.py`, 15.5.0): readers get {relative name: Path} and return facts; `judge` calls a copy furthest only when nothing in it is
   lower than elsewhere (never a date or size); general rules are `guess` ("probably"); `odd` names copies of another game. Comparing only reads;
-  `use_copy` goes through `restore_version` / `instep.choose`. Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
+  `use_copy` goes through `restore_version` / `instep.choose`.
+  When both devices changed a save, `conflict_policy` decides: `Furthest` is the default (15.9.2, the user's wish), then `Ask` / `AutoNewest` / `AlwaysLocal`. `saveread.settles`
+  names a side only with a reader in `SETTLES` (every slot exact, nothing further on the other side, not damaged, not a new game); anything else is asked. A new reader goes
+  into `SETTLES` only when it reports every slot, never only the best or the sum. A save put back on purpose is decided by neither (`never_by_date`). Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
 - Memory cards (`memcards.py`, 15.6.0): one fact per game on a card, always `guess`; "unread" keeps fingerprints, so a game that differs and cannot be
   read stops `judge`. Only text the game writes itself; a GameCube text is a date, never a play time. Echoes: place `OP_...` = the opening (20 hearts = the start).
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.

@@ -58,7 +58,7 @@ def block(title):
     return " ".join(out)
 report("1 preview lists upload / fetch / both / busy and the count that is the same", code == 0
        and "LocalNewer" in block("Would be uploaded") and "Never  (first backup)" in block("Would be uploaded")
-       and "OtherNewer  (from Deck)" in block("Would be fetched") and "Both  (both changed: you are asked)" in block("Changed on both")
+       and "OtherNewer  (from Deck)" in block("Would be fetched") and "Both  (both changed: you are asked. Not certain which save is further: " in block("Changed on both")
        and "Busy" in block("Skipped for now") and "Already the same on both sides: 1" in text and "NoPath" not in text, text)
 report("2 preview changed nothing (NAS, local folder, saves, State, Games.json) and asked nothing", snapshot() == before)
 # 3 the real Sync all still does the work afterwards (functionality kept)

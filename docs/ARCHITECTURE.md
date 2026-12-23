@@ -20,6 +20,7 @@ Safety and approval rules are in `AGENTS.md`.
   `State/<device>-pcwatch.json` = sign of life, `.stop` = end; a Windows mutex keeps it to one (`only_one`, `let_go`). `Tray` (15.1.2) is the
   icon by the clock (its own thread and hidden window; setting `PcWatchTray`). On the Deck the list comes from /proc (`proc_programs`, also used by `launch` and
   keep in step), one service of the user's own (`game-save-manager-watcher.service`) starts it, fcntl keeps it to one, and there is no icon. Plan and reasons: `docs/WATCHER_PLAN.md`.
+  With `LaunchHandsOver` (15.9.1, PC) `launch` gives what is left after the game to it: `hand_over` / `take_back` in savemanager.py, `handed_work` here, `finish_handed` does it.
 - `save_turn(name, wait)` (15.1.0): `State/backup.turn`, `State/instep.turn` and (15.2.0) `State/settings.turn`, locked by the system while a program
   works (msvcrt / fcntl), so two programs of this folder never back up, sync, restore, bring in step or change Games.json at once. `backup`, `sync`,
   `syncall`, `apply_restore` and `post_game_backup` take it through `@in_turn`; `edit_games_json` takes "settings".
@@ -82,8 +83,8 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - After a game, `post_game_backup` saves to the local fallback first, then pushes to the NAS within `NasPushSeconds`.
 - `sync` pushes waiting local backups only where the NAS still equals the base digest.
 - `syncall` (menu Y) = sync, then per game `analyze_for_pull` → upload (local newer), `do_pull` (NAS newer;
-  pre-restore snapshot) or a conflict handled by `ConflictPolicy` (per game or Settings): `Ask` (default) /
-  `AutoNewest` / `AlwaysLocal` / `Furthest` (15.9.0). Furthest = `furthest_side` → `saveread.settles`: only the readers in `saveread.SETTLES` may
+  pre-restore snapshot) or a conflict handled by `ConflictPolicy` (per game or Settings, `conflict_policy`): `Furthest` (default since 15.9.2) /
+  `Ask` / `AutoNewest` / `AlwaysLocal`. Furthest = `furthest_side` → `saveread.settles`: only the readers in `saveread.SETTLES` may
   decide, slot by slot; anything they cannot read exactly, or that is further on both sides, is asked. A save that waits because you put it back
   on purpose (`never_by_date`) is decided by neither AutoNewest nor Furthest.
 - `moved.py` (15.9.0, TODO 310): paths of this device that are gone but were used here, candidates from what the program knows (moved launchers, shared

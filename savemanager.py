@@ -55,7 +55,7 @@ import time        # pauses (like Start-Sleep)
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.1"
+__version__ = "15.9.2"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2064,6 +2064,12 @@ def waits_for_choice(why):
     return any(reason in str(why) for reason in (OLDER_THAN_SHARED, RESTORED_HERE, PLACE_CAME_BACK))
 
 
+def conflict_policy(game, settings):
+    """What happens when both devices changed a save. 15.9.2: Furthest unless you chose something else (the user's wish, 2026-12-23); it asks
+    whenever it cannot read both saves exactly, so for most games it is the same as Ask."""
+    return game.get("ConflictPolicy") or settings.get("ConflictPolicy") or "Furthest"
+
+
 def never_by_date(device_name, name):
     """15.9.0: a restore you kept here, a "keep mine", or a place that came back: ConflictPolicy AutoNewest must not decide these."""
     entry = load_conflicts(device_name).get(name) or {}
@@ -2416,7 +2422,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             return "conflict"
 
         # 15.9.0: a newer date is no answer when both played (the watchers use this command): it waits for your choice, as after Sync all
-        both = base is not None and (game.get("ConflictPolicy") or settings.get("ConflictPolicy", "Ask")) not in ("AutoNewest", "AlwaysLocal")
+        both = base is not None and conflict_policy(game, settings) not in ("AutoNewest", "AlwaysLocal")
 
         if both or remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
             log.warning("CONFLICT: %s saved a%s version (%s) than this device (%s)." if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else
@@ -2932,6 +2938,7 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
     because a further save here means that somebody went back on purpose.
     """
     try:
+        sys.path.insert(0, str(SCRIPT_DIR))
         import saveread
 
         if nas_copy_complete(game_folder, remote_files):
@@ -2949,7 +2956,7 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
         side, why = None, f"this device's save is the older one, and yet it is further ({why})"
 
     if side is None:
-        return None, f"Furthest could not decide: {why}."
+        return None, f"Not certain which save is further: {why}."
 
     return side, f"{'The save from ' + str(device) if side == 'nas' else 'The save of this device'} is further and is used: {why}. The other one is kept in Versions."
 
@@ -2961,7 +2968,7 @@ def nas_is_further(game, settings, local_files, remote_files):
     choose, or "": nothing in it is further, or it cannot be read (then the date decides, as before). Only reads.
     Not with ConflictPolicy AutoNewest (the newest wins) and AlwaysLocal.
     """
-    if (game.get("ConflictPolicy") or settings.get("ConflictPolicy", "Ask")) in ("AutoNewest", "AlwaysLocal"):
+    if conflict_policy(game, settings) in ("AutoNewest", "AlwaysLocal"):
         return ""
 
     try:
@@ -4257,7 +4264,7 @@ def pre_launch_check(game, settings, platform, device_name):
       - Other device saved since we last synced, and we did not change anything -> pull it
       - We changed it, other device did not                                      -> keep ours
       - BOTH changed (or no history yet and theirs is newer)                      -> ask
-    ConflictPolicy (per game or in Settings): Ask (default), AutoNewest, AlwaysLocal, Furthest (15.9.0: furthest_side, else it asks).
+    ConflictPolicy (per game or in Settings): Furthest (default since 15.9.2: furthest_side, else it asks), Ask, AutoNewest, AlwaysLocal.
     """
     save_set = get_save_set(game, settings, platform)
 
@@ -4336,7 +4343,7 @@ def pre_launch_check(game, settings, platform, device_name):
             set_base(device_name, name, remote_digest)
             return True
 
-        policy = game.get("ConflictPolicy") or settings.get("ConflictPolicy", "Ask")
+        policy = conflict_policy(game, settings)
 
         if policy == "AlwaysLocal":
             log.info("ConflictPolicy AlwaysLocal - keeping this device's save.")
@@ -6160,7 +6167,7 @@ SETTING_ITEMS = [
     ("Seconds to wait for the NAS upload after a game", None, "NasPushSeconds", "float", "default 25"),
     ("NAS counts as slow above N seconds estimated", None, "SlowNasSeconds", "float", "default 20"),
     ("Seconds to wait for the NAS to answer", None, "NasReachableSeconds", "float", "default 5 (automount: 8)"),
-    ("When both devices changed a save", None, "ConflictPolicy", ("Ask", "AutoNewest", "AlwaysLocal", "Furthest"), "default Ask; Furthest: the save that is further, else you are asked"),
+    ("When both devices changed a save", None, "ConflictPolicy", ("Ask", "AutoNewest", "AlwaysLocal", "Furthest"), "default Furthest: the save that is further; not certain = you are asked"),
     ("Seconds to wait after a game closes", None, "WaitAfterGameExitSeconds", "int", "default 5"),
     ("Show the 'saving...' window (Deck)", None, "ShowProgressWindow", "bool", "default on"),
     ("Days without a backup before the dashboard warns", None, "StaleBackupDays", "int", "default 14"),
@@ -7750,7 +7757,6 @@ def syncall_preview(args, config, platform, primary, fallback):
                     waiting.append(folder.name)
 
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
-    policy_default = settings.get("ConflictPolicy", "Ask")
     quick = analyze_many(games, settings, platform, device_name, primary, "Looking at every game (nothing is changed)")
 
     if True:
@@ -7776,7 +7782,7 @@ def syncall_preview(args, config, platform, primary, fallback):
             elif state == "pull":
                 fetch.append(f"{name}  (from {details.get('device', 'another device')})")
             elif state == "conflict":
-                policy = game.get("ConflictPolicy") or policy_default
+                policy = conflict_policy(game, settings)
                 what = {"AlwaysLocal": "this device's save is kept", "AutoNewest": "the newer one is taken"}.get(policy, "you are asked")
 
                 if policy in ("AutoNewest", "Furthest") and never_by_date(device_name, name):
@@ -7903,7 +7909,6 @@ def cmd_syncall(args, config, platform):
     conflicts = []
     kept = []
     failed = []
-    policy_default = settings.get("ConflictPolicy", "Ask")
 
     # 14.7.6: every game is checked first, several at a time. A game that needs anything done is then checked again
     # on its own right before it is done, exactly as before, so nothing is ever decided on an old answer.
@@ -7978,7 +7983,7 @@ def cmd_syncall(args, config, platform):
                 further[name] = details["further"]
                 log.warning("[%d/%d] %s: %s", number, len(games), name, details["further"])
 
-            policy = game.get("ConflictPolicy") or policy_default
+            policy = conflict_policy(game, settings)
 
             if policy == "AlwaysLocal":
                 set_base(device_name, name, details["remote_digest"])

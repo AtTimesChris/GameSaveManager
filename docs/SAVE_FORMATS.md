@@ -48,7 +48,7 @@ Spider-Man, God of War, Ratchet, Devil May Cry 1-3, MGS3, Jackie Chan, Tenkaichi
 | Mario Kart 8 Deluxe | `userdata.dat`: one byte per cup, trophies from 0x710, stars from 0x610 (3 gold, 2 silver, 1 bronze). Found by comparing 13 saves. |
 | Pokemon Scarlet | XOR with a fixed 127-byte pad, then blocks each scrambled with their own key; block 0xEDAFF794 = play time. Only trusted when the whole file reads without an error. |
 | Link's Awakening (Switch) | Name at 0x20, area at 0x38, rupees at 0x7C, date at 0x88. |
-| A Link to the Past | Slots of 0x500: health 0x36C (8 = a heart), sword 0x359, pendants 0x374, crystals 0x37A, stage 0x3C5; valid when 0x3E5 is AA 55. |
+| A Link to the Past | Slots of 0x500: health 0x36C (8 = a heart), sword 0x359, pendants 0x374, crystals 0x37A, stage 0x3C5; valid when 0x3E5 is AA 55. Each slot is kept twice (the second at + 0xF00); items 0x340-0x35F, pieces of heart 0x36B, magic 0x37B, the player's name 0x3D9-0x3E4 (from the known layout, not checked on a real save; `settles` uses them only to ask more often). |
 | Zelda 1 | Slot items from 0x1A, 0x28 bytes each: sword +0, rupees +0x16, hearts +0x18, triforce +0x1A. |
 | Minish Cap | 8192 bytes, every 8 bytes reversed: hearts at slot + 0xAB, rupees at + 0xC0. |
 | Fire Emblem (GBA) | Block list at 0x64; in a block: time in 1/60 s at 0, gold at 8, chapter at 0x0E. |

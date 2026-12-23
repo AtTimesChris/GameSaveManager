@@ -1,11 +1,12 @@
-# To do — Game Save Manager 15.9.1
+# To do — Game Save Manager 15.9.2
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.1)
+## Open, best first (2026-12-23, after 15.9.2)
 0. **331** Python 3.14 and a NAS that is gone; gaming mode's RESTORE and UNDO do not ask the question of 329; with AutoNewest a kept save is sent only at the next backup
+   **333** more games that `Furthest` can decide
 1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
 2. **14** edit a game from the menu · **59** note the emulator's version with each backup · **60** a changed Switch profile
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
@@ -42,7 +43,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        with the game, so the watcher says "nothing to do" and nobody backs up. The Deck has `launch_was_killed` for this; the watcher should use it too.
 324. [~] 🤖 ✅ (15.9.1) **`launch` lets go at once on the PC** (S-M): with the PC watcher running, `launch` ends when the game ends and leaves the backup to the
        watcher. Now Steam shows the game as running until backup and upload are done (Lost Odyssey: 30 s; the limit for the upload is 25 s + 10 s).
-325. [~] 🤖 ✅ (15.9.0) **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
+325. [~] 🤖 ✅ (15.9.0; the default since 15.9.2, the user's wish of 2026-12-23) **The furthest save settles a conflict by itself** (M, user, 2026-12-22: "would this not be best"). Policy `Furthest` beside Ask / AutoNewest /
        AlwaysLocal. Only when `saveread.judge` names one copy, both were read by an exact reader (never `guess`, never `unread`), and it is the same game
        (`odd`); else it asks as now. The other save stays in Versions, the log says why. Default stays Ask until the user has seen it.
 326. [~] 🤖 ✅ (15.9.0) **Games.json: a path that disappears on one device is named** (S). On 2026-12-21 the Deck path of OoT Remake (Longshot Recomp) was replaced by hand on
@@ -64,6 +65,9 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 332. [~] 🤖 ✅ (15.9.0) **Four faults found by random days** (2026-12-22, all in 15.8.1 too): the plain `backup` let the newer date win when both devices had changed a save;
        after a game that was only in the log; a save backed up straight to the NAS got no version when the next one came through the local folder; a launch sent an
        older local backup over it. `held_here`, `push_to_nas`, `backup_one_game`; checks in `tests/test_1596.py`; the script: `tools/random_days/many.py`.
+333. [ ] **More games that `Furthest` can decide** (M, user, 2026-12-23: "should be default if can read the applicable saves information"). Today only five readers show every slot
+       exactly (`saveread.SETTLES`). Next: let these report each slot instead of the best or the sum, then add them: Zelda Echoes of Wisdom (hearts alone are not enough), Kirby
+       Forgotten Land, both Mario + Rabbids, Mario Kart 8, Minish Cap; then memory cards per game. Never a reader that guesses. Real saves are only read with the user's yes.
 331. [ ] **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
        error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that
        decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.

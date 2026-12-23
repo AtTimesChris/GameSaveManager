@@ -640,7 +640,7 @@ def furthest_settles(ctx):
         kept = any(p.read_bytes() == mine for root in ("nas", "local") for p in (BOX / root).rglob("progress.sav") if "Versions" in p.parts)
     finally:
         (PROG / "Games.json").write_text(book, encoding="utf-8")
-    line = next((" ".join(l.split()) for l in out.splitlines() if "is further and is used" in l or "could not decide" in l), tail(out))
+    line = next((" ".join(l.split()) for l in out.splitlines() if "is further and is used" in l or "Not certain which save is further" in l), tail(out))
     ok = now == zelda_table(21, 9) and kept and "is further and is used" in line
     return ("ok" if ok else "fail"), f"{line[-230:]} The save that was here is in Versions: {'yes' if kept else 'NO'}.", []
 

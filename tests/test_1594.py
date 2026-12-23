@@ -332,7 +332,7 @@ check("38 AutoNewest and AlwaysLocal keep their meaning: no question, this devic
 def thirty9():
     zelda = lambda hours, life=24: {"slot_00/progress.sav": table(hours * H, life)}; new_device("Exact", zelda(21, 40), zelda(15)); r, asked = before_launch("Exact", ConflictPolicy="Furthest"); a = live("Exact")
     new_device("Guess", timed(21), timed(1)); r2, asked2 = before_launch("Guess", ConflictPolicy="Furthest"); save("Deck", "Exact", zelda(16)); deck.state_file("Deck").write_text("{}"); text = syncall(only="exact", ConflictPolicy="Furthest")
-    return asked == [] and a == zelda(21, 40) and len(asked2) == 1 and "Furthest could not decide" in asked2[0] and "21:00 h" in asked2[0] and live("Exact") == zelda(21, 40) and zelda(16) in kept("Exact") + kept("Exact", w / "two-localDeck"), (asked, a == zelda(21, 40), asked2, live("Exact") == zelda(21, 40), text[-600:])
+    return asked == [] and a == zelda(21, 40) and len(asked2) == 1 and "Not certain which save is further" in asked2[0] and "21:00 h" in asked2[0] and live("Exact") == zelda(21, 40) and zelda(16) in kept("Exact") + kept("Exact", w / "two-localDeck"), (asked, a == zelda(21, 40), asked2, live("Exact") == zelda(21, 40), text[-600:])
 check("39 Furthest: read exactly, the save on the NAS is taken by itself (launch and Sync all, yours in Versions); a guess is asked", thirty9)
 def forty():
     out = []
