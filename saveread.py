@@ -542,6 +542,28 @@ def judge(readings):
     return top[0], ", ".join(f"{name(l)} {shown(top[0], l)} against {shown(second, l)}" if l in sides[second] else f"{name(l)} is only there" for l in higher)
 
 
+def further_there(sm, game, here, there):
+    """
+    15.9.0: what is further in the save on the NAS (there) than in the one of this device (here), both {relative name: Path}: a text, or ""
+    when nothing is, or when it cannot be read. For a device without a sync history, whose newer date says nothing. One thing is enough
+    (one game on a memory card, one slot): that one would be lost, however far the rest is. It never chooses, so a guess counts too.
+    """
+    # not read_game: see _settles
+    mine, theirs = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (here, there))
+
+    if not mine or not theirs or mine["by"] is not theirs["by"] or odd(sm, here, there):
+        return ""
+
+    ours, other = numbers(mine), numbers(theirs)
+    kind = lambda reading, label: reading.get("unread", {}).get(label, ("",))[0]      # a card: a play time says nothing against a percent
+    more = [label for label in other if other[label] > ours.get(label, -1) and (label not in ours or kind(mine, label) == kind(theirs, label))]
+    shown = lambda reading, label: next(f["shown"] for f in reading["facts"] if f["label"] == label)
+    name = lambda label: label.split(" [")[0] if " [" in label else label.lower()
+    text = ", ".join(f"{name(label)} {shown(theirs, label)} against {shown(mine, label)} here" if label in ours else f"{name(label)} is only there"
+                     for label in more[:2]) + (f" and {len(more) - 2} more" if len(more) > 2 else "")
+    return ("probably " if mine["guess"] or theirs["guess"] else "") + f"further ({text})" if more else ""
+
+
 def by_game(readings):
     """Memory cards hold many games: [(game, [numbers of the copies that are furthest in it], what it says there)], only where they differ."""
     sides, rows = [numbers(r) for r in readings], []
