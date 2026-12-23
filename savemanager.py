@@ -57,7 +57,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.34"
+__version__ = "15.9.35"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1651,6 +1651,13 @@ def is_safety_snapshot(folder):
     return "__PreRestore" in folder.name or "__Unify-" in folder.name
 
 
+HALF_VERSION = "NotWhole"      # 15.9.35: <date>__<device>__NotWhole: what a backup that was cut off left, files of two moments. Kept, but never as an ordinary version
+
+
+def is_not_whole(folder):
+    return Path(folder).name.endswith("__" + HALF_VERSION)
+
+
 def trim_versions(versions, keep, thin_after_days=0):
     """
     Keeps the newest 'keep' versions. Versions older than 'thin_after_days' days are thinned to the
@@ -1677,7 +1684,7 @@ def trim_versions(versions, keep, thin_after_days=0):
 
             day = datetime.fromtimestamp(moment).date()
 
-            if is_safety_snapshot(folder):
+            if is_safety_snapshot(folder) or is_not_whole(folder):      # a half one never takes the place of that day's whole one
                 continue
 
             if day in days:
@@ -1891,6 +1898,10 @@ def write_if_changed(path, text, newline=None):
         log.warning("Could not write %s: %s", path.name, error)
 
 
+# 15.9.35: the PC watcher has no window of its own, so Windows opened one for each program it starts. Every command that only answers gets this (0 on Linux).
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
 def make_windows_shortcut(link_path, target):
     """Python has no built-in .lnk maker, so ask PowerShell's WScript.Shell (like v12 did)."""
     icon = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "shell32.dll") + ",3"
@@ -1903,7 +1914,7 @@ def make_windows_shortcut(link_path, target):
              icon=icon.replace("'", "''"))
 
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-                          capture_output=True, timeout=20).returncode == 0
+                          capture_output=True, timeout=20, creationflags=NO_WINDOW).returncode == 0
 
 
 def shortcut_opens(link, folder):
@@ -1994,6 +2005,9 @@ def ensure_helpers(game, game_folder, tag, source, platform):
         log.warning("Could not create the shortcut / launcher files: %s", error)
 
 
+ONLY_THE_SAVE = {"on": False}       # 15.9.35: 'backup --only-the-save': an emulator may be open that nobody knows, so no copy of an emulator is written
+
+
 def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, ahead=None):
     """Backs up one game (backup_one_game), then brings the other emulators' copies of a Switch game in step."""
     game = newest_switch_copy(game, platform)
@@ -2010,7 +2024,7 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
     if result == "backed_up" and not dry_run:
         note_recent(device_name, game["Name"], device_name)                                 # 15.4.0
 
-    if not dry_run and result in ("backed_up", "unchanged") and game.get("SwitchCopies"):
+    if not dry_run and result in ("backed_up", "unchanged") and game.get("SwitchCopies") and not ONLY_THE_SAVE["on"]:
         try:
             keep_copies_in_step(game, settings, platform, device_name, backup_root)
         except Exception:
@@ -2599,6 +2613,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # nothing changed - and nothing has to be read from the (maybe slow) backup folder.
     halfway = is_fallback and (game_folder / PUSH_MARKER).exists()      # 15.9.0: the last backup to this folder did not finish
 
+    cut_off = halfway or (not is_fallback and own_marker(game_folder, device_name))      # 15.9.35: straight to the NAS as well
+
     damaged = not is_fallback and known_damaged(device_name, game_folder.name)      # 15.9.12: then the files themselves are compared
 
     if damaged:
@@ -2718,7 +2734,11 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             return "conflict"
 
         # 15.9.0: a newer date is no answer when both played (the watchers use this command): it waits for your choice, as after Sync all
-        both = base is not None and conflict_policy(game, settings) not in ("AutoNewest", "AlwaysLocal")
+        # 15.9.35: nor when this device never had the other one's save (a game started here for the first time: an empty save would replace 40 hours). Sync
+        # refuses that as well. Not when you chose this device's save
+        chosen = base is None and (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
+        both = not chosen and conflict_policy(game, settings) not in ("AutoNewest", "AlwaysLocal")
+        further = nas_is_further(game, settings, source_files, backup_files) if both and base is None else ""      # the better reason, when the saves can be read
 
         if both or remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
             log.warning("CONFLICT: %s saved a%s version (%s) than this device (%s)." if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else
@@ -2727,8 +2747,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             log.warning("Not overwriting it. Start the game with the launch option, or use Restore, to choose.")
 
             if not dry_run:                                 # 14.8.12: still kept on the NAS, under its own name
-                keep_conflict_copy(game_folder, source_files, device_name, "both changed")
-                note_conflict(device_name, name, f"both changed ({last_device or 'another device'} and this device)")
+                keep_conflict_copy(game_folder, source_files, device_name, "newer, but less far" if further else "both changed")
+                note_conflict(device_name, name, further or f"both changed ({last_device or 'another device'} and this device)")
 
             return "conflict"
 
@@ -2791,7 +2811,10 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # 15.9.0: the local folder too: a backup that stopped halfway there is never sent (push_to_nas, Sync).
     marker = mark_busy(game_folder, device_name) if is_fallback else marker
 
-    if backup_files:
+    # 15.9.35: files of two moments? A backup that was cut off before it changed anything left the whole old save
+    mixed = bool(backup_files) and cut_off and folder_digest(backup_files) != meta.get("digest")
+
+    if backup_files and not mixed:                          # a mix says nothing about the size of the save
         old_size = sum(p.stat().st_size for p in backup_files.values())
         new_size = sum(p.stat().st_size for p in source_files.values())
 
@@ -2807,14 +2830,19 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # 1. Snapshot the old Current into Versions, named by who wrote it.
     if backup_files:
         author = safe_name(last_device) if last_device else "unknown"
+        author += f"__{HALF_VERSION}" if mixed else ""      # the save from before that backup is a version of its own already
         stamp = make_stamp(author)
 
         while (versions / stamp).exists():
             time.sleep(1)
             stamp = make_stamp(author)
 
-        shutil.copytree(current, versions / stamp)
+        shutil.copytree(current, versions / (stamp + ".partial"))      # 15.9.35: a version is there whole or not at all
+        os.replace(versions / (stamp + ".partial"), versions / stamp)
         log.info("Version snapshot created: %s", stamp)
+
+        if mixed:
+            log.info("The last backup here was cut off. It is made again now; what it left is kept, marked as not whole.")
 
         if last_device and last_device != device_name:
             log.warning("This replaced a save written by %s (kept in Versions).", last_device)
@@ -3213,7 +3241,7 @@ def add_device_points(points, where, default_device, folder, device_from_meta=Fa
             if not version.is_dir() or version.name.endswith(".partial"):
                 continue
 
-            kind = "Pre-restore" if "PreRestore" in version.name else "Version"
+            kind = "Pre-restore" if "PreRestore" in version.name else "NOT WHOLE" if is_not_whole(version) else "Version"
             device = version_device(version.name) or default_device
             add_point(points, where, device, kind, version.name, version, version_time(version))
 
@@ -4308,7 +4336,9 @@ def cmd_backup(args, config, platform):
     for name in excluded:
         log.info("Excluded (SkipOn / --skip): %s", name)
 
-    if not getattr(args, "dry_run", False):
+    ONLY_THE_SAVE["on"] = bool(getattr(args, "only_the_save", False))
+
+    if not getattr(args, "dry_run", False) and not ONLY_THE_SAVE["on"]:
         stepped = stepped_switch_games(step_now(settings, platform, "before a backup"), games)      # 15.0.0
         final += [g for g in stepped if g not in final]
 
@@ -4512,13 +4542,18 @@ def upload_state(nas_game):
     return read_meta(nas_game).get("digest"), file_stamp(nas_game / PUSH_MARKER)
 
 
+def own_marker(nas_game, device_name):
+    """15.9.35: is the marker of an upload by this device there? (With the turn "backup" ours, none runs: it was cut off.)"""
+    try:
+        return json.loads((nas_game / PUSH_MARKER).read_text(encoding="utf-8")).get("device") == device_name
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def stopped_here(nas_game, device_name, meta):
     """15.9.5: did an upload of this device stop between the last file and the record? (Its marker is still there; the turn "backup" is ours, so none runs.)"""
-    try:
-        if json.loads((nas_game / PUSH_MARKER).read_text(encoding="utf-8")).get("device") == device_name:
-            return True
-    except (OSError, ValueError, AttributeError):
-        pass
+    if own_marker(nas_game, device_name):
+        return True
 
     return not meta.get("digest") and unfinished_upload(nas_game, device_name) != "busy"
 
@@ -5424,7 +5459,7 @@ def pid_alive(pid):
         return False
 
     if sys.platform.startswith("win"):
-        result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+        result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, creationflags=NO_WINDOW)
         return str(pid) in result.stdout
 
     try:
@@ -5679,7 +5714,7 @@ def watched_group(info, config, platform):
 
     try:
         time.sleep(int(settings.get("WaitAfterGameExitSeconds", 5)))
-        counts = count_results(finish_group(group_games(config, platform, info["group"]), config, platform, device_name))
+        counts = count_results(finish_group(group_games(config, platform, info["group"]), config, platform, device_name, info["group"]))
     except Exception:
         log.exception("Backup after the group FAILED")
 
@@ -5755,7 +5790,7 @@ def process_running(name):
 
     exe = name if name.lower().endswith(".exe") else name + ".exe"
     result = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {exe}", "/NH"],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, creationflags=NO_WINDOW)
     output = result.stdout.strip().lower()
 
     return output != "" and "no tasks are running" not in output
@@ -6043,6 +6078,15 @@ def cmd_launch(args, config, platform):
         log.info("Detected the Switch game from the rom name: %s", detected["Name"])
         game = detected
 
+    # 15.9.35: the entry of an emulator, which stands for many games: all of them are looked after, as launchgroup does. Also when its name is
+    # part of another entry's name ("zEmu_PS1 - Duckstation" and "..._SaveStates"): that one was taken, and the memory cards were left out.
+    if detected is None and (game is None or game["Name"].lower() != args.game.strip().lower()):
+        several = entry_games(config, platform, args.game)
+
+        if several:
+            log.info("'%s' stands for %d game(s) here: all of them are looked after.", args.game, len(several))
+            return cmd_launchgroup(argparse.Namespace(**{**vars(args), "group": args.game}), config, platform)
+
     # Windows games often expect to start in their own folder.
     cwd = None
 
@@ -6253,6 +6297,54 @@ def with_the_watcher(lock):
         return False
 
 
+def checks_in_time(work, settings):
+    """
+    work(), what happens before a game starts, for at most PreLaunchMaxSeconds; then the game starts anyway (15.9.35: also for launchgroup).
+    Returns False when the launch was cancelled. An error of work() is raised here.
+    """
+    limit = float(settings.get("PreLaunchMaxSeconds", 120))
+    box = {}
+
+    def checks():
+        try:
+            box["proceed"] = work()
+        except Exception as error:
+            box["error"] = error
+        finally:
+            leave_point_of_no_return()
+
+    with LAUNCH_GATE_LOCK:
+        LAUNCH_GATE.update(busy=False, abandoned=False)
+
+    worker = threading.Thread(target=checks, daemon=True)
+    worker.start()
+    worker.join(limit)
+
+    # Never start the game half-way through a question or a save copy: wait for that to finish.
+    if worker.is_alive() and LAUNCH_GATE["busy"]:
+        log.info("Waiting for your answer / the save copy to finish before starting the game ...")
+
+    while worker.is_alive() and LAUNCH_GATE["busy"]:
+        worker.join(1)
+
+    with LAUNCH_GATE_LOCK:
+        timed_out = worker.is_alive() and not LAUNCH_GATE["busy"]
+
+        if timed_out:
+            LAUNCH_GATE["abandoned"] = True    # too late now: the check must not ask or copy later
+
+    if timed_out:
+        let_go("backup")                           # 15.9.0: no turn is held while a game runs
+        log.warning("The checks before the game took more than %d seconds - starting the game anyway.", limit)
+    elif worker.is_alive():
+        worker.join()                          # it started asking at the very last moment: let it finish
+
+    if "error" in box:
+        raise box["error"]
+
+    return box.get("proceed") is not False
+
+
 def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, games=()):
     """The rest of cmd_launch, run while this launch owns the game (see claim_launch)."""
     name = game["Name"]
@@ -6321,47 +6413,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         log.info("Launch checks are switched off (SkipLaunchChecks) - starting the game.")
     else:
         try:
-            limit = float(settings.get("PreLaunchMaxSeconds", 120))
-            box = {}
-
-            def checks():
-                try:
-                    box["proceed"] = before_the_game()
-                except Exception as error:
-                    box["error"] = error
-                finally:
-                    leave_point_of_no_return()
-
-            with LAUNCH_GATE_LOCK:
-                LAUNCH_GATE.update(busy=False, abandoned=False)
-
-            worker = threading.Thread(target=checks, daemon=True)
-            worker.start()
-            worker.join(limit)
-
-            # Never start the game half-way through a question or a save copy: wait for that to finish.
-            if worker.is_alive() and LAUNCH_GATE["busy"]:
-                log.info("Waiting for your answer / the save copy to finish before starting the game ...")
-
-            while worker.is_alive() and LAUNCH_GATE["busy"]:
-                worker.join(1)
-
-            with LAUNCH_GATE_LOCK:
-                timed_out = worker.is_alive() and not LAUNCH_GATE["busy"]
-
-                if timed_out:
-                    LAUNCH_GATE["abandoned"] = True    # too late now: the check must not ask or copy later
-
-            if timed_out:
-                let_go("backup")                           # 15.9.0: no turn is held while a game runs
-                log.warning("The checks before the game took more than %d seconds - starting the game anyway.", limit)
-            elif worker.is_alive():
-                worker.join()                          # it started asking at the very last moment: let it finish
-
-            if "error" in box:
-                raise box["error"]
-
-            if box.get("proceed") is False:
+            if not checks_in_time(before_the_game, settings):
                 log.info("Launch cancelled by the user.")
                 return 1
         except Exception:
@@ -6495,7 +6547,22 @@ def group_games(config, platform, group):
         if wanted in names:
             result.append(game)
 
-    return result
+    return result or entry_games(config, platform, group)
+
+
+def entry_games(config, platform, name):
+    """
+    15.9.35 (TODO 352): the games that one entry of Games.json stands for (an emulator: every Switch game, every PS1 card), by the name of that entry. They
+    replace it when Games.json is read, so 'launch "zEmu_Switch - Ryujinx"' found nothing. [] = no such entry. name may be the form for a file name.
+    """
+    wanted = safe_name(str(name).strip()).lower() if str(name).strip(" .") else ""
+
+    if not wanted:
+        return []
+
+    switch = any(safe_name(str(base.get("Name", ""))).lower() == wanted for base in config.get("_SwitchBases", []))
+    return [game for game in available_games(config["Games"], config.get("Settings", {}), platform, away=True)
+            if (switch and game.get("Virtual") and game.get("SwitchTitleID")) or safe_name(str(game.get("EntryName", ""))).lower() == wanted]
 
 
 @in_turn                                                    # 15.9.0: as post_game_backup
@@ -6556,9 +6623,18 @@ def group_lock_name(group):
     return f"Group - {group}"
 
 
-def finish_group(games, config, platform, device_name):
+def finish_group(games, config, platform, device_name, group=None):
     """15.2.0: after a group's program closed: keep in step, then every game of the group that changed (and the linked ones)."""
     settings = config.get("Settings", {})
+
+    if group:
+        try:                                                # 15.9.35: a memory card or a Switch game that was new in this session
+            fresh = expand_games(load_config(), platform)
+            known = {g["Name"] for g in games}
+            games = games + [g for g in group_games(fresh, platform, group) if g["Name"] not in known]
+        except Exception:
+            log.exception("Could not look for new games of the group")
+
     stepped = stepped_switch_games(step_now(settings, platform, "after the group"), config["Games"])
     names = {g["Name"] for g in games}
     return backup_group(games + [g for g in stepped if g["Name"] not in names], settings, platform, device_name)
@@ -6612,7 +6688,7 @@ def launchgroup_owned(args, config, platform, games, command, cwd, device_name, 
     """The rest of cmd_launchgroup, run while this launch owns the group."""
     settings = config.get("Settings", {})
 
-    try:
+    def before_the_group():
         state, root, text = nas_state(settings, platform)
         log.info(text)
 
@@ -6625,13 +6701,24 @@ def launchgroup_owned(args, config, platform, games, command, cwd, device_name, 
                     log.warning("Check time used up - %d of %d games checked.", checked, len(games))
                     break
 
+                if game.get("SkipLaunchChecks"):
+                    continue
+
                 if pre_launch_check(newest_switch_copy(game, platform), settings, platform, device_name) is False:
-                    log.info("Launch cancelled by the user.")
-                    return 1
+                    return False
 
                 checked += 1
         else:
             log.warning("NAS %s - skipping the cloud check before launch.", "not reachable" if state == "down" else "too slow")
+
+        return True
+
+    try:
+        if settings.get("SkipLaunchChecks"):                # 15.9.35: as launch does
+            log.info("Launch checks are switched off (SkipLaunchChecks) - starting the game.")
+        elif not checks_in_time(before_the_group, settings):
+            log.info("Launch cancelled by the user.")
+            return 1
     except Exception:
         log.exception("Pre-launch check failed - launching anyway")
 
@@ -6679,7 +6766,7 @@ def launchgroup_owned(args, config, platform, games, command, cwd, device_name, 
             log.warning("A timed backup is still busy after 10 minutes - backing up anyway.")
 
         try:
-            summary = count_results(finish_group(games, config, platform, device_name))
+            summary = count_results(finish_group(games, config, platform, device_name, args.group))
         finally:
             if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
@@ -11412,8 +11499,8 @@ def linux_process_running(names):
     behind an interpreter; never a folder or another word that only has the same name, and never this program's own command lines."""
     sys.path.insert(0, str(SCRIPT_DIR))
     import pcwatch
-    running, _ = pcwatch.proc_programs()
-    return any(pcwatch.plain(name) in running for name in names)
+    wanted = {pcwatch.plain(name) for name in names}
+    return bool(wanted & pcwatch.as_known(pcwatch.proc_programs()[0], wanted))      # 15.9.35: an emulator's other names too
 
 
 def process_running_any(names):
@@ -14434,6 +14521,7 @@ def expand_pergame(config, platform):
             virtual["Category"] = label
             virtual["Virtual"] = True
             virtual["PerGameLabel"] = label
+            virtual["EntryName"] = game["Name"]             # 15.9.35, see entry_games
             virtual["PerGameFolder"] = folder.name
             extra.append(virtual)
 
@@ -14495,6 +14583,7 @@ def expand_perfile(config, platform):
             virtual["Category"] = label
             virtual["Virtual"] = True
             virtual["PerFileLabel"] = label
+            virtual["EntryName"] = game["Name"]
             extra.append(virtual)
 
     config["Games"] = games + extra
@@ -16448,6 +16537,7 @@ def run():
     p_backup.add_argument("--platform", help="only games whose Platform matches, e.g. Recomp")
     p_backup.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     p_backup.add_argument("--force-nas", action="store_true", help="back up to the NAS even if it looks slow")
+    p_backup.add_argument("--only-the-save", action="store_true", help="used by the Deck's watcher: no emulator's copy and no linked program is brought in step")
     p_backup.set_defaults(func=cmd_backup)
 
     p_restore = sub.add_parser("restore", help="restore a game from any device's backup")

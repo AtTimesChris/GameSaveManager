@@ -89,6 +89,11 @@ The same `Watcher`, with other hands:
   `--status` shows them; NEEDS YOU does too (`watcher_problems`).
 - **Not done:** play time after a killed `launch` on the PC (`launchwatch` does it on the Deck); flatpak ids as program names (use the program's own name).
 
+### Games the Deck's watcher cannot recognise (15.9.35)
+
+`as_known` gives a watched emulator every name it has on Linux. `unseen` (every 10 minutes) backs up a save that differs from its last backup or fetch here and rested 5 minutes; a game never backed up here only when it changed
+since the first start of a watcher (`State/<device>-watch-since.json`). It uses `backup --only-the-save`. After an emulator closes the games are read again. The log goes to the NAS from a thread of its own.
+
 ### Fetching on the Deck: what a safe one would need
 
 Without it a game started without `launch` can open an older save. Then both devices have changed, and the backup keeps both and asks (nothing is lost). To

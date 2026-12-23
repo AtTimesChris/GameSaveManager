@@ -251,7 +251,8 @@ def start_steam(sm, platform):
 def steam_running(platform):
     try:
         if platform == "Windows":
-            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq steam.exe", "/NH"], capture_output=True, text=True, timeout=10).stdout
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq steam.exe", "/NH"], capture_output=True, text=True, timeout=10,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
             return "steam.exe" in out.lower()
 
         return subprocess.run(["pgrep", "-x", "steam"], capture_output=True, timeout=10).returncode == 0

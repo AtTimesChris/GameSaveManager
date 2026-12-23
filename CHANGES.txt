@@ -1,5 +1,21 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.35
+  FIXED   A game that you start on a device for the first time, while the other device has a save of it on the NAS: the new, almost empty save could replace the 40 hours there without a
+          question (they stayed in Versions). Now both are kept and it waits for your choice (NEEDS YOU), as Sync always did.
+  NEW     The Deck's watcher also backs up a game that it cannot recognise. When a save changed while no known program was open, it is backed up once it has rested for five minutes
+          (looked at every ten minutes). Before, such a game (Parasite Eve in DuckStation) was backed up by nobody, and nothing said so.
+  FIXED   The Deck's watcher knows the emulators there by all their names (duckstation-qt, DuckStation-x64.AppImage, EmuDeck's duckstation.sh ...). Games.json holds the PC's name.
+  FIXED   A Switch game or a memory card that is new since the watcher started was not known to it, and not backed up when the emulator closed.
+  FIXED   The Steam launch option with the name of an emulator's entry (launch "zEmu_Switch - Ryujinx") started the game without a fetch and without a backup. Now all games of
+          that emulator are looked after, as launchgroup does.
+  FIXED   The PC watcher opened a window for a moment now and then (PowerShell, tasklist). It works without windows now.
+  BETTER  The watcher sends its log and the list of problems to the NAS every half hour while no game is open, also when it had nothing to back up.
+  FIXED   A backup that was cut off while the old save went into Versions could leave a version with only some of its files.
+  BETTER  launchgroup starts the game after at most PreLaunchMaxSeconds (120) when the NAS hangs, and follows SkipLaunchChecks, as launch does.
+  BETTER  What a backup that was cut off left behind is kept as "NOT WHOLE" in the list of versions, never as an ordinary version, and the next backup does not warn any more
+          that the save is much smaller.
+
 15.9.34
   SAFER   Upgrade and "upgrade --rollback": a power cut, a full disk or a file that is in use can no longer leave a program that does not start. Everything is made ready beside
           the old files first, then changed over in a moment, savemanager.py last. When one file cannot be replaced, the others are put back and nothing is installed.

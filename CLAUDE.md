@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.34
+# CLAUDE.md — Game Save Manager 15.9.35
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -99,6 +99,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.
 - The Deck's watcher (15.9.0) is the same `Watcher`: `proc_programs` reads /proc (also for `launch` and keep in step: only the program itself counts, never a folder or another
   word of that name), a service of the user's own (`pcwatch --install`, run by the user), fcntl keeps it to one, no icon, no fetch. `--status` names the games it cannot see.
+- What the Deck's watcher does for games it cannot recognise (15.9.35): `as_known` gives an emulator every name it has on Linux (`EMULATORS`; `dolphin` alone is the file manager there); `Watcher.unseen` backs up a
+  save that changed while no known program was open and rested five minutes, each change once (`--only-the-save`: an unknown emulator may be open, so no copy of one is written).
+  A save that was never in step here never replaces the other device's by its date alone (`backup_one_game`, `both`). Every command that only answers is started with `NO_WINDOW` (`tests/test_deck_first.py` reads all files for it).
+- An entry of an emulator stands for many games (`entry_games`, 15.9.35): `launch` with its name works as `launchgroup`. `Versions/..__NotWhole` (`HALF_VERSION`) is what a cut-off backup left: never an ordinary version.
 - `LaunchHandsOver` (15.9.1, PC, default off): `hand_over` leaves `State/<device>-launch-<game>.note`; the watcher renames it to `.taken` (its answer) and works only after that
   launch has ended, with a note that is still there. No answer in 12 s = launch takes it back and does everything. Never both, never nobody (`tests/test_1594.py`).
 - Deck: Steam's Exit game kills `launch` with the game, so what must happen after a game also belongs in `cmd_launchwatch`

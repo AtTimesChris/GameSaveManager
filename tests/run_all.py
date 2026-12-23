@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SLOW = ("test_safe_upgrade", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
+SLOW = ("test_safe_upgrade", "test_deck_more", "test_deck_first", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
 NOT_IN_GIT = ("V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh")      # local only: not on GitHub and not in a worktree
 

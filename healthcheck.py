@@ -224,7 +224,7 @@ def check_network(sm, config, platform):
 
     if exe:
         try:
-            result = subprocess.run([exe, "status"], capture_output=True, text=True, timeout=8)
+            result = subprocess.run([exe, "status"], capture_output=True, text=True, timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             say("ok" if result.returncode == 0 else "warn", "Tailscale is running" if result.returncode == 0
                 else "Tailscale is installed but not connected", (result.stderr or result.stdout).strip().splitlines()[0][:100]
                 if result.returncode != 0 and (result.stderr or result.stdout).strip() else "")

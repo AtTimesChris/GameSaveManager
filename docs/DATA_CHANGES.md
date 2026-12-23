@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-23 17:44 - Sonic 4 ep2 is back on the NAS; one Call of Duty entry instead of two (the user's yes: "yes bring back the normal save", "merge any missing info together but keep the (2026) one")
+
+NAS, `Sonic 4 ep2/Current`: it was empty; `Sonic_save.dat` was copied into it from the version `2026-10-19__14-49-42__PC` (exactly the save that its record describes). Nothing was removed; the version stays. The game is
+not installed now, so nothing was put on the PC: it comes with the first Sync all or launch after an install.
+`Games.json`: `Call of Duty Modern Warfare 4` taken out, its `SteamAppID` (4435490) written into `Call of Duty Modern Warfare 4 (2026)`, which stays. Its Category (Action) was not taken over: the (2026) one is FPS, Shooter.
+Both pointed at the same folder and both backups hold the same save. The backups under the old name stay on the NAS and in the local folder. Before: `Backups/Games.json/Games.json.bak-20261223-174445`.
+
 ## 2026-12-23 16:46 - Sam and Max 3 put away (the user's yes)
 
 `Games.json`, `Settings.PutAway`: `Sam and Max 3 The Devils Playhouse`, with the program's own `put_game_away`. Its entry, save and backups stay; nothing was removed. Undo: main menu H, choose it, 16. Before: `Backups/Games.json/Games.json.bak-20261223-164641`.

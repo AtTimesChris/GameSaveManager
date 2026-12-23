@@ -27,6 +27,8 @@ MINUTE = 60                 # settings, version, open programs whose save is qui
 QUIET = 10                  # a save that changed less than this many seconds ago is still being written
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
 STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
+RETRY = 3600                # 15.9.35: a backup that failed is tried again after this long
+UNSEEN = 600                # 15.9.35: the Deck: saves that changed while no known program was open
 FETCH = 1800                # newer saves from the NAS while nothing is open
 CHECK_EVERY = 20 * 3600                                     # 15.9.10: a few backups on the NAS are read and compared once a day
 LAUNCH_LIMIT = 1800         # a 'launch' that is still busy this long after its game closed is not waited for any more
@@ -93,6 +95,29 @@ def command_names(words):
                 break
 
     return names - {""}
+
+
+# 15.9.35 (TODO 351): an emulator has another program name on each system and in each package: duckstation-qt-x64-ReleaseLTCG.exe on the PC,
+# duckstation-qt, DuckStation-x64.AppImage or EmuDeck's duckstation.sh on the Deck. Games.json holds one of them, mostly the PC's.
+EMULATORS = ("duckstation", "pcsx2", "rpcs3", "shadps4", "ppsspp", "dolphin", "citra", "azahar", "ryujinx", "ryubing", "eden", "suyu", "citron", "lichii", "yuzu", "sudachi", "torzu",
+             "retroarch", "cemu", "xemu", "melonds", "mgba", "vita3k")
+EMULATOR_NAME = re.compile(rf"({'|'.join(EMULATORS)})(?:[-_.]?(?:qt|sdl|emu|windows|x64|64|wx|launcher))*(?![a-z ])")
+
+
+def emulator_of(name):
+    """'duckstation' for each of its program names; None for a program that is no emulator."""
+    found = EMULATOR_NAME.match(name)
+    return {"ryubing": "ryujinx"}.get(found.group(1), found.group(1)) if found else None      # the same program under its newer name
+
+
+def as_known(running, wanted):
+    """
+    The open programs on Linux, with the names that are watched: when any form of an emulator is open, each watched name of that emulator is.
+    'dolphin' alone is the file manager of the Deck's desktop there, never the emulator (dolphin-emu).
+    """
+    running = set(running) - {"dolphin"}
+    open_now = {emulator_of(name) for name in running} - {None}
+    return running | {name for name in wanted if emulator_of(name) in open_now}
 
 
 def proc_programs(proc="/proc"):
@@ -499,10 +524,12 @@ class Watcher:
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
         self.month, self.waiting = f"{datetime.now():%m}", set()
         self.history, self.refused, self.hung, self.sent = [], {}, False, {}                 # 15.7.0
+        self.next_unseen, self.next_tell, self.born, self.looked, self.resting, self.later, self.telling = 0, 0, self.clock(), {}, {}, {}, None      # 15.9.35, see unseen
         self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.troubles = {}
         self.load()
         self.troubles = read_problems(sm, self.device)
+        self.born = self.first_day()
         self.others = []                                    # 15.9.33: the lines of other_devices, for the icon's menu
 
     # ---- settings
@@ -530,7 +557,9 @@ class Watcher:
             if self.platform in game.get("SkipOn", []):
                 continue
 
-            paths = [sm.resolve_source(game, self.settings, self.platform)] + [Path(c["path"]) for c in game.get("SwitchCopies") or []]
+            places = sm.get_save_set(game, self.settings, self.platform)      # 15.9.35: all save places of the game, it was only the first
+            paths = [path for _, path in places.locations] if places else []
+            paths += [Path(c["path"]) for c in game.get("SwitchCopies") or []]
             paths = [Path(p) for p in paths if p]
 
             if paths:
@@ -702,7 +731,7 @@ class Watcher:
 
         self.waiting = waiting
 
-    def save(self, program, games, step):
+    def save(self, program, games, step, *words):
         """Returns the games that are backed up now."""
         good = set()
 
@@ -713,10 +742,11 @@ class Watcher:
                 self.solved("instep")
 
         for name in games:
-            self.hung = False
+            self.hung, newest = False, self.newest(name)
 
-            if self.command("backup", name) in (0, None):
+            if self.command("backup", *words, name) in (0, None):
                 good.add(name)
+                self.looked[name] = newest                  # 15.9.35: unseen has nothing to do for this save
                 self.solved("backup " + name)
                 waits = name in self.sm.waiting_conflicts(self.device)
                 self.log(f"{program}: {name} {'waits for your choice (NEEDS YOU)' if waits else ('in step, ' if step else '') + 'backed up'}")
@@ -877,6 +907,7 @@ class Watcher:
             return False
 
         names, numbers = self.running()
+        names = names if self.platform == "Windows" else as_known(names, self.programs)      # 15.9.35
         launched = self.launched(numbers)
         self.handed_work(now, numbers)                      # 15.9.1
 
@@ -891,6 +922,9 @@ class Watcher:
                 self.note_launch(program, session, launched, now)
             else:
                 self.closed[program] = dict(self.open.pop(program), at=now)
+
+                if emulator_of(program):
+                    self.reload()                           # 15.9.35: a game played there for the first time has a new folder or memory card, which nobody knew
 
         for program in list(self.closed):
             session = self.closed.get(program)
@@ -964,6 +998,19 @@ class Watcher:
         except Exception as error:                          # it only remembers something: never a reason to stop
             sm.plog.info("PCWATCH  could not look for the program of a game without a name (%s)", error)
 
+        if self.platform != "Windows" and now >= self.next_unseen and not self.closed and not self.handing and not self.busy():
+            try:
+                self.next_unseen = now + (MINUTE if self.unseen(now, numbers) else UNSEEN)
+                self.solved("unseen")
+            except Exception as error:
+                self.next_unseen = now + UNSEEN
+                self.problem("unseen", f"It could not look for saves that changed while no known game was open ({error}).")
+
+        if now >= self.next_tell and not self.open and not self.closed and not self.handing:
+            # 15.9.35 (TODO 355): the log and the list of problems went to the NAS only at the end of a command, so when nothing was backed up nobody heard why
+            self.next_tell = now + FETCH
+            self.tell()
+
         # Never on the Deck: a game there may be open without the watcher knowing it (docs/WATCHER_PLAN.md, "Fetching on the Deck").
         if self.platform == "Windows" and not self.open and not self.closed and not self.handing and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
             self.next_fetch = now + FETCH
@@ -981,6 +1028,103 @@ class Watcher:
             pass
 
         return True
+
+    def first_day(self):
+        """15.9.35: since when a watcher looks here (its first start), so a restart forgets no game that was never backed up before."""
+        note = self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-watch-since.json"
+
+        try:
+            return float(json.loads(note.read_text(encoding="utf-8"))["since"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+        try:
+            if self.platform != "Windows":
+                self.sm.write_json_atomic(note, {"since": self.born})
+        except OSError:
+            pass
+
+        return self.born
+
+    def tell(self):
+        """15.9.35 (TODO 355): the log and the list of problems go to the NAS, beside the watcher's own work: a NAS that hangs holds up nothing."""
+        if self.telling and self.telling.is_alive():
+            return
+
+        import threading
+        self.telling = threading.Thread(target=self.sm.push_logs, args=(self.settings, self.platform, self.config), daemon=True)
+        self.telling.start()
+
+    def not_backed_up(self, name, newest, fallback):
+        """
+        15.9.35: is this save another one than at its last backup or fetch here? By its content, or by its date when it is big. For a game that was
+        never backed up or fetched here: did it change since a watcher looks here?
+        """
+        sm, game = self.sm, self.games[name]
+        own, base = sm.read_meta(sm.game_dir(fallback, name)) if fallback else {}, sm.get_base(self.device, name)
+
+        if not base and not own.get("digest"):
+            return newest > self.born
+
+        save = sm.get_save_set(sm.newest_switch_copy(game, self.platform), self.settings, self.platform)
+        files = save.files(game.get("Include", []), list(self.settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save else {}
+
+        if not files:
+            return False
+
+        recent = next((when for when, n, _ in sm.load_recent(self.device) if n == name), None)
+        known = max((t for t in (sm.backup_time(own), sm.backup_time({"last_backup": recent})) if t), default=0)
+
+        if sum(path.stat().st_size for path in files.values()) > sm.MARK_READ_BYTES:
+            return newest > known + sm.TIME_TOLERANCE_SECONDS      # the backup itself compares the content
+
+        return sm.folder_digest(files) not in (own.get("digest"), base)
+
+    def unseen(self, now, numbers=()):
+        """
+        15.9.35 (TODO 351), the Deck: Steam starts games and emulators there whose program name is not in Games.json or is another one, and then a save was
+        backed up by nobody, without a word. So every ten minutes: which saves are not backed up (not_backed_up), and have rested for five minutes? Only
+        the save itself is backed up: a game that nobody knows may be open, so no emulator's copy is written. The same save is tried once when that
+        went well, else again after an hour. Returns True when there is more to do.
+        """
+        waiting = self.launch_file("").name[:-5]
+
+        for lock in (self.sm.SCRIPT_DIR / "State").glob(waiting + "*.lock"):
+            pid = self.holder(lock)
+
+            if pid in numbers or (pid and self.helper(pid)):
+                return False                                # launch, or its helper, is busy with a game: it, or the next look, does it
+
+        if any(emulator_of(p) for p in self.open):
+            self.reload()                                   # its new folders and memory cards
+
+        mine = set().union(*(self.programs.get(p, set()) for p in self.open)) if self.open else set()       # of a program that is open and known
+        _, fallback = self.sm.get_roots(self.settings, self.platform)
+
+        for name in list(self.games):
+            newest = self.newest(name) if name not in mine else 0
+
+            if not newest or self.looked.get(name) == newest or self.later.get(name, 0) > now:
+                continue
+
+            if self.resting.get(name, (0, 0))[0] != newest:
+                self.resting[name] = (newest, now)          # also for a date in the future (a clock that was ahead): unchanged since this look
+
+            if now - (newest if newest <= now else self.resting[name][1]) < QUIET_OPEN:
+                continue
+
+            if not self.not_backed_up(name, newest, fallback):
+                self.looked[name] = newest
+                continue
+
+            self.log(f"{name}: its save changed while no known program was open")
+
+            if name not in self.save("no known program", [name], False, "--only-the-save"):
+                self.later[name] = now + RETRY
+
+            return True
+
+        return False
 
     def learn(self):
         """
@@ -1746,7 +1890,8 @@ def show_status(sm, config, platform, device):
     if not windows:
         lines += [f"  Cannot be watched here, no program name (Process) in Games.json: {len(names)}"] if names else ["  Every game with a save here has a program name."]
         lines += [f"    {sm.shown_name(watched)}" for watched in ({"Name": n} for n in names)]
-        lines += ["  These need the launch option, or Sync all. Give them a program name: pcwatch --names"] if names else []
+        lines += ["  Their saves are backed up some minutes after they changed (looked at every ten minutes). A newer save from the PC they get only with",
+                  "  the launch option, or by Sync all. With a program name the backup comes at once: pcwatch --names"] if names else []
 
     print("\n".join(lines))
 

@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.34
+# To do — Game Save Manager 15.9.35
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.34)
+## Open, best first (2026-12-23, after 15.9.35)
 **Version 16, "the Deck looks after itself" (the user, 2026-12-23):** play on the Deck, jump from game to game in gaming mode, and never open the program for the saves to be right on both devices. Each piece is a
 normal 15.9.x version first; it is called 16.0 when a, b and c work on the user's real Deck.
    a. The Deck's watcher and timer proven on the real Deck (TESTING 13r, 13p; the watcher is on since 2026-12-23). Read its log afterwards: which games were seen, which not.
@@ -12,7 +12,7 @@ normal 15.9.x version first; it is called 16.0 when a, b and c work on the user'
    c. The other device's problems (done, 15.9.33) and the result of the last backup, both visible in gaming mode (**9**).
    d. A small panel in the Deck's quick menu (Decky, **65**): installed from outside, so ask the user before anything is built.
 
-1. **351** to **356**, what the first test on the real Deck showed (15.9.35); then version 16, a to c
+1. **358** the Deck fetches newer saves by itself (15.9.36), then the rest of version 16, a and c
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade was built (15.9.34), no part of `savemanager.py` is split off
@@ -20,20 +20,26 @@ normal 15.9.x version first; it is called 16.0 when a, b and c work on the user'
 
 ## Found by the user's first test on the real Deck (2026-12-23, 15.9.33, from the Deck's log)
 The Deck's watcher was right for Longshot and Three Houses (backed up and on the NAS a few seconds after closing), and Zelda Echoes of Wisdom went up without an error.
-351. [ ] **A game that the watcher cannot recognise is backed up by nobody, and nothing says so** (M, most important; Parasite Eve in DuckStation). Its entry holds the name of the Windows program, the Deck's has
+351. [~] 🤖 ✅ (15.9.35, `as_known`, `Watcher.unseen`, `tests/test_deck_first.py`, `test_deck_more.py`) **A game that the watcher cannot recognise is backed up by nobody, and nothing says so** (M, most important; Parasite Eve in DuckStation). Its entry holds the name of the Windows program, the Deck's has
        another one (not seen in a log yet). Wanted: the usual names of each emulator on both systems in the code, not in the user's Games.json; and a save that changed while no known program was seen is
        backed up once it has rested, or at least shown as a problem. `not_watched` calls a game seen when it has any `Process`, also one that can never match on this device.
-352. [ ] **launch with the name of an emulator's entry** (M; `launch "zEmu_Switch - Ryujinx"`): "not found (or matched several)", the game starts without fetch and checks, because the entry is expanded into its games.
-353. [ ] **A half-made local backup becomes an ordinary version** (S): the old copy goes into Versions although PUSH_MARKER is there, and can be chosen in Restore. The one on the NAS
+352. [~] 🤖 ✅ (15.9.35, `entry_games`, `tests/test_deck_first.py`) **launch with the name of an emulator's entry** (M; `launch "zEmu_Switch - Ryujinx"`): "not found (or matched several)", the game starts without fetch and checks, because the entry is expanded into its games.
+353. [~] 🤖 ✅ (15.9.35, `HALF_VERSION`, `tests/test_deck_first.py`) **A half-made local backup becomes an ordinary version** (S): the old copy goes into Versions although PUSH_MARKER is there, and can be chosen in Restore. The one on the NAS
        (`Switch - Zelda Echoes of Wisdom/Versions/2026-12-23__16-48-23__Deck`) stays until the user says otherwise; the version `2026-12-23__10-11-46__Deck` is whole.
-354. [ ] **"Much smaller than the last backup" after a backup that stopped halfway** (S): compares with a mix of two layouts and frightens the user for nothing.
-355. [ ] **The Deck's watcher sends its log and its problems by itself** (S), when the NAS answers and no game is open; today only a command does it, so with 351 nothing arrives. Also say on the Deck that a game
+354. [~] 🤖 ✅ (15.9.35, `halfway`, `tests/test_deck_first.py`) **"Much smaller than the last backup" after a backup that stopped halfway** (S): compares with a mix of two layouts and frightens the user for nothing.
+355. [~] 🤖 ✅ (15.9.35, the sending; that a game waits in RomM is still only in the log) **The Deck's watcher sends its log and its problems by itself** (S), when the NAS answers and no game is open; today only a command does it, so with 351 nothing arrives. Also say on the Deck that a game
        "changed here and in RomM" waits for a choice.
 
-356. [ ] **Windows open and close by themselves on the PC** (S; the user saw it on 2026-12-23 at 17:11). Read, not yet reproduced: the watcher has no console, and after a fetch `make_windows_shortcut` starts PowerShell
+356. [~] 🤖 ✅ (15.9.35, `NO_WINDOW`, `tests/test_deck_first.py`) **Windows open and close by themselves on the PC** (S; the user saw it on 2026-12-23 at 17:11). Read, not yet reproduced: the watcher has no console, and after a fetch `make_windows_shortcut` starts PowerShell
        without CREATE_NO_WINDOW, so Windows opens a window for it. The same flag is missing at the two `tasklist` calls (`pid_alive`, `process_running`) and in `steamsetup.py`. First a check that demands the flag
        on every way the watcher can take.
-357. [ ] **Zelda Echoes of Wisdom crashed on the Deck** (2026-12-23, about 17:13; the user looks at the crash another time). Only to look, never to change: did a half-written save become the shared copy?
+357. [x] **Zelda Echoes of Wisdom "crashed" on the Deck**: nothing to do. It was an old broken shortcut, the Deck does not have the game (the user, 2026-12-23).
+359. [~] 🤖 ✅ (15.9.35, `backup_one_game`, `tests/test_deck_more.py`) **A first save on this device replaced the other one's by its date** (M, found by the attacker): a game started on the Deck for the first time, without a
+       fetch, while the PC's 40 hours are on the NAS.
+360. [~] 🤖 ✅ (15.9.35, `Watcher.look`) **A Switch game played for the first time while the watcher runs** (S, the user's Pokemon test, 2026-12-23): its new folder was not known to the watcher.
+358. [ ] **The Deck fetches newer saves by itself while no game is open** (M, the user, 2026-12-23): soon after its start and after waking up, once the NAS answers, with the PC's rules. When a game starts while a newer save
+       waits on the NAS, say so. The launch option stays the sure way: a watcher cannot hold a game back. First judge on or off by default, and what asking the NAS costs there. `docs/WATCHER_PLAN.md`, "fetch while
+       nothing is open".
 
 ## Found while 15.9.32 was built (2026-12-23, random days and three attackers)
 343. [~] 🤖 ✅ (15.9.33, `half_copies`, `copy_age`, `tests/test_other_problems.py`) **A half-made copy in another Switch emulator is taken as the newest save** (M, rare; was there before). `keep_copies_in_step` is stopped (Steam's Exit game, a power cut) after some

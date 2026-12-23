@@ -464,6 +464,12 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
 - [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
 
+### 13zq. 15.9.35: after the first Deck test
+
+- [ ] **13zq.1** Deck on 15.9.35, watcher on: play Parasite Eve in DuckStation, save on the memory card, close it, wait a minute, do not open the manager → *The PC shows the new card after its next look (or Sync all).* %%t 13zq.1%%
+- [ ] **13zq.2** PC, an ordinary day with the watcher on → *No window opens and closes by itself any more.* %%t 13zq.2%%
+- [ ] **13zq.3** Deck, start Three Houses from Steam (launch option with "zEmu_Switch - Ryujinx") → *The game starts, at most about 20 seconds later than before, and is backed up when it closes.* %%t 13zq.3%%
+
 ### 13zp. 15.9.34: the safer Upgrade
 
 - [ ] **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%

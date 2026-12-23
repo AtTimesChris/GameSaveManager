@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 15.9.34
+# Commands — Game Save Manager 15.9.35
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -77,7 +77,7 @@ options:
 
 ```text
 usage: savemanager.py backup [-h] [--skip SKIP] [--platform PLATFORM]
-                             [--dry-run] [--force-nas]
+                             [--dry-run] [--force-nas] [--only-the-save]
                              [game]
 
 positional arguments:
@@ -89,6 +89,8 @@ options:
   --platform PLATFORM  only games whose Platform matches, e.g. Recomp
   --dry-run            show what would change, write nothing
   --force-nas          back up to the NAS even if it looks slow
+  --only-the-save      used by the Deck's watcher: no emulator's copy and no
+                       linked program is brought in step
 ```
 
 ## restore

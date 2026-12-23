@@ -16327,7 +16327,7 @@ def windows_shortcuts(sm, paths):
                   f"$s.TargetPath = '{quote(folder / 'GameSaveManager.bat')}'; $s.WorkingDirectory = '{quote(folder)}'; "
                   f"$s.IconLocation = '{quote(paths['ico'])},0'; $s.Description = 'Game Save Manager'; $s.Save()")
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-                       capture_output=True, timeout=30)
+                       capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
         if link.is_file():
             made.append(str(link))
