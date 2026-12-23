@@ -592,6 +592,13 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
 
         targets = [(target, unwrap(body, target.name)[0]) for target, body in targets]       # 15.8.1: wrapped by an older version
 
+        # 15.9.32: slot00 a file here and a folder there: the unpacking stopped halfway, and the next backup sent half of each save to the NAS
+        clash = sorted(sm.what_goes({name: Path(old) for name, old in (payload.get("files") or {}).items()}, [target for target, _ in targets], False))
+        clash = clash or sorted({target.name for target, _ in targets if target.is_dir() or any(parent.is_file() for parent in target.parents)})      # also what no list names
+
+        if clash:
+            return f"NOT fetched: the save in RomM is laid out differently ({', '.join(clash[:3])}): Sync all brings it from the other device, or use Restore"
+
     if details.get("local"):                             # the save here goes into the normal backups first
         result, _ = sm.post_game_backup(game, settings, platform, device_name)
 

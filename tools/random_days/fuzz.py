@@ -6,7 +6,7 @@ cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.arg
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
 switch = "switch" in sys.argv; hold = "hold" in sys.argv; linked = "steps" in sys.argv; watch = "watch" in sys.argv; sender = "sender" in sys.argv     # 2026-12-23
-moves = "moves" in sys.argv
+moves = "moves" in sys.argv; SHAPES["on"] = "shapes" in sys.argv
 if moves and (places != 1 or switch or linked): raise SystemExit("moves: one save place, without switch and steps")
 TITLE = "0100000000FA2000"; two = switch or linked          # two = a second folder with the same game on every device
 if two and places != 1 or switch and linked: raise SystemExit("switch and steps: one save place, one of the two")
@@ -131,6 +131,8 @@ def world(seed):
         nonlocal kept
         # 1 live saves
         for e in devs:
+            for l in LABELS:
+                if (live_dir(e, l) / "PINNED.txt").exists(): fault("PINNED.TXT IN A SAVE", f"{e.name} {l}")
             for l, a, b in zip(LABELS, L0[e.name], live(e)):
                 if a == b or l in out[e.name]: continue
                 if str(b).startswith("MIX") and b not in anc:

@@ -168,7 +168,13 @@ fwd = lambda p: str(p).replace("\\", "/")
 def files_of(i, place=""):
     r = random.Random(f"{i}{place}")
     names = ["a.sav"] + (["b.sav"] if r.random() < .6 else []) + (["sub/c.sav"] if r.random() < .4 else [])
-    return {n: f"<{i}>{n}|" + "x" * r.choice((3, 3, 40)) for n in names}
+    files = {n: f"<{i}>{n}|" + "x" * r.choice((3, 3, 40)) for n in names}
+    if not SHAPES["on"]: return files
+    form = r.choice(("as always", "folder", "capitals", "folder in capitals"))      # 2026-12-23: a game update that lays its save out in another way
+    new = {"as always": {}, "folder": {"a.sav": "a.sav/in.bin", "sub/c.sav": "sub"}, "capitals": {"a.sav": "A.sav", "b.sav": "B.SAV"}, "folder in capitals": {"a.sav": "a.sav/Deep/in.bin", "sub/c.sav": "Sub/c.sav"}}[form]
+    return {new.get(n, n): t for n, t in files.items()}
+SHAPES = {"on": False}
+low = lambda files: {n.lower(): t for n, t in files.items()}        # Windows keeps the capitals that a folder had
 def rd(p): 
     p = Path(p)
     return {q.relative_to(p).as_posix(): q.read_text(errors="replace") for q in p.rglob("*") if q.is_file() and not q.name.endswith(".gsm-part") and q.name != "PINNED.txt"} if p.exists() else {}
@@ -179,6 +185,6 @@ def ident(files):
     ids = {m.group(1) for t in files.values() for m in [re.match(r"<(\w+)>", t)] if m}
     if len(ids) == 1:
         i = next(iter(ids))
-        if files == files_of(i): return i
+        if files == files_of(i) or SHAPES["on"] and len(files) == len(files_of(i)) and low(files) == low(files_of(i)): return i
     key = json.dumps(files, sort_keys=True)
     return MIXED.setdefault(key, f"MIX{len(MIXED) + 1}")

@@ -48,6 +48,7 @@ import os          # environment variables like %USERPROFILE%
 import re          # regular expressions (-match in PowerShell)
 import shutil      # copying and deleting folders (the robocopy part)
 import socket      # gives us this computer's name
+import stat        # tells a folder from a file
 import subprocess  # starts the game and the pop-up dialogs
 import sys         # tells us which operating system we are on
 import threading   # lets us give up on a NAS that does not answer
@@ -56,7 +57,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.31"
+__version__ = "15.9.32"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1467,6 +1468,55 @@ def quick_same(file_a, file_b):
     return stat_a.st_size == stat_b.st_size and abs(stat_a.st_mtime - stat_b.st_mtime) <= 0.002
 
 
+def folders_above(name):
+    """"a/b/c.sav" -> ["a", "a/b"]"""
+    parts = name.split("/")
+    return ["/".join(parts[:i]) for i in range(1, len(parts))]
+
+
+def remove_first(root, gone, written, look=False):
+    """
+    15.9.32: of the backup files that go (gone), the ones that must go BEFORE the new ones (written) are put in place, because they stand where one of those comes: a file whose
+    name is a folder now, the files of a folder whose name is a file now, and a name of which only the capitals changed (one file to Windows and to a NAS). They were removed
+    after the copying: that stopped the backup halfway ("is a directory"), or it was the new file that went. Only ever called when the old content was kept. Returns their names.
+    look=True: only the names, nothing is removed.
+    """
+    folders = {folder for name in written for folder in folders_above(name)}
+    taken = {name.lower() for name in folders | set(written)}
+    first = {name for name in gone if name.lower() in taken or any(f.lower() in taken and f not in folders for f in folders_above(name))}
+
+    if look:
+        return first
+
+    for name in first:
+        unlink_retry(Path(root) / name)
+
+    if first:
+        remove_empty_folders(Path(root))
+
+    return first
+
+
+def right_capitals(root, new):
+    """
+    15.9.32: after new files were put in place. A folder that stayed because something was in it or it was open keeps its old capitals on Windows and on a NAS, and the new files
+    went into it: the names there did not fit the record, and the other device refused that copy for ever. It gets the capitals of the save; an error when that is refused too.
+    """
+    listed = {}
+
+    for folder in sorted({folder for name in new for folder in folders_above(name)}, key=lambda name: name.count("/")):
+        place = Path(root) / folder
+
+        if str(place.parent) not in listed:                 # one look at each folder
+            names = os.listdir(place.parent)
+            listed[str(place.parent)] = set(names), {name.lower(): name for name in names}
+
+        names, low = listed[str(place.parent)]
+
+        if place.name not in names and place.name.lower() in low:
+            os.rename(place.with_name(low[place.name.lower()]), place)
+
+
 def mirror_folder(src_dir, dst_dir, leave=()):
     """
     Makes dst_dir identical to src_dir (like robocopy /MIR). Used by sync and the NAS push.
@@ -1490,15 +1540,44 @@ def mirror_folder(src_dir, dst_dir, leave=()):
         if dst is None or not quick_same(src, dst):
             todo.append((relative, src))
 
-    for number, (relative, src) in enumerate(todo, start=1):
-        UPLOAD["stage"] = f"copying file {number} of {len(todo)}: {relative}"
-        copy_atomic(src, Path(dst_dir) / relative)
-        copied += 1
+    gone = [relative for relative in dst_files if relative not in src_files]
+    first, ready = remove_first(dst_dir, gone, src_files, look=True), {}      # 15.9.32
 
+    try:
+        if first:                                           # then all new files are there before anything goes: one that cannot be read now changes nothing
+            for number, (relative, src) in enumerate(todo, start=1):
+                UPLOAD["stage"] = f"copying file {number} of {len(todo)}: {relative}"
+                ready[relative] = Path(dst_dir) / f"{os.urandom(6).hex()}{COPY_TEMP}"
+                copy_whole(src, ready[relative])
+
+            removed += len(remove_first(dst_dir, gone, src_files))
+
+        for number, (relative, src) in enumerate(todo, start=1):
+            UPLOAD["stage"] = f"copying file {number} of {len(todo)}: {relative}"
+            target = Path(dst_dir) / relative
+
+            if relative not in dst_files:                   # an empty folder of that name, left by a copy that was cut off, is on no list
+                make_room(target, dst_dir)
+
+            if relative in ready:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                replace_retry(ready[relative], target)
+            else:
+                copy_atomic(src, target)
+
+            copied += 1
+    finally:
+        for temp in ready.values():
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    right_capitals(dst_dir, [relative for relative, _ in todo if relative not in dst_files])
     UPLOAD["stage"] = "removing files that no longer exist"
 
     for relative, dst in dst_files.items():
-        if relative not in src_files:
+        if relative not in src_files and relative not in first:
             unlink_retry(dst)
             removed += 1
 
@@ -1976,6 +2055,9 @@ def make_room(target, root):
     target, root = Path(target), Path(root)
 
     if target.is_dir() and not target.is_symlink():
+        for path in target.rglob("*") if os.name == "nt" else ():      # 15.9.32: Windows does not remove a read-only file, and half the folder was gone by then
+            writable(path)
+
         shutil.rmtree(target)
 
     for parent in reversed(target.parents):
@@ -2110,8 +2192,23 @@ def keep_this_save(game, settings, platform, device_name):
     renew_local_backup(game, settings, platform, device_name)
 
 
-def keep_shared_version(nas_game):
-    """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1)."""
+def how_far_line(total, text):
+    """15.9.32: a long copying says how far it is, a line every 10 seconds (the progress line of a terminal is not there in gaming mode and under Steam). Call it once for each file."""
+    seen = {"files": 0, "said": time.time()}
+
+    def one_more():
+        seen["files"] += 1
+        UPLOAD["stage"] = f"{text}: {seen['files']} of {total} file(s)"
+
+        if time.time() - seen["said"] >= 10 and seen["files"] < total:
+            seen["said"] = time.time()
+            log.info("    %s: %d of %d file(s)", text, seen["files"], total)
+
+    return one_more
+
+
+def keep_shared_version(nas_game, tell=None):
+    """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1). tell: called after each file."""
     author = safe_name(read_meta(nas_game).get("last_device") or "unknown")
     stamp = make_stamp(author)
 
@@ -2119,9 +2216,15 @@ def keep_shared_version(nas_game):
         time.sleep(1)
         stamp = make_stamp(author)
 
+    def copy(src, dst):
+        shutil.copy2(src, dst)
+
+        if tell:
+            tell()
+
     temp = nas_game / "Versions" / "replaced-copy.partial"
     shutil.rmtree(temp, ignore_errors=True)
-    shutil.copytree(nas_game / "Current", temp)
+    shutil.copytree(nas_game / "Current", temp, copy_function=copy if tell else shutil.copy2)      # copy2 itself: with another function Python asks the NAS more
     os.replace(temp, nas_game / "Versions" / stamp)
 
 
@@ -2701,6 +2804,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         log.info("Initial backup - no previous Current backup exists")
 
     # 2. Update Current to match the original (the "/MIR" part).
+    first = remove_first(current, [d["file"] for d in differences if d["result"] == R_REMOVE], source_files)      # 15.9.32
+
     for number, diff in enumerate(differences, start=1):
         relative = diff["file"]
         target = current / relative
@@ -2708,7 +2813,9 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         if len(differences) > 4:
             log.info("  copying %d of %d: %s", number, len(differences), relative)
 
-        if diff["result"] == R_REMOVE:
+        if diff["result"] == R_REMOVE and relative in first:
+            pass                                            # what is there now is the new file, or a folder of that name
+        elif diff["result"] == R_REMOVE:
             try:
                 target.unlink()
             except (FileNotFoundError, NotADirectoryError):
@@ -2718,6 +2825,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             copy_atomic(source_files[relative], target)    # temp name then rename (copy2 keeps modified time)
 
     remove_empty_folders(current)
+    right_capitals(current, [d["file"] for d in differences if d["result"] == R_NEW])      # 15.9.32
     held = check_copies(name, source_files, current, before, [d["file"] for d in differences if d["result"] != R_REMOVE])
 
     # 3. meta.json + Save Information.txt
@@ -3374,7 +3482,8 @@ def put_back(new_files, new_folders, kept, old_files):
     """
     try:
         for target in new_files:
-            unlink_retry(target)
+            if file_stamp(target):                          # 15.9.32: not one that is still the old folder, or below what is still the old file
+                unlink_retry(target)
 
         for folder in sorted(new_folders, key=lambda p: len(p.parts), reverse=True):
             try:
@@ -3393,10 +3502,10 @@ def put_back(new_files, new_folders, kept, old_files):
 
 
 def file_stamp(path):
-    """[size, time] of a file, None when it is not there."""
+    """[size, time] of a file, None when it is not there (a folder of that name is no file: 15.9.32)."""
     try:
         seen = Path(path).stat()
-        return [seen.st_size, seen.st_mtime]
+        return None if stat.S_ISDIR(seen.st_mode) else [seen.st_size, seen.st_mtime]
     except (FileNotFoundError, NotADirectoryError):
         return None
 
@@ -3416,6 +3525,63 @@ def note_half_way(device_name, name, ready, removes, by_hand, shared_meta, newer
                              "files": [[copy, target, file_stamp(target), file_stamp(copy)] for copy, target in places],
                              "remove": [[str(path), file_stamp(path)] for path in removes]}, ensure_ascii=False)
     return note
+
+
+def room_in_save(save_set, target):
+    """14.8.12: a folder that must become a file, or the reverse, before a file is put in place in a save."""
+    home = next((base for _, base in save_set.locations if base == target or base in target.parents), None)
+
+    if home is not None:
+        make_room(target, home)
+
+
+def capitals_in_save(save_set, targets):
+    """15.9.32: right_capitals for files just put in place in a save: with the old capitals of a folder this device sent its save back under a name that the Deck's game does not open."""
+    for _, base in save_set.locations:
+        try:
+            right_capitals(base, [target.relative_to(base).as_posix() for target in targets if base in target.parents])
+        except OSError as error:
+            log.info("  (a folder keeps its old capitals: %s)", error)
+
+
+def left_out_in_the_way(target_of, names, counted):
+    """
+    15.9.32: files in a save that the Include / Exclude rules leave out (not in counted: {name: path}), but that go when these names are put in place: they lie in a folder that
+    becomes a file, or are a file where a folder comes. They were in no snapshot and were gone for good. target_of(name): its place. Returns {name: path}.
+    """
+    found, known = {}, set(counted.values())
+
+    for name in names:
+        target = target_of(name)
+
+        if target is None:
+            continue
+
+        if target.is_dir():
+            found.update({f"{name}/{inner}": path for inner, path in list_files(target, [], []).items()})
+
+        found.update({folder: place for folder, place in zip(reversed(folders_above(name)), target.parents) if place.is_file()})
+
+    return {name: path for name, path in found.items() if path not in known}
+
+
+def what_goes(old, written, all_of_them):
+    """
+    15.9.32: which old files of a save ({name: path}, the ones that are not in the new save) go when the new ones (written: paths) are put in place. All of them, or (you said no
+    to "also delete") only those that stand in the way: a file whose name is a folder now, the files of a folder whose name is a file now, the same name in other capitals (two
+    files to the Deck, and a NAS can hold only one of them). But to Windows that last one is the new file: it was removed as "the old one" and the save lacked it. Ask before
+    anything is put in place.
+    """
+    files, folders = set(written), {folder for path in written for folder in path.parents}
+    capitals = {str(path).lower(): path for path in written}
+
+    def is_the_new_one(path):
+        try:
+            return str(path).lower() in capitals and os.path.samefile(path, capitals[str(path).lower()])
+        except OSError:
+            return False                                    # not there yet: two files to this disk
+
+    return {name: path for name, path in old.items() if (all_of_them or path in folders or files & set(path.parents) or str(path).lower() in capitals) and not is_the_new_one(path)}
 
 
 def finish_half_way(config, platform):
@@ -3443,21 +3609,25 @@ def finish_half_way(config, platform):
                 folders = {Path(copy).parent for copy, _, _, _ in files}
                 game = next((g for g in config.get("Games", []) if g["Name"] == name), None)
                 here = [(Path(copy), Path(target), old, new, file_stamp(target)) for copy, target, old, new in files]
-                whole = game is not None and all(
-                    same_stamp(now, new) and now is not None or same_stamp(now, old) and same_stamp(file_stamp(copy), new) for copy, _, old, new, now in here) and all(
+                save_set = get_save_set(game, settings, platform) if game else None
+                known = {Path(path) for path, _ in removes}     # 15.9.32: a new file in a folder that would have to go: you played after the cut
+                whole = save_set is not None and all(known.issuperset(list_files(target, [], []).values()) for _, target, _, _, _ in here if target.is_dir()) and all(
+                    same_stamp(now, new) and now is not None or (same_stamp(now, old) or target.is_dir()) and same_stamp(file_stamp(copy), new) for copy, target, old, new, now in here) and all(
                     file_stamp(path) is None or same_stamp(file_stamp(path), old) for path, old in removes)
 
                 if whole:
                     for copy, target, _, new, now in here:
                         if copy.exists():
+                            room_in_save(save_set, target)      # 15.9.32
                             put_in_place(copy, target)
 
                     for path, _ in removes:
-                        Path(path).unlink(missing_ok=True)
+                        if file_stamp(path):                # not gone with its folder, nor a folder itself by now
+                            unlink_retry(path)
 
-                    save_set = get_save_set(game, settings, platform)
+                    capitals_in_save(save_set, [target for _, target, _, _, _ in here])
 
-                    for folder in save_set.folders() if save_set else []:
+                    for folder in save_set.folders():
                         remove_empty_folders(folder)
 
                 note.unlink()
@@ -3514,6 +3684,15 @@ def apply_restore(game, settings, platform, device_name, save_set,
         log.warning("%s: the copy to put in place has no files, or cannot be read now. Nothing of your save here was changed.", game["Name"])
         return None
 
+    places = [str(target) for target in map(save_set.target, restore_files) if target is not None]
+    one = save_set.locations[0][1]
+
+    # 15.9.32: a memory card that is a folder there and one file here, or the reverse: all files went into that one, or the card into the folder, and it said "complete"
+    if not save_set.labelled and (len(set(places)) < len(places) or one.suffix and one.is_dir() and set(restore_files) == {one.name} and dest_files and one.name not in dest_files):
+        log.warning("%s: one of the two saves is a single file and the other a folder of files (%s). Nothing of your save here was changed. Let the game or emulator make the "
+                    "same kind of save here first, then try again.", game["Name"], one.name)
+        return None
+
     removes = [c for c in changes if c["action"] == "REMOVE"]
     active_root, _ = choose_backup_root(settings, platform)
     primary, _ = get_roots(settings, platform)
@@ -3523,6 +3702,9 @@ def apply_restore(game, settings, platform, device_name, save_set,
     # 15.9.0: describe_fetch left something here as it is, because the shared copy does not count it
     newer = bool(shared_meta and shared_meta.get("not_counted")) and any(
         c["action"] != "ADD" for c in describe_restore(restore_files, dest_files) if c not in changes)
+
+    left_out = left_out_in_the_way(save_set.target, [c["file"] for c in changes if c["action"] in ("ADD", "REPLACE")], dest_files)      # 15.9.32: kept as well
+    dest_files = dict(dest_files, **left_out)
 
     try:                                                    # 14.8.8: refuse a restore that would not fit
         copies = [c["file"] for c in changes if c["action"] in ("ADD", "REPLACE")]
@@ -3607,7 +3789,8 @@ def apply_restore(game, settings, platform, device_name, save_set,
         log.warning("%s: not every file could be read (%s). Nothing of your save here was changed.", game["Name"], error)
         return None
 
-    busy = held_open([target for _, target, _ in ready if target.is_file()] + ([dest_files[c["file"]] for c in removes] if remove_extra else []))      # 15.9.27
+    goes = what_goes(dict({c["file"]: dest_files[c["file"]] for c in removes}, **left_out), [target for _, target, _ in ready], remove_extra)      # 15.9.32
+    busy = held_open([target for _, target, _ in ready if target.is_file()] + list(goes.values()))      # 15.9.27
 
     if busy:
         for folder in on_the_way:
@@ -3617,21 +3800,17 @@ def apply_restore(game, settings, platform, device_name, save_set,
         return None
 
     halfway = None
-    new_files = [target for _, target, _ in ready if not os.path.lexists(target)]
-    new_folders = {folder for target in new_files for folder in target.parents if not folder.exists()}
+    new_files = [target for _, target, _ in ready if target.is_dir() or not os.path.lexists(target)]      # 15.9.32: a folder of that name is not that file
+    new_folders = {folder for target in new_files for folder in target.parents if not folder.is_dir()}
 
     try:
         try:
-            halfway = note_half_way(device_name, game["Name"], ready, [dest_files[c["file"]] for c in removes] if remove_extra else [], by_hand, shared_meta, newer)      # 15.9.18
+            halfway = note_half_way(device_name, game["Name"], ready, list(goes.values()), by_hand, shared_meta, newer)      # 15.9.18
         except OSError as error:
             log.warning("%s: no note could be written for a power cut (%s).", game["Name"], error)
 
         for name, target, copy in ready:
-            home = next((base for _, base in save_set.locations if base == target or base in target.parents), None)
-
-            if home is not None:                            # 14.8.12: a folder that must become a file, or the reverse
-                make_room(target, home)
-
+            room_in_save(save_set, target)
             put_in_place(copy, target.resolve() if target.is_symlink() else target)
             copied += 1
             flog.info("COPIED %s -> %s", restore_files[name], target)
@@ -3654,14 +3833,15 @@ def apply_restore(game, settings, platform, device_name, save_set,
         except (OSError, ValueError, AttributeError):
             plog.debug("the note of a folder made again was not written", exc_info=True)
 
-    if remove_extra:
-        for change in removes:
-            try:
-                unlink_retry(dest_files[change["file"]])
-            except (FileNotFoundError, NotADirectoryError):
-                pass                                        # 14.8.12: went with a folder that became a file
-            flog.info("REMOVED %s", change["file"])
+    for name, path in goes.items():
+        if file_stamp(path):                                # 14.8.12: not gone with a folder that became a file; 15.9.32: nor a folder itself by now
+            unlink_retry(path)
 
+        flog.info("REMOVED %s", name)
+
+    capitals_in_save(save_set, [target for _, target, _ in ready])
+
+    if remove_extra:
         for folder in save_set.folders():
             remove_empty_folders(folder)
 
@@ -3870,7 +4050,8 @@ def cmd_restore(args, config, platform):
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
 
-    restore_files = in_its_places(game, list_files(point["path"], include, exclude))
+    # 15.9.32: without the program's own note of a pinned version: it went into the save folder, and over a save that is one file
+    restore_files = in_its_places(game, {k: v for k, v in list_files(point["path"], include, exclude).items() if k != PIN_FILE})
     dest_files = save_set.files(include, exclude)
     if Path(point["path"]).name == "Current" and not nas_copy_complete(Path(point["path"]).parent, restore_files):      # 15.9.5
         print("\n" + NOT_WHOLE)
@@ -4561,11 +4742,23 @@ def repair_damaged(local_game, nas_game, device_name):
     if marker is None:
         return
 
-    if list_files(nas_game / "Current", [], []):
-        keep_shared_version(nas_game)
+    files, there = list_files(local_game / "Current", [], []), list_files(nas_game / "Current", [], [])
+    log.warning("%s: the backup on the NAS was found damaged. It is made right now from the backup on this device: %d file(s), %s. This can take minutes.",
+                nas_game.name, len(files), human_size(sum(path.stat().st_size for path in files.values())))      # 15.9.32: it took 11.5 minutes without a word
 
-    for name, path in list_files(local_game / "Current", [], []).items():      # each file: a damaged one may have the size and date of the right one
+    if there:
+        log.info("    First what is there now goes to Versions: %d file(s).", len(there))
+        keep_shared_version(nas_game, how_far_line(len(there), "to Versions"))
+
+    remove_first(nas_game / "Current", [name for name in there if name not in files], files)
+    copied = how_far_line(len(files), "made right")
+
+    for name, path in files.items():                        # each file: a damaged one may have the size and date of the right one
+        if name not in there:
+            make_room(nas_game / "Current" / name, nas_game / "Current")
+
         copy_atomic(path, nas_game / "Current" / name)
+        copied()
 
     mirror_folder(local_game / "Current", nas_game / "Current")                 # and nothing else in it
     unlink_retry(marker, must=False)
@@ -4693,12 +4886,11 @@ def sync_game_folder(local_game, primary, device_name):
         if marker is None:
             return "busy", game_name
 
-
         try:
             keep_shared_version(main_game)
             mirror_folder(local_game / "Current", main_game / "Current", own.get("not_counted"))
             copy_game_data(local_game, main_game, own.get("not_counted"))
-        finally:
+        finally:                                            # also when it fails: Sync all sends it in its second step then, and no device waits two hours for nothing
             unlink_retry(marker, must=False)
 
         if local_digest:
@@ -11807,7 +11999,8 @@ def restore_version(game, version_path, config, platform):
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    restore_files = in_its_places(game, {k: v for k, v in list_files(Path(version_path), [], []).items() if Path(k).name != PIN_FILE})
+    # 15.9.32: by the rules, as cmd_restore does: a Pre-restore version may hold files that they leave out, which belong to the device they came from
+    restore_files = in_its_places(game, {k: v for k, v in list_files(Path(version_path), include, exclude).items() if k != PIN_FILE})
     current_files = save_set.files(include, exclude)
 
     if not restore_files:
@@ -12412,7 +12605,7 @@ def big_menu(config, platform, keys=None):
 
         save_set = get_save_set(game, settings, platform)   # 15.5.0: both saves next to each other before you say yes
         mine = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
-        kept = {k: v for k, v in list_files(Path(found[1]["path"]), [], []).items() if Path(k).name != PIN_FILE}
+        kept = {k: v for k, v in list_files(Path(found[1]["path"]), [], []).items() if k != PIN_FILE}
         lines = compare_lines(game, kept, mine, ("The old version", "Your save now"))
 
         if big_choose(f"RESTORE THE VERSION FROM {format_time(version_time(found[1]['path']))}? (your save is kept first)",

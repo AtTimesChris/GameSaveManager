@@ -459,6 +459,11 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zm.1** Open a game with several versions (a Zelda, if you can), 11 → *Under each version a line: which files changed, and for a Zelda which slot, with what it held before. The list is there within a few seconds.* %%t 13zm.1%%
 
+### 13zn. 15.9.32: a save that is laid out differently
+
+- [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
+- [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

@@ -657,7 +657,7 @@ def gather(sm, game, settings, platform, roots, versions=False):
             clash = "ConflictCopy" in version.name
 
             if version.is_dir() and not version.name.endswith(".partial") and (versions or clash):
-                files = {k: v for k, v in sm.list_files(version, [], leave).items() if Path(k).name != sm.PIN_FILE}
+                files = {k: v for k, v in sm.list_files(version, [], leave).items() if k != sm.PIN_FILE}
                 add(f"Version {sm.format_time(sm.version_time(version))}, {sm.version_device(version.name) or '?'}"
                     + (" (changed in two places)" if clash else ""), files, ("backup", version))
 

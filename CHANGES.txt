@@ -1,5 +1,18 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.32
+  FIXED   A game update that turns a save file into a folder of the same name, or the reverse (Zelda Echoes of Wisdom on the Deck: "Is a directory"), stopped the backup halfway and the
+          save was not sent. The same fault was in Sync, Restore, a fetch, the copies of other Switch emulators, linked programs, and in finishing after a power cut. All repaired.
+  FIXED   When only the capitals of a file name changed (Save.bin, save.bin), Windows saw one file: the new one was written and then removed as "the old one". After a restore or a
+          fetch the save could lack that file (the save from before was in Versions).
+  FIXED   Restore from the menu copied the program's own note PINNED.txt of a pinned version into the save folder, and over the save itself when that is one file (a memory card).
+  FIXED   A restore or fetch that failed between two files did not always put the old save back when a folder had to make way for a file.
+  FIXED   Files that the Exclude rules leave out, in a folder that has to make way, were deleted and kept nowhere. They are in the Pre-restore version now.
+  FIXED   A memory card that is one file here and a folder in the backup, or the reverse, is refused with a clear sentence. It said "complete" and left a wrong card.
+  FIXED   Linked programs (keep in step): when the copying failed, the other program was left without its save. The old one is put back now.
+  FIXED   RomM: a save that is laid out differently is refused before anything is written; it was unpacked halfway.
+  BETTER  Making a damaged backup on the NAS right again says what it does and how far it is (it took 11.5 minutes without a word).
+
 15.9.31
   NEW     The list of versions (game menu 11, or "versions <game>") says under each version what is new in it against the one before: the files, and for games
           whose save can be read also the slot ("slot 2: Hearts 6 (was Hearts 4)"). So "my slot 2 from Tuesday" is found at a glance.

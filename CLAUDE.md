@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.31
+# CLAUDE.md — Game Save Manager 15.9.32
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -134,6 +134,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   on that one = `NEW_PLACE` in NEEDS YOU, on every way to the NAS. Random days: option `moves`.
 - The age of a marker or lock on the NAS is asked with `age_there` (the NAS's own clock, 15.9.27), never `time.time()` minus its date. A fetch or restore looks first whether a program holds a file
   open (`held_open`) and puts the old save back when it fails between two files (`put_back`).
+- A save can change its layout (15.9.32: a file becomes a folder, or only capitals change, which is one file to Windows and a NAS, two to the Deck). In a backup folder the names in the way go first
+  (`remove_first`, `make_room`, `right_capitals`); in a live save `what_goes` says what goes, `left_out_in_the_way` what must be kept besides the counted files. Never "copy, then remove the old names".
+  Try a change here with the random days, option `shapes`. On Windows `Path.rglob` hides a second name that differs in capitals: use `os.scandir` / `os.listdir`.
 - Whoever writes Games.json keeps its `#` note lines (`with_notes`, 15.9.28); the copy on the NAS has none.
 - Shared settings are written only inside `sharing_turn` (a lock file on the NAS, two minutes) and `save_turn("settings")`, after `_as_read` says that both copies are still what was merged (15.9.24).
 - Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a

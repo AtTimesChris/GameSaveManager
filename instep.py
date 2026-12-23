@@ -163,7 +163,13 @@ def keep_safe(sm, group, copy, files):
 def bring(sm, group, winner, copy, seen):
     """Makes one copy the same as the winner: safety copy, files, check. Puts the old files back when the check fails."""
     source, old = seen[winner["name"]], seen[copy["name"]]
-    place = keep_safe(sm, group, copy, old["files"]) if old["files"] else None
+
+    # 15.9.32: a memory card that is one file here and a folder there: the old save was removed, and the new one could not be written
+    if (source["files"].keys() == {""}) != copy["path"].is_file() and (old["files"] or copy["path"].is_dir()):
+        raise OSError("one of the two saves is a single file and the other a folder")
+
+    left_out = sm.left_out_in_the_way(lambda name: target_of(copy["path"], name), source["files"], old["files"]) if copy["path"].is_dir() else {}      # kept as well
+    place = keep_safe(sm, group, copy, dict(old["files"], **left_out)) if old["files"] or left_out else None
     # One of the programs' folders may be chosen by date elsewhere (Switch emulators): the winner must look like the newest.
     touch = source["newest"] <= old["newest"]
 
@@ -173,22 +179,28 @@ def bring(sm, group, winner, copy, seen):
 
         for name, path in files.items():
             target = target_of(copy["path"], name)
+
+            if name:                                        # 15.9.32: also when the old files are put back
+                sm.make_room(target, copy["path"])
+
             sm.copy_atomic(path, target)
 
             if touch:
                 os.utime(target)
 
-    if source["files"].keys() != {""}:
-        for name in source["files"]:
-            sm.make_room(target_of(copy["path"], name), copy["path"])
+        if copy["path"].is_dir():                           # 15.9.32: Windows keeps the capitals that a folder had
+            sm.right_capitals(copy["path"], files)
 
-    write(source["files"])
+    try:
+        write(source["files"])
 
-    if look(sm, copy, group["exclude"])["digest"] != source["digest"]:
+        if look(sm, copy, group["exclude"])["digest"] != source["digest"]:
+            raise OSError("the copied save is not the same as the original")
+    except OSError:                                         # 15.9.32: also when the copying itself fails
         if place:
             write({("" if copy["path"].is_file() else p.relative_to(place).as_posix()): p for p in place.rglob("*") if p.is_file()})
 
-        raise OSError("the copied save is not the same as the original")
+        raise
 
 
 def open_programs(sm, group):
