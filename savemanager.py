@@ -2385,9 +2385,13 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             log.warning("Not uploading this device's older copy. Start the game with the launch option, or use Sync all, to fetch it.")
             return "conflict"
 
-        if remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
-            log.warning("CONFLICT: %s saved a NEWER version (%s) than this device (%s).",
-                        last_device or "another device", format_time(remote_newest), format_time(local_newest))
+        # 15.9.0: a newer date is no answer when both played (the watchers use this command): it waits for your choice, as after Sync all
+        both = base is not None and (game.get("ConflictPolicy") or settings.get("ConflictPolicy", "Ask")) not in ("AutoNewest", "AlwaysLocal")
+
+        if both or remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
+            log.warning("CONFLICT: %s saved a%s version (%s) than this device (%s)." if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else
+                        "CONFLICT: %s changed this save as well%s (%s; this device: %s).", last_device or "another device",
+                        " NEWER" if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else "", format_time(remote_newest), format_time(local_newest))
             log.warning("Not overwriting it. Start the game with the launch option, or use Restore, to choose.")
 
             if not dry_run:                                 # 14.8.12: still kept on the NAS, under its own name
@@ -3764,6 +3768,12 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     # and went back over the fetched save at the next game start.
     fetched = nas_digest == base and nas_meta.get("last_device") != device_name
 
+    # 15.9.0: this device's own newer save, backed up straight to the NAS (one clock wrote both times): the local folder is behind it
+    behind = nas_digest == base and not fetched and None not in (local_time, nas_time) and local_time < nas_time
+
+    if has_nas and behind and not chosen:
+        return "stale_local"
+
     if has_nas and not (chosen and local_time is not None and nas_digest == base) and (nas_digest != base or fetched) and (
             local_time is None or (nas_time is not None and local_time <= nas_time + (0 if fetched else 1))):
         return "stale_local"         # the local copy is OLDER than what is on the NAS - never push it over
@@ -3779,8 +3789,9 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     with open(marker, "w", encoding="utf-8") as f:
         json.dump({"device": device_name, "started": datetime.now().isoformat(timespec="seconds")}, f)
 
-    if chosen and has_nas and nas_meta.get("last_device") != device_name:      # 15.8.1: "the one you do not pick is kept in Versions"
-        UPLOAD["stage"] = "keeping the other device's save"
+    if has_nas and not cut_off and (chosen and nas_meta.get("last_device") != device_name or not held_here(local_game, nas_game)):
+        # 15.8.1: "the one you do not pick is kept in Versions"; 15.9.0: also this device's own save when it was backed up straight to the NAS
+        UPLOAD["stage"] = "keeping the save that is there"
         keep_shared_version(nas_game)
 
     if cut_off:
@@ -3798,6 +3809,22 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
     set_base(device_name, game_name, local_digest)
     upload_settled(device_name, game_name, True)
     return "pushed"
+
+
+def held_here(local_game, nas_game):
+    """15.9.0: does this device's own backup folder have the save that is on the NAS now? By name, size and date (a copy keeps both)."""
+    there = list_files(nas_game / "Current", [], [])
+
+    try:
+        for folder in (p for p in (local_game / "Versions").iterdir() if p.is_dir() and not p.name.endswith(".partial")):
+            mine = {name: path for name, path in list_files(folder, [], []).items() if name != PIN_FILE}
+
+            if set(mine) == set(there) and all(quick_same(path, there[name]) for name, path in mine.items()):
+                return True
+    except OSError:
+        pass
+
+    return not there
 
 
 def mark_busy(nas_game, device_name):
@@ -4850,6 +4877,13 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
     if status == "stale_local":                             # 14.8.20: the save here is an older one: say so and ask
         log.warning("%s: the save here is %s - not uploaded. Choose in NEEDS YOU / Sync all.", name, OLDER_THAN_SHARED)
         note_conflict(device_name, name, OLDER_THAN_SHARED)
+
+    if status == "nas_changed" and name not in waiting_conflicts(device_name):      # 15.9.0: both changed was only in the log
+        try:
+            if analyze_for_pull(game, settings, platform, device_name, primary)[0] == "conflict":
+                note_conflict(device_name, name, "changed on both devices")
+        except Exception:
+            log.exception("%s: could not compare the save with the NAS copy", name)
 
     if status in ("pushed", "same"):
         keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))

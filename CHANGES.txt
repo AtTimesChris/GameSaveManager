@@ -10,6 +10,9 @@ GAME SAVE MANAGER - CHANGES
           waited for nothing. Only the program itself counts now (also a Windows program under Proton, or a script).
   FIX     A first upload that was cut off (NAS gone, power cut) counted as a real save. It counts for nothing now and is made whole by the
           next backup or Sync. A first backup that stopped halfway no longer lets the next one replace the other device's save unasked.
+  FIX     Both devices changed a save and the plain backup ran (also from the PC watcher): the newer date won without a question. It waits in
+          NEEDS YOU now, also after a game, unless you chose AutoNewest or AlwaysLocal.
+  FIX     A save that was backed up straight to the NAS could be replaced there without a version of it, or by an older local backup.
   FIX     A save file over 16 MB that the game wrote during the backup is copied again, so its record is right.
   FIX     Two different saves found by Sync, the watcher or the Deck's timer now wait in NEEDS YOU, also for a game never synced here.
   FIX     The sender said "sent" for a save that was refused, and "nothing waits" after "keep this device's save".

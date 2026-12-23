@@ -62,6 +62,9 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 330. [~] 🤖 ✅ (15.9.0) **Switch 2 title IDs (04...)** (S): `launch` did not know a Switch 2 game by its file name (`detect_game_from_command`), and the look at one
        game did not find other NAS folders with its code: both only knew IDs that start with 01.
 
+332. [~] 🤖 ✅ (15.9.0) **Four faults found by random days** (2026-12-22, all in 15.8.1 too): the plain `backup` let the newer date win when both devices had changed a save;
+       after a game that was only in the log; a save backed up straight to the NAS got no version when the next one came through the local folder; a launch sent an
+       older local backup over it. `held_here`, `push_to_nas`, `backup_one_game`; checks in `tests/test_1596.py`; the script: `tools/random_days/many.py`.
 331. [ ] **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
        error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that
        decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.
