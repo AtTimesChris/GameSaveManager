@@ -4,6 +4,11 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2026-12-22 17:40 - The double Ocarina of Time entry left Games.json (the user's yes)
+
+`The Legend of Zelda Ocarina of Time (2026)` (Process `lichii`) backed up the same Lichii folder as `Switch - 0400486024DEC000`, which stays, like `OoT Remake (Longshot Recomp)`.
+Its backups stay on the NAS under the old name. Before: `Backups/Games.json/Games.json.bak-20261222-174038`.
+
 ## 2026-12-22 17:23 - Three Switch saves repaired, the Longshot entry put back (the user's yes)
 
 Mario Kart 8 Deluxe (`userdata.dat`), Mario Tennis Aces (`save7.dat`) and Super Mario 3D World + Bowsers Fury (`GameData.bin`) were a zip in a zip (TODO 311): in all 11

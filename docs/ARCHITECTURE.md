@@ -83,7 +83,13 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
 - `sync` pushes waiting local backups only where the NAS still equals the base digest.
 - `syncall` (menu Y) = sync, then per game `analyze_for_pull` → upload (local newer), `do_pull` (NAS newer;
   pre-restore snapshot) or a conflict handled by `ConflictPolicy` (per game or Settings): `Ask` (default) /
-  `AutoNewest` / `AlwaysLocal`.
+  `AutoNewest` / `AlwaysLocal` / `Furthest` (15.9.0). Furthest = `furthest_side` → `saveread.settles`: only the readers in `saveread.SETTLES` may
+  decide, slot by slot; anything they cannot read exactly, or that is further on both sides, is asked. A save that waits because you put it back
+  on purpose (`never_by_date`) is decided by neither AutoNewest nor Furthest.
+- `moved.py` (15.9.0, TODO 310): paths of this device that are gone but were used here, candidates from what the program knows (moved launchers, shared
+  tails, the Quiver library), compared with the last backup; writes only through `edit_games_json` after a yes. A fetch into a folder that is gone
+  leaves a note, so that the moved game is still found afterwards.
+- `healthcheck.look_into` lists each NAS folder once per run for all checks; what waits for the NAS is decided by `sendwaiting.waiting` alone.
 - Who changed a save is decided by digests (14.6.2): if this device's save still equals its base, any NAS
   difference is the other device's work, so `analyze_for_pull` / `pre_launch_check` pull it and `backup_one_game`
   returns `conflict` instead of uploading the older copy. Timestamps only decide within `AutoNewest` and the
