@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.3
+# Session Handoff — Game Save Manager 15.9.4
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -15,21 +15,24 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.3)
+### Release, step by step (as done for 15.8.1 to 15.9.4)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
 an ancestor and nothing else is changed there), then `git restore` for the documents and tests · suite again · push · look at GitHub's run.
+All of this is in two scripts for Git Bash (local, not tracked), run from inside the worktree: `Testing/release-help/step1.sh <version>` (package, both suites side by side), and when both say
+0 failed `Testing/release-help/step2.sh <version> "<commit message>"` (stops when a game is open; commit, Upgrade, compare, move `main`, suite on the installed version, push). It replaces `1326`
+in this file by the number of checks. After the commit remove the worktree and its branch.
 
 ## Current state
 
-- **Versions:** PC 15.9.3 (installed 2026-12-23; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.3 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.3, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.4 (installed 2026-12-23; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.4 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.4, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
-- **Worktrees left:** `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
+- **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1314 checks (about 1.7 minutes), all pass on the installed 15.9.3. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1326 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.4. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -37,21 +40,22 @@ an ancestor and nothing else is changed there), then `git restore` for the docum
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task: 15.9.4 (top of `docs/TODO.md`)
-In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (`tests/test_<version>b.py`: the plain
-names 1590 to 1596 are taken), then the smallest change.
-1. 333: more games that `Furthest` can decide.
-2. 331: Python 3.14 and a NAS that is gone, only where the program would then copy, remove or adopt something (as check 42 in `tests/test_1593.py` shows it).
-3. 213: fewer questions to the NAS before a launch and in Sync all; measure first (300 games, 20 ms a question), leave it when the gain is under 20 percent.
-4. AutoNewest in Sync all: when this device's save wins it is kept, but sent only at the next backup or Sync; send it in the same run, the other save in Versions first.
-5. 14: edit a game from the menu.
-After 1, 2 and 4: random days, plain, with `cuts` and with `policy=AutoNewest` ("REPLACED UNASKED" is normal there, "COPY LOST" and "MIXED" never are). A single "NAS REPLACED UNASKED" with
-`cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine.
+### Next task: 15.9.5 (top of `docs/TODO.md`)
+In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (`tests/test_1595b.py`; the plain names
+1590 to 1596 are taken), then the smallest change.
+1. **331**: Python 3.14 (GitHub's Linux; the PC has 3.11) and a NAS that is gone. There `Path.exists()` / `is_dir()` / `is_file()` answer False for every error, so a lost NAS looks empty. Only
+   places where the program would then copy, remove or adopt something. Shown first: check 42 in `tests/test_1593.py`; the right way: `moved.folder_there` (only "not found" is a no). Not begun.
+2. **213**: fewer questions to the NAS before a launch and in Sync all. Measure first with a made-up NAS (300 games, 20 ms a question, count the calls for each function); leave it open when
+   the gain is under 20 percent. Never skip what notices a half-finished upload, another device's save or a missing file. Not begun.
+3. AutoNewest in Sync all: when this device's save wins it is kept, but sent only at the next backup or Sync; send it in the same run, the other save in Versions first.
+4. **14**: edit a game from the menu.
+After 1 and 3: random days, plain, with `cuts` and with `policy=AutoNewest` ("REPLACED UNASKED" is normal there, "COPY LOST" and "MIXED" never are). A single "NAS REPLACED UNASKED" with
+`cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (it came again with first number 80000: seed 80003).
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.3 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.4 (menu U), then Sync all: it fetches the three repaired Mario saves. Not start those games there before that. Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
-2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13u, 13t, 13s.
+2. **The PC:** `python savemanager.py pcwatch --names` (38 games the watcher cannot see); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its
    NAS copy is empty and there is no save on the PC) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
    them is also kept under its right game) · Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup · the shared test-mark writer replacing its older notes (all three projects).
@@ -63,11 +67,29 @@ After 1, 2 and 4: random days, plain, with `cuts` and with `policy=AutoNewest` (
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.3: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.4: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 — 15.9.4: every slot on the comparison screen; six games looked at for `Furthest`; work stopped by the user
+
+**What was done**
+- TODO 333: Echoes, Kirby, both Mario + Rabbids, Mario Kart 8 and Minish Cap looked at one by one; none is added to `SETTLES`, the reasons are in `docs/SAVE_FORMATS.md`.
+- `saveread.side_by_side` called a copy "Further" by its best slot alone; now `every_slot` / `slot_further_in_other` show the slots that differ and say when another slot is further there.
+- TODO 334: choosing a copy in `furthest` ends in `choose_after_restore`. Checks: `tests/test_1594b.py` (12; 8 of them fail on 15.9.3).
+- Release scripts kept in `Testing/release-help/`.
+
+**Decisions made**
+- No reader was added on what is only known from memory: a wrong "further" loses progress (the brief, and the rule in CLAUDE.md).
+- The user asked to finish up here: 331 and 213 are not begun; the prompt for the next chat is `Testing/NEXT_PROMPT.md` (local).
+
+**Open threads**
+- See "Next task".
+
+**Errors**
+- None left. The checks of 15.9.4 first compared files dated one second apart, which the program takes for the same file (same size, date within two seconds).
 
 ### 2026-12-23 — 15.9.3: gaming mode asks after RESTORE and UNDO
 

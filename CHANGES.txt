@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.4
+  FIX     The screen that shows two saves next to each other said "Further" after looking at the furthest slot only. When another slot is
+          further in the other save, it now says so: "No copy is further in everything ... but slot 2 is further in ...".
+  NEW     That screen shows each slot that differs, with what was read of it: Zelda Echoes of Wisdom, Minish Cap, Ocarina of Time (Switch 2),
+          Tears of the Kingdom, Metroid Dread and A Link to the Past.
+  FIX     "Furthest save" of one game: after you choose another copy it asks, as every restore does, whether your other devices should get it
+          too. No answer is NO: the save stays on this device and waits in NEEDS YOU.
+  CHANGED When Echoes of Wisdom, Kirby, both Mario + Rabbids, Mario Kart 8 or Minish Cap differ on two devices, the question says better why
+          the program cannot choose by itself.
+
 15.9.3
   NEW     Gaming mode: RESTORE A VERSION and UNDO THE LAST RESTORE ask, as the normal menu does, whether your other devices should get this
           save too. It stands on NO, and B is NO: then the save stays on this device and waits in NEEDS YOU until you choose. With YES the

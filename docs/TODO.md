@@ -1,12 +1,11 @@
-# To do — Game Save Manager 15.9.3
+# To do — Game Save Manager 15.9.4
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.3)
+## Open, best first (2026-12-23, after 15.9.4)
 0. **331** Python 3.14 and a NAS that is gone; with AutoNewest a kept save is sent only at the next backup
-   **333** more games that `Furthest` can decide
 1. **213** fewer NAS reads before a launch and in Sync all; `health` spends 9 of its 20 seconds on "Uploads and markers"
 2. **14** edit a game from the menu · **59** note the emulator's version with each backup · **60** a changed Switch profile
 3. **288** `doctor --fix` · **287** recomps without an entry of their own · **296** typed search in More tools · **294** colour in Status
@@ -65,10 +64,10 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
 332. [~] 🤖 ✅ (15.9.0) **Four faults found by random days** (2026-12-22, all in 15.8.1 too): the plain `backup` let the newer date win when both devices had changed a save;
        after a game that was only in the log; a save backed up straight to the NAS got no version when the next one came through the local folder; a launch sent an
        older local backup over it. `held_here`, `push_to_nas`, `backup_one_game`; checks in `tests/test_1596.py`; the script: `tools/random_days/many.py`.
-333. [ ] **More games that `Furthest` can decide** (M, user, 2026-12-23: "should be default if can read the applicable saves information"). Today only five readers show every slot
-       exactly (`saveread.SETTLES`). Next: let these report each slot instead of the best or the sum, then add them: Zelda Echoes of Wisdom (hearts alone are not enough), Kirby
-       Forgotten Land, both Mario + Rabbids, Mario Kart 8, Minish Cap; then memory cards per game. Never a reader that guesses. Real saves are only read with the user's yes.
-334. [ ] **The FURTHEST screen asks after a restore too** (S, seen while building 15.9.3): `saveread.use_copy` puts a chosen copy in place without the question of 329, so the next
+333. [~] 🤖 ✅ (looked into for 15.9.4: none of the six can be added on what is proven) **More games that `Furthest` can decide** (M, user, 2026-12-23: "should be default if can read
+       the applicable saves information"). Echoes, Kirby, both Mario + Rabbids, Mario Kart 8 and Minish Cap: the reason for each is in `docs/SAVE_FORMATS.md`, "Why these six ask"; a wrong
+       "further" would lose progress. The way on: two real saves of one game with a known difference, read with the user's yes. New instead: the comparison screen shows every slot.
+334. [~] 🤖 ✅ (15.9.4) **The FURTHEST screen asks after a restore too** (S, seen while building 15.9.3): `saveread.use_copy` puts a chosen copy in place without the question of 329, so the next
        backup sends it or calls it "older than the shared copy".
 331. [ ] **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
        error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that

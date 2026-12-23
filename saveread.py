@@ -57,21 +57,23 @@ def load(files, name):
 
 
 # ---------------------------------------------------------------- one game each (docs/SAVE_FORMATS.md)
-def read_echoes(files):
-    data, best = load(files, "save.meta"), None
+def slots_echoes(files):
+    """{slot: its facts}, the slots in use."""
+    data, slots = load(files, "save.meta") or b"", {}
 
-    for found in re.finditer(rb"Sm\x01\0", data or b""):
+    for number, found in enumerate(re.finditer(rb"Sm\x01\0", data), start=1):
         at = found.start()
 
         if at + 208 <= len(data) and struct.unpack_from("<I", data, at + 0x18)[0]:
             place = data[at + 0x30:at + 0x70].split(b"\0")[0].decode("utf-8", "replace")
-            hearts = data[at + 0x26]
-            found_here = (0, place, f"{hearts} (only the opening)") if place.startswith("OP_") else (hearts, place, str(hearts))
+            hearts, start = data[at + 0x26], place.startswith("OP_")      # 15.6.0: in the opening Link has 20 hearts; that is the start, not the end
+            slots[f"slot {number}"] = [fact("Hearts", 0 if start else hearts, f"{hearts} (only the opening)" if start else None), fact("Place", None, place)]
 
-            if best is None or found_here[0] > best[0]:          # 15.6.0: in the opening Link has 20 hearts; that is the start, not the end
-                best = found_here
+    return slots
 
-    return best and [fact("Hearts", best[0], best[2]), fact("Place", None, best[1])]
+
+def read_echoes(files):
+    return max(slots_echoes(files).values(), key=lambda facts: facts[0]["number"], default=None)
 
 
 def unpack(data, at=0, depth=0):
@@ -320,7 +322,8 @@ def read_lttp(files):
     return None
 
 
-def read_minish(files):
+def slots_minish(files):
+    """{slot: its facts}, the slots in use (or deleted: they look the same)."""
     for name, path in files.items():
         data = (load(files, name) or b"")[:8192] if path.stat().st_size <= 140000 else b""
 
@@ -328,10 +331,14 @@ def read_minish(files):
             data = b"".join(data[i:i + 8][::-1] for i in range(0, len(data), 8))
 
         if len(data) == 8192 and b"AGBZELDA" in data:
-            hearts = max([data[at + 0xab] / 8 for at in (0x80, 0x580, 0xa80) if data[at + 0xab] != 255] or [0])
-            return hearts and [fact("Hearts", hearts, f"{hearts:g}")]
+            return {f"slot {number}": [fact("Hearts", data[at + 0xab] / 8, f"{data[at + 0xab] / 8:g}")]
+                    for number, at in enumerate((0x80, 0x580, 0xa80), start=1) if data[at + 0xab] not in (0, 255)}
 
-    return None
+    return {}
+
+
+def read_minish(files):
+    return max(slots_minish(files).values(), key=lambda facts: facts[0]["number"], default=None)
 
 
 # ---------------------------------------------------------------- whole families of games
@@ -773,17 +780,52 @@ SETTLES = {
     read_dread: (slots_dread, (), "a folder for each slot, each with its own play time and energy"),
     read_scarlet: (slots_scarlet, ("backup",), "the game has one save for each player, and its play time is read"),
     read_lttp: (slots_lttp, (), "all three slots are read: the name, which crystals, pendants and items, hearts, part of the story"),
-    read_echoes: (None, (), "only the hearts are read: hours of story without a new heart would be lost unseen"),
-    read_kirby: (None, (), "only the highest percent in the file is read, not which save file of the game it belongs to"),
-    read_rabbids: (None, (), "only the most chapters of all its files are read"),
-    read_sparks: (None, (), "only the longest play time in one list is read, not every save of the game"),
+    # 15.9.4: looked at one by one (docs/SAVE_FORMATS.md, "Why these six ask"); none of them shows enough of a slot
+    read_echoes: (None, (), "only the hearts and the place of each slot are known: hours of story without a new heart would be lost unseen"),
+    read_kirby: (None, (), "only the highest percent is known, not to which save file of the game it belongs: another one can be further on the other side"),
+    read_rabbids: (None, (), "only the most finished chapters of all its files are known: not which file is which slot, nor what was done inside a chapter"),
+    read_sparks: (None, (), "only the longest play time in its list of saves is known: another save in that list can be further on the other side"),
     read_kart: (None, (), "trophies are counted, but coins, rating and records are not read: both devices can be further in something else"),
-    read_minish: (None, (), "only the most hearts are read, and a slot that was deleted looks like one that is in use"),
+    read_minish: (None, (), "only the hearts of each slot are known: items and story are not, and a slot that was deleted looks like one that is in use"),
     read_bloodborne: (None, (), "its play time is a good guess"),
     read_sfo: (None, (), "it reads the text the console shows: a guess"),
     read_named_time: (None, (), "it finds the play time by a general rule: a guess"),
     memcards.facts: (None, (), "on a memory card not every game can be read"),
 }
+
+
+SLOTS_SEEN = {read_echoes: slots_echoes, read_minish: slots_minish}       # 15.9.4: only shown on the comparison screen, they never decide
+
+
+def every_slot(sm, files, reading):
+    """15.9.4: {slot: what was read of it} for the comparison screen, {} when the reader cannot tell the slots apart. An empty list = a slot
+    that cannot be read."""
+    if not reading or reading["guess"]:
+        return {}
+
+    try:
+        if reading["by"] in SLOTS_SEEN:
+            return SLOTS_SEEN[reading["by"]](files)
+
+        slots_of = SETTLES.get(reading["by"], (None,))[0]
+        found = slots_of(sm, files, reading)[0] if slots_of else {}
+    except DAMAGED:
+        return {}
+
+    named = {key.split("\0")[-1]: [f for f in facts or [] if not f.get("silent")] for key, (facts, *_) in found.items()}
+    return named if len(named) == len(found) else {}        # two files with slots of the same name
+
+
+def slot_further_in_other(best, other):
+    """The first slot that is further, or only there, in the copy that was not called the furthest."""
+    for name, facts in other.items():
+        have = {f["label"]: f["number"] for f in best.get(name, []) if f["number"] is not None}
+
+        if any(f["number"] is not None and f["number"] > have.get(f["label"], -1) for f in facts) and (
+                short({"facts": facts}, 99) != short({"facts": best.get(name, [])}, 99)):      # 20:00 h against 20:00 h is not further
+            return name
+
+    return None
 
 
 def settles(sm, game, here, there):
@@ -940,6 +982,15 @@ def side_by_side(sm, left, right, titles, game, width=82):
     for label, a, b in ([x for x in facts if x[1]["shown"] != x[2]["shown"]] if len(facts) > 6 else facts)[:8]:
         row(label, (a["number"], b["number"]), (a["shown"], b["shown"]), "further")
 
+    slots = [every_slot(sm, side["files"], reading) for side, reading in zip(sides, readings)]      # 15.9.4
+    room, said = 8 - min(len(facts), 8), lambda copy, name: short({"facts": copy[name]}, 99) or "cannot be read" if name in copy else "-"
+
+    if len(set(slots[0]) | set(slots[1])) > 1:
+        differ = [name for name in sorted(set(slots[0]) | set(slots[1])) if said(slots[0], name) != said(slots[1], name)]
+
+        for name in differ[:max(room, 3)]:
+            row(name.capitalize(), (None, None), (said(slots[0], name), said(slots[1], name)), "")
+
     row("Newest file", [int(side["newest"] // 60) if side["newest"] else None for side in sides], [sm.format_time(side["newest"]) for side in sides], "newer")
     row("Size", (None, None), [f"{sm.human_size(side['size'])} in {side['count']} file(s)" for side in sides], "")
     both = [k for k in left if k in right]
@@ -952,6 +1003,9 @@ def side_by_side(sm, left, right, titles, game, width=82):
         lines.append(f"  => {strange[0].upper() + strange[1:]}")
     elif same == len(left) == len(right):
         lines.append("  => The same save.")
+    elif best is not None and slot_further_in_other(slots[best], slots[1 - best]):      # 15.9.4: the best slot alone decided this line
+        name = slot_further_in_other(slots[best], slots[1 - best])
+        lines.append(f"  => No copy is further in everything: the furthest slot is in {titles[best].upper()} ({why}), but {name} is further in {titles[1 - best].upper()}.")
     elif best is not None:
         lines.append(f"  => {'Probably further' if any(r['guess'] for r in readings) else 'Further'}: {titles[best].upper()}  ({why})")
     elif all(numbers(r) for r in readings):
@@ -1034,6 +1088,10 @@ def one_game(sm, game, config, platform, roots, look):
     result = use_copy(sm, game, chosen, config, platform)
     print(result)
     sm.plog.info("FURTHEST %s: chose %s: %s", game["Name"], chosen["label"], result)
+
+    if chosen["use"][0] not in ("here", "step") and str(result).startswith("Done"):      # 15.9.4: a restore, so the same question as after one
+        sm.choose_after_restore(game, settings, platform, sm.get_device_name(settings, platform))
+
     return 0
 
 

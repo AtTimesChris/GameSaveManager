@@ -58,6 +58,23 @@ Spider-Man, God of War, Ratchet, Devil May Cry 1-3, MGS3, Jackie Chan, Tenkaichi
 | Echoes, the opening | Place `OP_...`: Link has 20 hearts there; counts as the start. |
 | Bloodborne | `userdata0000`: play time in milliseconds at 8 (a good guess, the user's memory agrees). |
 
+## Why these six ask (15.9.4, TODO 333)
+
+`Furthest` may choose by itself only with a reader that shows every slot, and only when a further save can never read less far. Looked at one by one; only what is written above counts
+as proven, nothing was filled in from memory. Each case is a made-up pair of saves in `tests/test_1594b.py` (7-9), where the reader names one and the other has more of something.
+
+| Game | Proven | Missing |
+|---|---|---|
+| Echoes of Wisdom | hearts and place of each slot | items, echoes, story: hours without a new heart look like nothing. 0x18 is when it was saved, not how long was played |
+| Kirby and the Forgotten Land | the highest percent, the last stage | which save file of the game a number belongs to, and whether `file0` holds all of them |
+| Rabbids Kingdom Battle | finished chapters | which file is which slot; what was done inside a chapter |
+| Rabbids Sparks of Hope | the longest play time and the completion in the list `SHK_Metadata.SAVE` | which entry is which save; the saves themselves are not read |
+| Mario Kart 8 Deluxe | trophies and stars of each cup | coins, rating, unlocked parts, records (where a LOWER time is better) |
+| Minish Cap | hearts of each slot, rupees of the slot | items, story, and whether a slot was deleted |
+
+What would change it: two or more real saves of one game with a known difference (the user's yes is needed to read them), as was done for Ocarina of Time (six saves) and Mario Kart (13).
+The comparison screen shows every slot of Echoes and Minish Cap (`SLOTS_SEEN`); that only helps the person who chooses.
+
 ## Recomp and emulator
 
 The same file in both: Xenoblade 2, Fortune's Weave, Pokopia, Ocarina of Time (Switch 2), Echoes (all inside a folder named after the recomp's own user), Dusklight

@@ -386,6 +386,12 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
 
+### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
+
+Each step: what to do → *what you should see*. Take a game you do not mind.
+- [ ] **13w.1** `python savemanager.py furthest <a Zelda or Dread game with two slots in use>`, choose another copy, answer `n` at "Use that copy?" → *Each slot that differs has a line of its own; "Further" is said only when no slot is further in the other copy. Nothing is changed.* %%t 13w.1%%
+- [ ] **13w.2** The same, answer `y`, then Enter at the question about your other devices → *The copy is put in place, stays on this device and waits in NEEDS YOU. Game menu 9 (undo) brings your save back.* %%t 13w.2%%
+
 ### 13v. 15.9.3: gaming mode asks after a restore
 
 Each step: what to do → *what you should see*. Take a game you do not mind.
