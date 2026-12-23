@@ -12,7 +12,7 @@ library, and the names under the part of the old path that still exists. Never t
 A place is only offered when its files look like the last backup, never a whole AppData / home / launcher / drive folder, and never
 another game's folder. No save, no backup and no Steam shortcut is changed.
 """
-import json, os, re, time
+import json, os, re, stat, time
 from collections import Counter
 from datetime import datetime
 from functools import lru_cache
@@ -27,6 +27,14 @@ EVERYWHERE = {"save", "saves", "savegame", "savegames", "savedata", "saved", "da
               "content", "userdata", "udata", "binaries", "win64", "x64", "release", "build"}
 NOT_IN = {"$recycle.bin", "system volume information", "windows", "program files", "program files (x86)", "programdata", "node_modules", ".git",
           "cache", "shadercache", "temp", "tmp", "proc", "sys", "dev", "usr", "etc", "var", "steamapps"}
+
+
+def folder_there(path):
+    """is_dir(), but a NAS that is gone is an error, not a "no": Python 3.14 answers no to everything it cannot read."""
+    try:
+        return stat.S_ISDIR(os.stat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
 
 
 @lru_cache(maxsize=None)
@@ -285,7 +293,7 @@ class Known:
                     pass
 
                 try:
-                    found = {"folder": folder, "meta": meta, "here": here, "current": (folder / "Current").is_dir()}
+                    found = {"folder": folder, "meta": meta, "here": here, "current": folder_there(folder / "Current")}
                 except OSError:                             # the NAS went away just now: go on with what the other records say
                     self.nas_away = self.nas_away or root != self.local
 

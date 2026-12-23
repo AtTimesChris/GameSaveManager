@@ -573,6 +573,96 @@ def watcher_sends_waiting(ctx):
     return ("ok" if not before and after and "sent to the NAS" in said else "fail"), f"New save on the NAS before: {'yes' if before else 'no'}, after: {'yes' if after else 'NO'}. {said}", []
 
 
+@step("13s.1", "Restore, then n: the save waits here and is not sent", area="15.9.0", where="offscreen")
+def restore_stays_here(ctx):
+    ensure_versions(ctx, "Alpha", 2)
+    put(BOX / "saves" / "Alpha", {"slot1.sav": f"alpha shared {time.time():.0f}"})
+    gsm(ctx, "backup", "Alpha")
+    shared = save_text()
+    code, out = gsm(ctx, "restore", "Alpha", keys="2\nYES\nn\n")
+    here = save_text()
+    gsm(ctx, "syncall", "--yes")
+    on_nas = (BOX / "nas" / "Alpha" / "Current" / "slot1.sav").read_text(encoding="utf-8")
+    asked, stays = "other devices" in out, save_text() == here != shared and on_nas == shared
+    put(BOX / "saves" / "Alpha", {"slot1.sav": shared}); gsm(ctx, "syncall", "--yes")      # as it was, for the steps after this one
+    return ("ok" if asked and stays else "fail"), f"Question asked: {'yes' if asked else 'NO'}. After Sync all: here '{here}', on the NAS '{on_nas}'. {tail(out, 2)}", []
+
+
+@step("13t.2", "moved: a renamed save folder is found, moved --fix changes Games.json after your choice, then the backup is normal", area="15.9.0", where="offscreen")
+def moved_game(ctx):
+    old, new = BOX / "saves" / "Beta", BOX / "saves" / "Beta (new place)"
+    gsm(ctx, "backup", "Beta")
+    book = (PROG / "Games.json").read_text(encoding="utf-8")
+    old.rename(new)
+    try:
+        looked = gsm(ctx, "moved")[1]
+        unchanged = (PROG / "Games.json").read_text(encoding="utf-8") == book
+        fixed = gsm(ctx, "moved", "--fix", keys="1\n\n\n\n")[1]
+        entry = next(g for g in json.loads((PROG / "Games.json").read_text(encoding="utf-8"))["Games"] if g["Name"] == "Beta")
+        put(new, {"save.dat": f"beta played at the new place {time.time():.0f}"})
+        result = gsm(ctx, "backup", "Beta")[1]
+    finally:
+        new.rename(old)
+        (PROG / "Games.json").write_text(book, encoding="utf-8")
+    ok = "Beta (new place)" in looked and unchanged and entry["Source"].endswith("Beta (new place)") and "backed_up=1" in result
+    return ("ok" if ok else "fail"), f"Found: {'yes' if 'Beta (new place)' in looked else 'NO'}; looking changed nothing: {'yes' if unchanged else 'NO'}; Games.json now: {entry['Source'][-40:]}; " \
+        f"backup: {next((l for l in result.splitlines() if 'SUMMARY' in l), tail(result))}. {'' if ok else tail(fixed, 4)}", []
+
+
+def zelda_table(hours, hearts):
+    """A made-up progress.sav of Ocarina of Time (Switch 2): play time and hearts, laid out as in docs/SAVE_FORMATS.md."""
+    import struct
+    return b"\4\3\2\1" + bytes(4) + struct.pack("<I", 0x48) + bytes(0x28 - 12) + struct.pack("<8I", 1, 2, 0xE573F564, int(hours * 3600), 0xFBE01DA1, hearts * 4, 7, 0xFFFFFFFF)
+
+
+@step("13t.3", "Furthest: both devices changed a Zelda save; the further one is used, although it is older", area="15.9.0", where="offscreen")
+def furthest_settles(ctx):
+    book = (PROG / "Games.json").read_text(encoding="utf-8")
+    data = json.loads(book); save = BOX / "saves" / "Zelda Slots"
+    data["Settings"]["ConflictPolicy"] = "Furthest"; data["Games"].append({"Name": "Zelda Slots", "Source": fwd(save), "Platform": "PC"})
+    (PROG / "Games.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def write(hours, hearts, age):
+        (save / "slot_00").mkdir(parents=True, exist_ok=True)
+        (save / "slot_00" / "progress.sav").write_bytes(zelda_table(hours, hearts))
+        os.utime(save / "slot_00" / "progress.sav", (time.time() - age,) * 2)
+
+    other = ("import sys, json, shutil, savemanager as sm; from pathlib import Path; g = sm.game_dir(Path(sys.argv[1]), 'Zelda Slots'); "
+             "shutil.copytree(sys.argv[2], g / 'Current', dirs_exist_ok=True); m = sm.read_meta(g); "
+             "m.update(last_device='Deck', last_backup=sm.datetime.now().isoformat(timespec='milliseconds'), digest=sm.folder_digest(sm.list_files(g / 'Current', [], []))); "
+             "sm.write_json_atomic(g / 'meta.json', m)")
+    try:
+        write(15, 5, 9000); gsm(ctx, "backup", "Zelda Slots")
+        write(21, 9, 5000); ctx.run_cli([sys.executable, "-B", "-c", other, str(BOX / "nas"), str(save)], keys="", timeout=120, cwd=PROG)      # what the Deck sent
+        write(18, 7, 60); mine = (save / "slot_00" / "progress.sav").read_bytes()
+        out = gsm(ctx, "syncall", "--yes")[1]
+        now = (save / "slot_00" / "progress.sav").read_bytes()
+        kept = any(p.read_bytes() == mine for root in ("nas", "local") for p in (BOX / root).rglob("progress.sav") if "Versions" in p.parts)
+    finally:
+        (PROG / "Games.json").write_text(book, encoding="utf-8")
+    line = next((" ".join(l.split()) for l in out.splitlines() if "is further and is used" in l or "could not decide" in l), tail(out))
+    ok = now == zelda_table(21, 9) and kept and "is further and is used" in line
+    return ("ok" if ok else "fail"), f"{line[-230:]} The save that was here is in Versions: {'yes' if kept else 'NO'}.", []
+
+
+@step("13t.4", "Health check: a local backup that is only older than the NAS is not called waiting; one that waits is", area="15.9.0", where="offscreen")
+def health_waits(ctx):
+    nas, away = BOX / "nas", BOX / "nas-away"
+    named = lambda out: next((" ".join((l + " " + n).split()) for l, n in zip(out.splitlines(), out.splitlines()[1:] + [""]) if "not on the NAS yet" in l), "")
+    put(BOX / "saves" / "Alpha", {"slot1.sav": f"alpha local {time.time():.0f}"})
+    nas.rename(away)
+    try:
+        gsm(ctx, "backup", "Alpha")                                  # only in the local folder
+    finally:
+        away.rename(nas)
+    waits = named(gsm(ctx, "health")[1])
+    put(BOX / "saves" / "Alpha", {"slot1.sav": f"alpha newest {time.time():.0f}"})
+    gsm(ctx, "backup", "Alpha")                                      # straight to the NAS: the local folder keeps the older one
+    after = named(gsm(ctx, "health")[1])
+    ok = "Alpha" in waits and "Alpha" not in after
+    return ("ok" if ok else "fail"), f"Backup made without the NAS: {waits or 'not named'}. After a newer backup on the NAS: {after or 'nothing waits'}.", []
+
+
 # ---------------------------------------------------------------- on screen
 def monitors():
     """[(left, top, width, height, primary)] of every monitor, in real pixels."""

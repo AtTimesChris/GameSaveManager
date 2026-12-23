@@ -322,5 +322,29 @@
   "version": "15.8.0",
   "when": "2026-12-22 01:42:35",
   "note": "🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /"
+ },
+ "13s.1": {
+  "result": "ok",
+  "version": "15.9.0",
+  "when": "2026-12-22 20:44:22",
+  "note": "🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1797972234-2', on the NAS 'alpha shared 1797972235'. The NAS holds another save of this game. Your other "
+ },
+ "13t.3": {
+  "result": "ok",
+  "version": "15.9.0",
+  "when": "2026-12-22 20:44:23",
+  "note": "🖥️ off screen (no picture): [5/7] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save"
+ },
+ "13t.4": {
+  "result": "ok",
+  "version": "15.9.0",
+  "when": "2026-12-22 20:44:23",
+  "note": "🖥️ off screen (no picture): Backup made without the NAS: [WARN] 1 game(s) saved locally are not on the NAS yet Alpha (menu Y or the next launch sends them). After a newer backup on the NAS"
+ },
+ "13t.2": {
+  "result": "ok",
+  "version": "15.9.0",
+  "when": "2026-12-22 20:44:41",
+  "note": "🖥️ off screen (no picture): Found: yes; looking changed nothing: yes; Games.json now: utoTester/sandbox/saves/Beta (new place); backup: SUMMARY: backed_up=1. "
  }
 }
