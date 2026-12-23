@@ -56,7 +56,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.30"
+__version__ = "15.9.31"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -9459,6 +9459,52 @@ def _pick_version(versions, text):
     return next(((n, r) for n, r in versions if n == text), None)
 
 
+CHANGES_SECONDS = 6                                         # the list of versions waits no longer than this for what changed in them
+
+
+def what_changed(game, old, new):
+    """
+    15.9.31 (TODO 87): what is new in a version against the one before it, in one text: slots where the save can be read, and files. Size and date first (a
+    copy keeps both), so hardly anything is read. Reads only.
+    """
+    names = lambda files: files[:3] + [f"{len(files) - 3} more"] if len(files) > 4 else files
+    brief = lambda files: [f if len(f) <= 30 else "..." + f[-27:] for f in files]
+    old, new = ({k: v for k, v in files.items() if k != PIN_FILE} for files in (old, new))
+    changed = [k for k in sorted(set(old) & set(new)) if not quick_same(old[k], new[k]) and not same_copy(old[k], new[k])]
+    added, gone = sorted(set(new) - set(old)), sorted(set(old) - set(new))
+
+    if not (changed or added or gone):
+        return "the same files as the one before"
+
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import saveread
+        slots = saveread.slots_changed(sys.modules[__name__], game, old, new)
+    except Exception:                                       # it only helps you to find a version
+        slots = []
+
+    parts = [", ".join(names(slots))] if slots else []
+    parts += [f"{word} {', '.join(names(brief(files)))}" for word, files in (("changed", changed), ("new", added), ("gone", gone)) if files]
+    return "; ".join(parts)
+
+
+def version_changes(game, versions, settings):
+    """15.9.31: {folder name: what_changed against the next older one} for a list of collect_versions. What is not known in time is not in it."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    pairs = [(name, row["path"], older["path"]) for (name, row), (_, older) in zip(versions, versions[1:])]
+    pool, asked = ThreadPoolExecutor(max_workers=max(1, min(16, int(settings.get("CheckThreads", 6) or 1)))), {}
+    look = lambda new, old: what_changed(game, list_files(old, [], []), list_files(new, [], []))
+
+    try:
+        asked = {pool.submit(look, new, old): name for name, new, old in pairs}
+        return {asked[answer]: answer.result() for answer in wait(asked, timeout=CHANGES_SECONDS).done if not answer.exception()}
+    finally:
+        for answer in asked:
+            answer.cancel()
+
+        pool.shutdown(wait=False)
+
+
 def cmd_versions(args, config, platform):
     """
     14.7.2  'versions <game>': every kept version of one game from the NAS and the local folder in one list,
@@ -9537,6 +9583,7 @@ def cmd_versions(args, config, platform):
         return 0
 
     print(f"\n  {game['Name']}: {len(versions)} version(s)")
+    news = version_changes(game, versions, settings)        # 15.9.31
 
     for number, (name, row) in enumerate(versions, start=1):
         parts = name.split("__")
@@ -9550,6 +9597,8 @@ def cmd_versions(args, config, platform):
         reason = parts[3] if len(parts) > 3 else ""
         print(f"  {number:>3}  {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
               f"{'+'.join(row['where']):<9} {'PINNED ' if row['pin'] else ''}{reason}")
+        text = news.get(name) or ("the oldest one kept" if number == len(versions) else "what is new in it could not be read in time")
+        print("\n".join(textwrap.wrap(text, 80, initial_indent="       ", subsequent_indent="         ")[:3]))
 
     if versions:
         print("  Compare two:  versions \"<game>\" --compare 2 1     Copy one out:  versions \"<game>\" --extract 3 <empty folder>")

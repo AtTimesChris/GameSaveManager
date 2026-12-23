@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.31
+  NEW     The list of versions (game menu 11, or "versions <game>") says under each version what is new in it against the one before: the files, and for games
+          whose save can be read also the slot ("slot 2: Hearts 6 (was Hearts 4)"). So "my slot 2 from Tuesday" is found at a glance.
+
 15.9.30
   NEW     Put a game away (game menu 16, also in gaming mode): for a game you are done with. It is gone from the lists, Backup all and Sync all on every
           device that has this version. Its entry, your save and all backups stay, and when you play it after all it is backed up as always. H, Hidden, in the

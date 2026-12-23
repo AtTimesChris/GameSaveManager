@@ -455,6 +455,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 - [ ] **13zl.1** Open a game you are done with, 16 → *It says that it is put away. Main menu A does not show it, H does, with [PUT AWAY]; Sync all does not name it.* Then H, that game, 16 → *It is back.* %%t 13zl.1%%
 
+### 13zm. 15.9.31: what is new in each version
+
+- [ ] **13zm.1** Open a game with several versions (a Zelda, if you can), 11 → *Under each version a line: which files changed, and for a Zelda which slot, with what it held before. The list is there within a few seconds.* %%t 13zm.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

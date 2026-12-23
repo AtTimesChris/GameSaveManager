@@ -954,6 +954,22 @@ def _settles(sm, game, here, there):
 
 
 # ---------------------------------------------------------------- the comparison screen
+def slots_changed(sm, game, old, new):
+    """15.9.31: ["slot 2: 5 (was 4)", ...]: the slots (of a memory card: the games) that differ between two copies of a save; [] when they cannot be told apart."""
+    readings = [read_game(sm, game, files) for files in (old, new)]
+
+    if None in readings or readings[0]["by"] is not readings[1]["by"]:
+        return []
+
+    if "unread" in readings[0]:                             # a memory card has a fact for each game on it
+        sides = [{f["label"].split(" [")[0]: f["shown"] for f in reading["facts"]} for reading in readings]
+    else:
+        slots = [every_slot(sm, files, reading) for files, reading in zip((old, new), readings)]
+        sides = [{name: short({"facts": facts}, 40) or "cannot be read" for name, facts in side.items()} for side in slots]
+
+    return [f"{name}: {sides[1].get(name, 'gone')} (was {sides[0].get(name, 'empty')})" for name in sorted(set(sides[0]) | set(sides[1])) if sides[0].get(name) != sides[1].get(name)]
+
+
 def side_by_side(sm, left, right, titles, game, width=82):
     """
     Two copies next to each other: a line for each fact, the higher / newer one marked. left / right: {relative name: Path}.

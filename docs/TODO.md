@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.30
+# To do — Game Save Manager 15.9.31
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.30)
+## Open, best first (2026-12-23, after 15.9.31)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -357,7 +357,7 @@ Not in the lists above or in `docs/SWITCH_UNIFY_PLAN.md`. Most helpful first.
        their own, smaller version history, apart from the saves.
 86. [ ] **Weekly summary** (S): one short log or pop-up each week: games backed up per device, conflicts solved,
        anything not on the NAS yet, space used.
-87. [ ] **Which slot changed** (M): in the version timeline, name the files (slots) that changed in each version, so
+87. [~] 🤖 ✅ (15.9.31, `what_changed`, `saveread.slots_changed`, `tests/test_version_changes.py`) **Which slot changed** (M): in the version timeline, name the files (slots) that changed in each version, so
        "my slot 2 from Tuesday" is easy to find.
 
 ## Found in the 2026-12-07 review
