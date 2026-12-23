@@ -104,10 +104,13 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): 2 versions; the comparison printed: Added, Removed, Changed, The same.
 - [~] 🤖 ✅ **4.4** Game menu `10` Pin a version, label it "test pin" → *The version shows PINNED in `11`. Pick it again in `10` to unpin.* %%t 4.4%%
     - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-22__01-40-00__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
+    - 🤖 🖥️ off screen (no picture): Pinned with its label: yes; picked again: unpinned. NAS   Alpha  /  2026-12-23__02-08-03__PC   [test pin] |   1 pinned version(s). Pin or unpin one: game menu, 
 - [~] 🤖 ✅ **4.5** `python savemanager.py versions "<game>" --extract 2 C:\Temp\look` → *"Copied N file(s) ... Your save and the backups were not touched." The folder holds that version. Delete `C:\Temp\look` yourself afterwards.* %%t 4.5%%
     - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-22__01-40-00__PC to D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\tem
+    - 🤖 🖥️ off screen (no picture): Exit 0; 3 file(s) copied out; the save unchanged. Copied 3 file(s) of 2026-12-23__02-08-03__PC to D:\Program Files - Mine\GameSaveManager\Testing\wt-15.9.0\Auto
 - [~] 🤖 ✅ **4.6** Game menu `12` Export the save to a zip → *A zip in `Backups\Exports`. Open it: it holds the save files.* %%t 4.6%%
     - 🤖 🖥️ off screen (no picture): Alpha-20261222-014004.zip: 3 file(s), the save is in it.
+    - 🤖 🖥️ off screen (no picture): Alpha-20261223-020809.zip: 3 file(s), the save is in it.
 - [~] 🤖 ✅ **4.7** Game menu `4` Details → *Shows "Play time here", "Status", last backup on NAS and local.* %%t 4.7%%
     - 🤖 🖥️ off screen (no picture): Shows: Play time here, Status, NAS, local (wanted Play time here, Status, NAS, local).
 - [~] 🤖 ✅ **4.8** Game menu `13`, press `F` → *Details now says "Status: Finished". `13` then `A` puts it back to automatic.* %%t 4.8%%
@@ -129,6 +132,7 @@ Each step: what to do → *what you should see*.
 - [x] **6.2** On a game the Deck saved more recently (after section 13) → *"Fetched the save from Deck. The save you had is in Versions (game menu 9 undoes it)."* %%t 6.2%%
 - [~] 🤖 ✅ **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797903599-2'; after undo: 'alpha before the restore'.
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797991683-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
@@ -136,6 +140,7 @@ Each step: what to do → *what you should see*.
 - [x] **7.1** Start a game from Steam that has the launch option (`savemanager.py launch ...`), play at least 2 minutes, quit → *The game starts normally; after it closes the save is backed up (Windows notification).* %%t 7.1%%
 - [~] 🤖 ✅ **7.2** `python savemanager.py playtime` → *That game with the minutes you played, the device, and "Playing".* %%t 7.2%%
     - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:41   Playing' (minutes counted: yes; 'Playing': yes).
+    - 🤖 🖥️ off screen (no picture): After a 65-second game: 'Fake Game:  1 min  (PC 1 min)   last 2026-12-23 02:09   Playing' (minutes counted: yes; 'Playing': yes).
 - [x] **7.3** Unfinished session: start a game through Steam, then end the game AND the black launch window with Task Manager (as a crash would) → *Next time the menu starts: "`<game>`: its last session on this device was not backed up ... Back it up now? Y / N / D". `Y` backs it up.* %%t 7.3%%
 
 ## 8. Shared settings PC and Deck (after the Deck is upgraded, section 13)
@@ -319,6 +324,7 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13i.1** `A` All games (or `python savemanager.py list`) → *Switch games called by a number show their name in brackets, e.g. `Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)`. Their backups did not move.* %%t 13i.1%%
     - 🤖 🖥️ off screen (no picture): 5. Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)  [Emulator]  D:\Program Files - Mine\GameSaveManager\AutoTester\sandbox\saves\lichii\01004D300C5AE0
+    - 🤖 🖥️ off screen (no picture): 5. Switch - 01004D300C5AE000  (Kirby and the Forgotten Land)  [Emulator]  D:\Program Files - Mine\GameSaveManager\Testing\wt-15.9.0\AutoTester\sandbox\saves\lic
 - [x] **13i.2** Steam Big Picture: start the Game Save Manager shortcut → *The gaming-mode menu (big lines, arrow keys / controller). If the normal menu opens instead: tell Claude (the log has a STEAMENV line) and use the launch option `bigmenu`.* %%t 13i.2%%
     - 2026-12-14 (15.3.0): it opened (STEAMENV SteamTenfoot=1) but flickered at every key and the controller did nothing: fixed in 15.3.1, test again with 13j.1.
 - [~] 🤖 ✅ **13i.3** `python savemanager.py quiver` → *Your Quiver ports: OK, LINKED, NO PROGRAM (Fortune's Weave Recomp), NOT PLAYED. Nothing changed.* %%t 13i.3%%
@@ -378,6 +384,7 @@ Each step: what to do → *what you should see*.
 - [ ] **13o.2** `python savemanager.py pcwatch --status` → *"running (v15.7.0)" and under it the last things the watcher did, with their times.* %%t 13o.2%%
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
+    - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
 
 ### 13u. 15.9.1: launch ends with the game, names for the watcher, the main menu
 
@@ -397,6 +404,7 @@ Each step: what to do → *what you should see*.
     - 🤖 🖥️ off screen (no picture): Found: yes; looking changed nothing: yes; Games.json now: utoTester/sandbox/saves/Beta (new place); backup: SUMMARY: backed_up=1. 
 - [~] 🤖 ✅ **13t.3** Nothing to set since 15.9.2 (Furthest is the default). When a Zelda, Dread or Scarlet save differs on both devices: Sync all → *One line which save was used and why ("Play time 21:10 h against 18:02 h"), or the question with the reason why it could not decide.* %%t 13t.3%%
     - 🤖 🖥️ off screen (no picture): [5/7] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save
+    - 🤖 🖥️ off screen (no picture): [6/8] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save
 - [~] 🤖 ✅ **13t.4** PC: `python savemanager.py health` → *No game under "not on the NAS yet" that has its newest save there; new parts "Steam Cloud" and "Memory cards"; it is ready clearly sooner than the 50 seconds of before.* %%t 13t.4%%
     - 🤖 🖥️ off screen (no picture): Backup made without the NAS: [WARN] 1 game(s) saved locally are not on the NAS yet Alpha (menu Y or the next launch sends them). After a newer backup on the NAS
 
@@ -405,6 +413,7 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13s.1** PC: Restore an older version of a game you do not mind, type YES, answer `n` → *One question "on your other devices too?"; the game is then in NEEDS YOU and is not sent.* %%t 13s.1%%
     - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1797972234-2', on the NAS 'alpha shared 1797972235'. The NAS holds another save of this game. Your other 
+    - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'made without the NAS 1797991842', on the NAS 'alpha shared 1797991844'. The NAS holds another save of this game. Your
 - [ ] **13s.2** The same game in NEEDS YOU: keep this device's save, then Sync all → *It is sent; the save that was on the NAS is in Versions.* %%t 13s.2%%
 - [ ] **13s.3** Gaming mode, FULL MENU, Restore: at that question press B → *YES and NO as lines, it stands on NO; B sends nothing.* %%t 13s.3%%
 
@@ -491,10 +500,12 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **16.1** `python savemanager.py space` → *The games that take the most room, current and versions apart, free space.* %%t 16.1%%
     - 🤖 🖥️ off screen (no picture):       1.3 KB     1.2 KB      185 B     5  Alpha |       1.2 KB     1.2 KB       27 B     2  Fake Game |   Fewer versions: VersionCount / VersionThinAfterDays (p
+    - 🤖 🖥️ off screen (no picture):       1.4 KB     1.2 KB      148 B     4  Alpha |       1.3 KB     1.2 KB       27 B     2  Fake Game |   Fewer versions: VersionCount / VersionThinAfterDays (p
 - [x] **16.2** `python savemanager.py testrules "<game>"` → *Files counted / left out. Nothing changes.* %%t 16.2%%
     - 🤖 🖥️ off screen (no picture): Counted / left out shown, the log file named as one to leave out, nothing changed: yes.
 - [~] 🤖 ✅ **16.3** `python savemanager.py playtime "<game>"` → *Total, per device, last 10 sessions.* %%t 16.3%%
     - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-22 01:41   Playing |        2026-12-22 01:40  PC       1 min
+    - 🤖 🖥️ off screen (no picture): Total with per-device line: yes; sessions listed: 1. Fake Game:  1 min  (PC 1 min)   last 2026-12-23 02:09   Playing |        2026-12-23 02:08  PC       1 min
 - [ ] **16.4** `T` menu: check every item still opens (Backup all, Restore, List, Recent, Status, Share settings now, ...) → *No error; numbers 1 to 14 are what they were.*
 - [x] **16.5** `python savemanager.py bundle` → *A zip in `Backups\Support`; open `Games.json.txt` inside: your user name and NAS address are blanked.* %%t 16.5%%
 - [ ] **16.6** 14.8.7: Status → *New lines: "NAS answer time: N ms"; "Games that share a save folder" lists **Call of Duty Modern Warfare 4** with **... (2026)** (same SteamCloud folder) and **Pokopia** inside **Pokemon Pokopia Recomp** (Claude's read-only check found these two); no "never backed up" list (none found). Decide whether each pair is meant to be.*

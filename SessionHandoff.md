@@ -23,15 +23,15 @@ an ancestor and nothing else is changed there), then `git restore` for the docum
 
 ## Current state
 
-- **Versions:** PC 15.9.2 (installed 2026-12-23; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+- **Versions:** PC 15.9.2 (installed 2026-12-23 02:10; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
   version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.2 waits in `_GameSaveManager\updates`.
 - **Git:** `main` holds everything up to 15.9.2, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
 - **Tests:** `python -B -I tests/run_all.py` = 1303 checks (about 1.7 minutes), all pass on the installed 15.9.2. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
-  Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: 36 off-screen steps; the four newest passed on
-  2026-12-22, the whole set last on 2026-12-21; 5 on-screen steps only take pictures that someone must look at. Full notes: `docs/TEST_NOTES.md`.
+  Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: 36 off-screen steps, all ok on
+  15.9.2 (2026-12-23); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
@@ -73,7 +73,7 @@ right after a power cut in the middle of an upload and a choice by the user is k
 
 **What was done**
 - `conflict_policy`: one place for the policy, `Furthest` when nothing is set; the sentence when it cannot decide is now "Not certain which save is further: ...". `saveread` loads however the
-  program was started. Check 43 in `tests/test_1591.py`; suite 1303 passed; a hundred random worlds with power cuts without a new fault.
+  program was started. Check 43 in `tests/test_1591.py`; suite 1303 passed, on the package and on the installed version; AutoTester 36 of 36; a hundred random worlds with power cuts without a new fault.
 - Documents: this file has "Start here in a new chat", the release steps and the next task; entries before 2026-12-22 went to `docs/HANDOFF_ARCHIVE.md`; CLAUDE.md, ARCHITECTURE, WATCHER_PLAN,
   GAMING_MODE, SAVE_FORMATS, TESTING, TODO and the local `Save folders.md` checked against the code.
 
