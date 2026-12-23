@@ -53,8 +53,8 @@ def t17():
     sm.shutil.copytree = cut
     try: to_nas(sm, "Echo")
     except OSError: pass
-    sm.shutil.copytree = real; marker = folder / sm.PUSH_MARKER; marker.write_text(json.dumps({"device": "Deck", "when": "2026-12-23T10:00:00"})); time.sleep(1.1); a = to_nas(sm, "Echo"); one = {p.name: sorted(q.read_text() for q in p.iterdir()) for p in (folder / "Versions").iterdir() if not p.name.endswith(".partial")}
-    [save(live / f"f{k}", f"three {k}", 1000) for k in range(3)]; (folder / "Current" / "f0").write_text("three 0"); marker.write_text(json.dumps({"device": "Deck", "when": "2026-12-23T10:00:00"})); sm._HASH_CACHE.clear(); time.sleep(1.1); b = to_nas(sm, "Echo")
+    sm.shutil.copytree = real; marker = folder / sm.PUSH_MARKER; marker.write_text(json.dumps({"device": "Deck", "when": "2026-12-23T10:00:00"})); next_second(); a = to_nas(sm, "Echo"); one = {p.name: sorted(q.read_text() for q in p.iterdir()) for p in (folder / "Versions").iterdir() if not p.name.endswith(".partial")}
+    [save(live / f"f{k}", f"three {k}", 1000) for k in range(3)]; (folder / "Current" / "f0").write_text("three 0"); marker.write_text(json.dumps({"device": "Deck", "when": "2026-12-23T10:00:00"})); sm._HASH_CACHE.clear(); next_second(); b = to_nas(sm, "Echo")
     two = {p.name: sorted(q.read_text() for q in p.iterdir()) for p in (folder / "Versions").iterdir() if not p.name.endswith(".partial") and p.name not in one}
     return a == b == "backed_up" and list(one.values()) == [["one 0", "one 1", "one 2"]] and not any("NotWhole" in n for n in one) and len(two) == 1 and all(n.endswith("__NotWhole") for n in two) and current(nas, "Echo") == {f"f{k}": f"three {k}" for k in range(3)}, (a, b, one, two)
 check("17 cut off in the snapshot, and straight to the NAS", t17)

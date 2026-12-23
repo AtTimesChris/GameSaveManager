@@ -13,7 +13,7 @@
 13    It is in the game menu (15, the last) and in gaming mode; B there changes nothing; no line is wider than gaming mode shows."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); nas, local, home = w / "nas", w / "local", w / "home"; [p.mkdir() for p in (nas, local, home)]; res = []
@@ -69,7 +69,7 @@ check("8 a rule that leaves no file is refused; - takes the rule away", eight)
 def nine(): edit("Alpha", "4", "3", "y"); one = raw("Alpha").get("ConflictPolicy"); edit("Alpha", "4", "1", "y"); return one == "Ask" and "ConflictPolicy" not in raw("Alpha"), one
 check("9 the conflict policy, and back to the setting", nine)
 def ten():
-    for n in range(4): put(raw_folder(), {"a.sav": f"day {n}"}, 0); backup("Alpha"); time.sleep(1.1)
+    for n in range(4): put(raw_folder(), {"a.sav": f"day {n}"}, 0); backup("Alpha"); next_second()
     there = len(list((nas / "Alpha" / "Versions").iterdir())); t = edit("Alpha", "5", "2", "y"); return f"DELETES the {there - 2} oldest" in " ".join(t.split()) and raw("Alpha")["VersionCount"] == 2 and len(list((nas / "Alpha" / "Versions").iterdir())) == there, t
 raw_folder = lambda: Path(sm.expand_path(raw("Alpha")[KEY], config["Settings"], P))
 check("10 fewer versions: what the next backup deletes is said first, and nothing goes by the change itself", ten)

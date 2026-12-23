@@ -10,7 +10,7 @@ the PC's older save still is. The program compared it with the save it had just 
 10    (15.9.27) The same as 1 on a device that only ever fetched this game, so that it has no backup of its own: found by the random days (seed 6831)."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); nas = w / "nas"; nas.mkdir(); res = []; D = {}
@@ -37,7 +37,7 @@ def play(dev, n, text): write(place(n, dev), text)
 word = lambda p: (lambda x: x.pop() if len(x) == 1 else sorted(x))({q.read_text().split()[0] for q in Path(p).rglob("*.sav")} if Path(p).exists() else set())
 on_nas = lambda n: word(nas / n / "Current"); live = lambda n, dev="PC": word(place(n, dev)); waits = lambda n: n in sm.waiting_conflicts("PC")
 everywhere = lambda n: [word(v) for r in (nas, w / "localPC") for v in ([r / n / "Current"] + (list((r / n / "Versions").iterdir()) if (r / n / "Versions").is_dir() else []))]
-def after(dev, n): s, p = D[dev]; time.sleep(1.1); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)
+def after(dev, n): s, p = D[dev]; next_second(); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)
 def syncall(dev, n): s, p = D[dev]; c = conf(dev); c["Games"] = [game(g["Name"], dev) for g in c["Games"]]; hush(s.cmd_syncall, argparse.Namespace(yes=True, only=n, skip="", preview=False), c, p); quiet(s)
 def sync(): hush(sm.cmd_sync, argparse.Namespace(), conf(), P); quiet(sm)
 def point(n, folder):

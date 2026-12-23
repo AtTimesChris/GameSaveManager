@@ -1,16 +1,24 @@
 """
 Runs every test_*.py here against a temporary copy of the program (never the program folder itself).
     python -B -I tests/run_all.py [program folder]      (default: the folder above this one)
+    --only watcher,upgrade      only the test files whose name holds one of these words, for work on one thing (16.0). Before a release: always the whole suite
 Each test gets a fresh copy of the program files only (no Games.json, State, Logs or Backups) and its own work
-folder in a temporary directory. Prints one line per test file and ends with code 1 if any check failed.
+folder in a temporary directory. Prints one line per test file, then the slowest files (for SLOW) and the totals; ends with code 1 if any check failed.
 """
-import os, re, shutil, subprocess, sys, tempfile, time
+import argparse, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SLOW = ("test_safe_upgrade", "test_deck_more", "test_deck_first", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
-PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
+# 16.0: the longest first, in the order of the times that a run prints at its end, so that none of them runs on alone when the others are done
+SLOW = ("test_safe_upgrade", "test_1510_more", "test_deck_first", "test_1590", "test_1594", "test_other_problems", "test_changed_layout", "test_deck_fetch",
+        "test_safe_upgrade_back", "test_1481", "test_locked_files", "test_safe_upgrade_cuts", "test_new_place", "test_1591", "test_fixes", "test_same_moment", "test_1581",
+        "test_deck_more", "test_1592", "test_1595", "test_fewer_questions", "test_deck_upgrade", "test_1593", "test_put_away")
+options = argparse.ArgumentParser(description="Runs the tests on a temporary copy of the program.")
+options.add_argument("program", nargs="?", help="the program folder (default: the folder above this one)")
+options.add_argument("--only", metavar="WORD,WORD", help="only the test files whose name holds one of these words")
+options = options.parse_args()
+PROGRAM = Path(options.program).resolve() if options.program else HERE.parent
 NOT_IN_GIT = ("V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh")      # local only: not on GitHub and not in a worktree
 
 def program_files():
@@ -18,7 +26,24 @@ def program_files():
     text = (PROGRAM / "savemanager.py").read_text(encoding="utf-8")
     return [n for n in re.findall(r'"([^"]+)"', re.search(r"^PROGRAM_FILES\s*=\s*\[(.*?)\]", text, re.S | re.M).group(1)) if n not in NOT_IN_GIT]
 
+def test_files():
+    """Every test file, the slow ones first and in the order of SLOW: a long one that starts late runs on alone at the end."""
+    return sorted(HERE.glob("test_*.py"), key=lambda p: (SLOW.index(p.stem) if p.stem in SLOW else len(SLOW), p.name))
+
 def main():
+    began = time.monotonic()
+    tests = every = test_files()
+
+    if options.only is not None:                            # 16.0
+        words = [word.strip() for word in options.only.split(",") if word.strip()]
+        unknown = [word for word in words if not any(word in p.stem for p in every)]
+
+        if unknown or not words:                            # a typing mistake must not look like tests that passed
+            print(f"FAIL     --only: no test file has this in its name: {', '.join(unknown) or '(no word given)'}")
+            return 1
+
+        tests = [p for p in every if any(word in p.stem for word in words)]
+
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
     os.environ["GSM_SWITCH_GAMES"] = os.pathsep                     # 15.3.0: the tests never read the real ROM folders
     os.environ["GSM_GAME_LISTS"] = os.pathsep                       # 15.4.0: nor the emulators' own game lists
@@ -42,7 +67,7 @@ def main():
             break
 
     total_pass = total_fail = 0
-    bad_files = []
+    bad_files, times = [], []
 
     def run_one(test):                                      # 15.5.0: four at a time; each has its own copy and work folder
         begin = time.monotonic()
@@ -60,7 +85,8 @@ def main():
 
     pool = ThreadPoolExecutor(max(1, int(os.environ.get("GSM_TEST_JOBS") or 4)))      # 15.9.3: GSM_TEST_JOBS=8 on a PC with many cores
 
-    for test, out, run_code, seconds in pool.map(run_one, sorted(HERE.glob("test_*.py"), key=lambda p: (p.stem not in SLOW, p.name))):
+    for test, out, run_code, seconds in pool.map(run_one, tests):
+        times.append((seconds, test.stem))
         passed = len(re.findall(r"^PASS", out, re.M))
         failed = len(re.findall(r"^FAIL", out, re.M))
         crashed = "Traceback" in out or run_code != 0           # 14.8.3: a syntax error prints no Traceback
@@ -75,8 +101,10 @@ def main():
                 if line.startswith("FAIL") or "Error" in line:
                     print(f"           {line[:200 if sys.stdout.isatty() else 900]}")
 
+    shutil.rmtree(temp, ignore_errors=True)                 # before the time is told: it takes some seconds of it
+    print("\nSlowest: " + ", ".join(f"{name} {seconds:.1f} s" for seconds, name in sorted(times, reverse=True)[:5]))
+    print(f"All together: {time.monotonic() - began:.1f} s, {len(tests)} of {len(every)} test files")
     print(f"\n{total_pass} passed, {total_fail} failed" + (f" ({', '.join(bad_files)})" if bad_files else ""))
-    shutil.rmtree(temp, ignore_errors=True)
     return 1 if total_fail else 0
 
 if __name__ == "__main__":

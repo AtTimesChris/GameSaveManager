@@ -8,7 +8,7 @@ all and Sync all went on with games you were done with years ago. Now a game can
 6     The game menu: 16 puts it away and takes it back, 16 is in the help."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); nas = w / "nas"; nas.mkdir(); res = []; D = {}
@@ -33,9 +33,9 @@ def play(dev, n, text):
     for f in ("a.sav", "b.sav"): p = w / f"save{dev}" / n / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(f"{text} {f}"); os.utime(p, (clock[0],) * 2)
 conf = lambda dev="PC": D[dev][0].load_config(); game = lambda n, dev="PC": next(g for g in conf(dev)["Games"] if g["Name"] == n)
 share = lambda dev: hush(D[dev][0].share_settings, conf(dev)["Settings"], D[dev][1], interactive=False, quiet=True)
-def after(dev, n): s, p = D[dev]; time.sleep(1.1); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)[0]
-def syncall(dev): s, p = D[dev]; time.sleep(1.1); r = hush(s.cmd_syncall, argparse.Namespace(yes=True, only="", skip="", preview=False), conf(dev), p); quiet(s); return r
-def backup(dev, n=None): s, p = D[dev]; time.sleep(1.1); r = hush(s.cmd_backup, argparse.Namespace(game=n, skip=[], platform=None, force_nas=False, dry_run=False), conf(dev), p); quiet(s); return r
+def after(dev, n): s, p = D[dev]; next_second(); return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)[0]
+def syncall(dev): s, p = D[dev]; next_second(); r = hush(s.cmd_syncall, argparse.Namespace(yes=True, only="", skip="", preview=False), conf(dev), p); quiet(s); return r
+def backup(dev, n=None): s, p = D[dev]; next_second(); r = hush(s.cmd_backup, argparse.Namespace(game=n, skip=[], platform=None, force_nas=False, dry_run=False), conf(dev), p); quiet(s); return r
 word = lambda p: "/".join(sorted({q.read_text().split()[0] for q in Path(p).rglob("*.sav")})) if Path(p).exists() else None
 on_nas = lambda n: word(nas / n / "Current"); live = lambda dev, n: word(w / f"save{dev}" / n)
 listed = lambda dev: [g["Name"] for g in D[dev][0].available_games(conf(dev)["Games"], conf(dev)["Settings"], D[dev][1])]

@@ -1,7 +1,7 @@
 """14.6.3 checks: playing-elsewhere warning, undo last restore, leftover clean-up, log clean-up."""
 import argparse, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
-from common import load, quiet, fresh, write, read
+from common import load, quiet, fresh, write, read, next_second
 from pathlib import Path
 
 progdir, work = sys.argv[1], sys.argv[2]
@@ -55,7 +55,7 @@ before = read(a)
 sm.ask = lambda prompt: "y"
 rc = sm.undo_last_restore({"Name": "U", "SourceLinux": a}, {"Settings": st}, "Linux")
 report("undo puts back the save from before the pull", before == "theirs" and read(a) == "mine" and rc == 0, f"after pull={before}, after undo={read(a)}")
-time.sleep(1.1)
+next_second()
 sm.undo_last_restore({"Name": "U", "SourceLinux": a}, {"Settings": st}, "Linux")
 report("the undo can itself be undone", read(a) == "theirs", f"now={read(a)}")
 

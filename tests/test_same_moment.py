@@ -10,7 +10,7 @@ its own marker: two that looked at the same instant both began, and a version ma
 10    Windows refuses to remove the marker while the other device reads it: tried again. 11 Refused for good: the upload still counts as sent, the next one removes it."""
 import argparse, contextlib, io, json, os, shutil, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load, quiet, fresh
+from common import load, quiet, fresh, next_second
 from pathlib import Path
 progdir, work = sys.argv[1], sys.argv[2]
 fresh(work); w = Path(work).resolve(); nas = w / "nas"; nas.mkdir(); res = []; D = {}
@@ -37,7 +37,7 @@ def after(dev, n): s, p = D[dev]; return hush(s.post_game_backup, game(n, dev), 
 def syncall(dev, n): s, p = D[dev]; hush(s.cmd_syncall, argparse.Namespace(yes=True, only=n, skip="", preview=False), conf(dev), p); quiet(s)
 def sync(): hush(sm.cmd_sync, argparse.Namespace(), conf(), P); quiet(sm)
 def ready(n):
-    """'one' on both devices and the NAS; then both have played, nothing is sent yet."""
+    """'one' on both devices and the NAS; then both have played, nothing is sent yet. The wait: a plain Sync takes a backup within one second of the NAS's as the same moment."""
     play("PC", n, "one"); after("PC", n); syncall("Deck", n); time.sleep(1.1); play("Deck", n, "deck"); play("PC", n, "pc")
 def begins(n):
     """The Deck has written its marker and the first of its two files."""
@@ -86,7 +86,7 @@ def t8():
     n = "Fetch"; play("PC", n, "one"); after("PC", n); syncall("Deck", n); play("Deck", n, "deck"); after("Deck", n); real, once = sm.bring_here, []
     def bring(wanted, *a):
         x = real(wanted, *a)
-        if not once: once.append(1); time.sleep(1.1); play("Deck", n, "deck2"); after("Deck", n)
+        if not once: once.append(1); next_second(); play("Deck", n, "deck2"); after("Deck", n)
         return x
     sm.bring_here = bring
     try: syncall("PC", n)
@@ -95,11 +95,11 @@ def t8():
 check("8 a copy that changes while it is fetched is not put in place", t8)
 def t9():
     seen = []
-    for n, who, age in (("Own", "PC", 0), ("Old", "Deck", 9000)): play("PC", n, "one"); after("PC", n); time.sleep(1.1); play("PC", n, "pc"); marker(n).write_text(json.dumps({"device": who})); os.utime(marker(n), (time.time() - age,) * 2); after("PC", n); seen.append((on_nas(n), marker(n).exists()))
+    for n, who, age in (("Own", "PC", 0), ("Old", "Deck", 9000)): play("PC", n, "one"); after("PC", n); next_second(); play("PC", n, "pc"); marker(n).write_text(json.dumps({"device": who})); os.utime(marker(n), (time.time() - age,) * 2); after("PC", n); seen.append((on_nas(n), marker(n).exists()))
     return seen == [("pc", False)] * 2, seen
 check("9 old markers stop nobody", t9)
 def refused(n, times):
-    play("PC", n, "one"); after("PC", n); time.sleep(1.1); play("PC", n, "pc"); real, count, nap = Path.unlink, [0], sm.time
+    play("PC", n, "one"); after("PC", n); next_second(); play("PC", n, "pc"); real, count, nap = Path.unlink, [0], sm.time
     def unlink(self, *a, **k):
         if self.name == sm.PUSH_MARKER and nas in self.parents and count[0] < times: count[0] += 1; raise PermissionError(13, "used by another process")
         return real(self, *a, **k)
@@ -109,6 +109,6 @@ def refused(n, times):
     finally: Path.unlink = real
 def t10(): r = refused("Held", 2); return r == ("backed_up", "pushed") and on_nas("Held") == "pc" and not marker("Held").exists(), r
 check("10 a marker that is being read is removed a moment later", t10)
-def t11(): r = refused("Stuck", 99); a = on_nas("Stuck"); time.sleep(1.1); play("PC", "Stuck", "next"); b = after("PC", "Stuck"); return r == ("backed_up", "pushed") and a == "pc" and b == ("backed_up", "pushed") and on_nas("Stuck") == "next" and not marker("Stuck").exists(), (r, a, b)
+def t11(): r = refused("Stuck", 99); a = on_nas("Stuck"); next_second(); play("PC", "Stuck", "next"); b = after("PC", "Stuck"); return r == ("backed_up", "pushed") and a == "pc" and b == ("backed_up", "pushed") and on_nas("Stuck") == "next" and not marker("Stuck").exists(), (r, a, b)
 check("11 refused for good: sent all the same, the next upload removes it", t11)
 print("\n".join(res))
