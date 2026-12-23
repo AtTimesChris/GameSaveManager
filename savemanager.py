@@ -1366,6 +1366,18 @@ def replace_retry(src, dst, tries=6):
                 time.sleep(0.5 * (attempt + 1))
 
 
+def rename_version(temp, target):
+    """
+    16.0: a version that was just copied gets its real name. Windows refuses that for a moment while an antivirus or indexer still reads the new files
+    (one time in ten on the user's disk, over within 0.1 s); the game was then not backed up at all. When it stays refused the copy goes: Current is untouched.
+    """
+    try:
+        replace_retry(temp, target)
+    except OSError:
+        shutil.rmtree(temp, ignore_errors=True)
+        raise
+
+
 def unlink_retry(path, must=True, tries=6):
     """
     15.9.22: removes a file that may be read at this moment by the other device (Windows refuses it then, a moment later it works). must=False: a file that
@@ -2261,7 +2273,7 @@ def keep_shared_version(nas_game, tell=None):
     temp = nas_game / "Versions" / "replaced-copy.partial"
     shutil.rmtree(temp, ignore_errors=True)
     shutil.copytree(nas_game / "Current", temp, copy_function=copy if tell else shutil.copy2)      # copy2 itself: with another function Python asks the NAS more
-    os.replace(temp, nas_game / "Versions" / stamp)
+    replace_retry(temp, nas_game / "Versions" / stamp)      # 16.0: see rename_version
 
 
 OLDER_THAN_SHARED = "older than the shared copy"
@@ -2842,7 +2854,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             stamp = make_stamp(author)
 
         shutil.copytree(current, versions / (stamp + ".partial"))      # 15.9.35: a version is there whole or not at all
-        os.replace(versions / (stamp + ".partial"), versions / stamp)
+        rename_version(versions / (stamp + ".partial"), versions / stamp)
         log.info("Version snapshot created: %s", stamp)
 
         if mixed:
@@ -5964,7 +5976,7 @@ def seed_local_from_nas(game, settings, platform, local_game, nas_game, gate=Non
             return False
 
         write_json_atomic(local_game / "meta.json", dict(nas_meta, seeded=True))
-        os.replace(temp, local_game / "Current")  # renaming a folder works because the target does not exist
+        replace_retry(temp, local_game / "Current")  # renaming a folder works because the target does not exist
 
     log.info("Fetched the NAS's current save first, so it is kept as a version when this one replaces it.")
     return True
