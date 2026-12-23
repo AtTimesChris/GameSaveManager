@@ -571,6 +571,12 @@ def further_there(sm, game, here, there):
     return ("probably " if mine["guess"] or theirs["guess"] else "") + f"further ({text})" if more else ""
 
 
+def further_here(sm, game, here, there):
+    """16.0: can both saves be read, and is the one of this device (here) further in everything than the one on the NAS (there)? A guess counts: its date says so too."""
+    mine, theirs = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (here, there))
+    return bool(mine and theirs) and mine["by"] is theirs["by"] and not odd(sm, here, there) and judge([mine, theirs])[0] == 0
+
+
 def by_game(readings):
     """Memory cards hold many games: [(game, [numbers of the copies that are furthest in it], what it says there)], only where they differ."""
     sides, rows = [numbers(r) for r in readings], []

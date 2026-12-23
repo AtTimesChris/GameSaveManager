@@ -2736,8 +2736,13 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     base = get_base(device_name, name)
 
+    waits = load_conflicts(device_name).get(name) or {}
+    # 16.0: this device's own name on it is no proof either when nothing here remembers that save (a new disk, State gone)
+    forgot = (not is_fallback and backup_files and base is None and last_device == device_name and waits.get("keep") != "mine"
+              and (conflict_policy(game, settings) == "AutoNewest" or bool(never_met(game, settings, source_files, backup_files))))
+
     if (not is_fallback and backup_files and meta.get("digest")
-            and base != meta["digest"] and last_device != device_name):
+            and base != meta["digest"] and (last_device != device_name or forgot)):
         remote_newest = max(p.stat().st_mtime for p in backup_files.values())
         local_newest = max(p.stat().st_mtime for p in source_files.values())
         # This device's save is exactly what it last synced: the backup's difference is the other device's work
@@ -2755,19 +2760,20 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         # 15.9.0: a newer date is no answer when both played (the watchers use this command): it waits for your choice, as after Sync all
         # 15.9.35: nor when this device never had the other one's save (a game started here for the first time: an empty save would replace 40 hours). Sync
         # refuses that as well. Not when you chose this device's save
-        chosen = base is None and (load_conflicts(device_name).get(name) or {}).get("keep") == "mine"
+        chosen = base is None and waits.get("keep") == "mine"
         both = not chosen and conflict_policy(game, settings) not in ("AutoNewest", "AlwaysLocal")
         further = nas_is_further(game, settings, source_files, backup_files) if both and base is None else ""      # the better reason, when the saves can be read
 
         if both or remote_newest > local_newest + TIME_TOLERANCE_SECONDS:
-            log.warning("CONFLICT: %s saved a%s version (%s) than this device (%s)." if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else
+            log.warning("CONFLICT: %s wrote another%s save to the NAS (%s) and has no note of it any more (the save here: %s)." if forgot else
+                        "CONFLICT: %s saved a%s version (%s) than this device (%s)." if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else
                         "CONFLICT: %s changed this save as well%s (%s; this device: %s).", last_device or "another device",
                         " NEWER" if remote_newest > local_newest + TIME_TOLERANCE_SECONDS else "", format_time(remote_newest), format_time(local_newest))
             log.warning("Not overwriting it. Start the game with the launch option, or use Restore, to choose.")
 
             if not dry_run:                                 # 14.8.12: still kept on the NAS, under its own name
                 keep_conflict_copy(game_folder, source_files, device_name, "newer, but less far" if further else "both changed")
-                note_conflict(device_name, name, further or f"both changed ({last_device or 'another device'} and this device)")
+                note_conflict(device_name, name, further or (NEVER_IN_STEP if forgot else f"both changed ({last_device or 'another device'} and this device)"))
 
             return "conflict"
 
@@ -3354,16 +3360,36 @@ def nas_is_further(game, settings, local_files, remote_files):
     return f"{NEVER_IN_STEP}, and the save on the NAS is {further}" if further else ""
 
 
+def never_met(game, settings, local_files, remote_files):
+    """
+    16.0: this device has no note of a save it had in common with the NAS (a game that was never in step from here, a new disk, State gone), and the two
+    differ: why it waits for your choice, or "" when ConflictPolicy AutoNewest or AlwaysLocal decides, or when the save here can be read and is further in
+    everything. A newer date alone is no answer: a game that was started anew before the first fetch went over 40 hours, also over this device's own.
+    """
+    if conflict_policy(game, settings) in ("AutoNewest", "AlwaysLocal"):
+        return ""
+
+    try:
+        import saveread
+        why = nas_is_further(game, settings, local_files, remote_files)
+        return why or ("" if saveread.further_here(sys.modules[__name__], game, local_files, remote_files) else NEVER_IN_STEP)
+    except Exception as error:
+        plog.info("COMPARE  %s: progress not read (%s)", game.get("Name"), error.__class__.__name__)
+        return NEVER_IN_STEP
+
+
 def push_game(game, settings, local_game, nas_game, device_name):
     """
     15.9.1: push_to_nas, but the first upload of a device (or of one that lost its State folder, whose own save is on the NAS) never goes over
     a save that is further: that waits in NEEDS YOU.
     """
-    name, shared = game["Name"], read_meta(nas_game)
+    name, shared, by_date = game["Name"], read_meta(nas_game), False
 
     if (get_base(device_name, name) is None and shared.get("digest") not in (None, read_meta(local_game).get("digest"))
             and not (nas_game / PUSH_MARKER).exists() and (load_conflicts(device_name).get(name) or {}).get("keep") != "mine"):
-        why = nas_is_further(game, settings, list_files(local_game / "Current", [], []), list_files(nas_game / "Current", [], []))
+        both = list_files(local_game / "Current", [], []), list_files(nas_game / "Current", [], [])
+        why = nas_is_further(game, settings, *both)
+        by_date = not why and shared.get("last_device") == device_name and not never_met(game, settings, *both)      # 16.0
 
         if why:
             log.warning("CONFLICT: %s: %s. Not uploaded: choose in NEEDS YOU / Sync all.", name, why)
@@ -3373,7 +3399,23 @@ def push_game(game, settings, local_game, nas_game, device_name):
 
             return "nas_changed"
 
-    return push_to_nas(name, local_game, nas_game, device_name)
+    return push_to_nas(name, local_game, nas_game, device_name, by_date)
+
+
+def note_refused(game, settings, platform, device_name, primary, status):
+    """15.9.0: both changed was only in the log. 16.0: also for a group, and for a save that was never in step from here (never_met)."""
+    name = game["Name"]
+
+    if status != "nas_changed" or name in waiting_conflicts(device_name):
+        return
+
+    try:
+        state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+
+        if state == "conflict":
+            note_conflict(device_name, name, details.get("further") or "changed on both devices")
+    except Exception:
+        log.exception("%s: could not compare the save with the NAS copy", name)
 
 
 def how_far(game, points, seconds=6):
@@ -4715,12 +4757,13 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
     return copied
 
 
-def push_to_nas(game_name, local_game, nas_game, device_name):
+def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False):
     """
     Copies only what changed from this device's local backup to the NAS (no old-version
     copying, nothing read over the network). An interrupted push is harmless: files are
     renamed into place, meta.json is written last, and a marker file tells other devices
     to wait. Returns pushed, same, nas_changed or needs_sync.
+    by_date (16.0): this device has no note of the save that was last in step, and yet its own name on the NAS copy is enough (never_met says why not).
     """
     UPLOAD["stage"] = "checking the NAS copy"
     base = get_base(device_name, game_name)
@@ -4765,8 +4808,8 @@ def push_to_nas(game_name, local_game, nas_game, device_name):
         set_base(device_name, game_name, nas_digest)        # 15.9.0: the same save, its record is from before 15.0
         return "same"
 
-    if nas_digest and nas_digest != base and nas_meta.get("last_device") != device_name:
-        return "nas_changed"         # another device saved since we last synced - launch / restore decides
+    if nas_digest and nas_digest != base and (nas_meta.get("last_device") != device_name or base is None and not chosen and not by_date and not cut_off):
+        return "nas_changed"         # another device saved since we last synced - launch / restore decides. 16.0: or nobody here knows that save
 
     local_time = backup_time(read_meta(local_game))
     nas_time = backup_time(nas_meta)
@@ -5369,7 +5412,7 @@ def pre_launch_check(game, settings, platform, device_name):
     else:
         both_changed = base is not None
         newer_here = not both_changed and remote_newest <= local_newest + TIME_TOLERANCE_SECONDS
-        further = nas_is_further(game, settings, local_files, remote_files) if newer_here else ""      # 15.9.1
+        further = never_met(game, settings, local_files, remote_files) if newer_here else ""      # 15.9.1, 16.0
 
         if newer_here and not further:
             log.info("No sync history yet, and this device's save is newer - keeping it.")
@@ -6043,12 +6086,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
         log.warning("%s: the save here is %s - not uploaded. Choose in NEEDS YOU / Sync all.", name, OLDER_THAN_SHARED)
         note_conflict(device_name, name, OLDER_THAN_SHARED)
 
-    if status == "nas_changed" and name not in waiting_conflicts(device_name):      # 15.9.0: both changed was only in the log
-        try:
-            if analyze_for_pull(game, settings, platform, device_name, primary)[0] == "conflict":
-                note_conflict(device_name, name, "changed on both devices")
-        except Exception:
-            log.exception("%s: could not compare the save with the NAS copy", name)
+    note_refused(game, settings, platform, device_name, primary, status)
 
     if status in ("pushed", "same"):
         keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))
@@ -6656,6 +6694,8 @@ def backup_group(games, settings, platform, device_name):
 
             if status == "pushed":
                 log.info("NAS updated: %s", name)
+
+            note_refused(newest_switch_copy(game, platform), settings, platform, device_name, primary, status)
 
     return results
 
@@ -8508,7 +8548,7 @@ def analyze_for_pull(game, settings, platform, device_name, root):
         return "pull", details
 
     if base is None and details["remote_newest"] <= details["local_newest"] + TIME_TOLERANCE_SECONDS:
-        details["further"] = nas_is_further(game, settings, local_files, remote_files)      # 15.9.1
+        details["further"] = never_met(game, settings, local_files, remote_files)      # 15.9.1, 16.0
         return "conflict" if details["further"] else "local_ahead", details
 
     return "conflict", details

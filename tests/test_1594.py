@@ -318,9 +318,9 @@ def thirty5():
     return a == timed(21) and r[1] == "nas_changed" and r2 == "conflict" and shared("Lost State") == timed(21), (r, r2, a, shared("Lost State"))
 check("35 a device that was set up again (its own save is on the NAS, State is gone): the upload and the direct backup stop too", thirty5)
 def thirty6():
-    a, b = {"s": b"21 hours, but who can read it"}, {"s": b"new"}; new_device("Unreadable", a, b); r, asked = before_launch("Unreadable"); based = deck.get_base("Deck", "Unreadable"); played("Deck", "Unreadable")
-    return asked == [] and based and shared("Unreadable") == b and a in kept("Unreadable") and why("Unreadable") == "", (asked, shared("Unreadable"), why("Unreadable"))
-check("36 nothing can be read: as before, the newer save is kept and the other one goes to Versions", thirty6)
+    a, b = {"s": b"21 hours, but who can read it"}, {"s": b"new"}; new_device("Unreadable", a, b); r, asked = before_launch("Unreadable"); played("Deck", "Unreadable"); first = shared("Unreadable") == a and why("Unreadable") != ""      # 16.0: was "the newer one wins, no question"
+    r, again = before_launch("Unreadable", 1); played("Deck", "Unreadable"); return len(asked) == len(again) == 1 and first and shared("Unreadable") == b and a in kept("Unreadable") and why("Unreadable") == "", (asked, first, shared("Unreadable"), why("Unreadable"))
+check("36 nothing can be read: asked (16.0; the newer date decided); no answer = not replaced, this device's save = sent and the other one goes to Versions", thirty6)
 def thirty7():
     new_device("Here Further", timed(1), timed(21)); r, asked = before_launch("Here Further"); played("Deck", "Here Further"); return asked == [] and shared("Here Further") == timed(21) and why("Here Further") == "", (asked, shared("Here Further"))
 check("37 this device is newer and further: no question", thirty7)

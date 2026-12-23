@@ -463,7 +463,9 @@ def fifty3():
     return gone and how[1] == "pushed" and cur(g) == {"s": "fourth"}, (gone, how, cur(g))
 check("53 no, then UNDO, then play: the new save is sent", fifty3)
 def fifty4():
-    g = MORE[6]; two_saves(g, never=True); sync("Deck"); noted = g in deck.waiting_conflicts("Deck"); before_launch("Deck", g); played("Deck", g); later("Deck", g); hush(deck.push_to_nas, g, local("Deck", g), folder(nas, g), "Deck"); sent = cur(g); left = g in deck.load_conflicts("Deck")
+    g = MORE[6]; two_saves(g, never=True); sync("Deck"); noted = g in deck.waiting_conflicts("Deck")
+    with swapped(deck, prompt_choice=lambda *a: 1): before_launch("Deck", g)      # 16.0: the launch asks here as well (never in step), and this device's save is chosen
+    played("Deck", g); later("Deck", g); hush(deck.push_to_nas, g, local("Deck", g), folder(nas, g), "Deck"); sent = cur(g); left = g in deck.load_conflicts("Deck")
     save("Deck", g, {"s": "offline"}); played("Deck", g, False); later("Deck", g, 3600); return noted and sent == {"s": "Deck progress"} and not left and g in look(), (noted, sent, left)
 check("54 a conflict that is over is forgotten, and the sender sees the next backup", fifty4)
 def fifty5():

@@ -6,7 +6,7 @@ cuts = "cuts" in sys.argv; drops = "drops" in sys.argv; outs = "outs" in sys.arg
 policy = next((a[7:] for a in sys.argv if a.startswith("policy=")), None); vc = next((int(a[3:]) for a in sys.argv if a.startswith("vc=")), None)
 steps = next((int(a[6:]) for a in sys.argv if a.startswith("steps=")), 25); choices = "nochoice" not in sys.argv
 switch = "switch" in sys.argv; hold = "hold" in sys.argv; linked = "steps" in sys.argv; watch = "watch" in sys.argv; sender = "sender" in sys.argv     # 2026-12-23
-moves = "moves" in sys.argv; SHAPES["on"] = "shapes" in sys.argv
+forget = "forget" in sys.argv; moves = "moves" in sys.argv; SHAPES["on"] = "shapes" in sys.argv
 if moves and (places != 1 or switch or linked): raise SystemExit("moves: one save place, without switch and steps")
 TITLE = "0100000000FA2000"; two = switch or linked          # two = a second folder with the same game on every device
 if two and places != 1 or switch and linked: raise SystemExit("switch and steps: one save place, one of the two")
@@ -236,6 +236,13 @@ def world(seed):
         CLOCK.offset += r.choice((3, 60, 600, 4000, 9000)) if not was_cut else r.choice((60, 600, 9000, 30000))
         return result
     ns = argparse.Namespace
+    def by_date(d):                                         # known: without a note of a common save the newer date decided. Since 16.0 it waits for a choice, unless the policy says so
+        return (d.old or policy in ("AutoNewest", "AlwaysLocal")) and d.sm.get_base(d.name, name) is None
+    def op_forget(d):
+        """State is gone (a new disk, the same device name); the saves and the local backups are still there."""
+        if any("half" in f.name for f in (d.dir / "State").glob("*.json")): return      # a fetch that was cut off is another story
+        for f in (d.dir / "State").glob("*.json"): real["unlink"](f)
+        d.w = None; note(f"{d.name} FORGETS: State is gone   live {live(d)} nas {nas_now() and nas_now()[:4]}")
     def supersede(d, winner, losers):            # you chose: from now on the winner counts as the newer of them
         for l, w, *ls in zip(LABELS, winner, *losers):
             for x in ls:
@@ -246,7 +253,7 @@ def world(seed):
     def op_exit(d, cut=None): return one(d, "after game", lambda: after_game(d), cut=cut)
     def op_backup(d, cut=None):
         N = nas_now()
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])      # known: no history here
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])      # known: no history here
         return one(d, "backup", lambda: d.sm.cmd_backup(ns(game=name, skip=[], platform=None, force_nas=False, dry_run=False), conf[d.name], d.plat), cut=cut)
     def op_sync(d, cut=None): return one(d, "sync", lambda: d.sm.cmd_sync(ns(), conf[d.name], d.plat), cut=cut)
     def op_syncall(d, cut=None): return one(d, "syncall", lambda: d.sm.cmd_syncall(ns(yes=True, only="", skip="", preview=False), conf[d.name], d.plat), cut=cut)
@@ -271,7 +278,7 @@ def world(seed):
             finally: sm.prompt_choice = lambda *a: None
         if d.offline: return
         L, N = live(d), nas_now()
-        if N and exists(d) and d.sm.get_base(d.name, name) is None:       # known: no history and newer here = kept (as in 15.8.1)
+        if N and exists(d) and by_date(d):       # known: no history and newer here = kept (as in 15.8.1)
             def known():
                 x = before()
                 if d.sm.get_base(d.name, name) and live(d) == L: supersede(d, L, [N[0]])
@@ -342,12 +349,12 @@ def world(seed):
     def op_session(d, cut=None):
         if d.old: return                                    # an older version's watcher is another one (and 15.6.0 has none on the Deck)
         N = nas_now()
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
         k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame")
         one(d, "watcher (open)", looks(d, 2, 6))
         CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None)
         N = nas_now()
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])      # its first save here: known, as in op_backup
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])      # its first save here: known, as in op_backup
         if r.random() < .3: one(d, "watcher (still open)", looks(d, 4, 120), cut=cut); cut = None
         d.names.clear(); CLOCK.offset += 5
         return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
@@ -355,10 +362,10 @@ def world(seed):
         """Played through 'launch': it leaves the rest to the watcher (LaunchHandsOver), or Steam ends it together with the game."""
         if d.old: return
         N = nas_now(); next_id[0] += 1; pid = 900000 + next_id[0]; lock = d.sm.launch_lock_path(d.name, name); handed = r.random() < .5
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
         k = 0 if not two else r.randrange(2); real["write_text"](lock, str(pid)); d.pids.add(pid); d.names.add(("fzgame", "fzport")[k] if linked else "fzgame"); began = FD.now()
         one(d, "launch, the watcher sees it", looks(d, 2, 6)); CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None); N = nas_now()
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
         d.names.clear(); CLOCK.offset += 5
         if handed:
             real["write_text"](lock.with_suffix(".note"), json.dumps({"lock": lock.name, "pid": pid, "game": name, "device": d.name, "force_nas": False, "started": began.isoformat(timespec="seconds"),
@@ -376,7 +383,7 @@ def world(seed):
     def op_look(d, cut=None):
         if d.old: return
         N = nas_now()                                       # known, as in op_backup: a first backup here, newer by date
-        if N and exists(d) and d.sm.get_base(d.name, name) is None: supersede(d, live(d), [N[0]])
+        if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
         return one(d, "watcher", looks(d, 3, 61), cut=cut)
     def op_sender(d, cut=None):
         sendwaiting = d.kind.mod("sendwaiting")
@@ -417,6 +424,7 @@ def world(seed):
         if sender: ops += [(op_sender, 4)]
         if launches: ops += [(op_launched, 6)]
         if moves: ops += [(op_move, 2)]
+        if forget: ops += [(op_forget, 1.5)]
         def new_version(d):
             due.pop(d.name); d.use("new"); d.w = None
             note(f"{d.name} UPGRADES   live {live(d)} nas {nas_now() and nas_now()[:4]} local {split_ids(local_game(d) / 'Current')} waits {d.sm.load_conflicts(d.name).get(name)} base {(d.sm.get_base(d.name, name) or '-')[:6]}"); tally["upgrades"] += 1
