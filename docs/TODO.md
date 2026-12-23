@@ -69,6 +69,8 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        "further" would lose progress. The way on: two real saves of one game with a known difference, read with the user's yes. New instead: the comparison screen shows every slot.
 334. [~] 🤖 ✅ (15.9.4) **The FURTHEST screen asks after a restore too** (S, seen while building 15.9.3): `saveread.use_copy` puts a chosen copy in place without the question of 329, so the next
        backup sends it or calls it "older than the shared copy".
+334. [ ] **The daily check notes each game at once** (S): `verify_some` writes `State/<device>-checked.json` only at its end, so a run that is stopped (a very large backup, the PC switched
+       off) begins again with the same games. Write it after each game; and look at the time limit inside a large game too.
 331. [~] 🤖 ✅ (15.9.5: found with random days, option `drops`; also true for Python 3.11 with Windows' codes 53 and 67; `tests/test_nas_gone.py`) **Python 3.14: a NAS that is gone looks like a missing folder** (S-M, seen on GitHub's Linux, 2026-12-22). There `Path.exists()` / `is_dir()` say False for every
        error; 3.11 on the PC still raises for a lost share. `moved.folder_there` shows the way (only "not found" is a no). Look at the places in `savemanager.py` that
        decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.
