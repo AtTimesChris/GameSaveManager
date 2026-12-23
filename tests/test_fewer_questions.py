@@ -103,8 +103,8 @@ def twelve():
     return got == "an error", got
 check("12 an error in the middle of a listing is never a shorter list", twelve)
 def thirteen():
-    layout = sm.layout_file(nas); layout.parent.mkdir(parents=True, exist_ok=True); layout.write_text(json.dumps({"groups": [["Game 2", "Grp/Two"]]})); sm._LAYOUT_CACHE.clear()
-    loose = sm.game_dir(nas, "Game 21"); (nas / "Grp" / "Two").mkdir(parents=True); shutil.move(str(nas / "Game 22"), str(nas / "Grp" / "Two" / "Game 22")); sm._LAYOUT_CACHE.clear()
+    layout = sm.layout_file(nas); layout.parent.mkdir(parents=True, exist_ok=True); layout.write_text(json.dumps({"groups": [["Game 2", "Grp/Two"]]})); sm._LAYOUT_CACHE.clear(); sm._ROOT_CACHE.clear()
+    loose = sm.game_dir(nas, "Game 21"); (nas / "Grp" / "Two").mkdir(parents=True); shutil.move(str(nas / "Game 22"), str(nas / "Grp" / "Two" / "Game 22")); sm._LAYOUT_CACHE.clear(); sm._ROOT_CACHE.clear()
     asked, real = [0], os.stat
     def counted(p, *a, **k): asked[0] += "Game 22" in str(p); return real(p, *a, **k)
     os.stat = counted
