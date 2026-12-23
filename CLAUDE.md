@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.33
+# CLAUDE.md — Game Save Manager 15.9.34
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -69,7 +69,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py`, `moved.py`, `editgame.py` receive the
   main module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Program files are flat (no sub folders; the Deck's older installer would skip them, and the Steam shortcuts and the watcher point at the root): the installer copies them and cannot make folders. A new program file goes in
-  `PROGRAM_FILES` and in `FILES` in `tests/run_all.py`. Pictures live base64-encoded in `artwork.py`, unpacked into `art/`.
+  `PROGRAM_FILES` (the suite, the package and the AutoTester read that list; a missing file fails the suite). Pictures live base64-encoded in `artwork.py`, unpacked into `art/`.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
 - A game's backup folder is always found with `game_dir(root, name)` and a backup root walked with `game_folders(root)`: never
@@ -89,6 +89,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   A save restored by hand wins there (`apply_restore(by_hand=True)`, 15.9.14); newer work that a linked program brings in after a fetch is this device's own, never `part_of`.
 - `State/half-copy-<title id>.json` (15.9.33): {emulator's place: marks of the files} from before `keep_copies_in_step` touches a copy until it is whole. Whoever chooses the newest of several copies
   uses `copy_age`, never `newest_time` alone; `is_half_copy` for anything else that takes a copy as real work. The halfway note of a restore goes only after `after_put`.
+- Upgrade and rollback (15.9.34): program files are written only by `put_program_files` (all or none, `savemanager.py` last). A kept version is whole when `savemanager.py` is in it, because it is copied last.
+  `State/upgrade-halfway.txt` names the kept version while files are replaced; when it is still there, the next Upgrade and `--rollback` use that one (`kept_before_cut`). A zip is read with `except Exception`: a damaged one raises more than `BadZipFile`.
+  Order: make ready, `keep_package`, keep the old version, install, share on the NAS.
 - The other device's problems (15.9.33, `otherdevices.py`): `problems.json` beside `version.json` on the NAS. Made from this device's files only, sent by `push_logs`, read in the background. A new kind of
   failure is told with `note_trouble`; nothing there may wait, ask or stop anything.
 - PC watcher (`pcwatch.py`): started with Windows (Startup shortcut, `pythonw`, `--auto`; setting `PcWatch`, which a 15.1.x shortcut

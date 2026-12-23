@@ -9,22 +9,32 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SLOW = ("test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
+SLOW = ("test_safe_upgrade", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_1590", "test_1510_more", "test_1594", "test_1591", "test_1581", "test_1481", "test_fixes", "test_1488")      # first, so that they do not run alone at the end
 PROGRAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parent
-FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "categories.py",
-         "switchunify.py", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py", "moved.py", "CHANGES.txt", "GameSaveManager.bat", "GameSaveManager.sh"]
+NOT_IN_GIT = ("V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh")      # local only: not on GitHub and not in a worktree
+
+def program_files():
+    """The program's own list (15.9.34): a new program file is never forgotten here."""
+    text = (PROGRAM / "savemanager.py").read_text(encoding="utf-8")
+    return [n for n in re.findall(r'"([^"]+)"', re.search(r"^PROGRAM_FILES\s*=\s*\[(.*?)\]", text, re.S | re.M).group(1)) if n not in NOT_IN_GIT]
 
 def main():
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
     os.environ["GSM_SWITCH_GAMES"] = os.pathsep                     # 15.3.0: the tests never read the real ROM folders
     os.environ["GSM_GAME_LISTS"] = os.pathsep                       # 15.4.0: nor the emulators' own game lists
+    files = program_files()
+    missing = [name for name in files if not (PROGRAM / name).is_file()]
+
+    if missing:                                             # 15.9.34: it was passed over, and most tests do not notice
+        print(f"FAIL     program files missing in {PROGRAM}: {', '.join(missing)}\n\n0 passed, {len(missing)} failed")
+        return 1
+
     temp = Path(tempfile.mkdtemp(prefix="gsm-tests-")).resolve()      # GitHub's Windows gives a short name (RUNNER~1)
     master = temp / "program"
     master.mkdir()
 
-    for name in FILES:
-        if (PROGRAM / name).is_file():
-            shutil.copy2(PROGRAM / name, master / name)
+    for name in files:
+        shutil.copy2(PROGRAM / name, master / name)
 
     for name in ("V14-GUIDE.txt", "examples/V14-GUIDE - Example.txt"):
         if (PROGRAM / name).is_file():

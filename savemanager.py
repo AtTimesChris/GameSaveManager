@@ -57,7 +57,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.33"
+__version__ = "15.9.34"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -7413,9 +7413,20 @@ def restore_missing_program_files():
                     if name in inside and name not in restored:
                         data = archive.read(inside[name])
                         compile(data.decode("utf-8-sig"), name, "exec")
-                        (SCRIPT_DIR / name).write_bytes(data)
+                        temp = SCRIPT_DIR / f"{name}.{os.urandom(3).hex()}{COPY_TEMP}"      # 15.9.34: whole or not at all
+
+                        try:
+                            with open(temp, "wb") as f:
+                                f.write(data)
+                                f.flush()
+                                os.fsync(f.fileno())
+
+                            replace_retry(temp, SCRIPT_DIR / name)
+                        finally:
+                            temp.unlink(missing_ok=True)
+
                         restored.append(name)
-        except (zipfile.BadZipFile, OSError, SyntaxError, ValueError):
+        except Exception:                                   # 15.9.34: a damaged package raises zlib.error, EOFError and others too
             continue
 
         if len(restored) == len(missing):
@@ -7689,7 +7700,7 @@ def newer_on_nas(config, platform):
                         continue
 
                     found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(name).decode("utf-8", "ignore"))
-            except (zipfile.BadZipFile, OSError):
+            except Exception:                               # 15.9.34: see restore_missing_program_files
                 continue
 
             if found and version_key(found.group(1)) > version_key(__version__):
@@ -7729,7 +7740,7 @@ def package_versions(config, platform, with_older=True):
 
                     main = next((n for n in names if n.endswith("savemanager.py")), None)
                     found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(main).decode("utf-8", "ignore")) if main else None
-            except (zipfile.BadZipFile, OSError):
+            except Exception:                               # 15.9.34: see restore_missing_program_files
                 continue
 
             if not found:
@@ -7784,6 +7795,251 @@ def share_package_on_nas(source, config, platform):
             print(f"(Could not put a copy on the NAS: {error})")
 
 
+def source_problem(path):
+    """15.9.34: why this .py file cannot start here ("" = it can). The bytes themselves are compiled, as Python does at a start."""
+    try:
+        data = Path(path).read_bytes()
+
+        if not data.strip():
+            return "it is empty"
+
+        compile(data, Path(path).name, "exec")
+        return ""
+    except (SyntaxError, ValueError, OSError) as error:
+        return str(error)
+
+
+class HalfInstalled(OSError):
+    """15.9.34: some program files are new and could not be put back."""
+
+
+def put_program_files(files):
+    """
+    15.9.34: {name: file to take it from} into the program folder, all of them or none. Everything is written beside the old files first (a full disk
+    or a damaged file stops here, with nothing changed), then only renamed, savemanager.py last: after a power cut the program that starts is a whole
+    one. When a file cannot be replaced, the ones before it are put back and the error goes on to the caller.
+    """
+    order = sorted(files, key=lambda name: name == "savemanager.py")
+    new, old, begun = {}, {}, []
+
+    for name in order:                                      # what a power cut left behind in an earlier Upgrade
+        for left in SCRIPT_DIR.glob(f"{name}.??????{COPY_TEMP}"):
+            try:
+                made = left.stat()
+
+                if time.time() - max(made.st_mtime, made.st_ctime) > LEFTOVER_AGE_SECONDS:      # the date alone is that of the file it was copied from
+                    left.unlink()
+            except OSError:
+                pass
+
+    try:
+        for name in order:
+            new[name] = SCRIPT_DIR / f"{name}.{os.urandom(3).hex()}{COPY_TEMP}"
+            copy_whole(files[name], new[name])
+
+            if new[name].read_bytes() != Path(files[name]).read_bytes():
+                raise OSError(f"{name} was not written correctly")
+
+            if name.endswith(".sh"):
+                try:
+                    new[name].chmod(0o755)
+                except OSError:
+                    pass
+
+        for name in order:
+            if (SCRIPT_DIR / name).exists():
+                old[name] = SCRIPT_DIR / f"{name}.{os.urandom(3).hex()}{COPY_TEMP}"
+                copy_whole(SCRIPT_DIR / name, old[name])
+
+        for name in order:
+            begun.append(name)
+
+            try:
+                replace_retry(new[name], SCRIPT_DIR / name)
+            except PermissionError as error:
+                raise OSError(f"{name} is open in another program or may not be changed: close it there and try again") from error
+    except BaseException as error:
+        stuck = []
+
+        for name in reversed(begun):
+            try:
+                if name in old:
+                    replace_retry(old[name], SCRIPT_DIR / name)
+                else:
+                    (SCRIPT_DIR / name).unlink(missing_ok=True)      # it was not there before
+            except OSError:
+                if new[name].exists():                      # this one was never replaced
+                    continue
+
+                stuck.append(name)
+
+        if stuck:
+            raise HalfInstalled(f"{error}; not put back: {', '.join(stuck)}") from error
+
+        raise
+    finally:
+        for temp in [*new.values(), *old.values()]:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def not_installed(error):
+    """15.9.34: what the user reads when put_program_files stopped."""
+    plog.info("UPGRADE  stopped: %s", error)
+
+    if isinstance(error, HalfInstalled):
+        print(f"STOPPED HALFWAY: {error}\nClose other windows of this program and run Upgrade again, or: upgrade --rollback")
+    else:
+        print(f"Not installed: {error}\nEverything is as it was.")
+
+    return 1
+
+
+def halfway_note():
+    """15.9.34: names the kept version while program files are being replaced; it stays when that was cut off."""
+    return SCRIPT_DIR / "State" / "upgrade-halfway.txt"
+
+
+def kept_before_cut():
+    """
+    The kept version from before an Upgrade that was cut off (None = there was none). The program folder may hold files of two versions then, and to keep
+    those as "the old version" would make --rollback put the mix back. savemanager.py is replaced last: when it has another version now, all was done.
+    """
+    try:
+        folder = UPGRADE_BACKUPS / halfway_note().read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+
+    main = folder / "savemanager.py"
+    return folder if folder != UPGRADE_BACKUPS and main.is_file() and read_version(main) == __version__ else None
+
+
+def roll_back():
+    """upgrade --rollback: the newest kept version that is whole (after an Upgrade that was cut off: the one from before it)."""
+    try:
+        folders = sorted((f for f in UPGRADE_BACKUPS.glob("*") if f.is_dir()), key=lambda f: f.stat().st_mtime, reverse=True)
+    except OSError:
+        folders = []
+
+    if not folders:
+        print("No upgrade backups found.")
+        return 1
+
+    before_cut = kept_before_cut()
+    folders.sort(key=lambda f: f != before_cut)             # a sort keeps the order of the others
+
+    for folder in folders:
+        # your title lists only grow: the present ones stay, with what was added since (15.9.34)
+        files = {item.name: item for item in folder.iterdir() if item.is_file() and not item.name.endswith(COPY_TEMP)
+                 and not (item.name in MERGE_FILES and (SCRIPT_DIR / item.name).exists())}
+        # 15.9.34: savemanager.py is kept last, so without it the copy was cut off (and that Upgrade had not replaced anything yet)
+        problem = "" if "savemanager.py" in files else "savemanager.py is not in it"
+
+        for name in sorted(files):
+            if not problem and name.endswith(".py") and source_problem(files[name]):
+                problem = f"{name} is damaged: {source_problem(files[name])}"
+
+        if problem:
+            print(f"{folder.name} cannot be put back ({problem}).")
+            continue
+
+        print(f"Putting back version {read_version(files['savemanager.py'])} (from {folder.name}) over {__version__} ...")   # 14.7.3
+
+        with save_turn("upgrade", 60) as mine:
+            if not mine:
+                print("Another window is installing a version right now. Nothing was changed.")
+                return 1
+
+            try:
+                put_program_files(files)
+                halfway_note().unlink(missing_ok=True)
+            except OSError as error:
+                return not_installed(error)
+
+        plog.info("UPGRADE  rolled back from %s to %s", __version__, folder.name)
+        print(f"Rolled back to the files saved in {folder.name}. Restart the program.")
+        return 0
+
+    print("No kept version can be put back; nothing was changed. Upgrade can install any version whose package is still there.")
+    return 1
+
+
+def keep_package(source):
+    """15.9.34: the package goes into Backups/Packages before anything is installed, so a start with a missing file can repair itself from it."""
+    import zipfile
+
+    BACKUP_PACKAGES.mkdir(parents=True, exist_ok=True)
+    kept = BACKUP_PACKAGES / source.name
+
+    if kept.exists():
+        try:
+            with zipfile.ZipFile(kept) as archive:
+                if archive.testzip() is None:
+                    return
+        except Exception:
+            pass                                            # an earlier copy that was cut off or damaged (zlib.error, EOFError ...)
+
+    copy_atomic(source, kept)
+
+
+def merged_file(name, new_dir, ready):
+    """One of MERGE_FILES with the package's new entries added to yours, written into ready: (that file or None, line for the user or None)."""
+    try:
+        new_data = json.loads((new_dir / name).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None, None
+
+    try:
+        mine = json.loads((SCRIPT_DIR / name).read_text(encoding="utf-8-sig")) if (SCRIPT_DIR / name).exists() else {}
+    except (OSError, ValueError):
+        return None, f"{name} (yours cannot be read: left as it is)"      # 15.9.34: it was replaced
+
+    if not isinstance(new_data, dict) or not isinstance(mine, dict):
+        return None, None
+
+    added = 0
+
+    for key, value in new_data.items():
+        if key not in mine:
+            mine[key] = value
+            added += 1
+        elif isinstance(value, dict) and isinstance(mine[key], dict):
+            for sub, subvalue in value.items():
+                if sub not in mine[key]:
+                    mine[key][sub] = subvalue
+                    added += 1
+
+    if added or not (SCRIPT_DIR / name).exists():
+        try:
+            data = json.dumps(mine, indent=4, ensure_ascii=False).encode("utf-8")
+        except ValueError:                                  # half a sign (an emoji cut in two) in a name
+            return None, f"{name} (cannot be written: left as it is)"
+
+        (ready / name).write_bytes(data)
+
+    return (ready / name if (ready / name).exists() else None), f"{name} (+{added} new)"
+
+
+def with_my_settings(name, new_dir, ready):
+    """NasMount.sh / NasAutoMount.sh hold YOUR settings at the top (NAS address, share, mount folder): the package's file with them, in ready."""
+    old_text = (SCRIPT_DIR / name).read_text(encoding="utf-8", errors="surrogateescape")      # a note of yours in other letters stops nothing
+    new_text = (new_dir / name).read_text(encoding="utf-8", errors="surrogateescape")
+
+    for variable in ("NAS_IP", "SHARE", "SUBPATH", "MOUNT_DIR", "CRED_FILE"):
+        found = re.search(rf'^{variable}="([^"]*)"', old_text, re.M)
+
+        if found:
+            new_text = re.sub(rf'^({variable}=")[^"]*(")', lambda m, v=found.group(1): m.group(1) + v + m.group(2),
+                              new_text, count=1, flags=re.M)
+
+    with open(ready / name, "w", encoding="utf-8", errors="surrogateescape", newline="\n") as f:
+        f.write(new_text)
+
+    return ready / name
+
+
 def cmd_upgrade(args, config, platform):
     """
     python savemanager.py upgrade <new zip or folder>     (or just 'upgrade' and type/drag the path)
@@ -7794,21 +8050,7 @@ def cmd_upgrade(args, config, platform):
     import zipfile
 
     if args.rollback:
-        folders = sorted(UPGRADE_BACKUPS.glob("*"), key=lambda f: f.stat().st_mtime) if UPGRADE_BACKUPS.exists() else []
-
-        if not folders:
-            print("No upgrade backups found.")
-            return 1
-
-        newest = folders[-1]
-        back_to = read_version(newest / "savemanager.py") if (newest / "savemanager.py").exists() else "?"
-        print(f"Putting back version {back_to} (from {newest.name}) over {__version__} ...")   # 14.7.3
-
-        for item in newest.iterdir():
-            shutil.copy2(item, SCRIPT_DIR / item.name)
-
-        print(f"Rolled back to the files saved in {newest.name}. Restart the program.")
-        return 0
+        return roll_back()
 
     source = args.source
 
@@ -7883,8 +8125,8 @@ def cmd_upgrade(args, config, platform):
 
                 if broken is None:
                     archive.extractall(work)
-        except (zipfile.BadZipFile, OSError) as error:
-            broken = str(error)
+        except Exception as error:                          # 15.9.34: also zlib.error, EOFError ...
+            broken = str(error) or type(error).__name__
 
         if broken is not None:
             print(f"That package is damaged ({broken}). Nothing was installed.")
@@ -7910,13 +8152,12 @@ def cmd_upgrade(args, config, platform):
         print("That is this same folder - nothing to do.")
         return 0
 
-    for name in PROGRAM_FILES:                              # 14.7.1: never install a program file that cannot start
-        if name.endswith(".py") and (new_dir / name).exists():
-            try:
-                compile((new_dir / name).read_text(encoding="utf-8-sig"), name, "exec")
-            except (SyntaxError, ValueError, OSError) as error:
-                print(f"{name} in that package is damaged ({error}). Nothing was installed.")
-                return 1
+    for name in package_program_files(new_dir):             # 14.7.1: never install a program file that cannot start (15.9.34: nor one that only the new version knows)
+        problem = source_problem(new_dir / name) if name.endswith(".py") and (new_dir / name).exists() else ""
+
+        if problem:
+            print(f"{name} in that package is damaged ({problem}). Nothing was installed.")
+            return 1
 
     if version_key(new_version) < version_key(old_version):
         print(f"Note: that package is OLDER than the installed version ({new_version} < {old_version}).")
@@ -7947,88 +8188,70 @@ def cmd_upgrade(args, config, platform):
     if not getattr(args, "yes", False) and ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
 
-    backup = UPGRADE_BACKUPS / f"v{old_version}_{datetime.now():%Y%m%d-%H%M%S}"
-    backup.mkdir(parents=True, exist_ok=True)
+    # 15.9.34: everything is made ready first, then the package and the old version are kept, and only then a program file is touched
+    turn = save_turn("upgrade", 60)
 
-    for name in PROGRAM_FILES + MERGE_FILES + REPLACE_FILES:
-        if (SCRIPT_DIR / name).exists():
-            shutil.copy2(SCRIPT_DIR / name, backup / name)
+    if not turn.__enter__():
+        print("Another window is installing a version right now. Nothing was changed.")
+        return 1
 
-    copied = []
+    before_cut = kept_before_cut()
+    backup = before_cut or UPGRADE_BACKUPS / f"v{old_version}_{datetime.now():%Y%m%d-%H%M%S}"
+    first_time = not backup.exists()
+    is_package = source.is_file() and source.suffix.lower() == ".zip"
+    names = [name for name in package_program_files(new_dir) + REPLACE_FILES if (new_dir / name).exists()]
+    installing = False
 
-    for name in package_program_files(new_dir) + REPLACE_FILES:
-        if (new_dir / name).exists():
-            shutil.copy2(new_dir / name, SCRIPT_DIR / name)
-            copied.append(name)
+    try:
+        ready = Path(tempfile.mkdtemp(prefix="gsm-upgrade-"))
+        atexit.register(shutil.rmtree, ready, True)
+        files = {name: new_dir / name for name in names}
+        merged = []
 
-    merged = []
+        for name in ("NasMount.sh", "NasAutoMount.sh"):
+            if name in files and (SCRIPT_DIR / name).exists():
+                files[name] = with_my_settings(name, new_dir, ready)
 
-    for name in MERGE_FILES:
-        if not (new_dir / name).exists():
-            continue
+        for name in MERGE_FILES:
+            made, line = merged_file(name, new_dir, ready) if (new_dir / name).exists() else (None, None)
+            files.update({name: made} if made else {})
+            merged += [line] if line else []
 
-        try:
-            with open(new_dir / name, "r", encoding="utf-8-sig") as f:
-                new_data = json.load(f)
-        except ValueError:
-            continue
+        if is_package:
+            keep_package(source)
 
-        try:
-            with open(SCRIPT_DIR / name, "r", encoding="utf-8-sig") as f:
-                mine = json.load(f)
-        except (OSError, ValueError):
-            mine = {}
+        backup.mkdir(parents=True, exist_ok=True)
 
-        added = 0
+        # savemanager.py last: a kept version that has it is a whole one (roll_back)
+        for name in sorted(dict.fromkeys(PROGRAM_FILES + names + MERGE_FILES + REPLACE_FILES), key=lambda n: n == "savemanager.py"):
+            if not before_cut and (SCRIPT_DIR / name).exists():
+                copy_atomic(SCRIPT_DIR / name, backup / name)
 
-        for key, value in new_data.items():
-            if key not in mine:
-                mine[key] = value
-                added += 1
-            elif isinstance(value, dict) and isinstance(mine[key], dict):
-                for sub, subvalue in value.items():
-                    if sub not in mine[key]:
-                        mine[key][sub] = subvalue
-                        added += 1
+        installing = True
+        write_text_atomic(halfway_note(), backup.name)
+        put_program_files(files)
+        halfway_note().unlink(missing_ok=True)
+    except BaseException as error:
+        if first_time and not isinstance(error, HalfInstalled):
+            shutil.rmtree(backup, ignore_errors=True)       # only what was made a moment ago: --rollback must not find this version itself
+            halfway_note().unlink(missing_ok=True)
 
-        with open(SCRIPT_DIR / name, "w", encoding="utf-8") as f:
-            json.dump(mine, f, indent=4, ensure_ascii=False)
+        if not isinstance(error, (OSError, ValueError)):    # Ctrl+C
+            raise
 
-        merged.append(f"{name} (+{added} new)")
+        if installing:
+            return not_installed(error)
 
-    # NasMount.sh / NasAutoMount.sh hold YOUR settings at the top (NAS address, share, mount folder): keep them
-    for name in ("NasMount.sh", "NasAutoMount.sh"):
-        old_file = backup / name
-        new_file = SCRIPT_DIR / name
+        print(f"The new version could not be made ready ({error}). Nothing was installed.")
+        return 1
+    finally:
+        turn.__exit__()
 
-        if old_file.exists() and new_file.exists():
-            old_text = old_file.read_text(encoding="utf-8")
-            new_text = new_file.read_text(encoding="utf-8")
+    copied = names
 
-            for variable in ("NAS_IP", "SHARE", "SUBPATH", "MOUNT_DIR", "CRED_FILE"):
-                found = re.search(rf'^{variable}="([^"]*)"', old_text, re.M)
-
-                if found:
-                    new_text = re.sub(rf'^({variable}=")[^"]*(")', lambda m, v=found.group(1): m.group(1) + v + m.group(2),
-                                      new_text, count=1, flags=re.M)
-
-            with open(new_file, "w", encoding="utf-8", newline="\n") as f:
-                f.write(new_text)
-
-    for name in ("NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh"):
-        try:
-            (SCRIPT_DIR / name).chmod(0o755)
-        except OSError:
-            pass
-
-    # keep the package you installed from, out of the main folder
-    if source.is_file() and source.suffix.lower() == ".zip":
+    # keep the package you installed from, out of the main folder; the other device is offered it only now that it is installed here
+    if is_package:
         share_package_on_nas(source, config, platform)
-        BACKUP_PACKAGES.mkdir(parents=True, exist_ok=True)
-        kept = BACKUP_PACKAGES / source.name
-
-        if not kept.exists():
-            shutil.copy2(source, kept)
 
         if source.parent.resolve() == SCRIPT_DIR.resolve():
             source.unlink()                       # it was lying in the main folder: the copy is enough

@@ -1,15 +1,39 @@
-# To do — Game Save Manager 15.9.33
+# To do — Game Save Manager 15.9.34
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.33)
-1. **306** the safer Upgrade and rollback (15.9.34)
+## Open, best first (2026-12-23, after 15.9.34)
+**Version 16, "the Deck looks after itself" (the user, 2026-12-23):** play on the Deck, jump from game to game in gaming mode, and never open the program for the saves to be right on both devices. Each piece is a
+normal 15.9.x version first; it is called 16.0 when a, b and c work on the user's real Deck.
+   a. The Deck's watcher and timer proven on the real Deck (TESTING 13r, 13p; the watcher is on since 2026-12-23). Read its log afterwards: which games were seen, which not.
+   b. The Deck's watcher fetches newer saves while no game is open: the conditions in `docs/WATCHER_PLAN.md` ("fetch while nothing is open") win.
+   c. The other device's problems (done, 15.9.33) and the result of the last backup, both visible in gaming mode (**9**).
+   d. A small panel in the Deck's quick menu (Decky, **65**): installed from outside, so ask the user before anything is built.
+
+1. **351** to **356**, what the first test on the real Deck showed (15.9.35); then version 16, a to c
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
-4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade is built, no part of `savemanager.py` is split off
+4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade was built (15.9.34), no part of `savemanager.py` is split off
 5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
+
+## Found by the user's first test on the real Deck (2026-12-23, 15.9.33, from the Deck's log)
+The Deck's watcher was right for Longshot and Three Houses (backed up and on the NAS a few seconds after closing), and Zelda Echoes of Wisdom went up without an error.
+351. [ ] **A game that the watcher cannot recognise is backed up by nobody, and nothing says so** (M, most important; Parasite Eve in DuckStation). Its entry holds the name of the Windows program, the Deck's has
+       another one (not seen in a log yet). Wanted: the usual names of each emulator on both systems in the code, not in the user's Games.json; and a save that changed while no known program was seen is
+       backed up once it has rested, or at least shown as a problem. `not_watched` calls a game seen when it has any `Process`, also one that can never match on this device.
+352. [ ] **launch with the name of an emulator's entry** (M; `launch "zEmu_Switch - Ryujinx"`): "not found (or matched several)", the game starts without fetch and checks, because the entry is expanded into its games.
+353. [ ] **A half-made local backup becomes an ordinary version** (S): the old copy goes into Versions although PUSH_MARKER is there, and can be chosen in Restore. The one on the NAS
+       (`Switch - Zelda Echoes of Wisdom/Versions/2026-12-23__16-48-23__Deck`) stays until the user says otherwise; the version `2026-12-23__10-11-46__Deck` is whole.
+354. [ ] **"Much smaller than the last backup" after a backup that stopped halfway** (S): compares with a mix of two layouts and frightens the user for nothing.
+355. [ ] **The Deck's watcher sends its log and its problems by itself** (S), when the NAS answers and no game is open; today only a command does it, so with 351 nothing arrives. Also say on the Deck that a game
+       "changed here and in RomM" waits for a choice.
+
+356. [ ] **Windows open and close by themselves on the PC** (S; the user saw it on 2026-12-23 at 17:11). Read, not yet reproduced: the watcher has no console, and after a fetch `make_windows_shortcut` starts PowerShell
+       without CREATE_NO_WINDOW, so Windows opens a window for it. The same flag is missing at the two `tasklist` calls (`pid_alive`, `process_running`) and in `steamsetup.py`. First a check that demands the flag
+       on every way the watcher can take.
+357. [ ] **Zelda Echoes of Wisdom crashed on the Deck** (2026-12-23, about 17:13; the user looks at the crash another time). Only to look, never to change: did a half-written save become the shared copy?
 
 ## Found while 15.9.32 was built (2026-12-23, random days and three attackers)
 343. [~] 🤖 ✅ (15.9.33, `half_copies`, `copy_age`, `tests/test_other_problems.py`) **A half-made copy in another Switch emulator is taken as the newest save** (M, rare; was there before). `keep_copies_in_step` is stopped (Steam's Exit game, a power cut) after some
@@ -929,7 +953,7 @@ holds only two `version.json` files and the user may delete it by hand.
 303. [ ] **`tools/release.py --check`**: build and test, then say what Upgrade would change (`upgrade --check`) without installing.
 304. [~] 🤖 ✅ (15.7.0, `tests/test_repo_docs.py`) **CHANGES.txt checked by a test** (S): every version's entry names its files, and every `PROGRAM_FILES` entry exists in the package.
 305. [~] 🤖 ✅ (15.7.0, `tests/test_repo_docs.py`) **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.
-306. [ ] **Split savemanager.py** (L): it has passed 12,000 lines; move status, menus and launch into their own files (the installer copies flat files).
+306. [~] 🤖 ✅ (15.9.34, only its first step: the safer Upgrade and rollback, `put_program_files`, `tests/test_safe_upgrade.py`; closed: splitting makes the file shorter but changes nothing for the user, and a missing part could stop the program from starting) **Split savemanager.py** (L): it has passed 12,000 lines; move status, menus and launch into their own files (the installer copies flat files).
 307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
 308. [ ] **One place for every State file name** (S): today each function builds its own path.
 309. [~] 🤖 ✍️ (not needed now: December's program log is 0.2 MB after three weeks with the watcher) **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.

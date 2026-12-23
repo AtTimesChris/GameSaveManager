@@ -1,5 +1,18 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.34
+  SAFER   Upgrade and "upgrade --rollback": a power cut, a full disk or a file that is in use can no longer leave a program that does not start. Everything is made ready beside
+          the old files first, then changed over in a moment, savemanager.py last. When one file cannot be replaced, the others are put back and nothing is installed.
+  FIXED   Every program file of a package is tried before anything is copied, also one that only the new version knows. A damaged one of that kind was installed.
+  FIXED   The new package goes to Backups/Packages before the installation, and to the NAS for your other device only after it: a version that could not be installed here is not
+          offered there.
+  FIXED   Rollback passes over a kept version that is not whole, says which file is wrong, and takes the one before it.
+  FIXED   A title list (SwitchTitles.json) that could not be read was replaced by the one in the package. It is left as it is now, and Upgrade says so.
+  FIXED   After an Upgrade that was cut off and run again, rollback put back a mix of two versions. It puts the whole old version back now.
+  FIXED   Rollback took away the titles that were added to SwitchTitles.json since the Upgrade.
+  FIXED   A damaged package in Backups/Packages or on the NAS could stop Upgrade or its list with an error; a NasMount.sh with a note in other letters did too.
+  BETTER  A program file that is open in another program: Upgrade names it and changes nothing.
+
 15.9.33
   NEW     Each device shows the other's problems: "Deck: Zelda was not sent (its last local backup stopped halfway), since 2 days". In the main menu, in gaming mode (THE OTHER
           DEVICE), in Status and in the menu of the watcher's icon. It names saves that wait for a choice, could not be sent or backed up, or are only on that device, and what its

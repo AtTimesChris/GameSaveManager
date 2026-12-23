@@ -19,7 +19,11 @@ def helptext(folder, *words):
 def main():
     with tempfile.TemporaryDirectory(prefix="gsm-doc-") as temp:
         folder = Path(temp)
-        shutil.copy2(PROGRAM / "savemanager.py", folder / "savemanager.py")
+        listed = re.search(r"^PROGRAM_FILES\s*=\s*\[(.*?)\]", (PROGRAM / "savemanager.py").read_text(encoding="utf-8"), re.S | re.M).group(1)
+
+        for name in re.findall(r'"([^"]+\.py)"', listed):    # 15.9.34: the whole program, as its own list says
+            shutil.copy2(PROGRAM / name, folder / name)
+
         top = helptext(folder)
         version = re.search(r'__version__ = "([^"]+)"', (folder / "savemanager.py").read_text(encoding="utf-8")).group(1)
         found = re.search(r"\{([a-z0-9,_-]+)\}", top)

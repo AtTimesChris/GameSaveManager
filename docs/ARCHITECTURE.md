@@ -231,6 +231,8 @@ Downloads): `PROGRAM_FILES` replaced (old copies go to `Backups/Program versions
 untouched; used zips are kept in `Backups/Packages`. Since 14.6.3 the installed zip is also copied to `<NAS>/_GameSaveManager updates`, which
 Upgrade searches too, so the other device can install it from there. `categories.py` and `switchunify.py` are back in
 the package since 14.6.10, and Upgrade warns when a `REQUIRED_FILES` entry is missing after an install.
+15.9.34: every program file is written beside the old one first and then renamed, `savemanager.py` last (`put_program_files`); one that cannot be replaced puts all back. The
+package is kept before that and shared on the NAS after it. `--rollback` does the same with the newest kept version that is whole.
 Since 14.7.1 a damaged zip, or a `.py` in the package that does not compile, is refused before anything is copied,
 and an older package is announced before the question; since 14.7.2 the files that differ from the installed ones
 are listed first, and What's new shows every CHANGES.txt section newer than `last-seen-version.txt` (60 lines at most). (`NasConnect.bat` was taken off `PROGRAM_FILES` in 15.2.0: it never existed.) The first start after an Upgrade

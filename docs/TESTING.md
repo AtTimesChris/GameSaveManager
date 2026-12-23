@@ -464,6 +464,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
 - [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
 
+### 13zp. 15.9.34: the safer Upgrade
+
+- [ ] **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%
+
 ### 13zo. 15.9.33: the other device's problems, a shorter list of names
 
 - [ ] **13zo.1** Both devices on 15.9.33. Deck: play something without Wi-Fi, then start the program on the Deck once with Wi-Fi but do not Sync. PC: start the program → *Under the title a line "Deck: ... its last backup is only on that device, since ...". After Sync all on the Deck and a new start on the PC it is gone.* %%t 13zo.1%%

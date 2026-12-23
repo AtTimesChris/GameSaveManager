@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.33
+# Session Handoff — Game Save Manager 15.9.34
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -15,7 +15,7 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.33)
+### Release, step by step (as done for 15.8.1 to 15.9.34)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
@@ -26,13 +26,13 @@ in this file by the number of checks. After the commit remove the worktree and i
 
 ## Current state
 
-- **Versions:** PC 15.9.33 (installed 2026-12-23 16:36; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.9.27 (since 2026-12-23 10:10); 15.9.33 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.33, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.34 (installed 2026-12-23 17:30; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.9.33 (the user, 2026-12-23, evening; its watcher is on); 15.9.34 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.34, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1592 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.33. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1612 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.34. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -40,14 +40,14 @@ in this file by the number of checks. After the commit remove the worktree and i
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task: 15.9.34, the safer Upgrade (top of `docs/TODO.md`)
+### Next task: version 16, "the Deck looks after itself" (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
-1. The main chat does this work; the user's choice and the order are in `Testing/next-main-chat/PROMPT.md` (local). 15.9.33 is done; next is 15.9.34, the safer Upgrade and rollback (only the first step of TODO 306, no part is split off), then the way to version 16. **118** (compress old versions) is skipped by the user's decision
+1. The main chat does this work; the user's choice and the order are in `Testing/next-main-chat/PROMPT.md` (local). 15.9.34 (the safer Upgrade) is done; TODO 306 is closed, nothing is split off. Next are the pieces a to c of version 16. **118** (compress old versions) is skipped by the user's decision
    of 2026-12-23.
 2. Not done here from the earlier list: **9** results in gaming mode (looked at, nothing built: Steam's gaming mode shows only windows of the running game, so the sure place is a line in the program's own
    gaming menu) · **300**, **282**, **266** together · small: **291**. **59** and **287** were looked at and left open, the reasons are in the TODO.
-3. GitHub is behind on purpose (the user, to save tokens): 15.9.27 to 15.9.33 are only on this PC and the NAS, so the tests on GitHub's Linux have not seen them. Release with
+3. GitHub is behind on purpose (the user, to save tokens): 15.9.27 to 15.9.34 are only on this PC and the NAS, so the tests on GitHub's Linux have not seen them. Release with
    `Testing/helpers/release_local.sh` until the user wants a push; then `git push origin main` and look at the run.
 After every change to backup, fetch, Sync or launch: `tools/random_days/together.py` (two devices at the same moment) and random days, plain, with `cuts` and with `drops`, and the same with `steps`, `switch`, `moves`, `watch launches` and `watch sender`, and an old device that upgrades in the middle (`new,50bf0cd ... upgrade`) (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
 REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003); with `outs` a few are
@@ -55,7 +55,7 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.33 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.34 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
 2. **The PC:** program names: 30 written on 2026-12-23 from the user's list, not checked against installed games; take `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
@@ -69,11 +69,35 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.33: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.34: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 17:30 — 15.9.34: the safer Upgrade and rollback (TODO 306, first step; closed)
+
+**What was done**
+- `put_program_files`: every program file is written beside the old one, then only renamed, `savemanager.py` last; one that cannot be replaced puts all back. Upgrade and `--rollback` both use it.
+- Every `.py` of the package is compiled before anything is copied, also one that only the new version knows. The package is kept before the installation and shared on the NAS after it.
+- Rollback takes the newest kept version that is whole. `State/upgrade-halfway.txt` names the kept version of an Upgrade that was cut off.
+- `run_all.py` and `commands_doc.py` read PROGRAM_FILES; a missing program file fails the suite.
+- `tests/test_safe_upgrade.py`, `_cuts` and `_back`, 20 checks: real processes killed at 17 moments of an Upgrade and of a rollback. On 15.9.33 the program did not start after such a cut.
+- The first test on the real Deck is in the TODO as 351 to 357.
+
+**Decisions made**
+- TODO 306 is closed: no part of `savemanager.py` is split off (the user).
+- Rollback leaves the title lists alone (they only grow); it took away what was added since the Upgrade.
+- A file that another program holds open stops the whole Upgrade with its name; it was written over before. All or nothing is worth that.
+
+**Open threads**
+- The Upgrade to 15.9.34 itself is still done by the installer of the version before; the next one is the first safe one. Not tried on the real Deck or on Linux: TESTING 13zp.1.
+- A rollback that is cut off must be run again; an Upgrade instead keeps the mix of that moment as the old version.
+- Next: 15.9.35, TODO 351 to 356.
+
+**Errors**
+- The attacker found five faults in the first form, no one of them a program that does not start: a mix after cut, Upgrade and rollback; a damaged kept package or a NasMount.sh in other letters stopped every Upgrade; two
+  Upgrades at once removed each other's files. All repaired, checks 14 to 20.
 
 ### 2026-12-23 16:46 — Sam and Max 3 put away; on to 15.9.34
 
