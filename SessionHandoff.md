@@ -9,12 +9,13 @@ Newest entry first. "Current state" below is rewritten each time.
 
 ## Current state
 
-- **Versions:** PC 15.8.1 (installed 2026-12-22 17:19; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
-  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.8.1 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.8.1, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
+- **Versions:** PC 15.9.0 (installed 2026-12-23 01:08; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows and has
+  an icon by the clock; it changes to a new version by itself. Deck: 15.6.0 (its log, 2026-12-21); 15.9.0 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.0, pushed. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since
   2026-12-14; older copies are still in the public history), `RomM.json`, Games.json. The user's old transfer script is in
   `tools/old/` (not tracked).
-- **Tests:** `python -B -I tests/run_all.py` = 912 checks (about 1.3 minutes, four files at a time, slowest first), all pass on the installed 15.8.1. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
+- **Tests:** `python -B -I tests/run_all.py` = 1188 checks (about 1.5 minutes, four files at a time, slowest first), all pass on the installed 15.9.0. GitHub runs them on Windows and Linux at
+  every push of `main`, and the Deck's own parts on a real Linux (`tests/deck_real.py`). Random days on made-up devices: `tools/random_days/many.py`. AutoTester: `AutoTester/` (32 off-screen ok; 5 on-screen steps only take pictures that someone must look at, last run 2026-12-21; full notes in `docs/TEST_NOTES.md`). `docs/COMMANDS.md` is made by
   `tools/commands_doc.py`. Releases: `tools/release.py`.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in
   `_GameSaveManager\settings|shared|updates|logs`, layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\`
@@ -23,8 +24,8 @@ Newest entry first. "Current state" below is rewritten each time.
   more certain ones (the next Sync all links them), 6 by name wait for the user (`romm update` in More tools).
 
 ### Waiting on the user
-**First, on the Deck:** Upgrade to 15.8.1 (menu U), then Sync all: it fetches the three repaired Mario saves. Do not start those games on the Deck before that, and
-switch the timer on (13p) only after it.
+**First, on the Deck:** Upgrade to 15.9.0 (menu U), then Sync all: it fetches the three repaired Mario saves. Do not start those games on the Deck before that, and
+switch the timer (13p) and the watcher (13r) on only after it.
 00000. TESTING 13o, and on the Deck 13p (switch the timer on). `Sonic 4 ep2`: its NAS copy is empty and this PC has no save of it (TODO 122): restore a version or drop the entry. Say yes or no: the
    shared test-mark writer replacing its older notes (all three projects).
 0000. TESTING 13m and 13n. Decide: Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions; delete or keep the two mixed-up Deck conflict copies
@@ -35,17 +36,38 @@ switch the timer on (13p) only after it.
 0. TESTING 13j (15.3.1: Big Picture flicker and controller, Sync all linking, More tools RomM item). In RomM: the file
    `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" (RomM's match is wrong; the link goes by the file).
 1. TESTING 13g (watcher: icon, menu, stop, restart after the next Upgrade, findsaves speed, a fetch from the Deck) and 13h (the 15.2.0 items).
-2. The Deck: update to 15.8.1 (Upgrade, menu U), then TESTING 13d / 13e.
+2. The Deck: update to 15.9.0 (Upgrade, menu U), then TESTING 13d / 13e.
 3. Older open items: TESTING 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there), sections 2-8, 12 (RomM), 15, 16; `repair --fix`
    (TESTING 3.2); Sonic 4 ep2 (3.4); Pokopia entries (TODO 98); RetroAchievements (TODO 139).
 4. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.8.1: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.0: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108).
 
 ## Journal
+
+### 2026-12-23 01:15 — 15.9.0 joined, attacked, installed and pushed
+
+**What was done**
+- Joined: the Deck watcher, the thirteen faults, the health check, `moved`, the policy Furthest, tests on GitHub (Windows, Linux, the Deck's parts with real services: 19 of 19).
+- An attack with random days on made-up devices found four faults that 15.8.1 has too (TODO 332, `tests/test_1596.py`); fixed. After that 260 + 200 (power cuts) + 160 (two versions
+  kept) worlds without a fault. Installed with Upgrade, every file compared; `health` for real: nothing waits, no wrapped save, Steam Cloud keeps 6 games as well.
+- The double Ocarina entry left Games.json (`docs/DATA_CHANGES.md`).
+
+**Decisions made**
+- The user: keep improving with the tokens that are free, install the new version when it is ready, go on after it; sparing, because other projects go first.
+- A save that was put back on purpose is never decided by AutoNewest or Furthest. Both changed is a question for the plain `backup` too.
+
+**Open threads**
+- 15.9.1: `launch` hands over to the watcher (324), the small items (25, 286, 292, 295, 301): unfinished work lies uncommitted in `Testing/wt-launch` and `Testing/wt-menu`.
+- `health` still takes 54 seconds on the real PC: the NAS questions were not the slow part. Random days with a missing card: a few faults (7 lost, 6 replaced, 2 mixed of 200) that
+  must be looked at; part of them is the made-up card itself. AutoNewest: Sync all sometimes does nothing and says nothing.
+- `Call of Duty Modern Warfare 4 (2026)` and `Call of Duty Modern Warfare 4` point at one folder: the user decides.
+
+**Errors**
+- Two test runs were started in the wrong folder or on an old copy and said nothing about the new code; done again on the package itself.
 
 ### 2026-12-22 — 15.9.0: thirteen faults fixed on `claude/faults-15-9-0-4f9de2` (not installed, not merged)
 
