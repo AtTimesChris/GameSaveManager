@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.27
+# CLAUDE.md — Game Save Manager 15.9.28
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -133,6 +133,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   on that one = `NEW_PLACE` in NEEDS YOU, on every way to the NAS. Random days: option `moves`.
 - The age of a marker or lock on the NAS is asked with `age_there` (the NAS's own clock, 15.9.27), never `time.time()` minus its date. A fetch or restore looks first whether a program holds a file
   open (`held_open`) and puts the old save back when it fails between two files (`put_back`).
+- Whoever writes Games.json keeps its `#` note lines (`with_notes`, 15.9.28); the copy on the NAS has none.
 - Shared settings are written only inside `sharing_turn` (a lock file on the NAS, two minutes) and `save_turn("settings")`, after `_as_read` says that both copies are still what was merged (15.9.24).
 - Moved games (`moved.py`, 15.9.0): only paths this device used before, candidates from what is known (never a search over a drive), compared with the last backup, written after a
   yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.

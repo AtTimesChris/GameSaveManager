@@ -442,6 +442,10 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zi.1** Deck: Upgrade (menu U), start again, More tools > status, then Sync all → *No error; what waited is sent, newer saves are fetched, and only games that both devices changed ask you.* %%t 13zi.1%%
 - [ ] **13zi.2** PC, with a game that has a newer save on the NAS: leave its emulator open with that game loaded, Sync all → *Either the save is fetched, or "... is open in another program" and nothing is changed.* %%t 13zi.2%%
 
+### 13zj. 15.9.28: your notes in Games.json
+
+- [ ] **13zj.1** Only if you like notes there: put a line `# my note` above a game in Games.json, then change something of any game in the menu (E, or a favourite in Settings) → *No question about notes; the line still stands above that game.* %%t 13zj.1%%
+
 ### 13w. 15.9.4: slots on the comparison screen, the question after "Furthest save"
 
 Each step: what to do → *what you should see*. Take a game you do not mind.

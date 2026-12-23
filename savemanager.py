@@ -56,7 +56,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.27"
+__version__ = "15.9.28"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1431,8 +1431,13 @@ def copy_atomic(src, dst):
 
 
 def write_json_atomic(path, data, **dump_options):
+    """Writes JSON as write_text_atomic does."""
+    write_text_atomic(path, json.dumps(data, indent=4, **dump_options))
+
+
+def write_text_atomic(path, text):
     """
-    Writes JSON to a temporary file, then renames it over the real one. A crash, a closed window or a sleeping Deck
+    Writes a text to a temporary file, then renames it over the real one. A crash, a closed window or a sleeping Deck
     leaves the OLD file, never half a file (the same idea edit_games_json uses for Games.json).
     """
     path = Path(path)
@@ -1441,7 +1446,7 @@ def write_json_atomic(path, data, **dump_options):
 
     try:
         with open(temp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4, **dump_options)
+            f.write(text)
             f.flush()
             os.fsync(f.fileno())          # really on the disk / NAS before the rename
 
@@ -6632,6 +6637,89 @@ def read_games_json():
     return json.loads(clean), had_notes
 
 
+_JSON_PART = re.compile(r'\s+|("(?:[^"\\]|\\.)*")|([{}\[\],:])|([^\s{}\[\],:"]+)')
+
+
+def json_places(text):
+    """[(place, line)] of a JSON text in reading order: where each value begins, and where each list or group ends. An entry with a Name is known by it, not by its number."""
+    data, out, stack, line, key = json.loads(text), [], [], 0, None
+
+    def begin(value):
+        nonlocal key
+        where = ()
+
+        if stack:
+            parent = stack[-1]
+            last = key
+
+            if isinstance(parent["data"], list):
+                item = parent["data"][parent["n"]]
+                last = ("Name", item["Name"]) if isinstance(item, dict) and isinstance(item.get("Name"), str) else ("value", item) if not isinstance(item, (dict, list)) else ("number", parent["n"])
+                parent["n"] += 1
+                value = item
+            else:
+                value = parent["data"][key]
+
+            again = parent["seen"][last] = parent["seen"].get(last, 0) + 1
+            where = (*parent["where"], (last, again))
+
+        out.append((("begin", where), key_line if stack and isinstance(stack[-1]["data"], dict) else line))
+        key = None
+        return where, value
+
+    key_line = 0
+
+    for part in _JSON_PART.finditer(text):
+        string, sign, plain = part.groups()
+
+        if string and stack and isinstance(stack[-1]["data"], dict) and key is None:
+            key, key_line = json.loads(string), line
+        elif string or plain:
+            begin(None)
+        elif sign in ("{", "["):
+            where, value = begin(data)
+            stack.append({"data": value if stack else data, "where": where, "n": 0, "seen": {}})
+        elif sign in ("}", "]"):
+            out.append((("end", stack.pop()["where"]), line))
+
+        line += part.group().count("\n")
+
+    return out
+
+
+def with_notes(old_text, new_text):
+    """
+    15.9.28: the # note lines of old_text put into new_text, each before the entry or setting that it stood before. When that one is gone, before what
+    came after it; a note after everything stays at the end. The notes themselves are not changed. new_text as it is when anything is unclear.
+    """
+    old_lines, new_lines = old_text.lstrip("\ufeff").splitlines(), new_text.splitlines()
+    is_note = lambda line: line.lstrip().startswith("#")
+
+    if not any(map(is_note, old_lines)):
+        return new_text
+
+    try:
+        before = json_places("\n".join("" if is_note(line) else line for line in old_lines))
+        lines = {}
+
+        for place, line in json_places(new_text):
+            lines.setdefault(place, line)
+
+        put = {}
+
+        for number, text in enumerate(old_lines):
+            if is_note(text):
+                goes = next((lines[place] for place, line in before if line > number and place in lines), len(new_lines))
+                put.setdefault(goes, []).append(text)
+
+        result = "\n".join(line for number in range(len(new_lines) + 1) for line in (*put.get(number, []), *new_lines[number:number + 1])) + ("\n" if new_text.endswith("\n") else "")
+        same = json.loads("\n".join(line for line in result.splitlines() if not is_note(line))) == json.loads(new_text)
+        return result if same else new_text
+    except Exception:                                       # the notes are never worth a change that is not saved
+        plog.exception("NOTES    the # lines of Games.json could not be put back")
+        return new_text
+
+
 def edit_games_json(change):
     """
     Safely changes Games.json: change(data) edits the data and returns False to cancel.
@@ -6644,16 +6732,12 @@ def edit_games_json(change):
 
 
 def _edit_games_json(change):
-    data, had_notes = read_games_json()
-
-    if had_notes:
-        print("Note: your Games.json has # note lines. Saving from here removes them (a backup copy is kept).")
-
-        if ask("Continue? [y/N]: ").strip().lower() != "y":
-            return None
+    data, _ = read_games_json()
 
     if change(data) is False:
         return None
+
+    text = with_notes(CONFIG_PATH.read_text(encoding="utf-8-sig"), json.dumps(data, indent=4, ensure_ascii=False))      # 15.9.28: they were removed, after a question
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     BACKUP_GAMES.mkdir(parents=True, exist_ok=True)
@@ -6666,7 +6750,7 @@ def _edit_games_json(change):
     temp = CONFIG_PATH.with_name("Games.json.tmp")
 
     with open(temp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4, ensure_ascii=False)
+        f.write(text)
         f.flush()
         os.fsync(f.fileno())                                # 15.2.0: on the disk before the rename (a power cut left it empty)
 
@@ -14995,7 +15079,10 @@ def _save_local(name, data):
         for old in sorted(folder.glob(f"{name}.bak-*"))[:-KEEP_GAMES_BACKUPS]:
             old.unlink()
 
-    write_json_atomic(path, data, ensure_ascii=False)
+    if name == "Games.json" and path.exists():              # 15.9.28: your # note lines stay
+        write_text_atomic(path, with_notes(path.read_text(encoding="utf-8-sig"), json.dumps(data, indent=4, ensure_ascii=False)))
+    else:
+        write_json_atomic(path, data, ensure_ascii=False)
 
     if name == "MyIDs.json":
         _MYIDS_CACHE.clear()
@@ -15134,7 +15221,7 @@ def share_settings(settings, platform, interactive=False, quiet=False):
 def _share_one(folder, name, settings, platform, device_name, interactive, quiet):
     """One file. Returns 'here' (this device's file changed), 'nas' (NAS copy changed), or '' (nothing to do)."""
     local_path, nas_path, base_path = SCRIPT_DIR / name, folder / name, SHARED_BASE / name
-    local, had_notes = _read_json(local_path, notes_allowed=(name == "Games.json"))
+    local, _ = _read_json(local_path, notes_allowed=(name == "Games.json"))
 
     try:
         nas, _ = _read_json(nas_path)
@@ -15239,9 +15326,6 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
             elif pick != "k":
                 return ""
 
-        if merged != mine and had_notes and not _notes_ok(interactive):
-            return ""
-
         with save_turn("settings", 60) as here, sharing_turn(folder, device_name) as there:      # 15.9.24
             why = _as_read(folder, name, local, nas) if here and there else "another program or device is saving it"
 
@@ -15299,9 +15383,6 @@ def _share_one(folder, name, settings, platform, device_name, interactive, quiet
                   f"{BACKUP_GAMES} and {folder / 'history'}.")
 
     result = ""
-
-    if merged != mine and had_notes and not _notes_ok(interactive):
-        return ""
 
     with save_turn("settings", 60) as here, sharing_turn(folder, device_name) as there:      # 15.9.24: nobody writes either copy between the look and the saving
         why = _as_read(folder, name, local, nas) if here and there else "another program or device is saving it"
@@ -15388,16 +15469,6 @@ def _nas_copy_still(nas_path, seen):
         return False
 
     return now == seen
-
-
-def _notes_ok(interactive):
-    """Games.json has # note lines, which a save removes: ask in the menu, skip otherwise."""
-    if not interactive:
-        plog.info("SHARED   Games.json has # note lines - waiting for the menu before saving it")
-        return False
-
-    print("Note: your Games.json has # note lines. Sharing saves it, which removes them (a backup copy is kept).")
-    return ask("Continue? [y/N]: ").strip().lower() == "y"
 
 
 def share_on_exit(platform):

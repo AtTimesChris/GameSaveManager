@@ -1,5 +1,9 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.28
+  BETTER  Your own note lines in Games.json (lines that begin with #) stay when the program saves the file: each goes back before the entry or setting it
+          stood before. Until now every save from a menu removed them after a question, and changes of the other device waited for that question.
+
 15.9.27
   FIX     A Steam Deck (or PC) that goes straight from 15.6.0 to this version was tried in every way: it starts, keeps its settings, sends what waited,
           and asks about saves that both devices changed. One fault came out: a game whose folder was moved while the old version was installed could

@@ -84,14 +84,14 @@ sp = nas / "_GameSaveManager shared" / "Categories.json"; sp.write_text("{ broke
 out, text = share(smp, "Windows")
 report("8 damaged NAS file left alone, said so", sp.read_text() == "{ broken" and "damaged" in text)
 sp.unlink()
-# 9 notes lines in Games.json: not saved without the menu
+# 9 notes lines in Games.json: since 15.9.28 they stay whoever saves it (tests/test_notes_kept.py)
 g = games(pc); g["Games"].append({"Name": "Epsilon", "Source": "C:/e"}); (pc / "Games.json").write_text(json.dumps(g))
 share(smp, "Windows")
 raw = (deck / "Games.json").read_text(); (deck / "Games.json").write_text("# my note\n" + raw)
 share(smd, "SteamDeck")
-report("9 Games.json with # notes not rewritten outside the menu", (deck / "Games.json").read_text().startswith("# my note"))
+report("9 Games.json with # notes: they stay outside the menu", (deck / "Games.json").read_text().startswith("# my note"))
 share(smd, "SteamDeck", answers=["y"], interactive=True)
-report("9b in the menu, after yes, it is updated (backup kept)", "Epsilon" in names(deck) and any((deck / "Backups" / "Games.json").glob("Games.json.bak-*")))
+report("9b and in the menu it is updated (backup kept)", "Epsilon" in names(deck) and any((deck / "Backups" / "Games.json").glob("Games.json.bak-*")))
 # 10 whole program: 'share' and 'status' commands, and edit_games_json shares at once
 r = subprocess.run([sys.executable, str(pc / "savemanager.py"), "--os", "Windows", "share"], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
 report("10 'share' command runs", r.returncode == 0 and "Everything is in step" in r.stdout, (r.stdout + r.stderr)[-400:])

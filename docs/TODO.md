@@ -1,10 +1,10 @@
-# To do — Game Save Manager 15.9.27
+# To do — Game Save Manager 15.9.28
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.27)
+## Open, best first (2026-12-23, after 15.9.28)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions · **306** split `savemanager.py` (large; best on its own, with nothing else in that version)
@@ -244,7 +244,7 @@ outside service or system change (AGENTS.md §2.2).
 ### Friendlier and sturdier program
 33. [~] 🤖 ✍️ (already built: 14.8.7) **Check the Python version at start with a friendly message** (S), important for the Deck.
 34. [x] (14.7.1 near-miss keys, 14.7.2 placeholders / bad types / duplicates, all in Status rather than at start) **Check Games.json for mistakes at start** (S): unknown keys, misspellings, paths with `YOUR_`, bad types.
-35. [ ] **Keep `#` note lines when saving Games.json from the menu** (M): today saving from a menu removes them.
+35. [~] 🤖 ✅ (15.9.28, `with_notes`, `tests/test_notes_kept.py`) **Keep `#` note lines when saving Games.json from the menu** (M): saving from a menu removed them.
 36. [x] (14.6.3) **Delete old logs** (S): `KeepLogDays` setting at the end of `SETTING_ITEMS`, default 0 = keep all.
 37. [x] (14.6.3) **Clean up leftover `.part` / `.tmp` files** after an interrupted copy (S).
 38. [x] (14.7.2, command `bundle`) **Troubleshooting bundle** (S): one zip of recent logs, version and a sanitised config, with personal paths removed.
