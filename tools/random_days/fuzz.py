@@ -328,7 +328,7 @@ def world(seed):
                 if words[0] == "verify": return 0
                 if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]
                 if words[0] == "instep": d.sm.step_now(conf[d.name]["Settings"], d.plat, "watcher"); return 0
-                if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[1], skip=[], platform=None, force_nas=False, dry_run=False), conf[d.name], d.plat)
+                if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[-1], skip=[], platform=None, force_nas=False, dry_run=False, only_the_save="--only-the-save" in words), conf[d.name], d.plat)
                 if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)
                 if words[0] == "launchwatch": return d.sm.handed_to_watcher(int(words[1]), conf[d.name], d.plat)
                 raise RuntimeError(words)

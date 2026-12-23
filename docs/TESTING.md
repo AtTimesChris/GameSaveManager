@@ -464,6 +464,11 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
 - [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
 
+### 13zr. 15.9.36: the Deck fetches by itself
+
+- [ ] **13zr.1** Both on 15.9.36. Play a game on the PC, close it, wait a minute. Wake the Deck, wait about two minutes in gaming mode without opening anything, then start the same game WITHOUT the launch option → *It goes on where you left off on the PC.* %%t 13zr.1%%
+- [ ] **13zr.2** Deck, NEEDS YOU when a Switch game waits there → *The game's name, not its code.* %%t 13zr.2%%
+
 ### 13zq. 15.9.35: after the first Deck test
 
 - [ ] **13zq.1** Deck on 15.9.35, watcher on: play Parasite Eve in DuckStation, save on the memory card, close it, wait a minute, do not open the manager → *The PC shows the new card after its next look (or Sync all).* %%t 13zq.1%%

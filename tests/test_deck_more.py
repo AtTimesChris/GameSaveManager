@@ -18,9 +18,6 @@ def pair(tag):
     for d in (d1, d2):
         c = json.loads((d / "Games.json").read_text()); c["Settings"]["BackupRoots"] = {q: fwd(nas) for q in ("Windows", "SteamDeck", P)}; (d / "Games.json").write_text(json.dumps(c))
     return (d1, s1), (d2, s2), nas
-def to_nas(sm, name, plat="SteamDeck"):
-    config = sm.expand_games(sm.load_config(), plat); game = next(g for g in config["Games"] if g["Name"] == name); primary, _ = sm.get_roots(config["Settings"], plat)
-    return hush(sm.backup_game, game, config["Settings"], plat, primary, "PC" if plat == "Windows" else "Deck", False)[0]
 def current(root, name): return {p.name: p.read_text()[:30] for p in (next(root.rglob(name)) / "Current").rglob("*") if p.is_file()}
 def t14():
     (d1, s1), (d2, s2), nas = pair("a14"); save(w / "a14pc" / "eve" / "s.dat", "PC 40 hours", 9000); save(w / "a14dk" / "eve" / "s.dat", "empty new game", 60); a = to_nas(s1, "Eve", "Windows"); b = to_nas(s2, "Eve")

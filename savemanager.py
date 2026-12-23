@@ -57,7 +57,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "15.9.35"
+__version__ = "15.9.36"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2068,8 +2068,12 @@ def note_conflict(device_name, name, why=None):
         if why is None:
             data.pop(name, None)
         else:
-            if "both" in why and isinstance(data.get(name), dict) and data[name].get("keep") == "mine":
+            before = data[name] if isinstance(data.get(name), dict) else {}
+
+            if "both" in why and before.get("keep") == "mine":
                 why = CHOSEN_BEFORE                         # 15.9.0: or the save you chose would count as untouched and be replaced
+            elif "both" in why and any(reason in str(before.get("why", "")) for reason in (RESTORED_HERE, PLACE_CAME_BACK, CHOSEN_BEFORE)):
+                return                                      # 15.9.36: never_by_date goes by these: a newer save elsewhere does not make it an ordinary conflict
 
             data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds")}
 
@@ -3106,6 +3110,11 @@ def shown_name(game):
     return also_known(game) or game["Name"]
 
 
+def name_shown(name, games=()):
+    """15.9.36 (TODO 361): shown_name for a name alone, as the lists of waiting saves hold it. games: the entries (a PS2 or GameCube code needs its entry)."""
+    return shown_name(next((g for g in games if g.get("Name") == name), None) or {"Name": name, "SwitchTitleID": name[9:] if re.fullmatch(r"Switch - 0[14]00[0-9A-F]{12}", name) else ""})
+
+
 def find_games(games, query):
     """Exact name, then 'contains', then spelling-tolerant (per word), then whole-name."""
     wanted = query.strip().lower()
@@ -3496,6 +3505,17 @@ def put_in_place(copy, target):
             pass
 
 
+GAME_OPENED = {"ask": None}      # 15.9.36: the watcher's own question "was a game started just now?", asked right before the files of a save are replaced
+
+
+def game_opened():
+    """What was started just now, or None. Only while the watcher fetches (it sets the question); one that cannot be answered counts as yes."""
+    try:
+        return GAME_OPENED["ask"]() if GAME_OPENED["ask"] else None
+    except Exception as error:
+        return f"something ({error})"
+
+
 def held_open(paths):
     """
     15.9.27: the first of these files that another program holds open, or None. Windows refuses to rename such a file (also to its own name, which changes
@@ -3862,11 +3882,17 @@ def apply_restore(game, settings, platform, device_name, save_set,
     goes = what_goes(dict({c["file"]: dest_files[c["file"]] for c in removes}, **left_out), [target for _, target, _ in ready], remove_extra)      # 15.9.32
     busy = held_open([target for _, target, _ in ready if target.is_file()] + list(goes.values()))      # 15.9.27
 
-    if busy:
+    started = None if busy else game_opened()
+
+    if busy or started:
         for folder in on_the_way:
             shutil.rmtree(folder, ignore_errors=True)
 
-        log.warning("%s: %s is open in another program (the game or its emulator?). Nothing of your save here was changed: close it and try again.", game["Name"], busy)
+        if started:
+            log.warning("%s: %s was started. Nothing of your save here was changed; the newer save is fetched later.", game["Name"], started)
+        else:
+            log.warning("%s: %s is open in another program (the game or its emulator?). Nothing of your save here was changed: close it and try again.", game["Name"], busy)
+
         return None
 
     halfway = None
@@ -7326,6 +7352,7 @@ SETTING_ITEMS = [
     ("PC watcher: notice games opened outside this program", None, "PcWatch", "bool", "default off; pcwatch --install switches it on"),
     ("PC watcher: an icon by the clock (status, stop)", None, "PcWatchTray", "bool", "default on"),
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
+    ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
 ]
 
 
@@ -7595,6 +7622,10 @@ def step_now(settings, platform, when="", restored=()):
     restored (15.9.14): the folders of a save that you restored by hand: that one goes to the linked programs, whatever they hold.
     """
     if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+        return []
+
+    if game_opened():                                       # 15.9.36
+        log.warning("Keep in step waits: something was started just now.")
         return []
 
     try:
@@ -9284,7 +9315,7 @@ def choose_conflicts(config, platform, names=None, choose=None):
             note_conflict(device_name, name, None)          # the game is not on this device any more
             continue
 
-        print(f"\n{name}: {settle_one(game, config, platform, choose or ask_letters)}")
+        print(f"\n{shown_name(game)}: {settle_one(game, config, platform, choose or ask_letters)}")
 
     return 0      # 14.8.12: the games the last Sync all left for you to choose
 
@@ -9620,7 +9651,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -11169,6 +11200,25 @@ def short_stamp(when):
         return str(when)[:16]
 
 
+def last_save_line(config, platform):
+    """
+    15.9.36 (TODO 9): "Last save: Three Houses, 23 Dec 17:01, on the NAS" for the first screen of gaming mode, where Steam shows no notices: is what I
+    just played safe? From files of this device only, "" when nothing is known.
+    """
+    try:
+        settings = config.get("Settings", {})
+        device_name = get_device_name(settings, platform)
+        when, name, by = load_recent(device_name)[0]
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import sendwaiting
+        there = ("fetched from " + by if by != device_name else "waits for your choice (NEEDS YOU)" if name in waiting_conflicts(device_name) else
+                 "only on this device" if holiday_mode(settings, platform) or not get_roots(settings, platform)[0] else
+                 "not on the NAS yet" if name in sendwaiting.here_only(sys.modules[__name__], config, platform) else "on the NAS")
+        return f"Last save: {big_cut(name_shown(name, config.get('Games', [])), 34)}, {day_text(datetime.fromisoformat(when).timestamp())}, {there}."
+    except Exception:
+        return ""
+
+
 def note_recent(device_name, game_name, by, when=None, rows=None):
     """15.4.0: remembers a new save (or several: rows of load_recent's kind). Never stops the caller."""
     try:
@@ -11897,7 +11947,7 @@ def pull_now(game, config, platform, choose=None):
 
 
 def conflict_text(game, details, device_name):
-    return (f"{game['Name']}: this device ({device_name}) newest file {format_time(details.get('local_newest'))}, "
+    return (f"{shown_name(game)}: this device ({device_name}) newest file {format_time(details.get('local_newest'))}, "
             f"{len(details.get('local_files', {}))} file(s)   |   {details.get('device')} newest file "
             f"{format_time(details.get('remote_newest'))}, {len(details.get('remote_files', {}))} file(s)"
             + (f"\n  This device's save was {details['further']}." if details.get("further") else ""))      # 15.9.1
@@ -13225,33 +13275,36 @@ def big_menu(config, platform, keys=None):
         waiting, steps, by_name = waiting_conflicts(device_name), step_waiting(device_name), {g["Name"]: g for g in config["Games"]}
         primary = nas_now() if waiting else None
         items, mark = [], "  (emulator or recomp)"
+        real = lambda name: name_shown(name, config["Games"])      # 15.9.36: "Dead Cells", it said "Switch - 0100646009FBE000"
+        every = [real(name) for name in {*waiting, *steps}]
+        called = lambda name: real(name) if real(name) == name or every.count(real(name)) < 2 else f"{name.rsplit('-', 1)[-1].strip()}: {real(name)}"      # two saves of one game
 
         for item in needs_you():
             name = item[0].partition("CHOOSE: ")[2]
 
             if name in by_name and name in waiting:
                 here, there, other = two_sides(by_name[name], settings, platform, device_name, None, primary)
-                item = (who_and_when(name, "", [(device_name, here), (other or "NAS", there)]), *item[1:])
+                item = (who_and_when(called(name), "", [(device_name, here), (other or "NAS", there)]), *item[1:])
             elif name.endswith(mark) and name[:-len(mark)] in steps:
                 name = name[:-len(mark)]
-                item = (who_and_when(name, mark, [(who, record_time(one, "newest")) for who, one in (steps[name].get("copies") or {}).items()]), *item[1:])
+                item = (who_and_when(called(name), mark, [(who, record_time(one, "newest")) for who, one in (steps[name].get("copies") or {}).items()]), *item[1:])
 
             items.append(item)
 
         def explain():
             for name in sorted(waiting):
                 if name in by_name:
-                    print(f"\n{name}\n" + "\n".join(why_lines(conflict_why(by_name[name], settings, platform, device_name, None, primary))))
+                    print(f"\n{called(name)}\n" + "\n".join(why_lines(conflict_why(by_name[name], settings, platform, device_name, None, primary))))
 
             for name, entry in sorted(steps.items()):
-                print(f"\n{name}\n" + "\n".join(why_lines(step_why(name, entry))))
+                print(f"\n{called(name)}\n" + "\n".join(why_lines(step_why(name, entry))))
 
         return items + ([("WHY DO THESE WAIT?  (who saved what, and when)", "pad", explain)] if steps or set(waiting) & set(by_name) else [])
 
     def needs_you():
         waiting = waiting_conflicts(device_name)
         by_name = {g["Name"]: g for g in config["Games"]}
-        items = [(f"BACK UP {game['Name'].upper()}  (its last session was not saved)", "do",
+        items = [(f"BACK UP {shown_name(game).upper()}  (its last session was not saved)", "do",
                   (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform)))
                  for game, lock in unfinished_sessions(device_name, config["Games"])]
         items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
@@ -13271,7 +13324,7 @@ def big_menu(config, platform, keys=None):
         copies = list(entry.get("copies") or {})
         lines = instep.comparison(sys.modules[__name__], settings, platform, name)
         lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                    # 15.9.1
-        picked = big_choose(name.upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
+        picked = big_choose(name_shown(name, config["Games"]).upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
         return ("Left for later." if picked is None or picked >= len(copies)
                 else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
 
@@ -13373,7 +13426,7 @@ def big_menu(config, platform, keys=None):
             return (f"{title}: {shown}", "open", change)
 
         # 15.9.1: only what does something on this device, so that the list fits one screen (FULL MENU > Settings has all of them)
-        idle = (lambda title: title.endswith("(Deck)")) if platform == "Windows" else (lambda title: title.startswith(("PC:", "PC watcher")))
+        idle = (lambda title: title.endswith("(Deck)") or title.startswith("Deck:")) if platform == "Windows" else (lambda title: title.startswith(("PC:", "PC watcher")))
         return [line(item) for item in SETTING_ITEMS if not idle(item[0])]
 
     def switch(key, label):
@@ -13546,6 +13599,8 @@ def big_menu(config, platform, keys=None):
 
             if holiday_mode(settings, platform):
                 notes.append("Holiday mode is ON: saves stay on this device.")
+
+            notes += [line for line in [last_save_line(config, platform)] if line]
 
             picked = big_choose(f"GAME SAVE MANAGER {__version__}     {device_name}", [label for label, _, _ in items] + ["QUIT"],
                                 next_key, " ".join(notes), position)
@@ -14408,6 +14463,10 @@ def keep_copies_in_step(game, settings, platform, device_name, backup_root=None,
     for copy in copies:
         target = Path(copy["path"])
         label = safe_name(str(copy.get("emulator") or "emulator"))
+
+        if game_opened():                                   # 15.9.36: its note (half) stays: an older copy never counts as the newest save, and the next look does it
+            log.warning("%s: something was started just now, so %s's copy is brought in step later.", game["Name"], label)
+            break
 
         try:
             target_files = list_files(target, [], [])

@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 15.9.35
+# Session Handoff — Game Save Manager 15.9.36
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -15,7 +15,7 @@ Newest entry first. "Current state" below is rewritten each time.
 4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
    anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
 
-### Release, step by step (as done for 15.8.1 to 15.9.35)
+### Release, step by step (as done for 15.8.1 to 15.9.36)
 Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
 `python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
 `python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
@@ -29,16 +29,19 @@ One main chat plans, decides, reviews and changes the code that touches saves. A
 `local_d07da19d-e5ff-43f4-9b8e-04e76471d89e` ("ANSWER HERE"): only for an installed version, a decision, or something the user must do. A yes for anything under "Ask first", the user's data, deleting
 or GitHub must be quoted there in the user's own words. Work is given out only when it is clear, separate and long enough (Sonnet, low or medium: texts, documents, menus, simple tests, searches);
 at most one attacker for a change that touches saves; one writer at a time on `savemanager.py`; 3 to 5 related items in one version. The user: "keep implementing improvments if needing permission".
+Small faults from the user's testing are collected for the next version, not given one of their own; only a fault that can lose or mix up a save gets a version at once (the user, 2026-12-23). After 15.9.36 nothing new is installed until the user has tested on the Deck and says go on ("it seems like it keeps making
+single implements too quick for me to test"). No workflows, no ultracode: at most one attacker for a change that touches saves. Never pause because the
+5-hour limit is near: work until it is hit and go on after the reset (the user, several times).
 
 ## Current state
 
-- **Versions:** PC 15.9.35 (installed 2026-12-23 18:00; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 15.9.33 (the user, 2026-12-23, evening; its watcher is on); 15.9.35 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 15.9.35, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 15.9.36 (installed 2026-12-23 18:21; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 15.9.34 (the user, 2026-12-23, evening; its watcher and the timer are on); 15.9.36 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 15.9.36, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 1633 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.35. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 1656 checks (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 15.9.36. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -49,11 +52,11 @@ at most one attacker for a change that touches saves; one writer at a time on `s
 ### Next task: version 16, "the Deck looks after itself" (top of `docs/TODO.md`)
 In this order, each a version of its own; leave an item open with a reason when it is risky or not worth it. First a check that fails on the old code (a new file in `tests/`), then the
 smallest change.
-1. The main chat does this work; the user's choice and the order are in `Testing/next-main-chat/PROMPT.md` (local). 15.9.34 (the safer Upgrade) and 15.9.35 (the first Deck test, TODO 351 to 356) are done. Next: 15.9.36, the Deck fetches newer saves by itself (TODO 358), then the pieces a and c of version 16. **118** (compress old versions) is skipped by the user's decision
+1. The main chat does this work; the user's choice and the order are in `Testing/next-main-chat/PROMPT.md` (local). 15.9.34 (the safer Upgrade) and 15.9.35 (the first Deck test, TODO 351 to 356) are done. 15.9.36 (the Deck fetches newer saves by itself, TODO 358) is done. Next: the pieces a and c of version 16. **118** (compress old versions) is skipped by the user's decision
    of 2026-12-23.
 2. Not done here from the earlier list: **9** results in gaming mode (looked at, nothing built: Steam's gaming mode shows only windows of the running game, so the sure place is a line in the program's own
    gaming menu) · **300**, **282**, **266** together · small: **291**. **59** and **287** were looked at and left open, the reasons are in the TODO.
-3. GitHub is behind on purpose (the user, to save tokens): 15.9.27 to 15.9.35 are only on this PC and the NAS, so the tests on GitHub's Linux have not seen them. Release with
+3. GitHub is behind on purpose (the user, to save tokens): 15.9.27 to 15.9.36 are only on this PC and the NAS, so the tests on GitHub's Linux have not seen them. Release with
    `Testing/helpers/release_local.sh` until the user wants a push; then `git push origin main` and look at the run.
 After every change to backup, fetch, Sync or launch: `tools/random_days/together.py` (two devices at the same moment) and random days, plain, with `cuts` and with `drops`, and the same with `steps`, `switch`, `moves`, `watch launches` and `watch sender`, and an old device that upgrades in the middle (`new,50bf0cd ... upgrade`) (with `policy=AutoNewest` "REPLACED UNASKED" is normal). "COPY LOST", "MIXED" and "LIVE
 REMOVED" never are. A single "NAS REPLACED UNASKED" with `cuts` right after a power cut in the middle of an upload and a choice by the user is known and fine (seed 80003); with `outs` a few are
@@ -61,7 +64,7 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 **Never give a test the live folder as its program folder**; since 2026-12-23 it refuses.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 15.9.35 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
+1. **The Deck, first of all:** Upgrade to 15.9.36 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
    (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
 2. **The PC:** program names: 30 written on 2026-12-23 from the user's list, not checked against installed games; take `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
@@ -75,11 +78,35 @@ the made-up card itself (as many on 15.9.6). `Testing/helpers/release2.sh <old> 
 6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
 ### Open threads for Claude
-- After the Deck installs 15.9.35: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
+- After the Deck installs 15.9.36: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
 - RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-23 18:21 — 15.9.36: the Deck fetches newer saves by itself; names in NEEDS YOU; the last save on the first screen (TODO 358, 361, 9)
+
+**What was done**
+- The Deck's watcher fetches while nothing is open, in gaming mode only: every half hour, and right after waking up as soon as the NAS answers (`Watcher.fetch`, `something_open`, `desktop_mode`, setting `DeckWatchFetch`, on).
+  The question "is something open?" is asked once more right before files are replaced (`GAME_OPENED` in `apply_restore`), also on the PC. When a game starts while a newer save waits on the NAS, you are told (`newer_there`).
+- NEEDS YOU in gaming mode and the watcher's notices show a Switch game's name (`name_shown`). The first screen says which save was the last one and whether it is on the NAS (`last_save_line`).
+- An unknown game in gaming mode is backed up about a minute after Steam's game has ended (`Watcher.playing`; the user asked for it).
+- `tests/test_deck_fetch.py`, 23 checks. The random days ran the watcher's new way of backing up for the first time (`fuzz.py` did not know `--only-the-save`): clean, also on 15.9.35.
+
+**Decisions made**
+- On the desktop nothing is fetched by itself: there an open game can have a name that nobody knows.
+- On by default: the watcher itself is switched on by the user. A save that is not on the Deck at all is fetched too, as Sync all and the PC's watcher do.
+- No waiting after waking up (the plan had some minutes): the last question replaces it.
+
+**Open threads**
+- To be read in the Deck's log: "gaming mode: newer saves are fetched ..." must be there in gaming mode. When it says "desktop mode" there, the names in `desktop_mode` are wrong and nothing is fetched (the careful side).
+- 1500 files take some seconds from the last question to the last rename; a game started in just those seconds is not seen.
+- Not tried on the real Deck: TESTING 13zr.1, 13zr.2.
+- The Decky panel (TODO 65) belongs to version 16 now (the user): a drawing first, then their yes.
+- After this the user tests on the Deck and nothing new is installed before their "go on"; small faults are collected for the next version. When it works there, that version is 16.0.
+
+**Errors**
+- The attacker found ten faults in the first form; the worst replaced a save under a game that was open on the desktop, and a fetch that took longer than a minute began again and again, on the PC too. All repaired, checks 15 to 22.
 
 ### 2026-12-23 18:00 — 15.9.35: what the first test on the real Deck showed (TODO 351 to 356)
 

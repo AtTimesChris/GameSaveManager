@@ -94,6 +94,14 @@ The same `Watcher`, with other hands:
 `as_known` gives a watched emulator every name it has on Linux. `unseen` (every 10 minutes) backs up a save that differs from its last backup or fetch here and rested 5 minutes; a game never backed up here only when it changed
 since the first start of a watcher (`State/<device>-watch-since.json`). It uses `backup --only-the-save`. After an emulator closes the games are read again. The log goes to the NAS from a thread of its own.
 
+### Fetching on the Deck: how it was built (15.9.36), condition by condition of the list below
+
+1 and 2: `something_open` = Steam's reaper, any emulator by any name, any Windows program, any watched program, `launch`. Nothing is fetched on the desktop: an open game
+can have a name there that nobody knows (a native game, where Games.json holds the PC's name). The log says which mode the watcher sees ("gaming mode: ..."): to be checked on the real Deck.
+3: no waiting after waking up (the user wants it soon); instead the same question once more right before the files are replaced (`GAME_OPENED` in `apply_restore`), when everything is on the Deck already, and before the other emulators and linked programs. 4: as on the PC.
+5: `send_waiting` only while the timer is off. 6: `kept_by_steam`. 7: stays as it is; `newer_there` tells you when you start a game while a newer save is on the NAS. On by default, because the watcher itself is switched on
+by the user. Cost: one small file for each game every half hour, nothing while a game is open or the Deck sleeps.
+
 ### Fetching on the Deck: what a safe one would need
 
 Without it a game started without `launch` can open an older save. Then both devices have changed, and the backup keeps both and asks (nothing is lost). To

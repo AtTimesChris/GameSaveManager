@@ -1,18 +1,19 @@
-# To do — Game Save Manager 15.9.35
+# To do — Game Save Manager 15.9.36
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.35)
+## Open, best first (2026-12-23, after 15.9.36)
 **Version 16, "the Deck looks after itself" (the user, 2026-12-23):** play on the Deck, jump from game to game in gaming mode, and never open the program for the saves to be right on both devices. Each piece is a
 normal 15.9.x version first; it is called 16.0 when a, b and c work on the user's real Deck.
    a. The Deck's watcher and timer proven on the real Deck (TESTING 13r, 13p; the watcher is on since 2026-12-23). Read its log afterwards: which games were seen, which not.
-   b. The Deck's watcher fetches newer saves while no game is open: the conditions in `docs/WATCHER_PLAN.md` ("fetch while nothing is open") win.
+   b. (built, 15.9.36) The Deck's watcher fetches newer saves while no game is open: the conditions in `docs/WATCHER_PLAN.md` ("fetch while nothing is open") win.
    c. The other device's problems (done, 15.9.33) and the result of the last backup, both visible in gaming mode (**9**).
-   d. A small panel in the Deck's quick menu (Decky, **65**): installed from outside, so ask the user before anything is built.
+   d. A small panel in the Deck's quick menu (Decky, **65**), part of version 16 since 2026-12-23 (the user: "i like the idea of the small pannel in decks quick menu for 16", Decky is on their Deck): the last saves,
+      what waits, problems, "Back up now", "Sync all", a few settings, like the PC watcher's icon. First a drawing for the user; nothing is installed on the Deck or the PC without their yes at that moment.
 
-1. **358** the Deck fetches newer saves by itself (15.9.36), then the rest of version 16, a and c
+1. The rest of version 16: a (more real days on the Deck) ; c is built (**9**, the last save on the first screen of gaming mode, 15.9.36)
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade was built (15.9.34), no part of `savemanager.py` is split off
@@ -37,7 +38,8 @@ The Deck's watcher was right for Longshot and Three Houses (backed up and on the
 359. [~] 🤖 ✅ (15.9.35, `backup_one_game`, `tests/test_deck_more.py`) **A first save on this device replaced the other one's by its date** (M, found by the attacker): a game started on the Deck for the first time, without a
        fetch, while the PC's 40 hours are on the NAS.
 360. [~] 🤖 ✅ (15.9.35, `Watcher.look`) **A Switch game played for the first time while the watcher runs** (S, the user's Pokemon test, 2026-12-23): its new folder was not known to the watcher.
-358. [ ] **The Deck fetches newer saves by itself while no game is open** (M, the user, 2026-12-23): soon after its start and after waking up, once the NAS answers, with the PC's rules. When a game starts while a newer save
+361. [~] 🤖 ✅ (15.9.36, `name_shown`, `tests/test_deck_fetch.py`) **NEEDS YOU in gaming mode shows a Switch game by its code** (S, the user, 2026-12-23).
+358. [~] 🤖 ✅ (15.9.36, `Watcher.fetch`, `something_open`, `tests/test_deck_fetch.py`) **The Deck fetches newer saves by itself while no game is open** (M, the user, 2026-12-23): soon after its start and after waking up, once the NAS answers, with the PC's rules. When a game starts while a newer save
        waits on the NAS, say so. The launch option stays the sure way: a watcher cannot hold a game back. First judge on or off by default, and what asking the NAS costs there. `docs/WATCHER_PLAN.md`, "fetch while
        nothing is open".
 
@@ -251,7 +253,7 @@ outside service or system change (AGENTS.md §2.2).
        the NAS; Health check lists games where they differ. A quick step towards item 1.
 8. [x] (14.6.5) **Clock check between devices** (S). Warn when the PC's or Deck's clock is more than a minute or two off the
        NAS's (dates still decide AutoNewest and the conflict question).
-9. [ ] **Results you can see in gaming mode** (M). `notify-send` does not show under gamescope; show "Saved / NAS:
+9. [~] 🤖 ✅ (15.9.36, `last_save_line`, `tests/test_deck_fetch.py`) **Results you can see in gaming mode** (M). `notify-send` does not show under gamescope; show "Saved / NAS:
        pushed / CONFLICT" in a way that is visible there (short full-screen message, or a Decky plugin later).
 10. [x] (14.6.6) **Holiday mode** (S). One switch: local-only backups, no NAS waits before or after games, and an automatic
        Sync all the first time the NAS is reachable again.

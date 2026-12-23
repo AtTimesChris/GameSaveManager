@@ -27,8 +27,8 @@ def hush(f, *a):
 
 ONLY = ("backup", "--only-the-save")
 CARD = {"Name": "PS1 card", "Process": "duckstation-qt-x64-ReleaseLTCG"}
-def deck(tag, games, names, **more):
-    d, sm, pcwatch = device(tag, games, **more); now, did = [time.time()], []
+def deck(tag, games, names, **more):      # without the fetch, which has a file of its own (test_deck_fetch.py)
+    d, sm, pcwatch = device(tag, games, **{"DeckWatchFetch": False, **more}); now, did = [time.time()], []
     def command(*words): did.append(words); return 0
     x = pcwatch.Watcher(sm, "SteamDeck", running=lambda: (set(names), {1}), clock=lambda: now[0], command=command, notice=lambda *a: None, helper=lambda *a: False, files=lambda: [])
     x.next_tell = 1e12
@@ -40,6 +40,9 @@ def deck(tag, games, names, **more):
 def backed_up(sm, name, plat="SteamDeck"):
     config = sm.expand_games(sm.load_config(), plat); game = next(g for g in config["Games"] if g["Name"] == name); _, local = sm.get_roots(config["Settings"], plat)
     return hush(sm.backup_one_game, game, config["Settings"], plat, local, "Deck" if plat != "Windows" else "PC", False, True)[0]
+def to_nas(sm, name, plat="SteamDeck"):
+    config = sm.expand_games(sm.load_config(), plat); game = next(g for g in config["Games"] if g["Name"] == name); primary, _ = sm.get_roots(config["Settings"], plat)
+    return hush(sm.backup_game, game, config["Settings"], plat, primary, "PC" if plat == "Windows" else "Deck", False)[0]
 def launch(d, name, code):
     env = dict(os.environ, HOME=str(w / "home"), USERPROFILE=str(w / "home")); (w / "home").mkdir(exist_ok=True)
     return subprocess.run([sys.executable, "-B", "-I", str(d / "savemanager.py"), "launch", name, "--", sys.executable, "-c", code], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL, env=env, encoding="utf-8", errors="replace")

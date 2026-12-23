@@ -86,7 +86,7 @@ def launch(n, text, x=None, plat=P, force=False, code=7):
     return done.get("code"), done.get("end", 0) - (ended or [0])[0]
 hold = pcwatch.only_one(d)                                  # "a watcher runs": this process holds its name
 
-item = sm.SETTING_ITEMS[-1]
+item = next(i for i in sm.SETTING_ITEMS if i[2] == "LaunchHandsOver")      # 15.9.36: a newer one stands after it
 report("1 the setting: after all the others, off until you want it, known, and it says that it does nothing on the Deck",
        item[2] == "LaunchHandsOver" and sm.setting_default(item[4]) is False and "Deck" in item[4] and not hush(sm.config_typos, sm.read_games_json()[0])[0], (item, sm.config_typos(sm.read_games_json()[0])))
 def two():

@@ -1,5 +1,20 @@
 GAME SAVE MANAGER - CHANGES
 
+15.9.36
+  NEW     The Deck fetches newer saves by itself. While no game is open its watcher looks every half hour, and right after the Deck wakes up as soon as the Wi-Fi is there, whether
+          the PC sent a newer save, and puts it in place (yours goes to Versions first). So you go on where you left off on the PC, also without the launch option. Only in gaming mode,
+          and never while anything is open that Steam started, or an emulator; it looks once more right before it replaces a save. When both devices played it asks, as always.
+          Only the launch option is sure when you start a game in the first moments after waking up: the watcher cannot hold a game back, but it says so when a newer save waits.
+          Switch it off: Settings, "Deck: the watcher fetches newer saves while no game is open". The Deck's watcher must be on (More tools).
+  FIXED   NEEDS YOU in gaming mode, its page "Why do these wait?" and the notices of the watcher show the name of a Switch game instead of its code.
+  NEW     The first screen of gaming mode says which save was the last one and whether it is on the NAS ("Last save: Three Houses, 23 Dec 17:01, on the NAS").
+  FIXED   A save that you restored on one device, and did not choose for the others, lost that mark when the other device sent a newer one. With ConflictPolicy AutoNewest it could be
+          replaced then without a question.
+  FIXED   The PC's watcher: when the network went away in the middle of a fetch, that save was not fetched any more until the watcher started again.
+  BETTER  Gaming mode: a game that the watcher does not know is backed up within about two minutes after you close it (it took 5 to 15).
+  BETTER  Backups that the Deck made without the NAS are sent by its watcher too, when the timer for that is off.
+  BETTER  The PC's watcher also looks once more, right before it replaces a save, whether a game was started in the meantime.
+
 15.9.35
   FIXED   A game that you start on a device for the first time, while the other device has a save of it on the NAS: the new, almost empty save could replace the 40 hours there without a
           question (they stayed in Versions). Now both are kept and it waits for your choice (NEEDS YOU), as Sync always did.

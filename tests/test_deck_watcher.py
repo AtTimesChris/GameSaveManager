@@ -37,7 +37,7 @@ st = {"DeviceNames": {"SteamDeck": "Deck"}, "SharedConfig": False, "WaitAfterGam
       "BackupRoots": {"SteamDeck": fwd(nas)}, "FallbackRoots": {"SteamDeck": fwd(local)},
       "StepGroups": [{"Name": "Linked", "Copies": [{"Name": "One", "PathSteamDeck": fwd(saves / "Linked One"), "Path": fwd(saves / "Linked One"), "Process": ["linkone"]},
                                                    {"Name": "Two", "PathSteamDeck": fwd(saves / "copy"), "Path": fwd(saves / "copy"), "Process": ["linktwo"]}]}]}
-(d / "Games.json").write_text(json.dumps({"Settings": st, "Games": games}, indent=4)); (d / "SwitchTitles.json").write_text("{}")
+(d / "Games.json").write_text(json.dumps({"Settings": dict(st, DeckWatchFetch=False), "Games": games}, indent=4)); (d / "SwitchTitles.json").write_text("{}")
 sm = load(d, "tdeck"); quiet(sm); sys.path.insert(0, str(d))
 for m in ("instep", "pcwatch", "sendwaiting", "healthcheck"): sys.modules.pop(m, None)
 import pcwatch, sendwaiting
@@ -112,7 +112,7 @@ did.clear(); lock = launch("Linked One", 270); runs(271, "/g/linkone"); go(x, 20
 report("7 another game of the same program does not wait for a 'launch' that is still saving, and is saved once", a == ["instep --yes", "backup Other Side"] and [c for c in did if c.startswith("backup")] == ["backup Other Side"], (a, did))
 did.clear(); runs(280, "/g/linktwo"); runs(281, "/g/linkone"); go(x, 20); put("copy", "h", now[0]); put("Other Side", "h", now[0]); ends(280, 281); go(x, 60)
 report("8 two linked programs that close together: in step first, then the games of both", did[:1] == ["instep --yes"] and "backup Other Side" in did, did)
-report("9 never a fetch on the Deck", not fetched and go(x, 4000) and not fetched)
+report("9 never a fetch on the Deck when that is switched off (DeckWatchFetch)", not fetched and go(x, 4000) and not fetched)
 
 # ---- problems stay readable
 notes.clear(); x.told.clear(); codes["backup"] = 1; runs(300, "/g/solo"); go(x, 20); put("Solo", "i", now[0]); ends(300); go(x, 60); codes.clear()

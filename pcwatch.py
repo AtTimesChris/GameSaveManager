@@ -10,13 +10,13 @@ what 'launch' does after a game: keep in step, backup, NAS. While nothing is ope
 Windows starts it with 'pcwatch --auto' (pythonw, no window): that one only runs while the setting PcWatch is on.
 
 On the Deck the same commands use a service of your own user (systemd, no password; a SteamOS update keeps it). There the service itself
-is the switch, not PcWatch, which all devices share. It does keep in step and the backup, and never fetches: launchwatch (after Steam's
-Exit game) and the timer of sendwaiting.py keep their own work. --status also lists the games that cannot be watched there.
+is the switch, not PcWatch, which all devices share. It does keep in step and the backup, and since 15.9.36 it fetches newer saves while
+no game is open (something_open; setting DeckWatchFetch): launchwatch (after Steam's Exit game) and the timer of sendwaiting.py keep their own work. --status also lists the games that cannot be watched there.
 
 It only compares names of running programs (every 5 seconds, from Windows itself, on the Deck from /proc). Backups run as a separate savemanager.py, so a
 fault there cannot stop the watcher. It never asks: what needs a choice goes to NEEDS YOU, with a notice in the corner.
 A game started through 'launch' is left to 'launch'. A game without a program name (Process) in Games.json cannot be seen: it is
-not fetched either, because nobody could tell that it is open; Sync all does those. Design: docs/WATCHER_PLAN.md.
+not fetched either, because nobody could tell that it is open; Sync all does those (the Deck fetches it in gaming mode, where Steam starts everything). Design: docs/WATCHER_PLAN.md.
 """
 import json, os, re, shutil, subprocess, sys, time
 from datetime import datetime
@@ -27,6 +27,9 @@ MINUTE = 60                 # settings, version, open programs whose save is qui
 QUIET = 10                  # a save that changed less than this many seconds ago is still being written
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
 STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
+WOKE = 60                   # 15.9.36: this long without a look: the Deck slept
+WAKING = 600                # after that the network needs a while: the NAS is asked every minute for this long
+SLOW = 5                    # seconds for one small file on the NAS: then it hangs
 RETRY = 3600                # 15.9.35: a backup that failed is tried again after this long
 UNSEEN = 600                # 15.9.35: the Deck: saves that changed while no known program was open
 FETCH = 1800                # newer saves from the NAS while nothing is open
@@ -118,6 +121,41 @@ def as_known(running, wanted):
     running = set(running) - {"dolphin"}
     open_now = {emulator_of(name) for name in running} - {None}
     return running | {name for name in wanted if emulator_of(name) in open_now}
+
+
+DESKTOP = ("plasmashell", "kwin_wayland", "kwin_x11", "gnome-shell")
+
+
+def desktop_mode(commands):
+    """
+    Is this not gaming mode? There every game is started by Steam; on the desktop anything can start one, under a name that nobody knows. A gamescope on the
+    desktop (Lutris and Heroic can use it for one game) is no gaming mode, and when it is not clear, it is the desktop. Without a desktop, Steam's
+    own "-gamepadui" is as good a sign.
+    """
+    programs = {words[0].rsplit("/", 1)[-1] for _, words in commands if words} | {w.rsplit("/", 1)[-1] for _, words in commands for w in words[1:2]}
+    return bool(programs & set(DESKTOP)) or not (any(name.startswith("gamescope") for name in programs) or any("-gamepadui" in words for _, words in commands))
+
+
+def open_game(commands):
+    """
+    15.9.36: what is open on the Deck that may be a game, whoever knows it (None = nothing): a game that Steam started (its "reaper" stays until the last
+    program of it has ended, also around our own launch and around this program in gaming mode), an emulator, a Windows program under Proton or Wine.
+    """
+    for _, words in commands:
+        if any(w == "SteamLaunch" for w in words):
+            return "a game (by Steam)"
+
+        for name in command_names(words) - {"dolphin"}:
+            if emulator_of(name):
+                return name
+
+        if words and not any("savemanager.py" in w.lower() for w in words):
+            program = next((w for w in words if w.strip().lower().endswith(".exe")), None)
+
+            if program and not re.search(r"(?i)[\\/]windows[\\/]", program):      # Wine's own services
+                return re.split(r"[\\/]", program)[-1]
+
+    return None
 
 
 def proc_programs(proc="/proc"):
@@ -516,9 +554,13 @@ class Watcher:
     """Everything that touches the outside (program list, clock, other programs, notices) is handed in, so tests need none of it."""
 
     def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False,
-                 helper=launch_helper, files=program_files):
+                 helper=launch_helper, files=program_files, commands=None):
         self.sm, self.platform, self.running, self.clock, self.helper, self.files, self.near = sm, platform, running, clock, helper, files, {}
         self.command, self.notice = command or self.run_command, notice
+        self.commands = commands or (proc_commands if running is running_programs and not on_windows() else lambda: [])
+        self.playing = None                                 # 15.9.36: what was open at the last look of every_minute
+        self.desktop, self.tried = None, {}                 # 15.9.36: game -> (fingerprint, how often, when again) of a fetch that did not work
+        self.looked_at, self.awake, self.cloud = None, 0 if platform == "Windows" else self.clock(), None          # 15.9.36: at its start the Wi-Fi may not be there yet either
         self.open, self.closed = {}, {}                     # program -> {"since", "ours", "saved"}; program -> that + "at"
         self.told, self.stamp, self.next_minute, self.next_fetch = {}, None, 0, 0
         self.last, self.auto, self.again, self.changing = "nothing yet", auto, False, None
@@ -700,6 +742,10 @@ class Watcher:
         self.history = (self.history + [self.last])[-5:]
         (self.sm.plog.warning if problem else self.sm.plog.info)("PCWATCH  %s", text)
 
+    def called(self, name):
+        """The name as you know it: a Switch game that is called by its code gets its real one (the log keeps the name of its folder)."""
+        return self.sm.name_shown(name, self.games.values())
+
     def problem(self, key, text):
         """In the log each time; a notice once a day for the same thing."""
         self.log("problem: " + text, True)
@@ -726,7 +772,7 @@ class Watcher:
             return
 
         for name in sorted(waiting - self.waiting):
-            self.problem("choice " + name, f"{name}: two different saves. Open Game Save Manager and "
+            self.problem("choice " + name, f"{self.called(name)}: two different saves. Open Game Save Manager and "
                          + ("press X to choose." if self.platform == "Windows" else "choose under NEEDS YOU."))
 
         self.waiting = waiting
@@ -751,9 +797,9 @@ class Watcher:
                 waits = name in self.sm.waiting_conflicts(self.device)
                 self.log(f"{program}: {name} {'waits for your choice (NEEDS YOU)' if waits else ('in step, ' if step else '') + 'backed up'}")
             elif self.hung:
-                self.problem("backup " + name, f"{name}: the backup was stopped after 30 minutes. Does the NAS answer?")
+                self.problem("backup " + name, f"{self.called(name)}: the backup was stopped after 30 minutes. Does the NAS answer?")
             else:
-                self.problem("backup " + name, f"{name} could not be backed up (see the log).")
+                self.problem("backup " + name, f"{self.called(name)} could not be backed up (see the log).")
 
         self.needs_you()
         return good
@@ -880,8 +926,8 @@ class Watcher:
         code = self.command("launchwatch", str(info["pid"]), "--handed")
 
         if self.hung or code not in (0, 3, None):
-            self.problem("backup " + name, f"{name}: the backup was stopped after 30 minutes. Does the NAS answer?" if self.hung else
-                         f"{name} could not be backed up (see the log).")
+            self.problem("backup " + name, f"{self.called(name)}: the backup was stopped after 30 minutes. Does the NAS answer?" if self.hung else
+                         f"{self.called(name)} could not be backed up (see the log).")
         elif not taken.exists():
             self.solved("backup " + name)
             waits = name in self.sm.waiting_conflicts(self.device)
@@ -891,7 +937,7 @@ class Watcher:
     def give_up(self, taken, name, why):
         """The lock file stays: the next start of the program asks to back this session up."""
         taken.unlink(missing_ok=True)
-        self.problem("backup " + name, f"{name}: {why}")
+        self.problem("backup " + name, f"{self.called(name)}: {why}")
 
     def busy(self):
         """Is another Game Save Manager backing up or syncing? Its turn is never taken away."""
@@ -900,13 +946,23 @@ class Watcher:
 
     def look(self):
         """One look. Returns False when the watcher should end or start again."""
+        try:
+            return self.one_look()
+        finally:
+            self.looked_at = self.clock()                   # 15.9.36: its end: a long backup or fetch of its own is no sleep
+
+    def one_look(self):
         now = self.clock()
 
         if self.file("stop").exists():
             self.file("stop").unlink(missing_ok=True)
             return False
 
+        if self.looked_at is not None and now - self.looked_at > WOKE:
+            self.awake, self.next_fetch = now, 0            # 15.9.36: it slept; what the PC sent meanwhile is fetched as soon as the NAS answers
+
         names, numbers = self.running()
+        started = []
         names = names if self.platform == "Windows" else as_known(names, self.programs)      # 15.9.35
         launched = self.launched(numbers)
         self.handed_work(now, numbers)                      # 15.9.1
@@ -916,6 +972,12 @@ class Watcher:
                 back = self.closed.pop(program, None)       # opened again before we were done: one session
                 self.open[program] = {"since": back["since"] if back else now - LOOK - 1,
                                       "ours": back["ours"] if back else {}, "saved": back["saved"] if back else 0}
+
+                if self.platform != "Windows" and not back and not launched:
+                    started.append(program)
+
+        if started:
+            self.newer_there(started)
 
         for program, session in list(self.open.items()):
             if program in names:
@@ -998,9 +1060,18 @@ class Watcher:
         except Exception as error:                          # it only remembers something: never a reason to stop
             sm.plog.info("PCWATCH  could not look for the program of a game without a name (%s)", error)
 
+        quiet = QUIET_OPEN
+
+        if self.platform != "Windows":
+            # 15.9.36: in gaming mode Steam starts everything. So when its last game has ended, nothing writes a save any more, whoever knows that game: no waiting
+            commands = self.commands()
+            playing = desktop_mode(commands) or open_game(commands)
+            self.next_unseen = 0 if self.playing and not playing else self.next_unseen
+            self.playing, quiet = playing, QUIET_OPEN if playing else QUIET
+
         if self.platform != "Windows" and now >= self.next_unseen and not self.closed and not self.handing and not self.busy():
             try:
-                self.next_unseen = now + (MINUTE if self.unseen(now, numbers) else UNSEEN)
+                self.next_unseen = now + (MINUTE if self.unseen(now, numbers, quiet) else UNSEEN)
                 self.solved("unseen")
             except Exception as error:
                 self.next_unseen = now + UNSEEN
@@ -1011,11 +1082,14 @@ class Watcher:
             self.next_tell = now + FETCH
             self.tell()
 
-        # Never on the Deck: a game there may be open without the watcher knowing it (docs/WATCHER_PLAN.md, "Fetching on the Deck").
-        if self.platform == "Windows" and not self.open and not self.closed and not self.handing and now >= self.next_fetch and not self.busy() and not self.launched(self.running()[1]):
+        if now >= self.next_fetch and self.may_fetch() and not self.open and not self.closed and not self.handing and not self.busy() and not self.something_open():
             self.next_fetch = now + FETCH
-            self.fetch()
-            self.check_some(now)
+
+            if not self.fetch() and now - self.awake < WAKING:
+                self.next_fetch = now + MINUTE              # 15.9.36: just awake: the Wi-Fi is not there yet
+
+            if self.platform == "Windows":
+                self.check_some(now)
 
         self.solved("watcher")
 
@@ -1080,10 +1154,103 @@ class Watcher:
 
         return sm.folder_digest(files) not in (own.get("digest"), base)
 
-    def unseen(self, now, numbers=()):
+    def may_fetch(self):
+        """
+        The PC always did; the Deck since 15.9.36 (setting DeckWatchFetch), and only in gaming mode: Steam starts everything there, so something_open sees every
+        game, also one that nobody knows. On the desktop the name in Games.json is mostly the PC's, and an open game would go unseen.
+        """
+        if self.platform == "Windows":
+            return True
+
+        if not self.settings.get("DeckWatchFetch", True):
+            return False
+
+        desktop = desktop_mode(self.commands())
+
+        if desktop != self.desktop:
+            self.desktop = desktop
+            self.log("desktop mode: nothing is fetched by itself" if desktop else "gaming mode: newer saves are fetched while no game is open")
+
+        return not desktop
+
+    def something_open(self):
+        """The name of a game or emulator that is open now, or None. Asked before a fetch, before each game of it, and right before files are replaced."""
+        names, numbers = self.running()
+
+        if self.launched(numbers):
+            return "a game (by launch)"
+
+        if self.platform == "Windows":
+            return next(iter(names & set(self.programs)), None)
+
+        return next(iter(as_known(names, self.programs) & set(self.programs)), None) or open_game(self.commands())
+
+    def now_open(self):
+        """something_open, asked in the middle of a fetch: when it cannot be answered (an unreadable list of programs), that counts as yes."""
+        try:
+            return self.something_open()
+        except Exception as error:
+            return f"something ({error})"
+
+    def kept_by_steam(self, name):
+        """The Deck: a save that Steam Cloud brings as well is left to Steam, or two programs replace the same files."""
+        if self.platform == "Windows":
+            return False
+
+        if self.cloud is None or self.cloud[0] != f"{datetime.now():%Y-%m-%d}":
+            import healthcheck
+            self.cloud = (f"{datetime.now():%Y-%m-%d}", set(healthcheck.steam_cloud_games(self.sm, self.config, self.platform) or ()))
+
+        return name in self.cloud[1]
+
+    def newer_there(self, programs):
+        """
+        15.9.36, the Deck: these programs were opened without launch. Has another device sent a newer save of one of their games that is not here yet? Then you
+        are told at once: a watcher cannot hold a game back. Beside the watcher's work, for the NAS may not answer.
+        """
+        if getattr(self, "asking", None) and self.asking.is_alive():
+            return                                          # the NAS hangs: one question at a time
+
+        def ask():
+            sm = self.sm
+
+            try:
+                primary, _ = sm.get_roots(self.settings, self.platform)
+
+                if sm.holiday_mode(self.settings, self.platform) or not primary or not sm.reachable(primary):
+                    return
+
+                waits = set(sm.waiting_conflicts(self.device))
+                newer = []
+
+                for name in sorted(set().union(*(self.programs.get(p, set()) for p in programs)) - waits):
+                    meta = self.newer_copy(primary, name)
+
+                    if meta and self.refused.get(name) != meta["digest"] and not self.kept_by_steam(name):
+                        newer.append(name)
+
+                if newer:
+                    self.next_fetch = 0                     # as soon as the game is closed again
+                    self.problem("newer " + newer[0], f"{', '.join(map(self.called, newer[:3]))}{' ...' if len(newer) > 3 else ''}: another device has a newer save on the NAS that is not here yet. "
+                                 + ("Close the game without saving, wait two minutes and start it again" if self.may_fetch() else "Close the game without saving and use Sync all")
+                                 + ", or play on and choose afterwards (NEEDS YOU).")
+            except Exception as error:
+                self.log(f"could not look for newer saves on the NAS ({error})")
+
+        import threading
+        self.asking = threading.Thread(target=ask, daemon=True)
+        self.asking.start()
+
+    def newer_copy(self, primary, name):
+        """The record of this game on the NAS when another device made it and it is not the save that was last in step here; else None."""
+        meta = self.sm.read_meta(self.sm.game_dir(primary, name))
+        return None if not meta.get("digest") or meta.get("last_device") in (None, self.device) or meta["digest"] == self.sm.get_base(self.device, name) else meta
+
+    def unseen(self, now, numbers=(), quiet=QUIET_OPEN):
         """
         15.9.35 (TODO 351), the Deck: Steam starts games and emulators there whose program name is not in Games.json or is another one, and then a save was
-        backed up by nobody, without a word. So every ten minutes: which saves are not backed up (not_backed_up), and have rested for five minutes? Only
+        backed up by nobody, without a word. So every ten minutes: which saves are not backed up (not_backed_up), and have rested for five minutes (ten seconds
+        in gaming mode when no game is open)? Only
         the save itself is backed up: a game that nobody knows may be open, so no emulator's copy is written. The same save is tried once when that
         went well, else again after an hour. Returns True when there is more to do.
         """
@@ -1110,7 +1277,7 @@ class Watcher:
             if self.resting.get(name, (0, 0))[0] != newest:
                 self.resting[name] = (newest, now)          # also for a date in the future (a clock that was ahead): unchanged since this look
 
-            if now - (newest if newest <= now else self.resting[name][1]) < QUIET_OPEN:
+            if now - (newest if newest <= now else self.resting[name][1]) < quiet:
                 continue
 
             if not self.not_backed_up(name, newest, fallback):
@@ -1180,7 +1347,7 @@ class Watcher:
             return
 
         self.sent.update({n: (d, n in mine) for n, d in waits.items()})
-        self.log(f"{len(waits)} backup(s) are only on this PC, sending: {', '.join(sorted(waits)[:5])}")
+        self.log(f"{len(waits)} backup(s) are only on this device, sending: {', '.join(sorted(waits)[:5])}")
         self.hung = False
         code = self.command("sync")
         left, asks = sendwaiting.not_sent(self.sm, self.settings, self.platform, self.device, primary, waits)
@@ -1190,7 +1357,7 @@ class Watcher:
             self.needs_you()
 
         if left or code not in (0, None):
-            self.problem("sync", f"Still only on this PC: {', '.join(left[:3]) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
+            self.problem("sync", f"Still only on this device: {', '.join(left[:3]) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
@@ -1247,20 +1414,25 @@ class Watcher:
         bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
 
         for name, wrong in bad.items():
-            self.problem("damaged " + name, f"The backup of {name} on the NAS is damaged: {wrong}. Sync all puts it right when this device still has that save; else restore an older version.")
+            self.problem("damaged " + name, f"The backup of {self.called(name)} on the NAS is damaged: {wrong}. Sync all puts it right when this device still has that save; else restore an older version.")
 
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
             self.solved(key)
 
     def fetch(self):
-        """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU."""
+        """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU. False: the NAS did not answer."""
         sm = self.sm
         primary, _ = sm.get_roots(self.settings, self.platform)
 
-        if sm.holiday_mode(self.settings, self.platform) or not primary or not sm.reachable(primary):
-            return
+        if sm.holiday_mode(self.settings, self.platform):
+            return True
 
-        self.send_waiting(primary)
+        if not primary or not sm.reachable(primary):
+            return False
+
+        if self.platform == "Windows" or not self.timer_sends():      # 15.9.36: the Deck's timer does this work already
+            self.send_waiting(primary)
+
         self.other_devices(primary)
 
         if not sm.load_recent(self.device):                 # 15.4.0: the first time: what the NAS knows (later saves are noted as they come)
@@ -1268,41 +1440,79 @@ class Watcher:
 
         fetched = 0
         seen = set().union(*self.programs.values()) if self.programs else set()
+        slow = 0
+        anything = self.platform == "Windows"               # there a game that nobody knows can be open; the Deck fetches in gaming mode only (may_fetch)
 
         for name, game in self.games.items():
-            if name not in seen:
+            if name not in seen and anything:
                 continue                                    # no program name known: it may be open right now
 
             try:
-                meta = sm.read_meta(sm.game_dir(primary, name))
+                asked = time.monotonic()
+                meta = self.newer_copy(primary, name)
 
-                if not meta.get("digest") or meta.get("last_device") in (None, self.device) or meta["digest"] == sm.get_base(self.device, name):
+                slow += time.monotonic() - asked > SLOW
+
+                if slow > 1:                                # once is a NAS whose disks were asleep
+                    self.log("the NAS answers very slowly: looking for newer saves goes on later")
+                    return True                             # 15.9.36: 60 games of it would hold up the watcher for half an hour
+
+                if not meta or self.tried.get(name, ("", 0, 0))[0] == meta["digest"] and self.clock() < self.tried[name][2]:
                     continue
 
                 if self.refused.get(name) == meta["digest"]:
                     continue                                # 15.7.0: this same copy was refused before; a new one is tried again
 
-                names, numbers = self.running()
-
-                if names & set(self.programs) or self.launched(numbers):
+                if self.something_open():
                     self.log("a game was opened: fetching goes on later")
                     self.next_fetch = 0
-                    return
+                    return True
+
+                if self.kept_by_steam(name):
+                    self.refused[name] = meta["digest"]
+                    self.log(f"{name}: a newer save is on the NAS, but Steam Cloud keeps this save too: left to Steam (Sync all fetches it)")
+                    continue
 
                 with sm.save_turn("backup", say=False) as free:
                     if not free:
                         self.next_fetch = 0                 # you are syncing: look again in a minute
-                        return
+                        return True
 
-                    text = sm.pull_now(sm.newest_switch_copy(game, self.platform), self.config, self.platform)
+                    sm.GAME_OPENED["ask"], opened = lambda: opened.append(self.now_open()) or opened[-1], []
+
+                    try:
+                        text = sm.pull_now(sm.newest_switch_copy(game, self.platform), self.config, self.platform)
+                    finally:
+                        sm.GAME_OPENED["ask"] = None
+
+                if any(opened) and not text.startswith("Fetched"):      # 15.9.36: started while the save was on its way here: nothing was changed
+                    self.log(f"{name}: {opened[-1]} was opened: the newer save is fetched later")
+                    self.next_fetch = 0
+                    return True
 
                 if text.startswith("Fetched"):
                     fetched += 1
                     self.log(f"{name}: {text.split('.')[0]}")
                 elif text.startswith("Could not fetch"):
-                    self.refused[name] = meta["digest"]
-                    self.problem("fetch " + name, f"{name}: the newer save on the NAS could not be fetched. More tools > Repair shows why.")
-                elif text.startswith("Both devices"):
+                    folder = sm.game_dir(primary, name)
+                    times = self.tried[name][1] + 1 if self.tried.get(name, ("",))[0] == meta["digest"] else 1
+                    self.tried[name] = (meta["digest"], times, self.clock() + RETRY)
+
+                    if not sm.reachable(primary):           # 15.9.36: the Wi-Fi went away; the copy was called bad until the watcher started again
+                        self.tried[name] = (meta["digest"], times - 1, 0)
+                        self.log(f"{name}: the NAS went away while its newer save was fetched, nothing was changed: again in a minute")
+                        self.next_fetch = self.clock() + MINUTE
+                        return True
+
+                    if (sm.read_meta(folder).get("digest") == meta["digest"] and not (folder / sm.PUSH_MARKER).exists()
+                            and not sm.nas_copy_complete(folder, sm.list_files(folder / "Current", [], []))):
+                        self.refused[name] = meta["digest"]      # the copy itself is not whole: this one is not tried again
+
+                    if name in self.refused and self.refused[name] == meta["digest"] or times > 1:
+                        self.problem("fetch " + name, f"{self.called(name)}: the newer save on the NAS could not be fetched. More tools > Repair shows why.")
+                    else:
+                        self.log(f"{name}: the newer save could not be fetched, nothing was changed: again in an hour")
+                elif text.startswith("Both devices") and name not in sm.waiting_conflicts(self.device):      # 15.9.36: or a restore of yours lost its own reason
                     sm.note_conflict(self.device, name, "changed on both devices")
             except Exception as error:
                 self.log(f"problem: {name} could not be checked ({error})", True)
@@ -1311,6 +1521,15 @@ class Watcher:
             self.reload()
 
         self.needs_you()
+        return True
+
+    def timer_sends(self):
+        """Is the timer of sendwaiting.py switched on (the Deck)?"""
+        try:
+            import sendwaiting
+            return bool(sendwaiting.timer_state()[0])
+        except Exception:
+            return False
 
 
 # ---------------------------------------------------------------- problems that stay visible
@@ -1482,7 +1701,8 @@ def install_service(sm, stop):
 
     sm.plog.info("PCWATCH  starts with the Deck from now on")
     print("Done: the watcher runs now and starts with the Deck, in gaming mode and on the desktop. A game that is closed is backed up,\n"
-          "also when it was started without the launch option. Before a game it fetches nothing: only the launch option does that.\n"
+          "also when it was started without the launch option. A newer save from the PC is fetched while no game is open;\n"
+          "only the launch option also looks right before a game starts.\n"
           "Which games it cannot see: pcwatch --status. Take it away with: pcwatch --remove")
     return 0
 
@@ -1890,8 +2110,8 @@ def show_status(sm, config, platform, device):
     if not windows:
         lines += [f"  Cannot be watched here, no program name (Process) in Games.json: {len(names)}"] if names else ["  Every game with a save here has a program name."]
         lines += [f"    {sm.shown_name(watched)}" for watched in ({"Name": n} for n in names)]
-        lines += ["  Their saves are backed up some minutes after they changed (looked at every ten minutes). A newer save from the PC they get only with",
-                  "  the launch option, or by Sync all. With a program name the backup comes at once: pcwatch --names"] if names else []
+        lines += ["  Their saves are backed up some minutes after they changed (looked at every ten minutes). Newer saves from the PC are fetched",
+                  "  for them in gaming mode only (on the desktop nobody could tell that they are open). With a program name both are better: pcwatch --names"] if names else []
 
     print("\n".join(lines))
 
