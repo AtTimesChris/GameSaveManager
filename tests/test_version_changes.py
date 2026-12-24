@@ -27,7 +27,7 @@ def versions(n):
     out = io.StringIO()
     with contextlib.redirect_stdout(out): code = sm.cmd_versions(argparse.Namespace(game=n), conf, "Windows")
     return out.getvalue().splitlines()
-def below(n): lines = versions(n); return [" ".join(lines[i + 1].split()) for i, l in enumerate(lines) if l.strip()[:1].isdigit() and "2026-12-" in l]
+def below(n): lines = [l for l in versions(n) if not l.strip().startswith("how far:")]; return [" ".join(lines[i + 1].split()) for i, l in enumerate(lines) if l.strip()[:1].isdigit() and "2026-12-" in l]
 def minish(*hearts):
     data = bytearray(8192); data[0x20:0x28] = b"AGBZELDA"
     for at, h in zip((0x80, 0x580, 0xa80), hearts): data[at + 0xab] = h * 8
@@ -44,10 +44,10 @@ check("2 the slot is named", t2)
 def t3(): lines = versions("Many"); return any("6 more" in l for l in lines) and all(len(l) <= 83 for l in lines if "Compare two" not in l) and [l.split()[0] for l in lines if "file(s)" in l] == ["1", "2"], lines
 check("3 many files, narrow lines", t3)
 def t4():
-    before = content(); versions("Plain"); same = before == content(); real, sm.CHANGES_SECONDS = sm.list_files, 0.5
-    sm.list_files = lambda *a: (time.sleep(1.5), real(*a))[1]; began = time.perf_counter()
+    before = content(); versions("Plain"); same = before == content(); real, sm.CHANGES_SECONDS = sm.what_changed, 0.5      # 16.0: the files are listed once, before (collect_versions)
+    sm.what_changed = lambda *a: (time.sleep(1.5), real(*a))[1]; began = time.perf_counter()
     try: a = below("Plain")
-    finally: sm.list_files = real
+    finally: sm.what_changed = real
     took = time.perf_counter() - began; return same and took < 1.4 and a[-1] == "the oldest one kept" and all("in time" in x for x in a[:-1]), (same, round(took, 2), a)
 check("4 only looks, and never waits long", t4)
 def t5(): a = below("Odd"); sm.CHANGES_SECONDS = 6; b = below("Odd"); return b == ["new a.sav", "gone a.sav", "the oldest one kept"], b

@@ -11,7 +11,11 @@
       for two months. Now a backup, Sync all and the backup after a game put the files back when this device has that very save; what was there goes to Versions.
 13    When this device has another save by now, nothing is put back over it: the usual backup replaces the damaged copy, or the usual question comes.
 14-16 (15.9.13) No false alarm: files of an older layout beside the folders of a game with two save places, and an old backup that no game uses (three such on the
-      user's NAS). A run that is stopped has noted what it had looked at."""
+      user's NAS). A run that is stopped has noted what it had looked at.
+17-19 (16.0) A false alarm of the user's log: a copy that held no files was put right the same day, not by this program; the next morning the watcher told the old note as a damage of now, for the run began
+      with the ones not looked at for the longest time and never came to it. Now a copy that is noted as not right is read again first in every run, whatever the limits: right = the problem is gone by
+      itself, still wrong = told again. When nobody could look (a game was opened at once, an upload is on its way) the old note is no news; it stays until a look finds it right. An empty folder on the NAS
+      is still told, and a large damaged copy does not take the turn of the others."""
 import argparse, contextlib, io, json, os, shutil, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -104,4 +108,23 @@ def sixteen():
     finally: h.what_is_wrong = real
     return len(notes()) == 2, notes()
 check("16 a run that is stopped has noted the games before", sixteen)
+def day(x, now, said):
+    """The watcher's look of the next day: what it told."""
+    now[0] += 90000; del said[:]; os.utime(h.checked_file(sm, "PC"), (now[0] - 90000,) * 2); hush(x.check_some, now[0]); return [t for t in said if "damaged" in t]
+def clean():
+    (nas / "Two places" / "Current" / "State" / "x.sav").write_text("B"); [(play(n, "fresh " + n), back(n)) for n in NAMES if n != "Game 0"]; h.checked_file(sm, "PC").unlink(missing_ok=True); some(); now, said, how = [time.time()], [], {"games": 1}
+    x = pcwatch.Watcher(sm, running=lambda: (set(), {1}), clock=lambda: now[0], command=lambda *words: some(**how)[0] if words[:1] == ("verify",) else 0, notice=lambda *a: said.append(a[-1])); hush(x.look); x.troubles.clear(); return x, now, said, how
+def seventeen():
+    x, now, said, how = clean(); n = "Game 3"; [age(k, 9) for k in NAMES if k in notes() and k != n]; age(n, 20); f = nas / n / "Current" / "slot.sav"; text = f.read_text(); f.unlink(); first = day(x, now, said); there = "damaged " + n in x.troubles
+    again = day(x, now, said); kept = "damaged " + n in x.troubles; f.write_text(text); after = day(x, now, said); return len(first) == 1 and "it holds no files" in first[0] and there and kept and after == [] and not x.troubles and not damage(n), (first, again, after, list(x.troubles))
+check("17 a copy that was not right is read again first: on the list while it is so, gone when it is right", seventeen)
+def eighteen():
+    x, now, said, how = clean(); n = "Game 3"; f = nas / n / "Current" / "slot.sav"; text = f.read_text(); f.unlink(); some(); some(games=0); x.troubles.clear(); how["opened"] = lambda: "a game"; opened = day(x, now, said); kept = damage(n); code, words = some(opened=lambda: "a game"); del how["opened"]
+    m = nas / n / sm.PUSH_MARKER; m.write_text(json.dumps({"device": "Deck"})); sending = day(x, now, said); m.unlink(); still = damage(n); told = day(x, now, said); f.write_text(text); gone = day(x, now, said)
+    return opened == sending == gone == [] and kept and still and code == 0 and "not looked at now: " + n in words and len(told) == 1 and not damage(n) and not x.troubles, (opened, words, sending, told, gone)
+check("18 a copy that nobody could look at now is no news, and is not forgotten", eighteen)
+def nineteen():
+    clean(); n = "Game 3"; (nas / n / "Current" / "slot.sav").write_bytes(b"x" * 5000); some(); [age(k, 5) for k in notes()]; age(n, 1); a = some(games=2)[1]; b = some(size=100)[1]; old = [e["when"][:10] for k, e in notes().items() if k != n]
+    return "3 backup(s)" in a and n + ":" in a and n + ":" in b and "1 backup(s)" not in b and sum(o == time.strftime("%Y-%m-%d") for o in old) >= 3, (a, b, old)
+check("19 the others get their turn beside it", nineteen)
 print("\n".join(res))

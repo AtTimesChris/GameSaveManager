@@ -102,13 +102,24 @@ options:
 ## restore
 
 ```text
-usage: savemanager.py restore [-h] [game]
+usage: savemanager.py restore [-h] [--version NAME] [--yes] [--also-others]
+                              [--json]
+                              [game]
 
 positional arguments:
-  game        game name (partial / fuzzy is fine)
+  game            game name (partial / fuzzy is fine; with --version the exact
+                  name)
 
 options:
-  -h, --help  show this help message and exit
+  -h, --help      show this help message and exit
+  --version NAME  put back this version (its folder name, as versions "<game>"
+                  --json gives it) or nas; the save here is kept first
+  --yes           with --version: without a question; not while the game is
+                  open
+  --also-others   with --yes: the next backup sends it to your other devices
+                  too (without it, it waits in NEEDS YOU)
+  --json          with --version: the last line is the result as one line of
+                  JSON
 ```
 
 ## sync
@@ -263,12 +274,14 @@ options:
 ## instep
 
 ```text
-usage: savemanager.py instep [-h] [--preview] [--yes]
+usage: savemanager.py instep [-h] [--preview] [--yes] [--link]
 
 options:
   -h, --help  show this help message and exit
   --preview   only show what would be copied
   --yes       no questions (what needs a choice stays waiting)
+  --link      games that are here in an emulator and as a recomp and are not
+              linked: shows them and asks
 ```
 
 ## tools
@@ -353,7 +366,7 @@ options:
 
 ```text
 usage: savemanager.py versions [-h] [--compare OLD NEW]
-                               [--extract VERSION FOLDER]
+                               [--extract VERSION FOLDER] [--json]
                                game
 
 positional arguments:
@@ -365,6 +378,8 @@ options:
                         list)
   --extract VERSION FOLDER
                         copy one version into a new or empty folder
+  --json                the versions, the save here and the one on the NAS as
+                        one line of JSON (the exact name of the game)
 ```
 
 ## export

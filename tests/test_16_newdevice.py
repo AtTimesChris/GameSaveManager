@@ -94,7 +94,7 @@ def t2():
     for k, policy in enumerate((None, "AutoNewest", "AlwaysLocal")):
         x = lost(world(f"two{k}", **({"ConflictPolicy": policy} if policy else {}))); x.play(W, "Tale", "a new game"); code = wizard(x); wait = x.sm[W].waiting_conflicts("PC"); out[policy] = (code, x.read(W) == dict(x.right, Tale="a new game"), list(wait), tree(x.nas) == x.before, "Tale" in x.said)
     y = lost(world("two3")); y.play(W, "Tale", "a new game"); wizard(y, dict(YES, **{"wait for your choice": "y", "N = use": "n"})); nas = y.read(W) == y.right, not y.sm[W].waiting_conflicts("PC"), y.kept("Tale")
-    z = lost(world("two4")); z.play(W, "Tale", "a new game"); wizard(z, dict(YES, **{"wait for your choice": "y", "N = use": "m"})); quietly = tree(z.nas) == z.before; z.all(W); mine = z.there("Tale"), OLD["Tale"] in z.kept("Tale")
+    z = lost(world("two4")); z.play(W, "Tale", "a new game"); wizard(z, dict(YES, **{"wait for your choice": "y", "N = use": "m"})); quietly = z.there("Tale") == "a new game" and OLD["Tale"] in z.kept("Tale"); z.all(W); mine = z.there("Tale"), OLD["Tale"] in z.kept("Tale")
     v_ = lost(world("two5")); pull = v_.sm[W].pull_now
     def late(g, *a, **k): v_.play(W, "Card", "came meanwhile") if g["Name"] == "Card" else None; return pull(g, *a, **k)
     code = wizard(v_, sm__pull_now=late); came = code == 0 and v_.read(W) == dict(v_.right, Card="came meanwhile") and list(v_.sm[W].waiting_conflicts("PC")) == ["Card"] and tree(v_.nas) == v_.before and "could not be fetched" not in v_.said

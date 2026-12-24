@@ -28,6 +28,8 @@ for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
         "FallbackRoots": {plat: fwd(w / f"local{dev}")}}, "Games": [{"Name": n, "Source": fwd(w / "savePC" / n), "SourceSteamDeck": fwd(w / "saveDeck" / n),
         "Exclude": ["skip.me"] if n == "Golf" and dev == "Deck" else []} for n in NAMES]}))
     sm = load(d, "t1581" + dev); quiet(sm); sm.make_stamp = stamp; c = sm.load_config(); D[dev] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]})
+# 16.0: a restore and a choice ask first whether a game is open (solving.something_runs). This Deck's list of programs is made up: only Steam's own screen runs
+sys.path.insert(0, str(w / "Deck")); import pcwatch; pcwatch.proc_commands = lambda proc="/proc": [(5, ["/usr/bin/gamescope-wl", "--steam"])]
 def hush(f, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): r = f(*a, **k)

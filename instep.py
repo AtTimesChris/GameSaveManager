@@ -10,7 +10,8 @@ Settings in Games.json:
                     "PerFolder": true, "Skip": ["..."],       every sub folder is a game of its own (optional)
                     "Copies": [ {"Name": "Lichii", "Path": "D:\\...", "Process": ["lichii"]},
                                 {"Name": "XC2 Recomp", "Path": "D:\\...", "PathSteamDeck": "/home/..."} ] } ]
-Path is a folder or one file. A copy without a path for this device does not count here.
+Path is a folder or one file. A copy without a path for this device does not count here. ProcessSteamDeck: what the program is called on that device, beside Process.
+Games that are here in two programs and are not linked are found and proposed: linking.py.
 
 The rules (State/<device>-instep.json remembers the save that was the same everywhere, "the base"):
   one copy changed since then        -> the others get it (what they had is kept in Backups/Keep in step)
@@ -50,6 +51,42 @@ def save_state(sm, device, state):
     sm.write_json_atomic(state_file(sm, device), state)
 
 
+RYUJINX = re.compile(r"(?i)[\\/]bis[\\/]user[\\/]save[\\/]([0-9a-f]{16})[\\/]([01])$")
+LISTS = {}                                                  # 16.0: {Ryujinx's save folder: (date of its own list, {title ID: its numbered folders})}
+
+
+def ryujinx_now(sm, title, path):
+    """
+    16.0: Ryujinx gives a game another numbered folder after a reinstall. The place in a group is that number; Ryujinx's own list says which one it opens now. That one
+    is meant, never the dead one: a save written there would be seen by nobody. Any other path is given back as it is.
+    """
+    number = RYUJINX.search(str(path)) if title else None
+
+    if not number:
+        return path
+
+    base = path.parent.parent
+
+    try:
+        stamp = max(os.stat(base.parent.parent / "system" / "save" / "8000000000000000" / part / "imkvdb.arc").st_mtime_ns for part in ("0", "1")
+                    if os.path.isfile(base.parent.parent / "system" / "save" / "8000000000000000" / part / "imkvdb.arc"))
+    except (OSError, ValueError):
+        return path                                         # there is no list to ask
+
+    if LISTS.get(str(base), (None,))[0] != stamp:
+        found = {}
+
+        for folder, (owner, kind) in sorted((sm.ryujinx_index(base) or {}).items()):
+            if kind in (1, 3):                              # a player's save; a save of the whole device
+                found.setdefault(owner, []).append(folder.lower())
+
+        LISTS[str(base)] = stamp, found
+
+    listed = LISTS[str(base)][1].get(str(title).upper()) or []
+    # Two folders of this game (two players): which one is meant is not known, so the path stays as it is
+    return base / listed[0] / number[2] if len(listed) == 1 and number[1].lower() not in listed and (base / listed[0] / number[2]).is_dir() else path
+
+
 def groups(sm, settings, platform):
     """The groups of this device: [{"name", "title", "exclude", "copies": [{"name", "path", "process"}]}]."""
     suffix = "" if platform == "Windows" else platform
@@ -65,9 +102,10 @@ def groups(sm, settings, platform):
             text = copy.get("Path" + suffix)
 
             if text:
-                process = copy.get("Process") or []
-                copies.append({"name": str(copy.get("Name") or "copy"), "path": Path(sm.expand_path(text, settings, platform)),
-                               "process": [process] if isinstance(process, str) else list(process)})
+                process = [n for key in dict.fromkeys(("Process", "Process" + suffix)) for n in ([copy[key]] if isinstance(copy.get(key), str) else copy.get(key) or [])]
+                written = Path(sm.expand_path(text, settings, platform))
+                place = ryujinx_now(sm, group.get("SwitchTitle"), written)
+                copies.append({"name": str(copy.get("Name") or "copy"), "path": place, "process": process, **({"moved": True} if place != written else {})})
 
         if group.get("PerFolder"):                          # e.g. one folder per 3DS title
             copies = [c for c in copies if c["path"].is_dir()]
@@ -260,6 +298,17 @@ def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
 
 
 def open_programs(sm, group):
+    unknown = [c["name"] for c in group["copies"] if not c["process"]]
+
+    # 16.0: a copy whose program nobody knows counted as closed for ever. On the Deck it is written only when nothing at all is open there, and never on the desktop
+    if unknown and group.get("of") and group["of"][1] != "Windows":
+        import pcwatch, solving
+        settings, platform = group["of"]
+        seen = solving.something_runs(sm, {"Settings": settings, "Games": sm.known_games(settings, platform)}, platform)
+
+        if seen or pcwatch.desktop_mode(pcwatch.proc_commands()):
+            return [f"{unknown[0]}: its program is not known, and {seen or 'this is the desktop'}"]
+
     return [c["name"] for c in group["copies"] if c["process"] and sm.process_running_any(c["process"])]
 
 
@@ -304,7 +353,13 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
 
     # 16.0: a new game that you confirmed on the other device: it was asked again here, where nobody played, and held the whole game back
     came = {n for n in entry_copies(sm, group, fetched)} if fetched else {n for n, s in seen.items() if s["digest"] and s["digest"] == note.get("came")}
-    what, name, why = decide(seen, entry.get("digest"), came)
+    base = entry.get("digest")
+
+    for copy in group["copies"]:                            # 16.0: a new folder of Ryujinx with another save in it was never in step with the others
+        if copy.get("moved") and seen[copy["name"]]["digest"] not in (None, base) and (entry.get("at") or {}).get(copy["name"]) != str(copy["path"]):
+            base = None
+
+    what, name, why = decide(seen, base, came)
 
     if what in ("same", "copy") and seen[name].get("half") or what == "same" and any(s.get("half") for s in seen.values()):      # the others are the save from before again: the half one is made whole
         what, name = "copy", next(n for n, s in seen.items() if s["digest"] and not s.get("half"))
@@ -385,6 +440,10 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
 
     entry.update(digest=seen[name]["digest"], when=datetime.now().isoformat(timespec="seconds"))
     entry["from"] = name
+    moved = {c["name"]: str(c["path"]) for c in group["copies"] if c.get("moved")}
+
+    if moved or entry.get("at"):
+        entry["at"] = moved
 
     if device and what == "copy":
         save_state(sm, device, state)                       # 16.0: before the note says that it is done: a power cut between the two made the copies look played apart
@@ -609,26 +668,37 @@ def reason(sm, device, name, entry):
     return text + (f", {sm.apart_text(known[1][1] - known[0][1])} apart." if len(known) == 2 else ".")
 
 
-def ask_waiting(sm, settings, platform):
-    """Goes through the games that need a choice (typed numbers)."""
+def ask_waiting(sm, settings, platform, names=None):
+    """Goes through the games that need a choice (typed numbers). names (16.0): only these."""
+    import solving
+    config = {"Settings": settings, "Games": sm.known_games(settings, platform)}
+
     for name, entry in sorted(waiting(sm, sm.get_device_name(settings, platform)).items()):
-        copies = list(entry.get("copies") or {})
-        print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
-        print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
+        if names is not None and name not in names:
+            continue
 
-        for number, copy in enumerate(copies, start=1):
-            info = entry["copies"][copy]
-            print(f"  {number}  the save of {copy}   (newest file {info['newest'].replace('T', ' ')}, {info['files']} file(s))")
+        def pick():
+            copies = list(entry.get("copies") or {})
+            print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
+            print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
 
-        pick = sm.ask("  Which one goes to the others? (Enter = later): ").strip()
+            for number, copy in enumerate(copies, start=1):
+                info = entry["copies"][copy]
+                print(f"  {number}  the save of {copy}   (newest file {info['newest'].replace('T', ' ')}, {info['files']} file(s))")
 
-        if pick.isdigit() and 1 <= int(pick) <= len(copies):
-            print("  " + choose(sm, settings, platform, name, copies[int(pick) - 1]))
+            answer = sm.ask("  Which one goes to the others? (Enter = later): ").strip()
+            return copies[int(answer) - 1] if answer.isdigit() and 1 <= int(answer) <= len(copies) else None
+
+        print("  " + solving.copies_on_screen(sm, config, platform, name, pick, solving.typed(sm)))      # 16.0: not while one of its programs is open
 
 
 def run(sm, config, platform, args):
-    """python savemanager.py instep [--preview] [--yes]"""
+    """python savemanager.py instep [--preview] [--yes] [--link]"""
     settings = config.get("Settings", {})
+
+    if getattr(args, "link", False):                        # 16.0
+        import linking
+        return linking.run(sm, config, platform)
 
     if not settings.get("KeepInStep", True):
         print("Keep in step is switched off (Settings: KeepInStep).")
@@ -671,6 +741,10 @@ def run(sm, config, platform, args):
 
     if not preview and not getattr(args, "yes", False):
         ask_waiting(sm, settings, platform)
+        import linking
+
+        if linking.noted(sm, config, platform):             # 16.0: the last look found games that could be linked here
+            linking.run(sm, config, platform, quiet_when_none=True)
 
     return 1 if any(what == "failed" for _, what, _, _ in results) else 0
 

@@ -18,11 +18,38 @@ FILLER = {"recomp", "recompiled", "port", "pc", "native", "launcher", "project",
 
 
 # ---------------------------------------------------------------- where things are
-def quiver_folder(settings):
-    wanted = settings.get("QuiverFolder")
-    candidates = [wanted] if wanted else (
-        [f"{d}:\\Quiver Launcher" for d in "CDEFGHIJ"] if sys.platform.startswith("win") else [str(Path.home() / "Quiver Launcher")])
-    return next((Path(c) for c in candidates if c and Path(c).is_dir()), None)
+def quiver_folder(settings, platform=None, games=()):
+    """
+    platform, games (the entries of Games.json), 16.0: on the Deck Quiver is a folder on a card (<card>/Quiver/Apps/Ports/<system>/<port>), and QuiverFolder, one setting for
+    all devices, names the PC's. There the folder above "Ports" in a save place that is known already counts too, and Quiver at the top of a card.
+    """
+    wanted, windows = settings.get("QuiverFolder"), sys.platform.startswith("win") if platform is None else platform == "Windows"
+
+    if windows:
+        candidates = [wanted] if wanted else [f"{d}:\\Quiver Launcher" for d in "CDEFGHIJ"]
+        return next((Path(c) for c in candidates if c and Path(c).is_dir()), None)
+
+    key, home, candidates = "Source" + (platform or "SteamDeck"), Path.home(), [wanted]
+
+    for game in games:
+        above = re.match(r"(?i)(.+?)[\\/]ports[\\/][^\\/]+[\\/][^\\/]+", str(game.get(key) or ""))
+        candidates += [os.path.expanduser(above[1])] if above else []
+
+    cards = [p for top in ("/run/media", "/run/media/deck") for p in _folders(top)]
+    candidates += [base / name for base in [home, *cards] for name in ("Quiver Launcher", "Quiver")]
+
+    for folder in [Path(c) for c in candidates if c]:
+        if folder.is_dir():
+            return folder / "Apps" if not (folder / "Ports").is_dir() and (folder / "Apps" / "Ports").is_dir() else folder
+
+    return None
+
+
+def _folders(top):
+    try:
+        return sorted(p for p in Path(top).iterdir() if p.is_dir())
+    except OSError:
+        return []
 
 
 def ports(root):
@@ -82,6 +109,7 @@ def expand(template, install):
 def zip_places(root, install, name):
     """Save places from Quiver's own newest save backup of this app (matched by its app/ files or its name)."""
     saves = Path(root) / "Saves"
+    saves = Path(root).parent / "Saves" if not saves.is_dir() and Path(root).name.lower() == "apps" else saves      # 16.0: the Deck
     _, roaming, local = homes()
     out = []
 
@@ -147,8 +175,8 @@ def newest(path):
         return 0
 
 
-def describe(root, install):
-    """{name, install, exe, ids, places: [(path, exists, newest)] best first}."""
+def describe(root, install, platform=None):
+    """{name, install, exe, ids, places: [(path, exists, newest)] best first}. platform (16.0): a port for Linux has a program without .exe."""
     try:
         info = json.loads((install / "recomplauncher.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -162,6 +190,9 @@ def describe(root, install):
     if not exe:
         exes = [e.stem for e in install.glob("*.exe") if not re.search(r"unins|setup|crash|install", e.stem, re.I)]
         exe = exes[0] if len(exes) == 1 else ""
+
+    if not exe and platform not in (None, "Windows"):       # 16.0: it was empty, and the port counted as closed for ever
+        exe = next((n for n in (str(p).replace("\\", "/").rsplit("/", 1)[-1] for p in program) if re.fullmatch(r"[\w .+-]+", n)), "")
 
     ids = {i.upper() for x in info.get("inputs") or [] for i in ((x.get("check") or {}).get("ids") or [])}
     candidates = [p for t in (info.get("saves") or []) for p in expand(t, install)] + zip_places(root, install, name)
@@ -194,11 +225,12 @@ def check(sm, config, platform, root):
     settings = config.get("Settings", {})
     key = "Source" if platform == "Windows" else "Source" + platform
     entries = [g for g in config["Games"] if g.get(key) or g.get("Source")]
-    grouped = [(gr.get("Name", ""), [c.get("Path", "") for c in gr.get("Copies", [])]) for gr in settings.get("StepGroups") or []]
+    suffix = "" if platform == "Windows" else platform
+    grouped = [(gr.get("Name", ""), [c.get("Path" + suffix) or c.get("Path", "") for c in gr.get("Copies", [])]) for gr in settings.get("StepGroups") or []]
     out = []
 
     for install in ports(root):
-        port = describe(root, install)
+        port = describe(root, install, platform)
         known = [p for p in port["places"] if p[1]]
         best = known[0][0] if known else None
         mine = [g for g in entries if inside(g.get(key) or g.get("Source"), install)
@@ -284,7 +316,7 @@ LABEL = {"ok": "OK", "linked": "LINKED", "program": "NO PROGRAM", "moved": "MOVE
 
 def run(sm, config, platform, args):
     settings = config.get("Settings", {})
-    root = Path(args.folder) if getattr(args, "folder", None) else quiver_folder(settings)
+    root = Path(args.folder) if getattr(args, "folder", None) else quiver_folder(settings, platform, config.get("Games", []))
 
     if root is None or not root.is_dir():
         print("No Quiver Launcher folder found. Tell the program where it is:  quiver --folder \"D:\\Quiver Launcher\"  "

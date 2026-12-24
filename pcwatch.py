@@ -1677,6 +1677,7 @@ class Watcher:
         if self.open or not primary or self.sm.holiday_mode(self.settings, self.platform) or not self.sm.reachable(primary):
             return
 
+        before = healthcheck.read_checked(self.sm, self.device)
         self.command("verify", "--some")
         profiles = [k for k in self.troubles if k.startswith("profile ")]
 
@@ -1687,9 +1688,13 @@ class Watcher:
             for key in set(profiles) - still:
                 self.solved(key)
 
-        bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
+        after = healthcheck.read_checked(self.sm, self.device)
+        bad = {name: entry["bad"] for name, entry in after.items() if entry.get("bad")}
 
         for name, wrong in bad.items():
+            if after[name].get("found") == before.get(name, {}).get("found"):
+                continue                                    # 16.0: a note of another day, and nobody could look at that copy now (a game was opened): it is no news
+
             self.problem("damaged " + name, f"The backup of {self.called(name)} on the NAS is damaged: {wrong}. Sync all puts it right when this device still has that save; else restore an older version.")
 
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
@@ -1731,6 +1736,12 @@ class Watcher:
                 if names:
                     self.log(f"new games found: {', '.join(names)}")
                     self.notice("Game Save Manager", f"New games found: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}. Open the program, N Add a game, to add them.")
+
+                links = newgames.links_to_tell(self.sm, self.config, self.platform)
+
+                if links:
+                    self.log(f"games to link found: {', '.join(links)}")
+                    self.notice("Game Save Manager", f"In an emulator and as a recomp: {', '.join(links[:3])}{' ...' if len(links) > 3 else ''}. Open the program, N Add a game, 5, to let both keep the same save.")
         except Exception as error:                          # it only proposes something: never a reason to stop
             self.next_games = now + RETRY
             self.sm.plog.info("PCWATCH  could not look for new games (%s)", error)
@@ -2236,7 +2247,7 @@ def started_with(sm, platform, names):
 def quiver_programs(sm, config, platform, data):
     """[(game, program, path, how we know)] of the ports in the Quiver library whose entry in Games.json has no program."""
     import quiver
-    root = quiver.quiver_folder(config.get("Settings", {}))
+    root = quiver.quiver_folder(config.get("Settings", {}), platform, data.get("Games", []))      # 16.0: also on the Deck's card
     results = quiver.check(sm, {"Settings": config.get("Settings", {}), "Games": data.get("Games", [])}, platform, root) if root else []
     return [(entry, plain(port["exe"]), str(port["install"] / port["exe"]), "Quiver starts") for kind, port, entry, _, _ in results
             if kind == "program" and can_be_the_game(plain(port["exe"]))]

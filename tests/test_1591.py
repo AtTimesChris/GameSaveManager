@@ -145,6 +145,8 @@ got = [look("zelda", zelda((5 * H, 40), (20 * H, 28), b"junk", option_dot_sav=b"
 report("16 what the screens show is unchanged: the best slot", got == ["Play time 20:00 h, Hearts 7", "Play time 2:30 h, Energy 299", "Hearts 11, Place Field", "Crystals 2, Pendants 1, Hearts 9", "Play time 30:05 h"], got)
 
 # ---------------------------------------------------------------- two devices
+# 16.0: a restore and a choice ask first whether a game is open (solving.something_runs). This Deck's list of programs is made up: only Steam's own screen runs
+sys.path.insert(0, str(w / "Deck")); import pcwatch; pcwatch.proc_commands = lambda proc="/proc": [(5, ["/usr/bin/gamescope-wl", "--steam"])]
 def hush(f, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): got = f(*a, **k)

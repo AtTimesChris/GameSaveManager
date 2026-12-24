@@ -33,6 +33,8 @@ def hush(f, *a, **k):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): value = f(*a, **k)
     return value, out.getvalue()
 clock = [time.time() - 100000]
+# 16.0: a restore in gaming mode asks first whether a game is open (solving.something_runs). This Deck's list of programs is made up: only Steam's own screen runs
+sys.path.insert(0, str(w / "Deck")); import pcwatch; pcwatch.proc_commands = lambda proc="/proc": [(5, ["/usr/bin/gamescope-wl", "--steam"])]
 one = lambda p: (p / "slot.sav").read_text() if (p / "slot.sav").is_file() else None
 cur = lambda g: one(nas / g / "Current")
 live = lambda g: one(w / "saveDeck" / g)
@@ -52,9 +54,9 @@ def menu(g, *keys):
     try: return hush(s.big_menu, c, plat, keys=["pick:GAMES  >", "pick:ALL GAMES", f"pick:{g}", *keys])[1]
     finally: del s.input
 def row(g, text):
-    """How many times "down" from the newest version to the one that holds this text."""
-    s, plat, c, st, G = D["Deck"]; found = s.collect_versions(G[g], st, plat)
-    return ["down"] * next(n for n, (_, r) in enumerate(found) if one(Path(r["path"])) == text) + ["select"]
+    """How many times "down" from the newest save in the list to the one that holds this text. 16.0: the list is timeline, by when it was played, with the one on the NAS in it."""
+    s, plat, c, st, G = D["Deck"]; found = [r for r in s.timeline(G[g], c, plat) if r["kind"] != "now"]
+    return ["down"] * next(n for n, r in enumerate(found) if one(Path(r["path"])) == text) + ["select"]
 ASKED = "on your other devices too?"
 restore = lambda g, text, *keys: menu(g, "pick:RESTORE A VERSION", *row(g, text), "pick:YES", *keys)
 

@@ -13,6 +13,7 @@ Where it looks: only where something is known already, never through a drive, an
 Nothing is added without a yes. "Not certain" is never part of "add all certain ones". "Never ask about it" is remembered for all devices
 (Settings.NotProposed). A whole AppData, home, Steam or Quiver folder is never a save place, nor one that touches the save of another game. A game
 that has a save on the NAS already gets no first backup: that save is not replaced, you choose.
+16.0 also: a game of an emulator that is here as a recomp too, and is not linked (linking.py), is shown after the new games.
 What was found is kept in State/<device>-newgames.json, so the menus, the watcher and the Deck's panel only read a small file: seen().
 """
 import json, os, re, time
@@ -169,7 +170,7 @@ class Look:
         import quiver
         home, roaming, local = quiver.homes()
         bases = [home / b for b in WINDOWS_BASES] + [home, roaming, local, home / "OneDrive" / "Documents", home / "OneDrive" / "Documents" / "My Games",
-                 home / ".config", home / ".local" / "share", home / ".var" / "app", quiver.quiver_folder(self.settings), self.steam_home, self.steam_home and self.steam_home / "steamapps" / "common", self.user, install]
+                 home / ".config", home / ".local" / "share", home / ".var" / "app", quiver.quiver_folder(self.settings, self.platform, self.raw), self.steam_home, self.steam_home and self.steam_home / "steamapps" / "common", self.user, install]
         inner = re.match(r"(.*[\\/]drive_c)(?:[\\/]|$)", str(path))
         bases += [Path(inner.group(1)) / "users" / "steamuser" / b for b in WINDOWS_BASES] + [Path(inner.group(1)) / "ProgramData"] if inner else []
         mine = {key_of(path), os.path.normcase(os.path.realpath(path))}
@@ -255,12 +256,12 @@ class Look:
     # ---- 1: Quiver
     def quiver(self):
         import quiver
-        root = quiver.quiver_folder(self.settings)
+        root = quiver.quiver_folder(self.settings, self.platform, self.raw)
 
         if not root:
             return
 
-        self.watch(root / "Ports", root)
+        self.watch(root / "Ports", root, *quiver._folders(root / "Ports"))      # a new port makes a folder in the one of its system
 
         for kind, port, name, _, _ in quiver.check(self.sm, {"Settings": self.settings, "Games": self.raw}, self.platform, root):
             place = next((p[0] for p in port["places"] if p[1]), None)
@@ -541,10 +542,21 @@ def look_and_note(sm, config, platform):
     """Looks, and keeps what was found for seen(), the menus and the watcher."""
     began, device = time.monotonic(), sm.get_device_name(config.get("Settings", {}), platform)
     found, look = find(sm, config, platform)
+    links = links_here(sm, config, platform)
     notes = read_notes(sm, device)
-    write_notes(sm, device, {"when": datetime.now().isoformat(timespec="seconds"), "found": found, "told": notes.get("told") or [], "folders": look.stamps})
-    sm.plog.info("NEWGAMES %d found, %d certain, in %.1f s%s", len(found), sum(p["sure"] for p in found), time.monotonic() - began, f"; stopped at {look.cut}" if look.cut else "")
+    write_notes(sm, device, {"when": datetime.now().isoformat(timespec="seconds"), "found": found, "links": links, "told": notes.get("told") or [], "folders": look.stamps})
+    sm.plog.info("NEWGAMES %d found, %d certain, %d to link, in %.1f s%s", len(found), sum(p["sure"] for p in found), len(links), time.monotonic() - began, f"; stopped at {look.cut}" if look.cut else "")
     return found, look.cut
+
+
+def links_here(sm, config, platform):
+    """The games that could be linked on this device (linking.find). Never raises."""
+    try:
+        import linking
+        return linking.find(sm, config, platform)[0]
+    except Exception as error:
+        sm.plog.info("NEWGAMES what can be linked could not be looked at (%s: %s)", error.__class__.__name__, error)
+        return []
 
 
 # ---------------------------------------------------------------- for the menus, the watcher and the panel: only a small file is read
@@ -586,9 +598,10 @@ def links_seen(sm, config, platform):
 
 
 def how_many(sm, config, platform):
-    """' (2 new games found)' for a line of a menu, or ''."""
-    count = seen(sm, config, platform)["count"]
-    return f" ({count} new game{'' if count == 1 else 's'} found)" if count else ""
+    """' (2 new games found, 1 to link)' for a line of a menu, or ''."""
+    count, links = seen(sm, config, platform)["count"], links_seen(sm, config, platform)["count"]
+    said = [f"{count} new game{'' if count == 1 else 's'} found"] * bool(count) + [f"{links} to link" if count else f"{links} game{'' if links == 1 else 's'} to link"] * bool(links)
+    return f" ({', '.join(said)})" if said else ""
 
 
 def due(sm, device, now):
@@ -623,6 +636,14 @@ def to_tell(sm, config, platform):
 
     # When it cannot be noted, nothing is said either: better no notice than one every day
     return [p["name"] for p in new] if new and write_notes(sm, device, dict(notes, told=(notes.get("told") or []) + [p["key"] for p in new])) else []
+
+
+def links_to_tell(sm, config, platform):
+    """The same for the games that could be linked here."""
+    device = sm.get_device_name(config.get("Settings", {}), platform)
+    notes, still = read_notes(sm, device), set(links_seen(sm, config, platform)["names"])
+    new = [o for o in notes.get("links") or [] if o.get("sure") and o.get("group") in still and o["key"] not in (notes.get("told") or [])]
+    return [o["group"] for o in new] if new and write_notes(sm, device, dict(notes, told=(notes.get("told") or []) + [o["key"] for o in new])) else []
 
 
 # ---------------------------------------------------------------- the screen
@@ -731,19 +752,27 @@ def never(sm, config, shown, first):
     if not picks:
         return []
 
+    if not not_proposed(sm, config, [p["key"] for p in picks]):
+        return []
+
+    sm.plog.info("NEWGAMES never ask about: %s", ", ".join(p["name"] for p in picks))
+    print(f"\nNoted for all your devices: {', '.join(p['name'] for p in picks)}. To be asked again: take the name out of NotProposed in Games.json (Settings).")
+    return [p["key"] for p in picks]
+
+
+def not_proposed(sm, config, keys):
+    """Writes these into Settings.NotProposed (shared by all devices). True = it is written."""
     now = datetime.now().strftime("%Y-%m-%d")
 
     def change(data):
         listed = data.setdefault("Settings", {}).get("NotProposed")
-        data["Settings"]["NotProposed"] = {**(listed if isinstance(listed, dict) else {str(k): now for k in listed or ()}), **{p["key"]: now for p in picks}}
+        data["Settings"]["NotProposed"] = {**(listed if isinstance(listed, dict) else {str(k): now for k in listed or ()}), **{key: now for key in keys}}
 
     if not sm.edit_games_json(change):
-        return []
+        return False
 
-    config.setdefault("Settings", {})["NotProposed"] = {**{k: now for k in refused(config.get("Settings", {}))}, **{p["key"]: now for p in picks}}
-    sm.plog.info("NEWGAMES never ask about: %s", ", ".join(p["name"] for p in picks))
-    print(f"\nNoted for all your devices: {', '.join(p['name'] for p in picks)}. To be asked again: take the name out of NotProposed in Games.json (Settings).")
-    return [p["key"] for p in picks]
+    config.setdefault("Settings", {})["NotProposed"] = {**{k: now for k in refused(config.get("Settings", {}))}, **{key: now for key in keys}}
+    return True
 
 
 # ---------------------------------------------------------------- your yes
@@ -878,13 +907,25 @@ def run(sm, config, platform, args):
     if cut:
         print(f"(Stopped after {cut}: there may be more. The next look goes on with what is still new.)")
 
+    links = read_notes(sm, sm.get_device_name(config.get("Settings", {}), platform)).get("links") or []
+
     if not found:
-        print("No new games found. A game is found when it has a save here and Steam, Quiver, the catalogue or your other device knows it.\n"
+        print("No new games found." if links else "No new games found. A game is found when it has a save here and Steam, Quiver, the catalogue or your other device knows it.\n"
               "Any other game: main menu N, Add a game.")
     elif getattr(args, "list", False):
         show(sm, platform, found, ask=False)
         print("\nNothing was changed.  python savemanager.py newgames  asks which ones to add.")
     else:
         ask_about(sm, config, platform, found)
+
+    if links or found and not getattr(args, "list", False):  # 16.0: a recomp that was added just now may be a game that an emulator here has too
+        import linking
+
+        if getattr(args, "list", False):
+            print("\nIn an emulator and as a recomp, not linked:")
+            linking.show(sm, platform, links, ask=False)
+            print("\nNothing was changed.  python savemanager.py instep --link  asks which ones to link.")
+        else:
+            linking.run(sm, config, platform, quiet_when_none=True)
 
     return 0

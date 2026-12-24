@@ -44,6 +44,8 @@ asked.clear(); sm.cmd_launch(argparse.Namespace(game="G", command=cmd2, force_na
 report("PC writes its own marker while playing, removes it after", read(work, "seen.txt") == "True" and not (Path(nas) / "G" / sm.PLAYING_MARKER).exists() and not asked, f"during={read(work, 'seen.txt')}")
 
 # ---- undo last restore
+# 16.0: Undo asks first whether a game is open (solving.something_runs); a Windows PC has no /proc, so this list of programs is made up: nothing is open
+sys.path.insert(0, str(progdir)); import pcwatch; pcwatch.proc_commands = lambda proc="/proc": [(5, ["/usr/bin/bash"])]
 shutil.rmtree(sm.SCRIPT_DIR / "State", ignore_errors=True)
 nas2, a, b = f"{work}/nas2", f"{work}/a", f"{work}/b"; os.makedirs(nas2)
 st = {"BackupRoots": {"Linux": nas2}, "DeviceNames": {"Linux": "PC"}}

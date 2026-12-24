@@ -413,11 +413,11 @@ class Search:
         self.places = all_places(sm, data, settings, platform)
         self.index, self.rules, self.read, self.unsure, self.ports, self.port_folders = Names(self.limit), [], {}, 0, None, None
         self.connected, self.left, self.programs_gone = {}, {}, []
-        self.library = quiver.quiver_folder(settings)
+        self.library = quiver.quiver_folder(settings, platform, data.get("Games", []))      # 16.0: also on the Deck's card
         home, roaming, local = quiver.homes()
         self.broad = [home, roaming, local, local.parent / "LocalLow", home / "Documents", home / "Documents" / "My Games", home / "Saved Games",
                       home / ".config", home / ".local" / "share", home / ".var" / "app", home / "Emulation"]
-        self.launcher = [self.library, self.library / "Ports"] if self.library else []
+        self.launcher = [self.library, self.library / "Ports"] + ([self.library.parent] if self.library.name == "Apps" else []) if self.library else []
         self.ours = [Path(r) for r in sm.get_roots(settings, platform) if r] + [Path(sm.SCRIPT_DIR)]
         self.again_at, self.cannot = {t: w for t, w in made_again(sm, self.known.device).items() if Path(t) != drive_of(t, platform)}, {}
         gone = [p for p in self.places if not self.is_there(p["path"]) or self.remade(p["path"])]
@@ -868,7 +868,7 @@ class Search:
         for install, _ in self.ports_like({re.sub(r"^(yRecomp_|Switch - )", "", p["name"]) for p in job["places"]}, old):
             if self.limit.ok():
                 try:
-                    found += [((2,), place, "") for place, exists, _ in self.quiver.describe(self.library, install)["places"] if exists]
+                    found += [((2,), place, "") for place, exists, _ in self.quiver.describe(self.library, install, self.platform)["places"] if exists]
                 except Exception as problem:                # one port with a damaged list of its own must not stop the others
                     self.sm.plog.info("MOVED    %s: its list of save places cannot be read (%s)", install, problem)
 

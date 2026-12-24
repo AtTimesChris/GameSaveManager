@@ -60,6 +60,8 @@ for s, _ in D.values(): s.make_stamp = stamp
 class Cut(BaseException): pass
 FILES = {"slot00": "a", "slot01": "a", "keep.sav": "a"}; FOLDERS = {"slot00/main.bin": "b", "slot00/deep/maps.bin": "b", "slot01/main.bin": "b", "keep.sav": "b"}
 SHAPES = {"ToFolder": (FILES, FOLDERS), "ToFile": (FOLDERS, FILES)}
+# 16.0: a restore and a choice ask first whether a game is open (solving.something_runs). This Deck's list of programs is made up: only Steam's own screen runs
+sys.path.insert(0, str(w / "Deck")); import pcwatch; pcwatch.proc_commands = lambda proc="/proc": [(5, ["/usr/bin/gamescope-wl", "--steam"])]
 def hush(f, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): return f(*a, **k)

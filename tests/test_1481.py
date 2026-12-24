@@ -82,7 +82,7 @@ try:
     write(str(src["Mine"]), "save.dat", "Mine-3", 6000); other_device_saves("Mine", "Mine-deck")
     _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:BACK UP AND", "pick:SAVES CHANGED", "pick:Mine", "pick:KEEP THIS", "select", "select", "back", "back"])
     report("3b SAVES CHANGED ON BOTH DEVICES > game > KEEP THIS DEVICE'S SAVE", read(str(src["Mine"])) == "Mine-3" and "CHANGED ON BOTH DEVICES (1)" in text
-           and sm.analyze_for_pull(game("Mine"), st, "Windows", "PC", Path(nas))[0] == "local_ahead", text[-400:])
+           and read(str(nas / "Mine" / "Current")) == "Mine-3" and sm.analyze_for_pull(game("Mine"), st, "Windows", "PC", Path(nas))[0] == "uptodate", text[-400:])      # 16.0: sent at once (it was "local_ahead" until the next backup)
     _, text = out_of(sm.big_menu, conf(), "Windows", keys=["pick:BACK UP AND", "pick:SAVES CHANGED", "select", "back", "back"])
     report("3c nothing changed on both: says so", "No save is changed on both devices" in text)
     dead.write_text("999999"); write(str(src["Crashed"]), "save.dat", "Crashed-again", 7000)

@@ -28,9 +28,15 @@ def our_menu(words):
     return "SteamLaunch" in words and bool(names & set(OURS)) and not set(words) & set(LAUNCHES)
 
 
-def by_launch(sm, device, numbers):
-    """Does a 'launch' run now? Its lock names a program that lives. One that cannot be read counts as yes; an old one without a number is what a power cut left."""
+SAID_CLOSED = {"on": False}      # you said yourself that the game is closed (really_closed); only on the PC, only for one work
+
+
+def by_launch(sm, device, numbers, only=None):
+    """Does a 'launch' run now? Its lock names a program that lives. One that cannot be read counts as yes; an old one without a number is what a power cut left. only: of these games."""
     for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-launch-*.lock"):
+        if only is not None and lock.name not in {f"{sm.safe_name(device)}-launch-{sm.safe_name(name)}.lock" for name in only}:
+            continue
+
         try:
             if int(lock.read_text(encoding="utf-8").strip()) in numbers:
                 return True
@@ -80,14 +86,17 @@ def something_runs(sm, config, platform, game=None, running=None, commands=None)
 
             names, numbers = set().union(*(pcwatch.command_names(words) for _, words in lines)), {number for number, _ in lines}
 
-        if by_launch(sm, sm.get_device_name(config.get("Settings", {}), platform), numbers):
+        said = windows and SAID_CLOSED["on"]                # then only this very game counts, and its own programs
+        only = None if not said else [one["Name"] for one in ([game, *sm.linked_entries(game, config.get("Settings", {}), platform)] if game else ())]
+
+        if by_launch(sm, sm.get_device_name(config.get("Settings", {}), platform), numbers, only):
             return "a game (by launch)"
 
         wanted = programs_of(sm, config, platform, game)
         found = sorted((names if windows else pcwatch.as_known(names, wanted)) & wanted)
         return found[0] if found else "" if windows else pcwatch.open_game([line for line in lines if not our_menu(line[1])]) or ""
     except Exception as error:
-        return f"something ({error})"
+        return "" if SAID_CLOSED["on"] and platform == "Windows" else f"something ({error})"
 
 
 # ---------------------------------------------------------------- the answers, and the watch over a game that starts
@@ -575,6 +584,109 @@ def settle_choice(sm, config, platform, key, ask):
 
     side = ask(found, dict(details, saves=saves))
     return choose(sm, config, platform, key, side, found["token"]) if side else told(False, "asks", "Left for later: nothing was changed.")
+
+
+# ---------------------------------------------------------------- the screens from before 16.0, with a question in words
+# NEEDS YOU in gaming mode, X in the menu, game menu 14, Restore, Undo, furthest. They show and ask as they did; what is done with the answer goes through choose, or is watched
+# (replacing), so an open game never gets another save there either, and a save that you keep is sent at once.
+@contextlib.contextmanager
+def really_closed(sm, config, platform, game, closed):
+    """
+    Gives "" when a save of this game may be replaced, else the sentence why not. On the PC something unknown is no reason to refuse for ever: a 'launch' of another game, or a
+    list of programs that cannot be read. Then closed(question) asks you, and your yes counts until this is over. closed None: nobody can be asked. Its own program is refused.
+    """
+    before, runs = SAID_CLOSED["on"], something_runs(sm, config, platform, game)
+
+    try:
+        if runs and closed and platform == "Windows":
+            SAID_CLOSED["on"] = True
+            sure = something_runs(sm, config, platform, game)
+
+            if not sure and closed(f"It is not certain that this game is closed: {runs} is open. Is this game closed?"):
+                runs = ""
+            else:
+                SAID_CLOSED["on"], runs = before, sure or runs
+
+        yield (is_open(runs)["text"] + (f" Is {runs} always open, and not this game? Then correct the program name (game menu, Edit this game)."
+                                        if platform == "Windows" and not runs.endswith(")") else "")) if runs else ""
+    finally:
+        SAID_CLOSED["on"] = before
+
+
+@contextlib.contextmanager
+def replacing(sm, config, platform, game, closed):
+    """Around the work of a screen that puts another save in place: gives why it may not be done now ("" = go on), and asks again right before the files are replaced."""
+    with really_closed(sm, config, platform, game, closed) as why:
+        if why:
+            yield why
+        else:
+            with watch_games(sm, config, platform, game):
+                yield ""
+
+
+def typed(sm):
+    """closed, for a screen with typed answers (in gaming mode ask draws it)."""
+    return lambda text: sm.ask(f"\n{text} [y/N]: ").strip().lower() == "y"
+
+
+def carry_out(sm, config, platform, key, game, side, token, closed):
+    """What you answered on such a screen, for exactly the saves that were shown."""
+    if side == "mine":
+        return choose(sm, config, platform, key, side, token)["text"]
+
+    with really_closed(sm, config, platform, game, closed) as why:
+        return why or choose(sm, config, platform, key, side, token)["text"]
+
+
+def choice_on_screen(sm, game, config, platform, pick, closed=None, get=None):
+    """
+    One game of NEEDS YOU, or "get the other device's save" (get: pull_now), asked as before: pick(game, details) shows both and answers "nas", "mine", "before" or None.
+    When there is nothing to choose (any more), the work is done that is right then, as it always was. Returns a sentence.
+    """
+    settings, name = config.get("Settings", {}), game["Name"]
+    device = sm.get_device_name(settings, platform)
+
+    if name in sm.linked_known(device)[1]:
+        sm.step_now(settings, platform, "before a choice")      # as settle_one: played in its other program a moment ago
+
+    found, now, details, _, _ = look_closer(sm, config, platform, f"choice {name}")
+
+    if found["state"] != "choose":
+        with replacing(sm, config, platform, game, closed) if found.get("raw") == "pull" else watch_games(sm, config, platform, game) as why:      # "pull" replaces the save here
+            if why and found.get("raw") == "pull":
+                return why
+
+            text = (get or sm.settle_one)(game, config, platform, pick)      # pick: another device can send one in this very moment
+
+        if text.startswith("Kept") and name not in sm.waiting_conflicts(device):
+            sm.send_kept(game, settings, platform, device)
+
+        return text
+
+    side = pick(now, details)
+
+    if not side:
+        if details.get("further") and name not in sm.waiting_conflicts(device):
+            sm.note_conflict(device, name, details["further"])      # as pull_now
+
+        return "Left for later: nothing was changed."
+
+    return carry_out(sm, config, platform, f"choice {name}", now, {"nas": "theirs"}.get(side, side), found["token"], closed)
+
+
+def copies_on_screen(sm, config, platform, name, pick, closed=None):
+    """The same for a linked game whose programs hold different saves. pick() shows them and answers with the name of a program, or None."""
+    key = f"linked {name}"
+    found, _, group, _, _ = look_closer(sm, config, platform, key)
+
+    if found["state"] == "same":
+        return choose(sm, config, platform, key, found["sides"][0]["id"], "the same")["text"]
+
+    if found["state"] != "choose":
+        return not_now(found)["text"]
+
+    side = pick()
+    return carry_out(sm, config, platform, key, entry_of(config, group), side, found["token"], closed) if side else "Left for later."
 
 
 def game_named(config, platform, sm, name):

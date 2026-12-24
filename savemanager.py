@@ -38,6 +38,7 @@ PowerShell cheat sheet used in the comments below:
 """
 
 import argparse    # reads the command line (like param() in PowerShell)
+import contextlib  # 16.0: work that must be undone at its end, whatever happens
 import difflib     # built-in fuzzy matching (replaces your Levenshtein code)
 import fnmatch     # wildcard matching like *sav*
 import glob        # finds files by a pattern
@@ -1687,7 +1688,7 @@ def same_files(one, two):
 
 def is_safety_snapshot(folder):
     """Pre-restore and Unify snapshots: the copies that let you undo something. Never thinned to one per day."""
-    return "__PreRestore" in folder.name or "__Unify-" in folder.name
+    return "__PreRestore" in folder.name or "__Unify-" in folder.name or "__BeforeLink-" in folder.name      # 16.0: linking.py
 
 
 HALF_VERSION = "NotWhole"      # 15.9.35: <date>__<device>__NotWhole: what a backup that was cut off left, files of two moments. Kept, but never as an ordinary version
@@ -3581,21 +3582,35 @@ def choose_game(games, query=None):
 # ----------------------------------------------------------------------
 # Restore
 # ----------------------------------------------------------------------
-def summarise_folder(folder):
-    count = 0
-    size = 0
-    newest = None
+def look_at_files(folder):
+    """16.0: ({relative name: Path} of the save files, their size, how many, the date of the newest, pinned?) of a backup or version, with one question for each folder: the listing
+    has size and date with it. The program's own note of a pinned version is no save file. Raises OSError when it cannot be read."""
+    files, size, count, newest, pinned, folders = {}, 0, 0, None, False, [("", Path(folder))]
 
-    for path in folder.rglob("*"):
-        if path.is_file():
-            stat = path.stat()
-            count += 1
-            size += stat.st_size
+    while folders:
+        above, here = folders.pop()
 
-            if newest is None or stat.st_mtime > newest:
-                newest = stat.st_mtime
+        try:
+            with os.scandir(here) as listing:
+                entries = list(listing)
+        except PermissionError:
+            continue
 
-    return count, size, newest
+        for entry in entries:
+            relative = above + entry.name
+
+            if entry.is_dir(follow_symlinks=False):
+                folders.append((relative + "/", entry.path))
+            elif relative == PIN_FILE:
+                pinned = True
+            elif entry.is_file():
+                stat = entry.stat()
+                size, count, newest = size + stat.st_size, count + 1, max(newest or 0, stat.st_mtime)
+
+                if relative not in EMULATOR_RECORDS and not entry.name.endswith(COPY_TEMP):      # as list_files does
+                    files[relative] = Path(folder) / relative
+
+    return files, size, count, newest, pinned
 
 
 def read_last_backup(device_folder):
@@ -3612,13 +3627,16 @@ def add_point(points, where, device, kind, name, path, taken):
     if key in points:
         return
 
-    count, size, newest = summarise_folder(path)
+    try:
+        files, size, count, newest, _ = look_at_files(path)     # 16.0: the note of a pinned version is no save: it made that one look newer
+    except OSError:
+        return
 
     if count == 0:
         return
 
     points[key] = {"device": device, "kind": kind, "name": name, "path": path,
-                   "where": where, "count": count, "size": size,
+                   "where": where, "count": count, "size": size, "near": path, "found": files, "files": count, "newest": newest,
                    "saved": newest, "taken": taken}
 
 
@@ -3819,27 +3837,17 @@ def note_refused(game, settings, platform, device_name, primary, status):
         log.exception("%s: could not compare the save with the NAS copy", name)
 
 
-def how_far(game, points, seconds=6):
-    """15.5.0: {number of the restore point: 'Hearts 11, Place ...'} for what can be read within a few seconds."""
-    found, until = {}, time.time() + seconds
+READING = "Reading the versions ..."                        # 16.0: many versions on a slow NAS take seconds, and nothing was on the screen meanwhile
 
+
+def how_far(game, points, settings, device_name):
+    """15.5.0: {number of the restore point: 'Hearts 11, Place ...'} for what can be read within a few seconds. 16.0: a version that was read before is not read again (progress_of)."""
     try:
-        import saveread
-
-        for number, point in enumerate(points):
-            if time.time() > until:
-                break
-
-            reading = saveread.read_game(sys.modules[__name__], game, list_files(Path(point["path"]), [], []))
-
-            if reading:
-                found[number] = saveread.short(reading, 70)
-            elif not found and number >= 2:                 # this game cannot be read
-                break
+        saveread = own_part("saveread")
+        return {number: text for number, kept in progress_of(game, points, settings, device_name).items() for text in [saveread.far_text(sys.modules[__name__], kept)] if text}
     except Exception as error:
         plog.info("COMPARE  %s: progress not read (%s)", game.get("Name"), error.__class__.__name__)
-
-    return found
+        return {}
 
 
 def print_points(points, far=None):
@@ -4356,7 +4364,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             shutil.rmtree(folder, ignore_errors=True)
 
         if started:
-            log.warning("%s: %s was started. Nothing of your save here was changed; the newer save is fetched later.", game["Name"], started)
+            log.warning("%s: %s was started. Nothing of your save here was changed%s", game["Name"], started, "." if by_hand else "; the newer save is fetched later.")
         else:
             log.warning("%s: %s is open in another program (the game or its emulator?). Nothing of your save here was changed: close it and try again.", game["Name"], busy)
 
@@ -4550,7 +4558,10 @@ def undo_last_restore(game, config, platform, confirm=None):
         print("Nothing changed.")
         return 1
 
-    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
+    solving = own_part("solving")
+
+    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+        copied = print(why) if why else apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
 
     if copied is None:
         return 1
@@ -4567,6 +4578,9 @@ def cmd_restore(args, config, platform):
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
     log_file = setup_logging("Restore", device_name)
+
+    if any(getattr(args, word, None) for word in ("version", "yes", "also_others", "json")):      # 16.0
+        return restore_named(args, config, platform)
 
     game = choose_game(config["Games"], args.game)
 
@@ -4593,6 +4607,7 @@ def cmd_restore(args, config, platform):
         print("No backup folder is reachable (NAS not connected and no local fallback).")
         return 1
 
+    print(f"\n{READING}", flush=True)
     points = collect_restore_points(game, roots)
 
     if not points:
@@ -4602,7 +4617,7 @@ def cmd_restore(args, config, platform):
     print()
     print(f"Restore: {game['Name']}")
     print(f"Original save location on this device: {source}")
-    print_points(points, how_far(game, points))
+    print_points(points, how_far(game, points, settings, device_name))
     print()
     choice = ask("Choose restore point (0 = cancel): ").strip()
 
@@ -4666,19 +4681,25 @@ def cmd_restore(args, config, platform):
         print(f"WARNING: {older} file(s) in your game save are NEWER than the backup you picked.")
 
     remove_extra = False
+    solving = own_part("solving")
 
-    if removes:
-        answer = ask(f"Also delete the {len(removes)} file(s) from the game save that are not in that backup? [y/N]: ")
-        remove_extra = answer.strip().lower() == "y"
+    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+        if why:
+            print(f"\n{why}")
+            return 1
 
-    print("\nClose the game before restoring.")
+        if removes:
+            answer = ask(f"Also delete the {len(removes)} file(s) from the game save that are not in that backup? [y/N]: ")
+            remove_extra = answer.strip().lower() == "y"
 
-    if ask("Type YES to restore: ").strip() != "YES":
-        print("Cancelled.")
-        return 1
+        print("\nClose the game before restoring.")
 
-    copied = apply_restore(game, settings, platform, device_name, save_set,
-                           restore_files, dest_files, changes, remove_extra, by_hand=True, seen=seen)
+        if ask("Type YES to restore: ").strip() != "YES":
+            print("Cancelled.")
+            return 1
+
+        copied = apply_restore(game, settings, platform, device_name, save_set,
+                               restore_files, dest_files, changes, remove_extra, by_hand=True, seen=seen)
 
     if copied is None:
         return 1
@@ -4712,11 +4733,11 @@ def newer_under_other_name(game, primary, settings, platform, device_name):
     return None
 
 
-def choose_after_restore(game, settings, platform, device_name, others=True):
+def choose_after_restore(game, settings, platform, device_name, others=True, answer=None):
     """
     15.9.0: a restored save is this device's save now, but is it meant for the other devices too? It was left open: the next backup sent
     it or called it "older than the shared copy", depending on the dates. Asked once; without a yes it waits in NEEDS YOU.
-    others (16.0): False = this is the other entry of the game that was restored.
+    others (16.0): False = this is the other entry of the game that was restored. answer (16.0): True / False = answered before (restore --version), None = ask.
     """
     name = game["Name"]
     primary, _ = get_roots(settings, platform)
@@ -4738,7 +4759,7 @@ def choose_after_restore(game, settings, platform, device_name, others=True):
             newer = newer_under_other_name(game, primary, settings, platform, device_name) if others else None
 
             if newer:                                       # 16.0: a newer save of the same game is on the NAS under its other name: this one would replace it
-                return choose_after_restore(newer, settings, platform, device_name, others=False)
+                return choose_after_restore(newer, settings, platform, device_name, others=False, answer=answer)
 
             print("This is the save that is on the NAS: your other devices have or get the same one.")
             return
@@ -4756,7 +4777,7 @@ def choose_after_restore(game, settings, platform, device_name, others=True):
 
     note_restored(game, settings, platform, device_name)    # 15.9.3: first, so that leaving at the question is a no as well
 
-    if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y":
+    if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y" if answer is None else answer:
         keep_this_save(game, settings, platform, device_name)
         settle_linked(game, "mine", settings, platform, device_name)      # 16.0: also as the save of its other entry
         print("Noted: the next backup or Sync all sends it to the NAS (the save that is there now goes to Versions). If another device\n"
@@ -8107,7 +8128,7 @@ PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
                  "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
-                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py"]
+                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py", "linking.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -10308,7 +10329,7 @@ LAST_SYNC = {"conflicts": [], "short": "", "held": 0, "sent": 0}      # 16.0: sh
 def choose_conflicts(config, platform, names=None, choose=None):
     """
     14.8.12: goes through the saves changed on both devices (the remembered list, or `names`) one by one: use the
-    other device's save (yours goes to Versions), keep yours (sent at the next backup / Sync all), or decide later.
+    other device's save (yours goes to Versions), keep yours (sent at once, 16.0), or decide later. Through solving.choice_on_screen.
     `choose(game, details)` returns "nas" / "mine" / None; the default asks with typed letters.
     """
     settings = config.get("Settings", {})
@@ -10338,7 +10359,8 @@ def choose_conflicts(config, platform, names=None, choose=None):
             note_conflict(device_name, name, None)          # the game is not on this device any more
             continue
 
-        print(f"\n{shown_name(game)}: {settle_one(game, config, platform, choose or ask_letters)}")
+        solving = own_part("solving")                       # 16.0: never under an open game, and a save that is kept is sent at once
+        print(f"\n{shown_name(game)}: {solving.choice_on_screen(sys.modules[__name__], game, config, platform, choose or ask_letters, solving.typed(sys.modules[__name__]))}")
 
     return 0      # 14.8.12: the games the last Sync all left for you to choose
 
@@ -10407,6 +10429,18 @@ def cmd_syncall(args, config, platform):
 
         log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
                  " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
+
+    def take_theirs(game, details):
+        name = game["Name"]
+
+        if not do_pull(game, settings, platform, device_name, details):
+            return False
+
+        log.info("[%d/%d] %s: NAS save used (yours kept in Versions)", number, len(games), name)
+        pulled.append(name)
+        note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
+        settle_linked(game, "nas", settings, platform, device_name)      # 16.0
+        return True
 
     NEWER_THAN_FETCHED.clear()
 
@@ -10542,7 +10576,16 @@ def cmd_syncall(args, config, platform):
                                        [f"Use the NAS save ({details['device']})", "Keep this device's save", "Skip for now"])
 
                 if choice == 0:
-                    use_remote = True
+                    solving = own_part("solving")
+
+                    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+                        ok = not why and take_theirs(game, details)
+
+                    if not ok:
+                        log.warning("[%d/%d] %s: %s", number, len(games), name, why or "could not fetch")
+                        (conflicts if why else failed).append(name)
+
+                    continue
                 elif choice == 1:
                     keep_and_send(game, details)
                     continue
@@ -10554,13 +10597,9 @@ def cmd_syncall(args, config, platform):
                 continue
 
             if use_remote:
-                ok = do_pull(game, settings, platform, device_name, details)
-                log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
-                (pulled if ok else failed).append(name)
-
-                if ok:
-                    note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
-                    settle_linked(game, "nas", settings, platform, device_name)      # 16.0
+                if not take_theirs(game, details):
+                    log.info("[%d/%d] %s: could not fetch", number, len(games), name)
+                    failed.append(name)
             else:
                 keep_and_send(game, details)
 
@@ -11064,32 +11103,42 @@ def warn_low_space(settings, platform, check_reachable=True):
 
 
 def collect_versions(game, settings, platform):
-    """14.7.3: [(name, row)] newest first; row = where (NAS / local), size, files, pin, path (NAS copy first)."""
+    """
+    14.7.3: [(name, row)] newest first; row = where (NAS / local), size, files, pin, path (NAS copy first).
+    16.0: one listing of the versions and one of each, several at a time; also newest (the date of its newest file: when it was played), found (its files) and near: the copy to read
+    and to put back, the one on this device when it is there. Two that have the same name and are not the same save (made in the same second) are two rows.
+    """
     rows = {}
+
+    def look(version):
+        try:
+            return look_at_files(version)
+        except OSError:
+            return {}, 0, 0, None, False
 
     for label, root in zip(("NAS", "local"), get_roots(settings, platform)):
         if not root or not reachable(root):
             continue
 
-        folder = game_dir(Path(root), game["Name"]) / "Versions"
-
-        if not folder.is_dir():
+        try:
+            with os.scandir(game_dir(Path(root), game["Name"]) / "Versions") as listing:
+                folders = [Path(entry.path) for entry in listing if entry.is_dir() and not entry.name.endswith((".partial", ".part", ".tmp"))]
+        except OSError:
             continue
 
-        for version in folder.iterdir():
-            if not version.is_dir() or version.name.endswith((".partial", ".part", ".tmp")):
+        for version, (files, size, count, newest, pin) in zip(folders, at_once(look, folders, settings)):
+            name, row = version.name, rows.get(version.name)
+            other = row and None not in (row["newest"], newest) and ((row["size"], row["files"]) != (size, count) or abs(row["newest"] - newest) > TIME_TOLERANCE_SECONDS)
+
+            if row is None or other:
+                rows[f"{name} ({label})" if other else name] = {"where": [label], "size": size, "files": count, "pin": pin, "path": version, "near": version, "newest": newest, "found": files}
                 continue
 
-            try:
-                files = [f for f in version.rglob("*") if f.is_file() and f.name != "PINNED.txt"]
-                size = sum(f.stat().st_size for f in files)
-            except OSError:
-                files, size = [], 0
-
-            row = rows.setdefault(version.name, {"where": [], "size": size, "files": len(files), "pin": False,
-                                                 "path": version})
             row["where"].append(label)
-            row["pin"] = row["pin"] or (version / "PINNED.txt").exists()
+            row["pin"] = row["pin"] or pin
+
+            if newest is not None:                          # the one here; the one on the NAS may not be readable now
+                row.update(near=version, found=files, size=size, files=count, newest=newest)
 
     def when(name):                                         # 14.7.4: old day-month-year names sort by their real date
         try:
@@ -11139,16 +11188,16 @@ def what_changed(game, old, new):
     return "; ".join(parts)
 
 
-def version_changes(game, versions, settings):
+def version_changes(game, versions, settings, seconds=None):
     """15.9.31: {folder name: what_changed against the next older one} for a list of collect_versions. What is not known in time is not in it."""
     from concurrent.futures import ThreadPoolExecutor, wait
-    pairs = [(name, row["path"], older["path"]) for (name, row), (_, older) in zip(versions, versions[1:])]
+    pairs = [(name, row["found"], older["found"]) for (name, row), (_, older) in zip(versions, versions[1:])]
     pool, asked = ThreadPoolExecutor(max_workers=max(1, min(16, int(settings.get("CheckThreads", 6) or 1)))), {}
-    look = lambda new, old: what_changed(game, list_files(old, [], []), list_files(new, [], []))
+    look = lambda new, old: what_changed(game, old, new)      # 16.0: listed already (collect_versions)
 
     try:
         asked = {pool.submit(look, new, old): name for name, new, old in pairs}
-        return {asked[answer]: answer.result() for answer in wait(asked, timeout=CHANGES_SECONDS).done if not answer.exception()}
+        return {asked[answer]: answer.result() for answer in wait(asked, timeout=CHANGES_SECONDS if seconds is None else seconds).done if not answer.exception()}
     finally:
         for answer in asked:
             answer.cancel()
@@ -11156,11 +11205,382 @@ def version_changes(game, versions, settings):
         pool.shutdown(wait=False)
 
 
+# ---- 16.0: one list of all versions of a game, with how far each one is
+def own_part(name):
+    """A program file of ours beside this one, wherever Python was started."""
+    import importlib
+    sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+    return importlib.import_module(name)
+
+
+def progress_file(device_name):
+    """What was read of old versions. Only kept to be quick (.cache: not in the copy of the settings on the NAS); without it they are read again."""
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-progress.cache"
+
+
+def progress_kept(device_name):
+    try:
+        saveread = own_part("saveread")
+        data = json.loads(progress_file(device_name).read_text(encoding="utf-8"))
+        return data["games"] if data["format"] == saveread.PROGRESS_FORMAT and isinstance(data["games"], dict) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def progress_of(game, rows, settings, device_name, seconds=None):
+    """
+    {number of the row: what saveread.to_keep read of it, None = it cannot be read}. A row that was not read in time is not in it: it is there the next time. A version never changes,
+    so it is read once: it counts while its files (size, number, newest date) and the game's Include / Exclude are the same. What is no version (Current, the save here) is read each time.
+    rows: dicts with near, found, size, files, newest (collect_versions, collect_restore_points).
+    """
+    from concurrent.futures import ThreadPoolExecutor, wait
+    saveread = own_part("saveread")
+    sm, name = sys.modules[__name__], game["Name"]
+    include, exclude = game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    rules, known, answers, asked = [include, exclude], progress_kept(device_name).get(name) or {}, {}, {}
+    kept = known.get("kept", {}) if known.get("rules") == rules else {}
+    mark = lambda row: [row["size"], row["files"], row["newest"]]
+    is_same = lambda one, two: one[:2] == two[:2] and abs((one[2] or 0) - (two[2] or 0)) <= TIME_TOLERANCE_SECONDS
+    key = lambda row: Path(row["near"]).name if row.get("near") and Path(row["near"]).parent.name == "Versions" else None
+
+    def read(row):
+        files = in_its_places(game, {k: v for k, v in row["found"].items() if is_wanted(k, include, exclude)})      # what a restore would put back
+        found = saveread.to_keep(sm, game, files)
+
+        for path in list(files.values())[:20]:              # a reader calls a NAS that went away "cannot be read" as well: that is never remembered
+            with open(path, "rb") as f:
+                f.read(1)
+
+        return found
+
+    pool = ThreadPoolExecutor(max_workers=max(1, min(16, int(settings.get("CheckThreads", 6) or 1))))
+
+    try:
+        for number, row in enumerate(rows):
+            entry = kept.get(key(row))
+
+            if entry and is_same(entry["mark"], mark(row)):
+                answers[number] = entry["read"]
+            elif row["found"]:
+                asked[pool.submit(read, row)] = number
+
+        new = {asked[one]: one.result() for one in wait(asked, timeout=CHANGES_SECONDS if seconds is None else seconds).done if not one.exception()}
+    finally:
+        for one in asked:
+            one.cancel()
+
+        pool.shutdown(wait=False)
+
+    answers.update(new)
+    fresh = {key(rows[number]): {"mark": mark(rows[number]), "read": found} for number, found in new.items() if key(rows[number])}
+
+    if fresh:
+        try:
+            games, there = progress_kept(device_name), {key(row) for row in rows}      # read again: another window may have written it by now
+            before = (games.get(name) or {}).get("kept", {}) if (games.get(name) or {}).get("rules") == rules else {}
+            both = dict(before, **fresh)
+
+            if len(both) > 2 * len(rows) + 20:              # versions that were cleared away
+                both = {one: entry for one, entry in both.items() if one in there}
+
+            games[name] = {"rules": rules, "kept": both}
+            write_text_atomic(progress_file(device_name), json.dumps({"format": saveread.PROGRESS_FORMAT, "games": games}, ensure_ascii=False))
+        except (OSError, TypeError, ValueError):
+            plog.debug("%s: what was read of its versions is not remembered", name, exc_info=True)
+
+    return answers
+
+
+VERSION_WHY = {"PreRestore": "safety copy", "ConflictCopy": "kept: two saves", HALF_VERSION: "NOT WHOLE", "": "a newer save came"}
+
+
+def version_why(name):
+    """Why this version was made, in words, from the fourth part of its folder name."""
+    parts = name.split(" (")[0].split("__")
+    last = parts[3] if len(parts) > 3 else ""
+    return "emulators in step" if last.startswith("Unify-") else VERSION_WHY.get(last, last)
+
+
+def all_entries(game, config, platform):
+    """[(entry of Games.json, "" or the name of its program)]: this game, and for a linked one (emulator and recomp) its other entries: each has backups of its own."""
+    settings = config.get("Settings", {})
+    others = {one["Name"] for one in linked_entries(game, settings, platform)} - {game["Name"]}
+
+    if not others:
+        return [(game, "")]
+
+    def program(entry):
+        instep = own_part("instep")
+        groups = instep.with_entries(sys.modules[__name__], step_groups_of(settings, platform, entry), settings, platform)
+        return "/".join(dict.fromkeys(copy for group in groups for copy in instep.entry_copies(sys.modules[__name__], group, entry["Name"]))) or entry["Name"]
+
+    return [(entry, program(entry)) for entry in [game] + [one for one in config.get("Games", []) if one["Name"] in others]]
+
+
+def saves_now(game, program, config, platform, known):
+    """The rows of timeline that are no versions: the save here, the one on the NAS, the last backup here. One that holds the same save as a row before it (known, by fingerprint) is put into that row."""
+    settings, found = config.get("Settings", {}), []
+    device_name, exclude = get_device_name(settings, platform), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+
+    for kind, where, reason, root in zip(("nas", "local"), ("NAS", "local"), ("on the NAS now", "last backup here"), get_roots(settings, platform)):
+        try:
+            if not root or not reachable(root):
+                continue
+
+            folder = game_dir(Path(root), game["Name"])
+            there = set(os.listdir(folder))
+
+            if "Current" not in there:
+                continue
+
+            files, size, count, newest, _ = look_at_files(folder / "Current")
+            digest, about = read_meta(folder).get("digest"), about_shared(folder)
+        except OSError:
+            continue
+
+        if count:
+            found.append((digest, dict(kind=kind, where=[where], saved=about["saved"] or newest, device=about["device"] or "?", reason=reason, size=size, files=count, newest=newest,
+                                       path=folder / "Current", near=folder / "Current", found=files, whole=PUSH_MARKER not in there)))
+
+    save_set = get_save_set(newest_switch_copy(game, platform), settings, platform)
+    files = save_set.files(game.get("Include", []), exclude) if save_set else {}
+
+    if files:
+        stats = [path.stat() for path in files.values()]
+        size, newest = sum(stat.st_size for stat in stats), max(stat.st_mtime for stat in stats)
+        others = [row for _, row in found] + list(known.values())      # a save of gigabytes is only read when it can be the same as one of them
+        digest = folder_digest(files) if any((row["size"], row["files"]) == (size, len(files)) for row in others) else None
+        found.insert(0, (digest, dict(kind="now", where=["here"], saved=newest, device=device_name, reason="your save now", size=size, files=len(files), newest=newest,
+                                      path=None, near=None, found=files, whole=True)))
+
+    rows = []
+
+    for digest, row in found:
+        row = dict(row, id=row["kind"], ids=[(game["Name"], row["kind"])], game=game, program=program, replaced=None, pin=False)
+
+        if digest and digest in known:
+            known[digest]["ids"] += row["ids"]
+            known[digest]["where"] += row["where"]
+            continue
+
+        rows.append(row)
+
+        if digest:
+            known[digest] = row
+
+    return rows
+
+
+def version_row(name, row, program=""):
+    """A row of collect_versions (with its game) as a row of timeline."""
+    try:
+        replaced = version_time(row["path"])
+    except OSError:
+        replaced = None
+
+    return dict(row, id=name, ids=[(row["game"]["Name"], name)], kind="version", program=program, saved=row["newest"], replaced=replaced, device=version_device(row["path"].name) or "?",
+                reason=version_why(name), whole=not is_not_whole(row["path"]))
+
+
+def timeline(game, config, platform, seconds=6, far=True, linked=True):
+    """
+    16.0: one list of every save there is of a game: the one here, the one on the NAS and every version of every device, also of the other entry of a linked game. The newest first, by when
+    it was PLAYED (the name of a version says when it was replaced); the save here is on top. Only reads. far=False: without how far they are; linked=False: only this entry.
+    [{"id": 'now' | 'nas' | 'local' | the folder's name, "ids", "kind": now | nas | local | version, "game", "program", "saved", "replaced", "device", "reason", "where", "size", "files",
+      "pin", "whole", "path", "near", "far": what the save says, "" = cannot be read, None = not read in time, "furthest": "" | yes | probably}]
+    """
+    settings, rows, known = config.get("Settings", {}), [], {}
+
+    for entry, program in all_entries(game, config, platform) if linked else [(game, "")]:
+        rows += saves_now(entry, program, config, platform, known)
+        rows += [version_row(name, dict(row, game=entry), program) for name, row in collect_versions(entry, settings, platform)]
+
+    rows.sort(key=lambda row: (row["kind"] == "now", row["saved"] or 0, row["replaced"] or 0), reverse=True)
+
+    for row in rows:
+        row.update(far=None, furthest="")
+
+    if far:
+        add_progress(rows, settings, get_device_name(settings, platform), seconds)
+
+    return rows
+
+
+def add_progress(rows, settings, device_name, seconds):
+    """Fills in "far" and "furthest" of the rows of timeline. A save that is not whole is never called the furthest, and nobody is while one was not read yet."""
+    try:
+        saveread = own_part("saveread")
+        sm, read, until = sys.modules[__name__], {}, time.monotonic() + seconds
+
+        for name in dict.fromkeys(row["game"]["Name"] for row in rows):
+            mine = [n for n, row in enumerate(rows) if row["game"]["Name"] == name]
+            found = progress_of(rows[mine[0]]["game"], [rows[n] for n in mine], settings, device_name, max(0.5, until - time.monotonic()))
+            read.update({mine[n]: kept for n, kept in found.items()})
+
+        for n, kept in read.items():
+            rows[n]["far"] = saveread.far_text(sm, kept)
+
+        whole = [n for n, row in enumerate(rows) if row["whole"] and row["found"]]
+
+        if all(n in read for n in whole):
+            best, guess = saveread.furthest_of(sm, [{"files": rows[n]["found"], "kept": read[n], "same": (rows[n]["size"], rows[n]["files"], int(rows[n]["newest"]))} for n in whole])
+
+            for n in best:
+                rows[whole[n]]["furthest"] = "probably" if guess else "yes"
+    except Exception as error:                              # it only helps you to choose
+        plog.info("COMPARE  progress of the versions not read (%s: %s)", error.__class__.__name__, error)
+
+
+def version_line(row, room=78):
+    """A row of timeline as one line for gaming mode: when it was played, device, how far, why it was made. The middle is cut, never the marks behind it."""
+    device = big_cut(row["device"], 10) + (f" {big_cut(row['program'], 8)}" if row["program"] else "")
+    marks = [{"yes": "FURTHEST", "probably": "FURTHEST?"}.get(row["furthest"], ""), "" if row["reason"] == VERSION_WHY[""] else row["reason"], "PINNED" if row["pin"] else ""]
+    start, end = f"{format_time(row['saved'])}  {device}  ", "".join(f"  {mark}" for mark in marks if mark)
+    far = "not read yet" if row["far"] is None else row["far"] or f"{human_size(row['size'])}, {row['files']} file(s)"
+    return big_cut(start + big_cut(far, max(8, room - len(start) - len(end))) + end, room)
+
+
+def outcome(ok, result, text):
+    """The RESULT of 16.0 that a button gets, also in the Deck's quick menu."""
+    return {"ok": ok, "result": result, "sent": False, "text": " ".join(str(text).split())}
+
+
+def restore_one(row, config, platform, sure=None, others=None):
+    """put_row_back; when you sit there (others None), something unknown that is open on the PC is asked about instead of refused (solving.really_closed)."""
+    solving = own_part("solving")
+
+    with solving.really_closed(sys.modules[__name__], config, platform, row["game"], solving.typed(sys.modules[__name__])) if others is None else contextlib.nullcontext():
+        return put_row_back(row, config, platform, sure, others)
+
+
+def put_row_back(row, config, platform, sure=None, others=None):
+    """
+    16.0: puts one row of timeline in the place of the save here, by the one way there is (restore_version): the save that is here goes into Versions first, and Undo brings it back.
+    Not while the game is open: looked at before, and again right before the files are replaced. sure(lines of the comparison) asks for the yes, None = you said it already.
+    others: is it for the other devices too? None = ask, as after every restore; False = it stays here and waits in NEEDS YOU. Returns the RESULT.
+    """
+    solving = own_part("solving")
+    game, settings, before = row["game"], config.get("Settings", {}), GAME_OPENED["ask"]
+    device_name, name = get_device_name(settings, platform), game["Name"]
+    runs = lambda: solving.something_runs(sys.modules[__name__], config, platform, game)
+    save_set = get_save_set(game, settings, platform)
+
+    if not save_set:
+        return outcome(False, "failed", "This game has no save path on this device.")
+
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    mine = save_set.files(game.get("Include", []), exclude)
+    kept = in_its_places(game, {k: v for k, v in row["found"].items() if is_wanted(k, game.get("Include", []), exclude)})
+
+    try:
+        same = row["kind"] == "now" or kept and not describe_restore(kept, mine)
+    except OSError as error:
+        return outcome(False, "failed", f"That version cannot be read now ({error}). Nothing was changed.")
+
+    if same:
+        return outcome(True, "done", "That version is the same as your save now. Nothing was changed.")
+
+    is_open = runs()
+
+    if is_open:
+        return outcome(False, "open", f"{is_open} is open. Close it first, then try again. Nothing was changed.")
+
+    if sure and not sure(compare_lines(game, kept, mine, (f"{row['device']}, {format_time(row['saved'])}", "Your save now"))):
+        return outcome(False, "failed", "Nothing was changed.")
+
+    said, seen = [], []
+    listener = logging.Handler(logging.WARNING)
+    listener.emit = lambda record: said.append(record.getMessage())
+    log.addHandler(listener)
+    GAME_OPENED["ask"] = lambda: seen.append(runs()) or seen[-1] or None
+
+    try:
+        text = restore_version(game, row["near"], config, platform)
+    except OSError as error:                                # the NAS or a drive went away; what was begun is put back by apply_restore
+        text = f"It could not be read or written ({error})."
+    finally:
+        GAME_OPENED["ask"] = before
+        log.removeHandler(listener)
+
+    if not text.startswith("Done"):
+        return outcome(False, "open" if seen and seen[-1] else "failed", " ".join([text] + said))
+
+    plog.info("RESTORE  %s: %s put back", name, row["id"])
+
+    if others is None:
+        print(f"\n{text}")
+        choose_after_restore(game, settings, platform, device_name)
+        return outcome(True, "done", "")                    # all of it was said already
+
+    import contextlib
+    import io
+
+    with contextlib.redirect_stdout(io.StringIO()) as answer:
+        choose_after_restore(game, settings, platform, device_name, answer=others)
+
+    return outcome(True, "done", f"{text} {answer.getvalue()}")
+
+
+def ask_restore(lines):
+    print("\n" + "\n".join(lines))
+    return ask("\nPut this one back? Your save now is kept first. [y/N]: ").strip().lower() == "y"
+
+
+def restore_named(args, config, platform):
+    """
+    16.0: restore "<game>" --version <name of a version | nas> [--yes] [--also-others] [--json]: one version without the typed questions, for a button. The exact name of the game only.
+    --json: the last line is the RESULT as one line of JSON.
+    """
+    def end(result):
+        print(json.dumps(result) if getattr(args, "json", False) else f"\n{result['text']}".rstrip())
+        return 0 if result["ok"] else 1
+
+    game, yes = next((one for one in config["Games"] if one["Name"] == args.game), None), getattr(args, "yes", False)
+
+    if not getattr(args, "version", None):
+        return end(outcome(False, "failed", "--yes, --also-others and --json need --version (versions \"<game>\" shows the names)."))
+
+    if game is None:
+        return end(outcome(False, "failed", f"There is no game with exactly the name '{args.game or ''}'."))
+
+    row = next((one for one in timeline(game, config, platform, far=False, linked=False) if (game["Name"], args.version) in one["ids"]), None)
+
+    if row is None:
+        primary, _ = get_roots(config.get("Settings", {}), platform)
+        away = primary and not reachable(primary)
+        return end(outcome(False, "offline" if away else "failed", f"No version '{args.version}' of this game was found" + (": the NAS cannot be reached." if away else ".") + " Nothing was changed."))
+
+    if yes and not row["whole"]:
+        return end(outcome(False, "failed", "That copy is not whole: files of two moments. Nothing was changed."))
+
+    if not yes and getattr(args, "json", False):
+        return end(outcome(False, "asks", "Without --yes this is asked first."))
+
+    return end(restore_one(row, config, platform, None if yes else ask_restore, (True if getattr(args, "also_others", False) else False) if yes else None))
+
+
+def versions_json(args, config, platform):
+    """versions "<game>" --json: timeline as one line of JSON, without folders. The exact name of the game only."""
+    game = next((one for one in config["Games"] if one["Name"] == args.game), None)
+
+    if game is None:
+        print(json.dumps({"error": f"There is no game with exactly the name '{args.game}'."}))
+        return 1
+
+    keep = ("id", "kind", "program", "saved", "replaced", "device", "reason", "where", "size", "files", "pin", "whole", "far", "furthest")
+    rows = [dict({key: row[key] for key in keep}, game=row["game"]["Name"]) for row in timeline(game, config, platform)]
+    print(json.dumps({"version": __version__, "device": get_device_name(config.get("Settings", {}), platform), "game": game["Name"], "versions": rows}))
+    return 0
+
+
 def cmd_versions(args, config, platform):
     """
     14.7.2  'versions <game>': every kept version of one game from the NAS and the local folder in one list,
     newest first, with device, reason, size and pin. Read only.
     """
+    if getattr(args, "json", False):                        # 16.0
+        return versions_json(args, config, platform)
+
     settings = config.get("Settings", {})
     selected = find_games(config["Games"], args.game)
 
@@ -11176,8 +11596,17 @@ def cmd_versions(args, config, platform):
 
         return 1
 
-    game = selected[0]
-    versions = collect_versions(game, settings, platform)
+    game, versions = selected[0], []
+
+    if not getattr(args, "compare", None) and not getattr(args, "extract", None):
+        print(f"\n  {READING}", flush=True)
+
+    entries = all_entries(game, config, platform)           # 16.0: a linked game has versions under both of its names
+
+    for entry, _ in entries:
+        versions += [(name, dict(row, game=entry)) for name, row in collect_versions(entry, settings, platform)]
+
+    args.versions = versions                                # the numbers of this list, for the question of game menu 11
     compare_pair = getattr(args, "compare", None)
     extract = getattr(args, "extract", None)
 
@@ -11233,28 +11662,63 @@ def cmd_versions(args, config, platform):
         print(f"Copied {count} file(s) of {version[0]} to {target}. Your save and the backups were not touched.")
         return 0
 
-    print(f"\n  {game['Name']}: {len(versions)} version(s)")
-    news = version_changes(game, versions, settings)        # 15.9.31
+    news, far = read_versions(entries, versions, settings, get_device_name(settings, platform))
+    readable = any(far.values())
 
-    for number, (name, row) in enumerate(versions, start=1):
-        parts = name.split("__")
+    for entry, program in entries:
+        mine = [(number, name, row) for number, (name, row) in enumerate(versions, start=1) if row["game"] is entry]
+        print(f"\n  {entry['Name']}: {len(mine)} version(s)" + (f"   ({program}; the same game)" if entry is not game else ""))
 
-        try:
-            when = datetime.fromtimestamp(version_time(row["path"])).strftime("%Y-%m-%d %H:%M:%S")
-        except (OSError, ValueError, OverflowError):
-            when = name[:20]
+        for number, name, row in mine:
+            parts = name.split("__")
 
-        device = parts[2] if len(parts) > 2 else "?"
-        reason = parts[3] if len(parts) > 3 else ""
-        print(f"  {number:>3}  {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
-              f"{'+'.join(row['where']):<9} {'PINNED ' if row['pin'] else ''}{reason}")
-        text = news.get(name) or ("the oldest one kept" if number == len(versions) else "what is new in it could not be read in time")
-        print("\n".join(textwrap.wrap(text, 80, initial_indent="       ", subsequent_indent="         ")[:3]))
+            try:
+                when = datetime.fromtimestamp(version_time(row["path"])).strftime("%Y-%m-%d %H:%M:%S")
+            except (OSError, ValueError, OverflowError):
+                when = name[:20]
+
+            device = parts[2] if len(parts) > 2 else "?"
+            reason = parts[3] if len(parts) > 3 else ""
+            print(f"  {number:>3}  {when}  {device:<8} {human_size(row['size']):>10}  {row['files']:>4} file(s)  "
+                  f"{'+'.join(row['where']):<9} {'PINNED ' if row['pin'] else ''}{reason}")
+
+            if readable and far.get(number) != "":          # 16.0: what the save itself says; the date above is when it was replaced
+                print(f"       how far: {far.get(number) or 'not read in time, it is there the next time'}  (played {format_time(row['newest'])})")
+
+            text = news.get(number) or ("the oldest one kept" if number == mine[-1][0] else "what is new in it could not be read in time")
+            print("\n".join(textwrap.wrap(text, 80, initial_indent="       ", subsequent_indent="         ")[:3]))
 
     if versions:
         print("  Compare two:  versions \"<game>\" --compare 2 1     Copy one out:  versions \"<game>\" --extract 3 <empty folder>")
 
     return 0
+
+
+def read_versions(entries, versions, settings, device_name):
+    """16.0: ({number in the list: what is new in it}, {number: how far it is, "" = cannot be read}) for cmd_versions, both within CHANGES_SECONDS. What is not known in time is not in it."""
+    from concurrent.futures import ThreadPoolExecutor
+    news, far, until = {}, {}, time.monotonic() + CHANGES_SECONDS
+    left = lambda: max(0.1, until - time.monotonic())
+    places = [(entry, [n for n, (_, row) in enumerate(versions) if row["game"] is entry]) for entry, _ in entries]
+
+    def progress():
+        saveread = own_part("saveread")
+
+        for entry, mine in places:
+            found = progress_of(entry, [versions[n][1] for n in mine], settings, device_name, left())
+            far.update({mine[n] + 1: saveread.far_text(sys.modules[__name__], kept, 50) for n, kept in found.items()})
+
+    with Progress("Reading the versions"), ThreadPoolExecutor(1) as pool:
+        reading = pool.submit(progress)
+
+        for entry, mine in places:
+            found = version_changes(entry, [versions[n] for n in mine], settings, left())
+            news.update({n + 1: found[versions[n][0]] for n in mine if versions[n][0] in found})
+
+        if reading.exception():                             # it only helps you to find a version
+            plog.info("COMPARE  progress of the versions not read (%s)", reading.exception())
+
+    return news, far
 
 
 def _one_game(config, query):
@@ -12466,6 +12930,7 @@ def event_parts(event, games=(), here=None, not_sent=()):
             "conflict": (text or "two different saves") + ", waits for your choice (NEEDS YOU)",
             "proof": text or "a backup was tried out, it is good",
             "updated": text or "Game Save Manager was updated",
+            "joined": text or "linked with its other program",
             "added": "added to your games"}.get(what, text or what)
     device = event.get("device")
     return device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said      # a problem's text names the game itself
@@ -14315,7 +14780,7 @@ def big_menu(config, platform, keys=None):
                 game = next((g for g in config["Games"] if g["Name"] == name), None)
 
                 if game is not None:
-                    done(name, lambda g=game: settle_one(g, config, platform, pick_side))
+                    done(name, lambda g=game: choose_here(g))
 
         if BIG_STATE.pop("restart", False):                 # 14.8.12: a new version was installed
             print("\n   Starting the new version ...")
@@ -14353,50 +14818,54 @@ def big_menu(config, platform, keys=None):
             lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [why]        # the head says which side is which: it stays
 
         picked = big_choose("MUCH SMALLER THAN BEFORE" if shrunk(device_name, game["Name"]) else "CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
-                                                         "KEEP THIS DEVICE'S SAVE  (it is sent at the next sync)", "DECIDE LATER"]
+                                                         "KEEP THIS DEVICE'S SAVE  (it is sent to the NAS now)", "DECIDE LATER"]
                             + ([f"PUT BACK {before_line(details)}"] if details.get("before") else []),      # 16.0
                             next_key, lines or conflict_text(game, details, device_name))
         return {0: "nas", 1: "mine", 3: "before"}.get(picked)
 
-    def pick_version(game, title):
-        """One kept version of a game: (name, row) or None."""
-        versions = collect_versions(game, settings, platform)[:40]
+    def closed_question(text):
+        return big_choose("IS THE GAME CLOSED?", ["NO, CHANGE NOTHING", "YES, IT IS CLOSED"], next_key, text) == 1
 
-        if not versions:
+    def choose_here(game, get=None):
+        """16.0: a choice between two saves: never under an open game, and a save that is kept is sent at once."""
+        return own_part("solving").choice_on_screen(sys.modules[__name__], game, config, platform, pick_side, closed_question, get)
+
+    def pick_version(game, title, kinds=("version",)):
+        """One save of a game: a row of timeline (16.0: of every device, with how far it is), or None."""
+        big_header(big_cut(f"{title}: {game['Name'].upper()}", GAMING_COLS - 5))
+        print(f"   {READING}", flush=True)
+        found = [row for row in timeline(game, config, platform) if row["kind"] in kinds]
+        rows = found[:40]
+
+        if not rows:
             done(title, lambda: "No kept versions of this game were found.")
             return None
 
-        labels = [f"{format_time(version_time(row['path']))}   {'/'.join(row['where'])}   {row['files']} file(s), "
-                  f"{human_size(row['size'])}{'   PINNED' if row['pin'] else ''}" for _, row in versions]
-        picked = big_choose(f"{title}: " + game["Name"].upper(), labels + ["BACK"], next_key, "Newest first")
-        return None if picked is None or picked == len(versions) else versions[picked]
-
-    def restore_and_ask(game, path, same):
-        """15.9.3: a restore, then the question of the normal menu: is this save for your other devices too? B and no answer = no."""
-        if same:                                            # nothing is put back, so there is nothing new to decide
-            return "That version is the same as your save now. Nothing was changed."
-
-        result = restore_version(game, path, config, platform)
-        print(f"\n{result}")
-
-        if result.startswith("Done"):
-            choose_after_restore(game, settings, platform, device_name)
+        note = f"Newest first{f' (40 of {len(found)})' if len(found) > 40 else ''}. The date is when it was played. No word behind it = a newer save came."
+        note += " FURTHEST? = probably the furthest." if any(row["furthest"] == "probably" for row in rows) else ""
+        note += f" {VERSION_WHY['PreRestore'].capitalize()} = from before a restore or a fetch." if any(row["reason"] == VERSION_WHY["PreRestore"] for row in rows) else ""
+        width = (big_screen_size() or (88, 30))[0] - 10     # the room of a line in big_choose
+        picked = big_choose(f"{title}: " + game["Name"].upper(), [version_line(row, width) for row in rows] + ["BACK"], next_key, note)
+        return None if picked is None or picked == len(rows) else rows[picked]
 
     def restore_screen(game):
         """14.8.9: pick one kept version and restore it (the save you have is kept first as a Pre-restore snapshot)."""
-        found = pick_version(game, "RESTORE")
+        found = pick_version(game, "RESTORE", ("nas", "local", "version"))
 
         if not found:
             return
 
-        save_set = get_save_set(game, settings, platform)   # 15.5.0: both saves next to each other before you say yes
-        mine = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
-        kept = {k: v for k, v in list_files(Path(found[1]["path"]), [], []).items() if k != PIN_FILE}
-        lines = compare_lines(game, kept, mine, ("The old version", "Your save now"))
+        entry = found["game"]                               # 16.0: of a linked game it can be the other one
+        save_set = get_save_set(entry, settings, platform)  # 15.5.0: both saves next to each other before you say yes
+        mine = save_set.files(entry.get("Include", []), list(settings.get("GlobalExclude", [])) + list(entry.get("Exclude", []))) if save_set else {}
+        lines = compare_lines(entry, found["found"], mine, ("The old version", "Your save now"))
 
-        if big_choose(f"RESTORE THE VERSION FROM {format_time(version_time(found[1]['path']))}? (your save is kept first)",
-                      ["YES", "NO"], next_key, lines, start=1) == 0:
-            pad("RESTORE A VERSION", lambda: restore_and_ask(game, found[1]["path"], not describe_restore(kept, mine)))
+        def put():
+            """15.9.3: a restore, then the question of the normal menu: is this save for your other devices too? B and no answer = no."""
+            return restore_one(found, config, platform)["text"] or None
+
+        if big_choose(f"RESTORE THE SAVE FROM {format_time(found['saved'])}? (your save is kept first)", ["YES", "NO"], next_key, lines, start=1) == 0:
+            pad("RESTORE A VERSION", put)
 
     def pin_screen(game):
         """14.8.16: pin or unpin one kept version (a pinned version is never deleted by the version limits)."""
@@ -14406,7 +14875,7 @@ def big_menu(config, platform, keys=None):
             return
 
         def change():
-            path = Path(found[1]["path"])
+            path = Path(found["path"])
 
             if is_pinned(path):
                 (path / PIN_FILE).unlink()
@@ -14457,7 +14926,7 @@ def big_menu(config, platform, keys=None):
             on = lambda key: "REMOVE FROM" if game_flag(state, game, key) else "ADD TO"
             items = [
                 ("BACK UP NOW", "do", lambda: cmd_backup(NS(**dict(blank, game=game["Name"])), config, platform)),
-                ("GET THE OTHER DEVICE'S SAVE", "do", lambda: pull_now(game, config, platform, pick_side)),
+                ("GET THE OTHER DEVICE'S SAVE", "do", lambda: choose_here(game, pull_now)),
                 ("RESTORE A VERSION", "open", lambda: restore_screen(game)),
                 ("UNDO THE LAST RESTORE", "pad", lambda: undo_last_restore(game, config, platform)),
             ]
@@ -14654,9 +15123,9 @@ def big_menu(config, platform, keys=None):
         waiting = waiting_conflicts(device_name)
         by_name = {g["Name"]: g for g in config["Games"]}
         items = [(f"BACK UP {shown_name(game).upper()}  (its last session was not saved)", "do",
-                  (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform)))
-                 for game, lock in unfinished_sessions(device_name, config["Games"])]
-        items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
+                  (lambda g=game: own_part("solving").solve(sys.modules[__name__], config, platform, f"session {g['Name']}")["text"]))      # 16.0: as the button of the panel
+                 for game, _ in unfinished_sessions(device_name, config["Games"])]
+        items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: choose_here(g)))
                   for name in sorted(waiting) if name in by_name]
         items += [(f"CHOOSE: {name}  (emulator or recomp)", "do", (lambda n=name, e=entry: pick_step(n, e)))      # 15.0.0
                   for name, entry in sorted(step_waiting(device_name).items())]
@@ -14685,12 +15154,15 @@ def big_menu(config, platform, keys=None):
 
     def pick_step(name, entry):
         import instep
-        copies = list(entry.get("copies") or {})
-        lines = instep.comparison(sys.modules[__name__], settings, platform, name)
-        lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                    # 15.9.1
-        picked = big_choose(name_shown(name, config["Games"]).upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
-        return ("Left for later." if picked is None or picked >= len(copies)
-                else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
+
+        def pick():
+            copies = list(entry.get("copies") or {})
+            lines = instep.comparison(sys.modules[__name__], settings, platform, name)
+            lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                # 15.9.1
+            picked = big_choose(name_shown(name, config["Games"]).upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
+            return None if picked is None or picked >= len(copies) else copies[picked]
+
+        return own_part("solving").copies_on_screen(sys.modules[__name__], config, platform, name, pick, closed_question)      # 16.0: not while one of its programs is open
 
     def both_changed():
         primary, _ = get_roots(settings, platform)
@@ -14716,7 +15188,7 @@ def big_menu(config, platform, keys=None):
                 return
 
             game = both[picked]
-            done(game["Name"], lambda: settle_one(game, config, platform, pick_side))
+            done(game["Name"], lambda: choose_here(game))
 
     # ---------------------------------------------------------------- settings
     def save_setting(key, value, label):
@@ -16517,7 +16989,7 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     8: "Category: the group it is shown under in C, Categories.",
     9: "Undo the last restore / pull: the save from before a restore or a fetch on this device comes back.",
     10: "Pin a version: that one is never deleted when old versions are cleared away.",
-    11: "List versions: every kept save with its date and device; compare two of them.",
+    11: "List versions: every kept save with its date, device and how far it is; compare two of them, or put one back.",
     12: "Export: a zip of the save, to keep or give away.",
     13: "Status: playing, finished or dropped; only a note for yourself.",
     14: "Get the other device's save now: fetches it when it is newer. Asks when both devices changed the save.",
@@ -16546,7 +17018,7 @@ def game_menu(game, config, platform):
         print(f" 8  Set category (now: {', '.join(game_categories(game, state)) or '-'})")
         print(" 9  Undo the last restore / pull on this device")
         print("10  Pin / unpin a version (never deleted)")
-        print("11  List versions (NAS + local) / compare two")
+        print("11  List versions (NAS + local) / compare two / put one back")
         print("12  Export the save to a zip")
         print("13  Status: playing / finished / dropped (now: "
               + play_status(state, game["Name"], load_playtime(device_name).get(game["Name"], {}).get("last")
@@ -16598,11 +17070,15 @@ def game_menu(game, config, platform):
             pin_version_menu(game, config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "11":                                # 14.7.3
-            cmd_versions(argparse.Namespace(game=game["Name"]), config, platform)
-            pair = ask("\nCompare two? Type two numbers (e.g. 2 1), Enter = back: ").split()
+            shown = argparse.Namespace(game=game["Name"], versions=[])
+            cmd_versions(shown, config, platform)
+            pair = ask("\nCompare two? Type two numbers (e.g. 2 1). Put one back? Type its number. Enter = back: ").split()
 
             if len(pair) == 2:
                 cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
+            elif len(pair) == 1:                            # 16.0
+                found = _pick_version(shown.versions, pair[0])
+                print("\n" + (restore_one(version_row(*found), config, platform, ask_restore)["text"] if found else "There is no version with that number. Nothing was changed."))
 
             ask("\nPress Enter to continue...")
         elif choice == "12":
@@ -16620,7 +17096,8 @@ def game_menu(game, config, platform):
                              f"M = keep mine   {'S = the save from before   ' if third else ''}Enter = decide later: ").strip().lower()
                 return {"n": "nas", "m": "mine", "s": "before" if third else None}.get(answer)
 
-            print("\n" + pull_now(game, config, platform, ask_side))
+            solving = own_part("solving")
+            print("\n" + solving.choice_on_screen(sys.modules[__name__], game, config, platform, ask_side, solving.typed(sys.modules[__name__]), pull_now))      # 16.0
             ask("\nPress Enter to continue...")
         elif choice == "16":
             print("\n" + put_game_away(game, config, back=game["Name"] in put_away(settings, platform)))
@@ -18064,7 +18541,11 @@ def run():
     p_backup.set_defaults(func=cmd_backup)
 
     p_restore = sub.add_parser("restore", help="restore a game from any device's backup")
-    p_restore.add_argument("game", nargs="?", help="game name (partial / fuzzy is fine)")
+    p_restore.add_argument("game", nargs="?", help="game name (partial / fuzzy is fine; with --version the exact name)")
+    p_restore.add_argument("--version", metavar="NAME", help="put back this version (its folder name, as  versions \"<game>\" --json  gives it) or nas; the save here is kept first")
+    p_restore.add_argument("--yes", action="store_true", help="with --version: without a question; not while the game is open")
+    p_restore.add_argument("--also-others", action="store_true", help="with --yes: the next backup sends it to your other devices too (without it, it waits in NEEDS YOU)")
+    p_restore.add_argument("--json", action="store_true", help="with --version: the last line is the result as one line of JSON")
     p_restore.set_defaults(func=cmd_restore)
 
     sub.add_parser("sync", help="copy local fallback backups to the NAS").set_defaults(func=cmd_sync)
@@ -18131,6 +18612,7 @@ def run():
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")
     p_step.add_argument("--yes", action="store_true", help="no questions (what needs a choice stays waiting)")
+    p_step.add_argument("--link", action="store_true", help="games that are here in an emulator and as a recomp and are not linked: shows them and asks")      # 16.0
     p_step.add_argument("--finish", action="store_true", help=argparse.SUPPRESS)               # 16.0: for the watcher: what the last steps left to do
     p_step.add_argument("--only-the-save", action="store_true", help=argparse.SUPPRESS)
     p_step.set_defaults(func=lambda a, c, p: run_module("instep", c, p, a) or 0)
@@ -18168,6 +18650,7 @@ def run():
     p_versions.add_argument("game")
     p_versions.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), help="what changed between two versions (numbers from the list)")
     p_versions.add_argument("--extract", nargs=2, metavar=("VERSION", "FOLDER"), help="copy one version into a new or empty folder")
+    p_versions.add_argument("--json", action="store_true", help="the versions, the save here and the one on the NAS as one line of JSON (the exact name of the game)")
     p_versions.set_defaults(func=cmd_versions)
     p_export = sub.add_parser("export", help="the game's save files on this device in one zip (Backups/Exports)")
     p_export.add_argument("game")
@@ -18442,7 +18925,7 @@ def run():
 
     tidy_step.__exit__()
 
-    if args.command in (None, "service", "tools", "restore") and relaunch_in_terminal(sys.argv[1:], config.get("Settings", {})):
+    if args.command in (None, "service", "tools", "restore") and not getattr(args, "version", None) and relaunch_in_terminal(sys.argv[1:], config.get("Settings", {})):
         sys.exit(0)
 
     if args.command is None and gaming_mode() and gaming_screen_check(config.get("Settings", {})):      # 14.8.16
@@ -18450,7 +18933,7 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    only_look = (args.command == "events" or args.command == "newdevice" and args.check      # 16.0: at once, and nothing is written on the NAS
+    only_look = (args.command == "events" or args.command == "versions" and args.json or args.command == "newdevice" and args.check      # 16.0: at once, and nothing is written on the NAS
                  or args.command == "newgames" and args.look
                  or args.command == "choose" and args.json and not args.side or args.command == "solve" and (args.list or not args.key))
     share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "choose", "solve", "panel") and not only_look
