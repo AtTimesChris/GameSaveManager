@@ -12619,10 +12619,15 @@ def run_module(module_name, config, platform, args):
 
 
 TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened")),
-                  ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
+                  ("Restore and history", ("Restore", "Recently", "List games", "Furthest", "Versions of")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
                   ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
+# 16.0: the first page of More tools, by how a line begins, never by number; then the letter of each heading, and words that find a line without standing in it
+TOOLS_FIRST = ("Backup all games", "Backup one game", "Restore a game", "Recently backed up", "Status", "Sync all: preview", "Keep emulators", "Furthest save of one game", "Find moved games", "Put right what")
+TOOLS_LETTERS = {"Every day": "e", "Restore and history": "h", "RomM": "r", "Checks and space": "c", "Setup": "s"}
+TOOLS_WORDS = {"Put right what": "solve problems choose two different saves", "Keep emulators": "linked games", "New games found": "add a game, link linked games", "What happened": "events history",
+               "Versions of one game": "timeline history all versions", "Set up this device": "new device", "Panel for": "plugin"}
 
 
 def tools_items(config, platform):
@@ -12727,18 +12732,43 @@ def tools_items(config, platform):
     items.append(("New games found on this device (one yes adds them)", lambda: find_new_games(config, platform)))          # 16.0
     items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
                   lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
+
+    def versions_of_one():
+        game = choose_game(config["Games"])
+
+        if game:
+            look_at_versions(game, config, platform)
+
+    items.append(("Versions of one game: every kept save with its date and device", versions_of_one))                            # 16.0
     return items
 
 
 def tools_like(items, text):
     """15.9.21 (TODO 296): the numbers of the tools whose line holds every word that was typed, in any order; capitals do not matter."""
     words = text.lower().split()
-    return [n for n, (label, _) in enumerate(items, start=1) if words and all(word in label.lower() for word in words)]
+    known = lambda label: " ".join([label] + [more for start, more in TOOLS_WORDS.items() if label.startswith(start)]).lower()      # 16.0
+    return [n for n, (label, _) in enumerate(items, start=1) if words and all(word in known(label) for word in words)]
 
 
-def tools_menu(config, platform):
+def tools_by_heading(items):
+    """[(heading, the numbers of its tools)]: every tool once, under the first heading that knows how its line begins (14.8.12)."""
+    found, shown = [], set()
+
+    for heading, starts in TOOLS_SECTIONS:
+        numbers = [n for n, (label, _) in enumerate(items, start=1) if n not in shown and any(label.startswith(start) for start in starts)]
+        shown.update(numbers)
+        found += [(heading, numbers)] if numbers else []
+
+    return found
+
+
+def tools_menu(config, platform, short=False):
+    """More tools. short (16.0, T in the main menu): first the most used ones and a letter for each heading. A number is the same everywhere and
+    works on every page. The command 'tools' shows the whole list, as always."""
     device = get_device_name(config.get("Settings", {}), platform)
     items, only = tools_items(config, platform), None
+    sections = tools_by_heading(items)
+    letters = {TOOLS_LETTERS[heading]: numbers for heading, numbers in sections} if short else {}
 
     while True:
         print()
@@ -12746,27 +12776,40 @@ def tools_menu(config, platform):
         print(f" Tools   {device} ({platform})")
         print("=" * 45)
 
-        shown = set()                                       # 14.8.12: grouped under headings; the numbers stay the same
+        if letters and only is None:
+            most = [n for start in TOOLS_FIRST for n, (label, _) in enumerate(items, start=1) if label.startswith(start)]
+            pages = [("Most used", sorted(most))]
+        else:
+            pages = [(heading, [n for n in numbers if only is None or n in only]) for heading, numbers in sections]
 
-        for heading, starts in TOOLS_SECTIONS:
-            numbers = [n for n, (label, _) in enumerate(items, start=1)
-                       if n not in shown and (only is None or n in only) and any(label.startswith(start) for start in starts)]
-
+        for heading, numbers in pages:
             if numbers:
                 print(f"\n {heading}")
 
                 for number in numbers:
-                    shown.add(number)
                     print(f" {number:>2}  {items[number - 1][0]}")
 
-        print("\n  Q  Quit" if only is None else "\n  Q  The whole list")
-        choice = ask("\nSelect: " if BIG_STATE.get("ask") else "\nSelect (a number, or a word to look for): ").strip().lower()
+        if letters and only is None:
+            print("\n All of them")
+
+            for heading, numbers in sections:
+                print(f"  {TOOLS_LETTERS[heading].upper()}  {heading}   ({len(numbers)})")
+
+            print("  W  The whole list")
+
+        print("\n  Q  Quit" if only is None else "\n  Q  Back" if letters else "\n  Q  The whole list")
+        choice = ask("\nSelect: " if BIG_STATE.get("ask") else "\nSelect (a number, a letter, or a word to look for): " if letters else
+                     "\nSelect (a number, or a word to look for): ").strip().lower()
 
         if choice in ("q", ""):
             if only is None:
                 return 0
 
             only = None                                     # 15.9.21: from what was found back to the whole list
+            continue
+
+        if choice in letters or (letters and choice == "w"):
+            only = letters.get(choice, range(1, len(items) + 1))
             continue
 
         if not choice.isdigit():
@@ -14865,17 +14908,9 @@ def big_menu(config, platform, keys=None):
 
     def tools_folder():
         """15.4.0: More tools, the same list as the normal menu's T, by heading."""
-        items, shown, sections = tools_items(config, platform), set(), []
-
-        for heading, starts in TOOLS_SECTIONS:
-            mine = [(label, action) for label, action in items if label not in shown and any(label.startswith(s) for s in starts)]
-            shown |= {label for label, _ in mine}
-
-            if mine:
-                sections.append((f"{heading.upper()}   ({len(mine)})", "open", (lambda h=heading, m=mine: folder(
-                    "MORE TOOLS: " + h.upper(), lambda: [(label, "pad", action) for label, action in m]))))
-
-        return sections
+        items = tools_items(config, platform)
+        return [(f"{heading.upper()}   ({len(numbers)})", "open", (lambda h=heading, m=[items[n - 1] for n in numbers]: folder(
+            "MORE TOOLS: " + h.upper(), lambda: [(label, "pad", action) for label, action in m]))) for heading, numbers in tools_by_heading(items)]
 
     def setup_folder():
         """15.4.0: the 'Set up' letters of the normal menu."""
@@ -16493,6 +16528,15 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     0: "Back to the menu before."}
 
 
+def look_at_versions(game, config, platform):
+    """Game menu 11, and More tools (16.0)."""
+    cmd_versions(argparse.Namespace(game=game["Name"]), config, platform)
+    pair = ask("\nCompare two? Type two numbers (e.g. 2 1), Enter = back: ").split()
+
+    if len(pair) == 2:
+        cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
+
+
 def game_menu(game, config, platform):
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
@@ -16565,12 +16609,7 @@ def game_menu(game, config, platform):
             pin_version_menu(game, config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "11":                                # 14.7.3
-            cmd_versions(argparse.Namespace(game=game["Name"]), config, platform)
-            pair = ask("\nCompare two? Type two numbers (e.g. 2 1), Enter = back: ").split()
-
-            if len(pair) == 2:
-                cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
-
+            look_at_versions(game, config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "12":
             cmd_export(argparse.Namespace(game=game["Name"], to=None), config, platform)
@@ -16697,15 +16736,44 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "g": "Settings: the numbered list of settings, with what each one does now.", "o": "Steam setup: lets Steam start games through this program (save check before, backup after).",
     "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
     "d": "Dashboard: old backups, uploads still waiting, space used.", "k": "Health check (also: doctor): program files, NAS, clock, space, what to do about each problem.",
-    "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: everything else, grouped by what it is for.",
+    "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: the most used first, the rest under headings; type a word to find one.",
+    "v": "Everything else: the lists of games, your IDs, Steam, the health check. Those letters work here as well.",      # 16.0
     "z": "Again: does the last letter you chose once more (shown after the first one).",
     "q": "Quit.", "?": "This list."}
 
 
-def menu_help(platform, primary, waiting, last=None):
-    """The lines of '?': only the letters this screen shows."""
-    shown = [k for k in MENU_HELP if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows") and (k != "z" or last)]
-    return [f"  {k.upper()}  {MENU_HELP[k]}" for k in shown] + ["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."]
+MENU_FIRST = "ybexsngtudvqz?"                               # 16.0: the first screen; every other letter stands behind V, and works on both
+
+
+def menu_help(platform, primary, waiting, last=None, first=True):
+    """The lines of '?': only the letters this screen shows. first: the main menu; else what is behind V."""
+    shown = [k for k in (MENU_FIRST if first else [k for k in MENU_HELP if k not in MENU_FIRST or k in "q?"])
+             if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows") and (k != "z" or last)]
+    lines = [f"  {k.upper()}  {MENU_HELP[k] if first or k != 'q' else 'Back to the main menu.'}" for k in shown]
+    return lines + (["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."] if first else [])
+
+
+def other_letters(platform, primary, waiting):
+    """16.0: V in the main menu: the letters that are not on its first screen. Returns the one that was chosen, or "" = back."""
+    while True:
+        print()
+        print("=" * 60)
+        print(" Everything else  (each letter works in the main menu too)")
+        print("=" * 60)
+        print(" Find      : A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
+        print(" Set up    : M My IDs   O Steam setup   L Steam launch line" + ("   I Desktop icon" if platform != "Windows" else ""))
+        print(" Checks    : K Health check")
+        print(" Leave     : Q Back   ? Help")
+        choice = ask("\nSelect a letter: ").strip().lower()
+
+        if choice in ("", "q", "v"):
+            return ""
+
+        if choice == "?":
+            print("\n" + "\n".join(menu_help(platform, primary, waiting, first=False)))
+            ask("\nPress Enter to continue...")
+        elif len(choice) == 1 and choice in MENU_HELP and choice != "z":
+            return choice
 
 
 NEWER_PROGRAM = {"version": None}                           # 15.9.1: the newer version the start of the program saw on the NAS
@@ -16848,29 +16916,33 @@ def service_menu(config, platform):
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
-                print(f"\n{title}\n{'-' * len(title)}")
+                print(f"\n{title}")                        # 16.0: no ruler under it, so that the whole page stays on the screen
 
                 for game in items:
                     numbered.append(game)
                     print(f" {len(numbered):>2}  {game['Name']}")
 
         if not numbered:
-            print("\n (No pinned, favourite or recent games yet - use S, A or C to find one.)")
+            print("\n (No pinned, favourite or recent games yet - use S to find one.)")
 
         print()
         print("-" * 52)
         primary, fallback = get_roots(settings, platform)
-        # 14.8.12: the same letters, grouped by what they are for
+        # 14.8.12: grouped by what they are for. 16.0: ten letters, the others behind V (other_letters); each still works here
         print(" Every day : " + ("Y Sync all (send + get newest)   " if primary else "") + "B Backup all now   E Restore a game"
               + ("   X Choose (both changed)" if waiting_choice else ""))
-        print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
-        print(f" Set up    : N Add a game{new_games(config, platform)}   M My IDs   G Settings   O Steam setup   L Steam launch line"
-              + ("   I Desktop icon" if platform != "Windows" else ""))
-        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help"
-              + (f"   Z Again ({last.upper()})" if last else ""))
+        print(f" Games     : S Search   N Add a game{new_games(config, platform)}")
+        print(" Program   : G Settings   T More tools   U Upgrade   D Dashboard")
+        print(" Other     : V Everything else   Q Quit   ? Help" + (f"   Z Again ({last.upper()})" if last else ""))
         print(f" ({len(visible)} games on this device, {len(games) - len(here)} have no save path here)")
         choice = ask("\nSelect (number or letter): ").strip().lower()
         picked = None
+
+        if choice == "v":                                   # 16.0
+            choice = other_letters(platform, primary, waiting_choice)
+
+            if not choice:
+                continue
 
         if choice == "z" and last:
             choice = last
@@ -16975,7 +17047,7 @@ def service_menu(config, platform):
             cmd_desktopicon(argparse.Namespace(), config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "t":
-            tools_menu(config, platform)
+            tools_menu(config, platform, short=True)
 
         if picked is not None:
             game_menu(picked, config, platform)
