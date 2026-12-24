@@ -45,6 +45,7 @@ def not_synced(sm, settings, platform, device):
         return found
 
     synced, asks = sm.read_state(device), sm.waiting_conflicts(device)      # 15.9.0: not the ones where you chose "keep mine"
+    asks = {**asks, **sm.linked_known(device)[0]}           # 16.0: nor a linked game that waits for a choice under its other name
     folders = list(sm.game_folders(fallback))
 
     record = lambda folder: sm.read_meta(folder) if (folder / "Current").is_dir() else {}

@@ -11,6 +11,8 @@ moves (since 15.9.23): the folder of a game moves, and some time later its entry
 shrinks (since 16.0): a new save is sometimes much smaller than the one before: it must never go over a big one on the NAS unasked.
 forget (since 16.0): a device loses its State folder (a new disk, the same name): it asks, whoever wrote the save on the NAS.
 bells (with watch, since 16.0): a device looks, another one plays and sends, and the first one must have that save within two minutes (last-upload.json).
+twins (with steps, since 16.0): the two linked programs are two entries with a backup of their own each, as an emulator and a recomp are; both must follow. With it: apart = the second
+          device has both programs but nobody linked them there; late = the second of the two backups after a game is sometimes made much later.
 upgrade (since 15.9.27): the device with the older version gets this one at a random step and goes on with its State and backups as they are, e.g.
           many.py 16 160 1 new,50bf0cd 1 upgrade     what the older version did wrong before that is counted, but is no fault of this one.
 options since 15.9.14: switch (two emulators kept in step), hold (with switch: kept apart), steps (StepGroups: two linked programs), watch (the watcher sees games

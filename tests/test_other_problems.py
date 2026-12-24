@@ -25,7 +25,8 @@ Found by the attacker in the first form of this change, or before it:
 17    A linked program does not get a half-made copy, and all three are made whole after it.
 18    A save with a date in the future (a clock that was ahead) and a copy that could not be replaced: what you play there now still counts as new.
 19    The State folder cannot be written: the emulators are kept in step all the same.
-20    The sentence of check 12 also when the linked program belongs to the emulator that is not the first one."""
+20    The same with a Switch game whose linked program belongs to the emulator that is not the first one: since 16.0 that very Sync all sends the newer work itself (the entries of a linked game go
+      together, instep.finish), so the sentence is not needed and not said."""
 import argparse, contextlib, io, json, os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh, next_second
@@ -271,6 +272,6 @@ def t20():
     deck.do_pull = pull
     try: said = sync_log("Deck", lambda: syncall("Deck"))
     finally: deck.do_pull = real
-    here = lambda s: any("linked program here" in l and t in l for l in s.split("\n")); syncall("Deck"); there = word(sm.game_dir(nas, game(t)["Name"]) / "Current"); return a == "two" and not here(plain) and here(said) and there == "newer", (a, here(plain), here(said), there)
-check("20 the sentence for a Switch game too, and the next Sync all sends it", t20)
+    here = lambda s: any("linked program here" in l and t in l for l in s.split("\n")); there = word(sm.game_dir(nas, game(t)["Name"]) / "Current"); return a == "two" and not here(plain) and not here(said) and there == "newer", (a, here(plain), here(said), there)
+check("20 newer work in the program of a Switch game: this Sync all sends it", t20)
 print("\n".join(res))

@@ -80,10 +80,10 @@ def t6():
 check("6 undo puts the save from before back in both", t6)
 def t7():
     ok = history("Delta"); syncall("Deck", "Delta"); a = both("Deck", "Delta"); play(first("Deck", "Delta"), "deck"); after("Deck", "Delta"); syncall("PC", "Delta"); b = both("PC", "Delta")
-    play(first("PC", "Delta"), "three"); play(second("PC", "Delta"), "four"); step("PC", "Delta")                      # two changed: you are asked
-    sm, plat, st = D["PC"]; shutil.rmtree(first("PC", "Delta")); clock[0] += 50; shutil.copytree(sm.game_dir(nas, "Delta") / "Current", first("PC", "Delta"))      # First is as before
-    play(first("Deck", "Delta"), "five"); after("Deck", "Delta"); instep_state = instep.load_state(sm, "PC"); instep_state["groups"]["Delta"]["digest"] = sm_digest = instep.look(sm, {"path": first("Deck", "Delta")}, [])["digest"]; instep.save_state(sm, "PC", instep_state)
-    syncall("PC", "Delta"); c = both("PC", "Delta"); syncall("PC", "Delta"); syncall("PC", "Delta"); return ok and a == ("two", "two") and b == ("deck", "deck") and c == ("four", "four") and on_nas("Delta") == "four", (a, b, c, on_nas("Delta"))
+    sm, plat, st = D["PC"]; play(first("Deck", "Delta"), "five"); after("Deck", "Delta"); real = sm.do_pull
+    def pull(*a):                                           # played in the linked program on the very save that is fetched now. 16.0: no game that waits for a choice is used for it, for nothing is fetched then
+        sm.do_pull = real; play(second("PC", "Delta"), "four"); state = instep.load_state(sm, "PC"); state["groups"]["Delta"]["digest"] = instep.look(sm, {"path": first("Deck", "Delta")}, [])["digest"]; instep.save_state(sm, "PC", state); return real(*a)
+    sm.do_pull = pull; syncall("PC", "Delta"); c = both("PC", "Delta"); syncall("PC", "Delta"); syncall("PC", "Delta"); return ok and a == ("two", "two") and b == ("deck", "deck") and c == ("four", "four") and on_nas("Delta") == "four", (a, b, c, on_nas("Delta"))
 check("7 newer work of the linked program goes to the NAS after a fetch", t7)
 check("8 the copy that was there stays in Versions", lambda: ("five" in versions(nas, "Delta"), versions(nas, "Delta")))
 def t9(): syncall("Deck", "Delta"); return both("Deck", "Delta") == ("four", "four"), both("Deck", "Delta")

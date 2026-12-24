@@ -572,7 +572,7 @@ class Watcher:
         self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
         self.rang, self.rung, self.send_now = False, 0, set()
-        self.troubles = {}
+        self.troubles, self.next_linked = {}, 0             # next_linked (16.0): see finish_steps
         self.load()
         self.troubles = read_problems(sm, self.device)
         self.born = self.first_day()
@@ -618,24 +618,25 @@ class Watcher:
             import instep
             titles = {str(g.get("SwitchTitleID", "")).upper(): n for n, g in self.games.items() if g.get("SwitchTitleID")}
 
-            for group in instep.groups(sm, self.settings, self.platform):
+            for group in instep.with_entries(sm, instep.groups(sm, self.settings, self.platform), self.settings, self.platform):
                 programs = {plain(p) for c in group["copies"] for p in c["process"]}
                 game = titles.get(group["title"]) if group["title"] else None
                 inside = lambda a, b: a == b or a in b.parents or b in a.parents
                 entries = {n for n, g in self.games.items() if not g.get("SwitchTitleID")
                            and any(inside(c["path"], p) for c in group["copies"] for p in self.paths[n][:1])}
-                members = {game} if game else entries       # the shared Switch entry, else the entries with these folders
+                along = {n for n, goes in group["entries"] if goes and n in self.games}      # 16.0
+                members = {game} | along if game else entries       # the shared Switch entry and the recomp's own, else the entries with these folders
 
                 for program in programs:
                     self.friends.setdefault(program, set()).update(programs)
                     self.linked.setdefault(program, []).extend(c["path"] for c in group["copies"])     # 15.1.1
                     self.programs.setdefault(program, set()).update(members)
 
-                for name in entries:                        # 'launch' of a recomp's own entry looks after the Switch entry too
+                for name in entries | along:                # 'launch' of a recomp's own entry looks after the Switch entry too, 16.0: and the reverse
                     self.covers.setdefault(sm.safe_name(name), set()).update(members | {name})
 
                 # 15.9.25: also without a Switch title. A save made in the linked program was brought in step, and then "no save changed": no backup
-                for name in {game} if game else entries:
+                for name in members:
                     self.paths[name] = self.paths[name] + [c["path"] for c in group["copies"] if c["path"] not in self.paths[name]]
 
         seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.1
@@ -1100,6 +1101,13 @@ class Watcher:
                 self.next_unseen = now + UNSEEN
                 self.problem("unseen", f"It could not look for saves that changed while no known game was open ({error}).")
 
+        if now >= self.next_linked and not self.open and not self.closed and not self.handing and not self.busy():
+            try:
+                self.finish_steps(now)
+            except Exception as error:
+                self.next_linked = now + AWAY
+                self.log(f"could not look after the linked games ({error})", True)
+
         if now >= self.next_tell and not self.open and not self.closed and not self.handing:
             # 15.9.35 (TODO 355): the log and the list of problems went to the NAS only at the end of a command, so when nothing was backed up nobody heard why
             self.next_tell = now + FETCH
@@ -1303,11 +1311,14 @@ class Watcher:
                 if sm.holiday_mode(self.settings, self.platform) or not primary or not sm.reachable(primary):
                     return
 
-                waits = set(sm.waiting_conflicts(self.device))
+                waits = set(sm.waiting_conflicts(self.device)) | set(sm.linked_known(self.device)[0])      # 16.0: nothing of these comes by itself before you choose
                 newer = []
 
                 for name in sorted(set().union(*(self.programs.get(p, set()) for p in programs)) - waits):
                     meta = self.newer_copy(primary, name)
+
+                    if meta and self.has_it(name, meta["digest"]):
+                        continue                            # 16.0: the same save, which this device has from somewhere else: nothing to close a game for
 
                     if meta and self.refused.get(name) != meta["digest"] and not self.kept_by_steam(name):
                         newer.append(name)
@@ -1329,6 +1340,51 @@ class Watcher:
         meta = self.sm.read_meta(self.sm.game_dir(primary, name))
         return None if not meta.get("digest") or meta.get("last_device") in (None, self.device) or meta["digest"] == self.sm.get_base(self.device, name) else meta
 
+    def has_it(self, name, digest):
+        """
+        16.0: is the save here, or the backup of it, that very copy? A linked game goes to the NAS under two names: the PC sent the second one first, and the Deck, which had
+        the same save, told you to close the game without saving. The base is not set from this thread; the look after the game does that.
+        """
+        sm, game = self.sm, self.games.get(name)
+        _, fallback = sm.get_roots(self.settings, self.platform)
+        own = sm.read_meta(sm.game_dir(fallback, name)) if fallback else {}
+
+        if own.get("digest") == digest and not own.get("seeded"):
+            return True
+
+        return bool(game) and sm.save_digest(sm.newest_switch_copy(game, self.platform), self.settings, self.platform) == digest
+
+    def finish_steps(self, now):
+        """
+        16.0: what the steps of the linked games left to do (instep.finish), when nothing is open: a step that had to wait, and the backup of the other entries. After a fetch
+        those wait three minutes: mostly the other device sends them itself. On the Deck's desktop a program that nobody knows may be open: no save folder is written then.
+        """
+        import instep
+        ready = instep.due(self.sm, self.device, now)
+        desktop = self.platform != "Windows" and desktop_mode(self.commands())
+
+        if desktop:
+            ready = {name: note for name, note in ready.items() if note.get("stepped")}
+
+        if not ready or self.something_open():
+            return
+
+        self.next_linked = now + AWAY
+        primary, _ = self.sm.get_roots(self.settings, self.platform)
+
+        if all(note.get("stepped") and note.get("fetched") for note in ready.values()) and (not primary or not self.sm.reachable(primary)):
+            return                                          # only the other entries of what was fetched, and the NAS does not answer: not a line in the log every five minutes
+
+        names = {name for note in ready.values() for name in note.get("entries") or ()}
+
+        if self.command("instep", "--finish", *(["--only-the-save"] if desktop else [])) not in (0, None):
+            self.log(f"the other entries of a linked game could not be looked after now: {', '.join(sorted(ready)[:3])}", True)
+            return
+
+        self.log(f"linked games looked after: {', '.join(sorted(ready)[:3])}")
+        self.needs_you()
+        self.not_there_yet(names & set(self.games))
+
     def unseen(self, now, numbers=(), quiet=QUIET_OPEN):
         """
         15.9.35 (TODO 351), the Deck: Steam starts games and emulators there whose program name is not in Games.json or is another one, and then a save was
@@ -1349,6 +1405,7 @@ class Watcher:
             self.reload()                                   # its new folders and memory cards
 
         mine = set().union(*(self.programs.get(p, set()) for p in self.open)) if self.open else set()       # of a program that is open and known
+        mine |= self.sm.linked_pending(self.device)         # 16.0: nobody played these, a step put them here
         _, fallback = self.sm.get_roots(self.settings, self.platform)
 
         for name in list(self.games):
@@ -1609,6 +1666,8 @@ class Watcher:
                         self.problem("fetch " + name, f"{self.called(name)}: the newer save on the NAS could not be fetched. More tools > Repair shows why.")
                     else:
                         self.log(f"{name}: the newer save could not be fetched, nothing was changed: again in an hour")
+                elif text.startswith("Both devices") and name in sm.linked_pending(self.device):
+                    self.log(f"{name}: the other device is still sending the same game: looked at again in a few minutes")      # 16.0
                 elif text.startswith("Both devices") and name not in sm.waiting_conflicts(self.device):      # 15.9.36: or a restore of yours lost its own reason
                     sm.note_conflict(self.device, name, "changed on both devices")
             except Exception as error:

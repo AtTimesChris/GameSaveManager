@@ -18,12 +18,19 @@ The rules (State/<device>-instep.json remembers the save that was the same every
   never in step yet and different    -> you are asked
   the changed one looks like a new game (less than half of what there was) -> you are asked
   a program of the group is open     -> left for the next time
+
+16.0: one game can have several entries (the Switch title of the emulator, the recomp's own entry), and each entry has a backup of its own on the
+NAS. They go together: see "every entry of a linked game goes together" at the end of this file.
 """
 import hashlib, json, os, re, shutil, time
 from datetime import datetime
 from pathlib import Path
 
 KEEP = 30                                                   # safety copies per game and program
+PAST = 10                                                   # 16.0: so many states that were the same everywhere are remembered for each group (see line_goes_on)
+WAIT = 180                                                  # 16.0: after a fetch the other device may still be sending the other entry: so long it is left to that one
+TRIES = 12                                                  # 16.0: a step or a backup that keeps failing is left to the next play, Backup all and the sender after this
+RIVALS = "another device saved both of them, and they are different there"
 
 
 def state_file(sm, device):
@@ -46,7 +53,7 @@ def save_state(sm, device, state):
 def groups(sm, settings, platform):
     """The groups of this device: [{"name", "title", "exclude", "copies": [{"name", "path", "process"}]}]."""
     suffix = "" if platform == "Windows" else platform
-    found = []
+    found, titles = [], None
 
     for group in settings.get("StepGroups") or []:
         if not isinstance(group, dict) or not group.get("Name") or group.get("Off"):
@@ -72,11 +79,33 @@ def groups(sm, settings, platform):
 
         copies = [c for c in copies if c["path"].exists() or c["path"].parent.is_dir()]      # that program is not here
 
+        if len(copies) > 1 and group.get("SwitchTitle"):    # 16.0: every emulator of this device can have that save open, whatever the group names (Ryujinx on the Deck)
+            if titles is None:
+                titles = {str(g["SwitchTitleID"]).upper(): g for g in sm.known_games(settings, platform) if g.get("SwitchTitleID")}
+
+            game = titles.get(str(group["SwitchTitle"]).upper())
+            spots = [p for p in [game.get("Source" + suffix)] + [c.get("path") for c in game.get("SwitchCopies") or []] if p] if game else []
+            places = {path_key(p) for p in spots}
+
+            for copy in copies:
+                if path_key(copy["path"]) in places:
+                    copy["others"] = [Path(p) for p in spots if path_key(p) != path_key(copy["path"])]      # the emulators' folders of this game that take turns by date
+                    known = {plain(p) for p in copy["process"]}
+                    copy["process"] += [p for p in sm.process_names(game) if plain(p) not in known]
+
         if len(copies) > 1:
             found.append({"name": str(group["Name"]), "title": str(group.get("SwitchTitle") or "").upper(),
                           "exclude": group.get("Exclude") or [], "copies": copies})
 
     return found
+
+
+def plain(name):
+    return str(name).strip().lower().removesuffix(".exe")
+
+
+def path_key(path):
+    return os.path.normcase(os.path.normpath(str(path)))
 
 
 def files_of(sm, copy, exclude):
@@ -160,8 +189,8 @@ def keep_safe(sm, group, copy, files):
     return place
 
 
-def bring(sm, group, winner, copy, seen):
-    """Makes one copy the same as the winner: safety copy, files, check. Puts the old files back when the check fails."""
+def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
+    """Makes one copy the same as the winner: safety copy, files, check. Puts the old files back when the check fails. begins (16.0): told right before the first file changes."""
     source, old = seen[winner["name"]], seen[copy["name"]]
 
     # 15.9.32: a memory card that is one file here and a folder there: the old save was removed, and the new one could not be written
@@ -171,7 +200,8 @@ def bring(sm, group, winner, copy, seen):
     left_out = sm.left_out_in_the_way(lambda name: target_of(copy["path"], name), source["files"], old["files"]) if copy["path"].is_dir() else {}      # kept as well
     place = keep_safe(sm, group, copy, dict(old["files"], **left_out)) if old["files"] or left_out else None
     # One of the programs' folders may be chosen by date elsewhere (Switch emulators): the winner must look like the newest.
-    touch = source["newest"] <= old["newest"]
+    touch = source["newest"] <= max([old["newest"]] + [sm.newest_time(place) for place in copy.get("others") or ()])      # 16.0: also newer than an emulator that the group does not name
+    begins(copy["name"], place)
 
     def write(files):
         for name in set(files_of(sm, copy, group["exclude"])) - set(files):
@@ -207,8 +237,29 @@ def open_programs(sm, group):
     return [c["name"] for c in group["copies"] if c["process"] and sm.process_running_any(c["process"])]
 
 
-def step_group(sm, group, state, forced=None, preview=False, restored=None):
-    """One game. Returns (what happened, name of the copy that won, why). restored (15.9.14): the copy that you just restored by hand."""
+def marks_of(files):
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in files.items()}
+
+
+def half_written(files, came, place):
+    """16.0: is every file of this copy one of the save that was being copied to it (came: marks_of), or one of the save from before (kept in `place`)? Then a power cut left it so, nobody played."""
+    place = Path(place) if place else None
+
+    for name, path in files.items():
+        before = place / (name or path.name) if place else None
+
+        if hashlib.sha256(path.read_bytes()).hexdigest() != came.get(name) and not (before and before.is_file() and before.read_bytes() == path.read_bytes()):
+            return False
+
+    return True
+
+
+def step_group(sm, group, state, forced=None, preview=False, restored=None, device=None, fetched=None, rivals=False):
+    """
+    One game. Returns (what happened, name of the copy that won, why). restored (15.9.14): the copy that you just restored by hand.
+    16.0: device = whose notes these are; fetched = the entry whose save was just fetched; rivals = the device that sent it also sent another save of
+    this game under the other entry (rivals_of): then no copy wins by itself.
+    """
     half = sm.half_copies(group["title"]) if group["title"] and not forced and not restored else {}
 
     if any(sm.is_half_copy(c["path"], half) for c in group["copies"]):      # 15.9.33: half of a save is no newer work: the emulators are made whole first
@@ -217,7 +268,23 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None):
     seen = {c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}
     entry = state.setdefault("groups", {}).setdefault(group["name"], {})
     waiting = state.setdefault("waiting", {})
+    note = todo_notes(sm, device, group["name"]) if device else {}
+
+    for n, place in (note.get("half") or {}).items() if not forced else ():      # 16.0: a power cut stopped it between two files: that copy is not "played"
+        one = seen.get(n)
+
+        if one and one["digest"] != entry.get("digest") and note.get("from") in seen and half_written(one["files"], note.get("save") or {}, place):
+            one["digest"], one["half"] = entry.get("digest"), True
+
     what, name, why = decide(seen, entry.get("digest"))
+
+    if what in ("same", "copy") and seen[name].get("half") or what == "same" and any(s.get("half") for s in seen.values()):      # the others are the save from before again: the half one is made whole
+        what, name = "copy", next(n for n, s in seen.items() if s["digest"] and not s.get("half"))
+
+    differ = len({s["digest"] for s in seen.values() if s["digest"]}) > 1
+
+    if what == "copy" and differ and (rivals or note.get("rivals") or (waiting.get(group["name"]) or {}).get("rivals")):
+        what, name, why = "ask", None, RIVALS               # 16.0: and it stays so until you choose, or until they are the same
 
     if forced and seen.get(forced, {}).get("digest"):
         what, name, why = "copy", forced, "you chose it"
@@ -229,7 +296,11 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None):
         return what, name, why
 
     if what == "ask":
-        waiting[group["name"]] = {"why": why, "when": datetime.now().isoformat(timespec="seconds"),
+        if device:
+            forget_todo(sm, device, group["name"])          # 16.0: your choice does the rest
+
+        waiting[group["name"]] = {"why": why, "when": datetime.now().isoformat(timespec="seconds"), **({"rivals": True} if why == RIVALS else {}),
+                                  "entries": [n for n, _ in group.get("entries") or ()],
                                   "copies": {n: {"newest": datetime.fromtimestamp(s["newest"]).isoformat(timespec="seconds"),
                                                  "files": len(s["files"]), "used": s["used"]} for n, s in seen.items() if s["digest"]}}
         return what, name, why
@@ -241,17 +312,30 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None):
             if restored:                                    # they differ now by your own choice: you are asked later, no copy wins by itself
                 entry.pop("digest", None)
 
+            if device:                                      # 16.0: nobody did it afterwards; now the watcher, Sync all or the next backup does (finish)
+                left_for_later(sm, device, group, "open")
+
             return "open", name, ", ".join(busy)
 
         winner = next(c for c in group["copies"] if c["name"] == name)
         failed = []
 
+        if device:                                          # 16.0: written before the first file, so that a power cut forgets neither the step nor the backups after it
+            again = note if note.get("half") and not forced else {}
+            note = write_todo(sm, device, group, {"stepped": False, "from": name, "half": {}, "of": fetched or again.get("of"), "send": bool(forced or again.get("send")), "save": marks_of(seen[name]["files"]),
+                                                  "fetched": datetime.now().timestamp() if fetched else again.get("fetched")})
+
+        def begins(one, place):
+            if device:
+                note["half"][one] = str(place) if place else ""
+                write_todo(sm, device, group, note)
+
         for copy in group["copies"]:
-            if copy["name"] == name or seen[copy["name"]]["digest"] == seen[name]["digest"]:
+            if copy["name"] == name or seen[copy["name"]]["digest"] == seen[name]["digest"] and not seen[copy["name"]].get("half"):
                 continue
 
             try:
-                bring(sm, group, winner, copy, seen)
+                bring(sm, group, winner, copy, seen, begins)
             except OSError as error:
                 failed.append(f"{copy['name']}: {error}")
 
@@ -259,8 +343,25 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None):
             return "failed", name, "; ".join(failed)
 
     waiting.pop(group["name"], None)
+
+    if group.get("entries") and (entry.get("digest") != seen[name]["digest"] or not entry.get("past")):      # 16.0: see line_goes_on
+        entry["past"] = (entry.get("past") or [])[1 - PAST:] + [{"digest": seen[name]["digest"], "entries": digests_of(sm, group)}]
+
     entry.update(digest=seen[name]["digest"], when=datetime.now().isoformat(timespec="seconds"))
     entry["from"] = name
+
+    if device and what == "copy":
+        save_state(sm, device, state)                       # 16.0: before the note says that it is done: a power cut between the two made the copies look played apart
+
+    if device:                                              # 16.0: in step; what is left is the backup of each entry (finish)
+        if what == "copy" and any(goes for _, goes in group.get("entries") or ()):
+            write_todo(sm, device, group, dict(note, stepped=True, half={}, save={}))
+        elif what == "copy" or note and not note.get("stepped"):
+            if any(goes for _, goes in group.get("entries") or ()):
+                write_todo(sm, device, group, dict(note, stepped=True, half={}, rivals=False))
+            else:
+                forget_todo(sm, device, group["name"])
+
     return what, name, why
 
 
@@ -275,16 +376,23 @@ def restored_copy(sm, group, folders):
     return None
 
 
-def step_all(sm, settings, platform, when="", preview=False, restored=()):
-    """All groups. Returns [(group, what, winner, why)]; only a real change or a problem is logged. restored: folders you just restored by hand."""
+def step_all(sm, settings, platform, when="", preview=False, restored=(), fetched=None, rivals=()):
+    """
+    All groups. Returns [(group, what, winner, why)]; only a real change or a problem is logged. restored: folders you just restored by hand.
+    fetched (16.0): the entry whose save was just fetched; rivals: the names of the groups for which that is no proof (rivals_of).
+    """
     device = sm.get_device_name(settings, platform)
     state, before, results = load_state(sm, device), None, []
     before = json.dumps(state, sort_keys=True)
-    here = groups(sm, settings, platform)
+    here = with_entries(sm, groups(sm, settings, platform), settings, platform)
+
+    if not preview:
+        state["entries"] = {g["name"]: names for g in here for names in [[n for n, goes in g["entries"] if goes]] if len(names) > 1}      # 16.0: see holds
 
     for group in here:
         try:
-            what, name, why = step_group(sm, group, state, preview=preview, restored=restored_copy(sm, group, restored))
+            what, name, why = step_group(sm, group, state, preview=preview, restored=restored_copy(sm, group, restored), device=None if preview else device,
+                                         fetched=fetched if any(n == fetched for n, _ in group["entries"]) else None, rivals=group["name"] in rivals)
         except OSError as error:
             what, name, why = "failed", None, str(error)
 
@@ -305,6 +413,9 @@ def step_all(sm, settings, platform, when="", preview=False, restored=()):
     for name in set(state.get("waiting", {})) - {g["name"] for g in here}:
         state["waiting"].pop(name)                          # the game or a program is gone
 
+    for name in set(todo_notes(sm, device)) - {g["name"] for g in here} if not preview else ():
+        forget_todo(sm, device, name)
+
     if not preview and json.dumps(state, sort_keys=True) != before:
         save_state(sm, device, state)
 
@@ -318,7 +429,7 @@ def waiting(sm, device):
 def choose(sm, settings, platform, group_name, copy_name):
     """You chose the copy that goes to the others."""
     device = sm.get_device_name(settings, platform)
-    group = next((g for g in groups(sm, settings, platform) if g["name"] == group_name), None)
+    group = next((g for g in with_entries(sm, groups(sm, settings, platform), settings, platform) if g["name"] == group_name), None)
 
     if group is None:
         return "That game is not on this device any more."
@@ -328,8 +439,11 @@ def choose(sm, settings, platform, group_name, copy_name):
             return "Not done: another Game Save Manager is bringing the saves in step. Try again in a moment."
 
         state = load_state(sm, device)
-        what, name, why = step_group(sm, group, state, forced=copy_name)
+        what, name, why = step_group(sm, group, state, forced=copy_name, device=device)
         save_state(sm, device, state)
+
+    if what == "copy":                                      # 16.0: chosen for all its entries: their local backups are that save now, and they are sent (finish)
+        chosen_for_all(sm, group, settings, platform, device)
 
     sm.plog.info("INSTEP   %s: chosen %s: %s %s", group_name, copy_name, what, why)
     return {"copy": f"Done: {group_name} carries on from {copy_name} everywhere. The other save is kept in Backups\\Keep in step.",
@@ -395,6 +509,11 @@ def run(sm, config, platform, args):
         print("Keep in step is switched off (Settings: KeepInStep).")
         return 0
 
+    if getattr(args, "finish", False):                      # 16.0: started by the watcher
+        done = finish(sm, config, platform, played=(), step=not getattr(args, "only_the_save", False))
+        print(f"Linked games: {len(done)} backup(s) made.")
+        return 0
+
     preview = getattr(args, "preview", False)
 
     if preview:
@@ -422,3 +541,430 @@ def run(sm, config, platform, args):
         ask_waiting(sm, settings, platform)
 
     return 1 if any(what == "failed" for _, what, _, _ in results) else 0
+
+
+# ---------------------------------------------------------------- 16.0: every entry of a linked game goes together
+# An emulator's save and a recomp's save of one game are two entries of Games.json, each with a backup of its own on the NAS. A step brought the newest save
+# into both folders here, but only the entry that was played (or fetched) had its backup made and sent. The other device then kept an old save in the other
+# program, or played on it. Now:
+#   - every step leaves a note (State/<device>-linked-<group>.todo) before its first file, and also when it could not be made; it goes when each entry is backed up (finish)
+#   - after a play both entries are sent at once. After a fetch the other device mostly sends the other entry itself: three minutes later is looked again
+#   - while the copies here wait for your choice, or one entry waits in NEEDS YOU, nothing of that game is sent or fetched by itself (holds)
+#   - a NAS copy that is an earlier save of the same line is no second save (line_goes_on); two saves that another device made apart are asked (rivals_of)
+# "The other devices" can be any number of them: nothing here counts to two.
+def places_of(sm, settings, platform):
+    """[(key of a save place, entry name, does another device have it too?)] of the ordinary entries here."""
+    suffix = "" if platform == "Windows" else platform
+    found = []
+
+    for game in sm.known_games(settings, platform):
+        if game.get("SwitchTitleID") or game.get("SwitchOtherSaves") or platform in game.get("SkipOn", []):
+            continue
+
+        save_set = sm.get_save_set(game, settings, platform)
+
+        for _, path in save_set.locations if save_set else ():
+            places = [game] + [one for one in game.get("Locations") or [] if isinstance(one, dict)]
+            goes = any(key.startswith("Source") and key != "Source" + suffix and key[6:] in ("", "SteamDeck", "Linux") and value for one in places for key, value in one.items())
+            found.append((path_key(path), game["Name"], goes))
+
+    return found
+
+
+def with_entries(sm, here, settings, platform):
+    """
+    Each group with its "entries": [(name, does it go along with the others?)]. The Switch title, and the entries whose save folder is a
+    copy or lies in one. Not an entry that holds the copy among other games (all of RetroArch): that one goes when it is played, as always.
+    """
+    places = places_of(sm, settings, platform) if here else []
+    titles = {}
+
+    for game in sm.known_games(settings, platform) if here else ():
+        if game.get("SwitchTitleID") and platform not in game.get("SkipOn", []):
+            titles.setdefault(str(game["SwitchTitleID"]).upper(), []).append(game["Name"])
+
+    for group in here:
+        copies = [path_key(c["path"]) for c in group["copies"]]
+        found = {name: True for name in titles.get(group["title"], ())} if group["title"] else {}
+
+        for key, name, goes in places:
+            if any(key == copy or key.startswith(copy + os.sep) for copy in copies):
+                found[name] = goes or found.get(name, False)
+
+        group["entries"], group["of"] = list(found.items()), (settings, platform)
+
+    return here
+
+
+def linked_entries(sm, game, settings, platform):
+    """The other entries of the same game here that go along with this one, as they are now ([] = none, or this one is a whole emulator)."""
+    names = []
+
+    for group in with_entries(sm, sm.step_groups_of(settings, platform, game), settings, platform):
+        if game["Name"] in dict(group["entries"]):
+            names += [name for name, goes in group["entries"] if goes and name != game["Name"] and name not in names]
+
+    return [sm.newest_switch_copy(g, platform) for name in names for g in sm.known_games(settings, platform) if g["Name"] == name]
+
+
+def digests_of(sm, group):
+    """{entry: the fingerprint of its save as a backup of it would have it now}."""
+    settings, platform = group["of"]
+    by_name = {g["Name"]: g for g in sm.known_games(settings, platform)}
+    return {name: sm.save_digest(sm.newest_switch_copy(by_name[name], platform), settings, platform) for name, goes in group["entries"] if goes and name in by_name}
+
+
+# ---- the notes
+def todo_file(sm, device, name):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-linked-{sm.safe_name(name)}.todo"
+
+
+def todo_notes(sm, device, name=None):
+    """{group: its note}; with a name the note of that group ({} = none)."""
+    found = {}
+
+    try:
+        files = [todo_file(sm, device, name)] if name else sorted((sm.SCRIPT_DIR / "State").glob(f"{sm.safe_name(device)}-linked-*.todo"))
+    except OSError:
+        files = []
+
+    for file in files:
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            found[data["group"]] = data
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+
+    return found.get(name, {}) if name else found
+
+
+def write_todo(sm, device, group, note):
+    """Never raises: without the note the step is made as always, and the backups follow at the next Backup all or Sync all."""
+    note = dict(note, group=group["name"], entries=[name for name, goes in group.get("entries") or () if goes])
+
+    try:
+        todo_file(sm, device, group["name"]).parent.mkdir(parents=True, exist_ok=True)
+        sm.write_json_atomic(todo_file(sm, device, group["name"]), note, ensure_ascii=False)
+    except OSError as error:
+        sm.plog.warning("INSTEP   %s: its note could not be written (%s)", group["name"], error)
+
+    return note
+
+
+def write_again(sm, device, note):
+    return write_todo(sm, device, {"name": note["group"], "entries": [(name, True) for name in note.get("entries") or ()]}, note)
+
+
+def forget_todo(sm, device, name):
+    try:
+        todo_file(sm, device, name).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def left_for_later(sm, device, group, why, rivals=False):
+    """A step that could not be made now. What an earlier note says (half a copy, rivals) stays in it."""
+    note = todo_notes(sm, device, group["name"])
+    write_todo(sm, device, group, dict(note, stepped=False, left=why, rivals=bool(rivals or note.get("rivals"))))
+
+
+def pending(sm, device):
+    """The entries whose save here only came from a step after a fetch, a moment ago: the device that sent the one mostly sends the other itself."""
+    return {name for note in todo_notes(sm, device).values() if note.get("fetched") and not note.get("tries") for name in note.get("entries") or () if name != note.get("of")}
+
+
+def due(sm, device, now):
+    """{group: its note} of what can be done now."""
+    return {name: note for name, note in todo_notes(sm, device).items() if not note.get("fetched") or not 0 <= now - note["fetched"] < WAIT}
+
+
+# ---- what may go now
+def holds(sm, device):
+    """{entry: why nothing of it is sent or fetched by itself now}. Two small files of this device."""
+    state, found = load_state(sm, device), {}
+
+    for name, entry in (state.get("waiting") or {}).items():
+        for one in entry.get("entries") or ():
+            found[one] = f"the save folders of {name} on this device hold two different saves: choose first (NEEDS YOU)"
+
+    if state.get("entries"):
+        asks = sm.waiting_conflicts(device)
+        chosen = set(sm.load_conflicts(device)) - set(asks)
+
+        for names in state["entries"].values() if asks else ():
+            waits = [n for n in names if n in asks]
+
+            for one in names if waits else ():
+                if one not in waits and one not in chosen:
+                    found.setdefault(one, f"{waits[0]} is the same game and waits for your choice first (NEEDS YOU)")
+
+    return found
+
+
+def forget_choices(sm, device):
+    """Keep in step is switched off, or has no games any more: nothing waits here for it, and it holds up nothing."""
+    state = load_state(sm, device)
+
+    if state.get("waiting") or state.get("entries"):
+        save_state(sm, device, {**state, "waiting": {}, "entries": {}})
+
+
+def in_one_line(sm, game, settings, platform):
+    """
+    For the record of a backup ("linked"): this game has more than one place on this device, and no two of them were played apart from each other. The device that fetches
+    this save may bring it into its other programs without a question.
+    """
+    device = sm.get_device_name(settings, platform)
+    state, found = load_state(sm, device), False
+
+    for group in with_entries(sm, sm.step_groups_of(settings, platform, game), settings, platform):
+        if game["Name"] not in dict(group["entries"]):
+            continue
+
+        what, _, _ = decide({c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}, (state.get("groups") or {}).get(group["name"], {}).get("digest"))
+
+        if group["name"] in (state.get("waiting") or {}) or what not in ("same", "copy"):
+            return False
+
+        found = True
+
+    return found
+
+
+def rivals_of(sm, game, settings, platform, primary, record):
+    """
+    The names of the groups for which a save that is fetched now is no proof: the device that sent it does not say that its programs are linked, and the NAS copy of the
+    other entry is its own work too, and another save. Then it was played in both programs apart, and nobody ever chose. Not when this save was made on top of the one that
+    both entries had when they were last the same here.
+    """
+    device, sender = sm.get_device_name(settings, platform), record.get("last_device")
+
+    if sender in (None, device) or record.get("linked"):
+        return []
+
+    found, state = [], load_state(sm, device)
+
+    for group in with_entries(sm, sm.step_groups_of(settings, platform, game), settings, platform):
+        if game["Name"] not in dict(group["entries"]):
+            continue
+
+        last = ((state.get("groups") or {}).get(group["name"], {}).get("past") or [{}])[-1].get("entries") or {}
+
+        for name, _ in group["entries"]:
+            folder = sm.game_dir(primary, name)
+            other = sm.read_meta(folder) if name != game["Name"] else {}
+
+            if other.get("last_device") != sender or not other.get("digest") or other["digest"] == record.get("digest"):
+                continue
+
+            if last.get(name) == other["digest"] and last.get(game["Name"]) == sm.get_base(device, game["Name"]) is not None:
+                continue
+
+            if not same_save(sm, sm.game_dir(primary, game["Name"]), folder, group["exclude"]):
+                found.append(group["name"])
+                break
+
+    return found
+
+
+def same_save(sm, one, two, exclude=()):
+    """Do these two backups hold the same save (names and contents), whatever their records say?"""
+    a, b = (sm.list_files(folder / "Current", [], list(exclude)) for folder in (one, two))
+    return bool(a) and set(a) == set(b) and sm.folder_digest(a) == sm.folder_digest(b)
+
+
+def line_goes_on(sm, game, settings, platform, shared):
+    """
+    The NAS has another save of this entry than the one last in step, so it looks changed on both devices. But is it only an earlier save of the same line? Both entries of a
+    linked game do not go up at one moment: the other device sent its copy of a save that this device had in both programs, and went on from. Sure only when that save was the
+    same everywhere here, after the one last in step with the NAS (else somebody put an old save back on purpose), and nothing of the game waits for a choice.
+    """
+    device, name, digest = sm.get_device_name(settings, platform), game["Name"], shared.get("digest")
+    base, state = sm.get_base(device, name), load_state(sm, device)
+
+    if not digest or not base or digest == base or name not in {n for names in (state.get("entries") or {}).values() for n in names} or name in holds(sm, device):
+        return False
+
+    notes = sm.load_conflicts(device)
+
+    for group, names in state["entries"].items():
+        if name not in names:
+            continue
+
+        if any(isinstance(notes.get(n), dict) and (notes[n].get("keep") or "changed on both" not in str(notes[n].get("why")) and "both changed" not in str(notes[n].get("why")))
+               for n in names if n in notes):
+            return False
+
+        past = [one.get("entries", {}).get(name) for one in (state.get("groups") or {}).get(group, {}).get("past") or ()]
+        last = lambda one: max((i for i, d in enumerate(past) if d == one), default=-1)
+
+        if 0 <= last(base) < last(digest):
+            return True
+
+    return False
+
+
+# ---- the rest of a step
+def chosen_for_all(sm, group, settings, platform, device):
+    by_name = {g["Name"]: g for g in sm.known_games(settings, platform)}
+
+    for name, goes in group["entries"]:
+        if goes and name in by_name:
+            try:
+                sm.renew_local_backup(sm.newest_switch_copy(by_name[name], platform), settings, platform, device)
+            except Exception:
+                sm.log.exception("%s: its local backup could not be brought up to date", name)
+
+
+def finish(sm, config, platform, played=None, step=True, now=None):
+    """
+    What the steps left to do: a step that could not be made is made when nothing is open, then every entry whose save is not the backed-up one is backed up and sent.
+    played: names of the games that were just played or backed up here: theirs go at once; of the others only what may go by now (WAIT). None = all at once (Sync all).
+    step=False: an unknown program may be open, so nothing is written into a save folder. Returns the names of the backups it made. Never raises.
+    """
+    settings, done = config.get("Settings", {}), []
+    device = sm.get_device_name(settings, platform)
+    now = datetime.now().timestamp() if now is None else now
+    notes = todo_notes(sm, device)
+
+    if not notes:
+        return done
+
+    if not settings.get("KeepInStep", True) or not settings.get("StepGroups"):
+        for name in notes:
+            forget_todo(sm, device, name)
+
+        return done
+
+    if step and not all(note.get("stepped") for note in notes.values()):
+        tried = {name: note.get("tries", 0) + 1 for name, note in notes.items() if not note.get("stepped")}
+        sm.step_now(settings, platform, "what was left for later")
+        notes = todo_notes(sm, device)
+
+        for name in [n for n, note in notes.items() if not note.get("stepped") and n in tried]:      # open still, or it cannot be copied: not every five minutes for ever
+            if tried[name] < TRIES:
+                notes[name] = write_again(sm, device, dict(notes[name], tries=tried[name]))
+            else:
+                forget_todo(sm, device, name)
+                notes.pop(name)
+
+    ready = notes if played is None else {**{n: note for n, note in notes.items() if set(note.get("entries") or ()) & set(played)}, **due(sm, device, now)}
+    by_name = {g["Name"]: g for g in sm.known_games(settings, platform)}
+    before = sm.ONLY_THE_SAVE["on"]
+    sm.ONLY_THE_SAVE["on"] = before or not step
+
+    try:
+        for group, note in ready.items():
+            left = away = False
+
+            for name in note.get("entries") or () if note.get("stepped") else ():
+                if name in by_name:
+                    try:
+                        said = finish_entry(sm, sm.newest_switch_copy(by_name[name], platform), settings, platform, device, note)
+                        done += [name] if said == "made" else []
+                        left, away = left or said == "later", away or said == "away"
+                    except Exception:
+                        sm.log.exception("%s: the backup of a linked game failed", name)
+                        left = True
+
+            if todo_notes(sm, device, group) != note or not note.get("stepped"):
+                continue                                    # another step was made meanwhile: that note is a new one
+
+            if away:                                        # the NAS does not answer: that is no try
+                pass
+            elif left and note.get("tries", 0) < TRIES:
+                write_again(sm, device, dict(note, tries=note.get("tries", 0) + 1))
+            else:
+                forget_todo(sm, device, group)
+    finally:
+        sm.ONLY_THE_SAVE["on"] = before
+
+    if done:
+        sm.plog.info("INSTEP   backed up with their linked game: %s", ", ".join(done))
+
+    return done
+
+
+def finish_entry(sm, game, settings, platform, device, note):
+    """One entry after a step: "" = nothing to do, "made" = backed up, "later", "away" = when the NAS is there again."""
+    primary, fallback = sm.get_roots(settings, platform)
+
+    if game.get("SwitchCopies") and not sm.ONLY_THE_SAVE["on"] and not sm.process_running_any(sm.process_names(game)):
+        sm.keep_copies_in_step(game, settings, platform, device)      # the step reached one emulator: the others of this device too
+
+    name, digest, base = game["Name"], sm.save_digest(game, settings, platform), sm.get_base(device, game["Name"])
+    own = sm.read_meta(sm.game_dir(fallback, name)).get("digest") if fallback else None
+
+    if not digest or digest == base:
+        return ""
+
+    if digest == own and (not note.get("fetched") and not note.get("send") or sm.linked_hold(device, name)):
+        return ""                                           # the backup is there: sending is the sender's work, and one that waits for a choice is not sent
+
+    if (note.get("fetched") or note.get("send")) and not sm.linked_hold(device, name):
+        if primary and not sm.holiday_mode(settings, platform) and not sm.reachable(primary):
+            return "away" if note.get("fetched") else ""    # the save itself is safe: it is the backup of the entry that was fetched
+
+        if primary and sm.reachable(primary):
+            state, details = sm.analyze_for_pull(game, settings, platform, device, primary)
+
+            if state == "uptodate":                         # the other device sent it too
+                sm.set_base(device, name, details["remote_digest"])
+                sm.note_conflict(device, name, None)
+                sm.renew_local_backup(game, settings, platform, device, sm.read_meta(details["game_folder"]))
+                return ""
+
+            if state == "pull":
+                return ""
+
+            if state == "busy" or state == "conflict" and note.get("fetched") and not note.get("tries") and not sm.follow_line(game, settings, platform, device):
+                return "later"                              # it may be on its way: asked only when it is still so at the next look
+
+        sm.renew_local_backup(game, settings, platform, device)      # nobody played this one: hold_smaller has nothing to ask
+
+    result, status = sm.post_game_backup(game, settings, platform, device)
+    return "made" if result in ("backed_up", "unchanged") else "later" if result == "failed" else ""
+
+
+def same_here(sm, game, settings, platform):
+    """Do all places of this linked game on this device hold one save now?"""
+    looks = [{look(sm, c, g["exclude"])["digest"] for c in g["copies"]} for g in sm.step_groups_of(settings, platform, game)]
+    return bool(looks) and all(len(one) == 1 and None not in one for one in looks)
+
+
+def settle_with(sm, game, side, settings, platform, device):
+    """
+    You chose a side for one entry of a linked game: that counts for its other entries too, when they hold the same two saves. What is not sure stays a question.
+    side: "mine" (this device's save) or "nas".
+    """
+    primary, _ = sm.get_roots(settings, platform)
+
+    if not primary or not sm.reachable(primary) or not sm.step_groups_of(settings, platform, game) or not same_here(sm, game, settings, platform):
+        return
+
+    for other in linked_entries(sm, game, settings, platform):
+        name = other["Name"]
+
+        try:
+            state, details = sm.analyze_for_pull(other, settings, platform, device, primary, gate=False)
+            remote, waits = details.get("remote_digest"), name in sm.waiting_conflicts(device)
+
+            if state == "uptodate":
+                sm.set_base(device, name, remote)
+                sm.note_conflict(device, name, None)
+                sm.renew_local_backup(other, settings, platform, device, sm.read_meta(details["game_folder"]))
+            elif side == "mine" and remote and (state == "conflict" or waits):      # its NAS copy is the one you decided about, or (shrunk) the one last in step here
+                if sm.shrunk(device, name) or same_save(sm, sm.game_dir(primary, game["Name"]), sm.game_dir(primary, name)):
+                    sm.set_base(device, name, remote)
+                    sm.keep_this_save(other, settings, platform, device)
+            elif side == "nas" and state in ("conflict", "local_ahead") and remote == sm.get_base(device, name):
+                chosen, there = (sm.read_meta(sm.game_dir(primary, n)) for n in (game["Name"], name))
+                apart = there.get("last_device") == chosen.get("last_device") and rivals_of(sm, game, settings, platform, primary, chosen)
+
+                if apart or (sm.backup_time(there) or 0) > (sm.backup_time(chosen) or 0):      # the copy under its other name came later, or was played apart from this one: nobody showed you that save
+                    sm.note_conflict(device, name, sm.RESTORED_HERE) if not waits else None
+                elif waits:
+                    sm.note_conflict(device, name, None)    # it holds the save you chose now, on top of an older one: it goes up
+                    sm.renew_local_backup(other, settings, platform, device)
+        except Exception:
+            sm.log.exception("%s: your choice could not be used for this one as well", name)

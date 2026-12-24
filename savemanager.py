@@ -2041,7 +2041,8 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
 
     if not dry_run and result in ("backed_up", "unchanged") and game.get("SwitchCopies") and not ONLY_THE_SAVE["on"]:
         try:
-            keep_copies_in_step(game, settings, platform, device_name, backup_root)
+            if keep_copies_in_step(game, settings, platform, device_name, backup_root) and settings.get("StepGroups"):
+                step_later(settings, platform, [game])      # 16.0: played in an emulator that the linked game does not name: only now its save can go to the recomp (finish_linked)
         except Exception:
             log.exception("%s: could not bring the other emulators' copies in step", game["Name"])
 
@@ -2456,6 +2457,10 @@ def settle_one(game, config, platform, choose):
     """
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
+
+    if game["Name"] in linked_known(device_name)[1]:
+        step_now(settings, platform, "before a choice")     # 16.0: played in its other program a moment ago: that is the save to choose about, and it was replaced without being shown
+
     name, game = game["Name"], newest_switch_copy(game, platform)      # 16.0: as pull_now: a menu that was open for a while still named the other emulator's save
     entry = load_conflicts(device_name).get(name) or {}
 
@@ -2466,6 +2471,9 @@ def settle_one(game, config, platform, choose):
 
     if not primary or not reachable(primary):
         return "The NAS is not reachable."
+
+    if linked_hold(device_name, name):                      # 16.0: its programs here first
+        return f"Nothing was changed: {linked_hold(device_name, name)}."
 
     folder = game_dir(Path(primary), name)
     meta = read_meta(folder)
@@ -2491,6 +2499,7 @@ def settle_one(game, config, platform, choose):
             set_base(device_name, name, meta["digest"])     # 15.9.0: chosen against this copy; a newer one from there is asked again
 
         keep_this_save(game, settings, platform, device_name)
+        settle_linked(game, "mine", settings, platform, device_name)      # 16.0
         return "Kept this device's save. It replaces the shared copy at the next backup (the shared one stays in Versions)."
 
     if pick == "nas":
@@ -2499,6 +2508,7 @@ def settle_one(game, config, platform, choose):
         if str(result).startswith("Done"):
             set_base(device_name, name, meta.get("digest"))
             note_conflict(device_name, name, None)
+            settle_linked(game, "nas", settings, platform, device_name)      # 16.0
 
         return result
 
@@ -2742,6 +2752,16 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     log.info("Reading the game save folder...")
     source_files = save_set.files(include, exclude)
     ahead = ahead if ahead and source_files and folder_digest(source_files) == ahead["digest"] else None
+    waits_for = linked_hold(device_name, name) if not is_fallback and not dry_run else ""      # 16.0
+
+    if waits_for:
+        local = get_roots(settings, platform)[1]
+        log.warning("%s: %s. Not sent to the NAS now%s.", name, waits_for, ", saved in the local folder" if local and reachable(local) else "")
+        return backup_one_game(game, settings, platform, local, device_name, dry_run, True, quiet, trim, by_itself=by_itself) if local and reachable(local) else "conflict"
+
+    if not is_fallback and not dry_run:
+        follow_line(game, settings, platform, device_name)  # 16.0: before anything is called "changed on both devices"
+
     meta = ahead or read_meta(game_folder)
 
     # Fast path: if this save's fingerprint matches the one recorded in meta.json,
@@ -2823,7 +2843,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             new = False                                     # 16.0: a shared copy that nobody could take until now
 
             if halfway or not is_fallback and stopped_here(game_folder, device_name, meta) or meta.get("seeded") or (meta.get("not_counted") and meta.get("digest") != digest and nas_copy_complete(game_folder, {})):
-                write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
+                write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)),
+                                                                  **history, **linked_mark(game, settings, platform)))
                 unlink_retry(game_folder / PUSH_MARKER, must=False)
                 new = not is_fallback
             elif meta.get("digest") not in (None, digest) and record_digest(game_folder, meta["digest"]) == digest:
@@ -3041,7 +3062,8 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # 3. meta.json + Save Information.txt
     digest = digest_of(held)
     history = dict(history, of_fetch=True) if is_fallback and digest == get_base(device_name, name) else history      # 15.9.23: in step already, so it was fetched
-    write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)), **history))
+    write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)),
+                                                      **history, **linked_mark(game, settings, platform)))
     unlink_retry(marker, must=False)                       # the backup is complete: other devices may use it
 
     if damaged:
@@ -3921,7 +3943,7 @@ def finish_half_way(config, platform):
                 note.unlink(missing_ok=True)
 
                 if info.get("by_hand"):                     # the question after a restore was never asked: no answer = no
-                    note_conflict(device_name, name, RESTORED_HERE)
+                    note_restored(game, settings, platform, device_name)
 
                 plog.info("HALFWAY  %s: the fetch or restore that was cut off at %s is finished", name, info.get("when"))
                 done.append(name)
@@ -3944,7 +3966,7 @@ def after_put(game, settings, platform, device_name, save_set, shared_meta, newe
 
     placed = folder_digest(save_set.files([], [])) if step_groups_of(settings, platform, game) else None
     own = [Path(base) for _, base in save_set.locations] + [Path(str(c["path"])) for c in game.get("SwitchCopies") or []] if by_hand else []
-    stepped = step_now(settings, platform, "after a fetch or restore", restored=own)          # 15.0.0
+    stepped = step_now(settings, platform, "after a fetch or restore", restored=own, game=game, rivals=(shared_meta or {}).get("rivals") or ())          # 15.0.0
 
     # 15.9.14: a linked program had newer work and that is the save here now: to be sent, not "a part of the shared copy" (it never went up)
     if placed and any(what == "copy" for _, what, _, _ in stepped) and folder_digest(save_set.files([], [])) != placed:
@@ -3985,6 +4007,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
     primary, _ = get_roots(settings, platform)
     shared = game_dir(primary, game["Name"]) if primary else None      # 15.8.1: is it the NAS copy itself that is put in place?
     shared_meta = read_meta(shared) if shared and any(shared / "Current" in Path(p).parents for p in restore_files.values()) else None
+
+    if shared_meta and not by_hand and step_groups_of(settings, platform, game):      # 16.0: asked now, for afterwards the NAS may be gone; it goes into the note for a power cut
+        import instep
+        shared_meta = dict(shared_meta, rivals=instep.rivals_of(sys.modules[__name__], game, settings, platform, primary, shared_meta))
 
     # 15.9.0: describe_fetch left something here as it is, because the shared copy does not count it
     newer = bool(shared_meta and shared_meta.get("not_counted")) and any(
@@ -4418,10 +4444,34 @@ def cmd_restore(args, config, platform):
     return 0
 
 
-def choose_after_restore(game, settings, platform, device_name):
+def note_restored(game, settings, platform, device_name):
+    """
+    A save that was put back by hand waits for your choice. 16.0: and when you had chosen "keep mine" for the other entry of this linked game, that was another save than the one
+    it holds now: that choice is over, or the save you put back went to your other devices under the other name.
+    """
+    note_conflict(device_name, game["Name"], RESTORED_HERE)
+
+    for other in linked_entries(game, settings, platform):
+        if (load_conflicts(device_name).get(other["Name"]) or {}).get("keep") == "mine":
+            note_conflict(device_name, other["Name"], None)
+
+
+def newer_under_other_name(game, primary, settings, platform, device_name):
+    """16.0: the other entry of this linked game whose copy on the NAS is another save than the one here, and was sent later than the copy of this entry; else None."""
+    sent = lambda one: backup_time(read_meta(game_dir(primary, one["Name"]))) or 0
+
+    for other in linked_entries(game, settings, platform):
+        if sent(other) > sent(game) and analyze_for_pull(other, settings, platform, device_name, primary, gate=False)[0] not in ("uptodate", "nocloud", "nopath"):
+            return other
+
+    return None
+
+
+def choose_after_restore(game, settings, platform, device_name, others=True):
     """
     15.9.0: a restored save is this device's save now, but is it meant for the other devices too? It was left open: the next backup sent
     it or called it "older than the shared copy", depending on the dates. Asked once; without a yes it waits in NEEDS YOU.
+    others (16.0): False = this is the other entry of the game that was restored.
     """
     name = game["Name"]
     primary, _ = get_roots(settings, platform)
@@ -4432,13 +4482,19 @@ def choose_after_restore(game, settings, platform, device_name):
 
     if primary and reachable(primary):
         try:
-            state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+            state, details = analyze_for_pull(game, settings, platform, device_name, primary, gate=False)
         except OSError:
             state, details = "unknown", {}
 
         if state == "uptodate":
             set_base(device_name, name, details["remote_digest"])
             note_conflict(device_name, name, None)
+            settle_linked(game, "nas", settings, platform, device_name)      # 16.0
+            newer = newer_under_other_name(game, primary, settings, platform, device_name) if others else None
+
+            if newer:                                       # 16.0: a newer save of the same game is on the NAS under its other name: this one would replace it
+                return choose_after_restore(newer, settings, platform, device_name, others=False)
+
             print("This is the save that is on the NAS: your other devices have or get the same one.")
             return
 
@@ -4453,10 +4509,11 @@ def choose_after_restore(game, settings, platform, device_name):
     else:
         print("The NAS cannot be asked now, so your other devices know nothing of this restore yet.")
 
-    note_conflict(device_name, name, RESTORED_HERE)         # 15.9.3: first, so that leaving at the question is a no as well
+    note_restored(game, settings, platform, device_name)    # 15.9.3: first, so that leaving at the question is a no as well
 
     if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y":
         keep_this_save(game, settings, platform, device_name)
+        settle_linked(game, "mine", settings, platform, device_name)      # 16.0: also as the save of its other entry
         print("Noted: the next backup or Sync all sends it to the NAS (the save that is there now goes to Versions). If another device\n"
               "saves before that, you are asked again.")
     else:
@@ -4564,6 +4621,8 @@ def cmd_backup(args, config, platform):
     if not getattr(args, "dry_run", False) and not ONLY_THE_SAVE["on"]:
         stepped = stepped_switch_games(step_now(settings, platform, "before a backup"), games)      # 15.0.0
         final += [g for g in stepped if g not in final]
+    elif ONLY_THE_SAVE["on"]:                               # 16.0: its linked program gets the save when nothing is open
+        step_later(settings, platform, final)
 
     counts = {}
     failed = []
@@ -4585,6 +4644,10 @@ def cmd_backup(args, config, platform):
 
             if result in ("backed_up", "unchanged"):
                 done_games.append(game)
+
+    if not getattr(args, "dry_run", False):                 # 16.0: the other entries of a linked game
+        for name in finish_linked(config, platform, {g["Name"] for g in final}, step=not ONLY_THE_SAVE["on"]):
+            log.info("Backed up as well (the same game in another program): %s", name)
 
     log.info("")
     log.info("=" * 45)
@@ -4916,6 +4979,9 @@ def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False):
     if (local_game / PUSH_MARKER).exists():
         return "unfinished"          # 15.9.0: the local backup itself stopped halfway: the next one makes it whole
 
+    if linked_hold(device_name, game_name):
+        return "linked"              # 16.0: its programs here, or its other entry, wait for your choice
+
     if read_meta(local_game).get("seeded"):
         return "nas_changed"         # 15.9.0: still the NAS's own save, fetched for the history: this device's save is not in it yet
 
@@ -5128,6 +5194,9 @@ def sync_game_folder(local_game, primary, device_name):
     if (local_game / PUSH_MARKER).exists():
         return "unfinished", game_name           # 15.9.0: this local backup stopped halfway
 
+    if linked_hold(device_name, game_name):
+        return "linked", game_name               # 16.0: as push_to_nas
+
     if own.get("seeded"):                        # 15.9.0: the NAS's save from before this device's first backup, which did not finish
         return "same" if own.get("digest") == read_meta(main_game).get("digest") else "nas_newer", game_name
 
@@ -5240,7 +5309,7 @@ def conflict_state(game, settings, platform, device_name, primary):
         note_conflict(device_name, name, None)
         return state
 
-    if state not in ("nopath", "nocloud", "busy") and name not in waiting_conflicts(device_name):
+    if state not in ("nopath", "nocloud", "busy", "linked") and name not in waiting_conflicts(device_name):
         note_conflict(device_name, name, details.get("further") or "changed on both devices")
 
     return "conflict" if state == "uptodate" else state
@@ -5294,6 +5363,7 @@ def cmd_sync(args, config, platform):
     quick = getattr(args, "quick", False)                   # Sync all: its second step looks at every game on the NAS
     there = {f.name for f in game_folders(primary)} if quick else set()
     synced, chosen = (read_state(device_name), {n for n, e in load_conflicts(device_name).items() if e.get("keep") == "mine"}) if quick else ({}, set())
+    later = linked_pending(device_name)                     # 16.0
 
     with Progress("Sending local backups to the NAS", total=len(folders)) as bar:
         for number, local_game in enumerate(folders, start=1):
@@ -5305,9 +5375,14 @@ def cmd_sync(args, config, platform):
             log.info("[%d/%d] %s", number, len(folders), local_game.name)
             bar.step(local_game.name)
 
+            if by_folder.get(local_game.name, {}).get("Name") in later:      # 16.0: fetched under its other name a moment ago; the other device is sending this one
+                log.info("    the same game was fetched a moment ago in another program: this one follows in a few minutes")
+                continue
+
             try:
                 if local_game.name in by_folder:
                     renew_before_sending(by_folder[local_game.name], settings, platform, device_name)      # 15.8.1
+                    follow_line(by_folder[local_game.name], settings, platform, device_name)      # 16.0
 
                 status, game_name = sync_game_folder(local_game, primary, device_name)
             except Exception as error:
@@ -5330,6 +5405,8 @@ def cmd_sync(args, config, platform):
                 nas_newer.append(game_name)
             elif status == "stale_local":
                 stale += 1
+            elif status == "linked":                        # 16.0
+                not_now.append((game_name, linked_hold(device_name, game_name) or "the same game waits for your choice first"))
             elif status in ("busy", "unfinished"):
                 not_now.append((game_name, "another device is uploading this game right now" if status == "busy" else
                                 "its last local backup stopped halfway. Back the game up again"))
@@ -5374,6 +5451,9 @@ def cmd_sync(args, config, platform):
 
     for game_name in conflicts:
         log.warning("CONFLICT - both changed, left alone: %s  (choose in NEEDS YOU, or use Restore and pick the one you want)", game_name)
+
+    if not quick:                                           # 16.0: Sync all does it at its own end
+        finish_linked(config, platform, ())
 
     if failed:
         log.warning("COULD NOT SYNC (see the log above, they are tried again next time): %s", "; ".join(failed))
@@ -5476,13 +5556,14 @@ def describe_side(count, size, newest):
     return f"newest file {format_time(newest)}, {count} file(s), {human_size(size)}"
 
 
-def pre_launch_check(game, settings, platform, device_name):
+def pre_launch_check(game, settings, platform, device_name, called=None):
     """
     Cloud-save style check before the game starts. Returns True to carry on
     launching, False to cancel the launch.
       - Other device saved since we last synced, and we did not change anything -> pull it
       - We changed it, other device did not                                      -> keep ours
       - BOTH changed (or no history yet and theirs is newer)                      -> ask
+    called (16.0): the name of the game that is started, when this is its other entry (the same game in another program): the question names that one.
     ConflictPolicy (per game or in Settings): Furthest (default since 15.9.2: furthest_side, else it asks), Ask, AutoNewest, AlwaysLocal.
     """
     save_set = get_save_set(game, settings, platform)
@@ -5495,6 +5576,10 @@ def pre_launch_check(game, settings, platform, device_name):
 
     if root is None or using_fallback:
         log.warning("Main backup folder (NAS) not reachable - skipping the cloud check.")
+        return True
+
+    if linked_hold(device_name, name):                      # 16.0
+        log.warning("%s: %s. Nothing is fetched before that.", name, linked_hold(device_name, name))
         return True
 
     game_folder = game_dir(root, name)
@@ -5526,6 +5611,7 @@ def pre_launch_check(game, settings, platform, device_name):
     remote_device = meta.get("last_device") or "another device"
     local_files = save_set.files(include, exclude)
     local_digest = folder_digest(local_files) if local_files else None
+    follow_line(game, settings, platform, device_name, meta)      # 16.0
     base = get_base(device_name, name)
 
     if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest) or holds_part(
@@ -5535,6 +5621,7 @@ def pre_launch_check(game, settings, platform, device_name):
         note_conflict(device_name, name, None)              # 15.9.0: as Sync all does: nothing left to choose
         return True
 
+    chosen = False                                          # 16.0: by you, or by the policy
     behind = bool(local_files) and base == remote_digest and (behind_shared(
         name, device_name, local_digest, meta, get_roots(settings, platform)[1]) or
         from_new_place(game, settings, platform, device_name, save_set, local_files))      # 15.9.23
@@ -5589,8 +5676,8 @@ def pre_launch_check(game, settings, platform, device_name):
                 log.warning("The game has already started - nothing was changed (further: %s).", "the cloud save" if side == "nas" else "this device's save")
                 return True
 
-            use_remote = side == "nas"
-            show_status(f"{name}: {said}")
+            use_remote, chosen = side == "nas", True
+            show_status(f"{called or name}: {said}")
         else:
             less = shrunk(device_name, name)                # 16.0
             why = (f"The save on this device {holds_less(less)}." if less else
@@ -5602,7 +5689,7 @@ def pre_launch_check(game, settings, platform, device_name):
             if said:
                 log.info("%s: %s", name, said)
                 why += f"\n{said}"
-            message = (f"{name}\n\n{why}\n\n"
+            message = (f"{called or name}\n\n{why}\n\n"
                        f"This device ({device_name}):\n  {describe_side(len(local_files), local_size, local_newest)}\n\n"
                        f"Cloud save from {remote_device} (backed up {format_time(read_last_backup(game_folder))}):\n"
                        f"  {describe_side(len(remote_files), sum(p.stat().st_size for p in remote_files.values()), remote_newest)}\n\n"
@@ -5615,7 +5702,7 @@ def pre_launch_check(game, settings, platform, device_name):
 
             message += "\n\n" + conflict_why(game, settings, platform, device_name,                                      # 15.9.1: the game waits by now
                                              {"local_newest": local_newest, "game_folder": game_folder, "behind": behind})
-            choice = prompt_choice(f"Save conflict - {name}", message, labels)
+            choice = prompt_choice(f"Save conflict - {called or name}", message, labels)
 
             if choice == 2:
                 log.info("Launch cancelled by the user.")
@@ -5629,12 +5716,13 @@ def pre_launch_check(game, settings, platform, device_name):
 
                 return True
 
-            use_remote = choice == 0
+            use_remote, chosen = choice == 0, True
 
     if not use_remote:
         log.info("Keeping this device's save (the cloud copy stays in Versions after the next backup).")
         set_base(device_name, name, remote_digest)
         keep_this_save(game, settings, platform, device_name)       # 14.8.20: or an unchanged save would never go up
+        settle_linked(game, "mine", settings, platform, device_name)      # 16.0: one question, also for its other entry
         return True
 
     if not nas_copy_complete(game_folder, remote_files):
@@ -5656,6 +5744,9 @@ def pre_launch_check(game, settings, platform, device_name):
         log.info("Pulled %d file(s) from %s.", copied, remote_device)
         set_base(device_name, name, remote_digest)
         note_conflict(device_name, name, None)              # 14.8.20: settled
+
+        if chosen:
+            settle_linked(game, "nas", settings, platform, device_name)      # 16.0
 
     return True
 
@@ -5993,6 +6084,8 @@ def cmd_launchwatch(args, config, platform):
         for other in stepped:
             if other["Name"] != name:
                 post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name)
+
+        linked_after_game(game, config, platform, device_name)      # 16.0
     except Exception:
         log.exception("Backup after the game FAILED")
 
@@ -6218,6 +6311,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
         log.warning("NAS not reachable - the save is backed up locally and will be copied to the NAS later.")
         return result, "pending (NAS not reachable)"
 
+    follow_line(game, settings, platform, device_name)      # 16.0
     budget = float(settings.get("NasPushSeconds", 25))
     show_status(f"Saved. Uploading to the NAS (up to {budget:.0f} seconds) ...")
     name = game["Name"]
@@ -6253,7 +6347,8 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
 def held_notice(device_name, name):
     """16.0: for the notice after a game: "" or why this backup is not sent."""
     less = shrunk(device_name, name)
-    return f" It {holds_less(less)}: not sent, it waits for your choice (NEEDS YOU)." if less else ""
+    return (f" It {holds_less(less)}: not sent, it waits for your choice (NEEDS YOU)." if less else
+            " Not sent: this game waits for your choice (NEEDS YOU)." if linked_hold(device_name, name) else "")
 
 
 def notify(title, message):
@@ -6580,6 +6675,36 @@ def checks_in_time(work, settings):
     return box.get("proceed") is not False
 
 
+def check_linked_first(others, called, primary, settings, platform, device_name):
+    """
+    16.0: before a game starts: has another device a newer save of it under its other entry (played there in the recomp, started here in the emulator)? It is fetched, or asked about, and
+    brought into the program that starts now. Reads one small record for each other entry. Returns False when you cancel the launch.
+    """
+    for other in others:
+        meta = read_meta(game_dir(primary, other["Name"]))
+
+        if meta.get("digest") and meta.get("last_device") != device_name and meta["digest"] != get_base(device_name, other["Name"]):
+            log.info("%s: %s has another save of this game, in another program (%s).", called, meta.get("last_device") or "another device", other["Name"])
+
+            if pre_launch_check(other, settings, platform, device_name, called) is False:
+                return False
+
+            leave_point_of_no_return()                      # the time limit counts again for the rest
+
+    return True
+
+
+def tell_linked_choice(game, results, settings, platform, device_name):
+    """16.0: the programs of this game hold two different saves. The game starts with the save that its own program has, and you hear it."""
+    mine = {group["name"] for group in step_groups_of(settings, platform, game)}
+    asks = [group["name"] for group, what, _, _ in results if what == "ask" and group["name"] in mine]
+
+    if asks:
+        log.warning("%s: its programs on this device hold two different saves. It starts with the save of the program you open; choose afterwards (NEEDS YOU).", game["Name"])
+        show_status(f"{game['Name']}: two different saves in its programs, choose in NEEDS YOU")
+        notify(shown_name(game), "The programs of this game hold two different saves. It starts with its own; choose in Game Save Manager > NEEDS YOU.")
+
+
 def launch_owned(game, command, cwd, args, settings, platform, device_name, log_file, games=()):
     """The rest of cmd_launch, run while this launch owns the game (see claim_launch)."""
     name = game["Name"]
@@ -6610,6 +6735,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
                 if mine:
                     try:
                         renew_before_sending(game, settings, platform, device_name)       # 15.8.1
+                        follow_line(game, settings, platform, device_name)      # 16.0
                     except Exception:
                         log.exception("Could not compare the local backup with the save")
 
@@ -6619,8 +6745,10 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
                 else:
                     log.info("Another Game Save Manager is busy: the save that was waiting goes with that one, or after the game.")
 
+        others = linked_entries(game, settings, platform)   # 16.0: the same game in another program here
+
         if game.get("PlayingWarning", settings.get("PlayingWarning", True)):
-            other = playing_elsewhere(game_dir(primary, name), device_name)
+            other = next(filter(None, (playing_elsewhere(game_dir(primary, one["Name"]), device_name) for one in [game, *others])), None)      # 16.0: played there in its other program
 
             if other:
                 log.warning("%s says it is playing %s right now (since %s).", other[0], name, other[1])
@@ -6636,7 +6764,10 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
         log.info("Step 3/3: looking for a newer save from another device ...")
 
-        if pre_launch_check(game, settings, platform, device_name) is False:
+        if not check_linked_first(others, name, primary, settings, platform, device_name):      # 16.0
+            return False
+
+        if pre_launch_check(newest_switch_copy(game, platform) if others else game, settings, platform, device_name) is False:
             return False
 
         romm_auto_sync(settings, platform, [game], "before the game")       # 14.8.6: off unless RommAutoSync is on
@@ -6654,8 +6785,13 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
         except Exception:
             log.exception("Pre-launch check failed - launching anyway")
 
-    if not skip_checks and any(what == "copy" for _, what, _, _ in step_now(settings, platform, "before the game")):    # 15.0.0
-        game = newest_switch_copy(game, platform)
+    if not skip_checks:
+        stepped = step_now(settings, platform, "before the game")      # 15.0.0
+
+        if any(what == "copy" for _, what, _, _ in stepped):
+            game = newest_switch_copy(game, platform)
+
+        tell_linked_choice(game, stepped, settings, platform, device_name)      # 16.0
 
     if game.get("SwitchCopies"):
         try:
@@ -6735,6 +6871,8 @@ def after_launch(game, games, settings, platform, device_name, force_nas, starte
             for other in stepped:                           # a recomp was played: its Switch game goes to the NAS too
                 if other["Name"] != name:
                     post_game_backup(newest_switch_copy(other, platform), settings, platform, device_name, force_nas)
+
+            linked_after_game(game, {"Settings": settings, "Games": games}, platform, device_name, force_nas)      # 16.0: and the reverse
         finally:
             if got_lock:                                  # only give back a lock we actually took
                 BACKUP_LOCK.release()
@@ -6841,6 +6979,7 @@ def backup_group(games, settings, platform, device_name):
             if not (game_dir(fallback, name) / "Current").exists():
                 continue
 
+            follow_line(game, settings, platform, device_name)      # 16.0
             finished, status = run_with_timeout(
                 lambda: push_game(game, settings, game_dir(fallback, name), game_dir(primary, name), device_name), remaining)
 
@@ -6874,7 +7013,9 @@ def finish_group(games, config, platform, device_name, group=None):
 
     stepped = stepped_switch_games(step_now(settings, platform, "after the group"), config["Games"])
     names = {g["Name"] for g in games}
-    return backup_group(games + [g for g in stepped if g["Name"] not in names], settings, platform, device_name)
+    results = backup_group(games + [g for g in stepped if g["Name"] not in names], settings, platform, device_name)
+    finish_linked(config, platform, names)                  # 16.0
+    return results
 
 
 def cmd_launchgroup(args, config, platform):
@@ -6942,6 +7083,10 @@ def launchgroup_owned(args, config, platform, games, command, cwd, device_name, 
                     continue
 
                 if pre_launch_check(newest_switch_copy(game, platform), settings, platform, device_name) is False:
+                    return False
+
+                if not check_linked_first([g for g in linked_entries(game, settings, platform) if g["Name"] not in {one["Name"] for one in games}], game["Name"],
+                                          root, settings, platform, device_name):      # 16.0
                     return False
 
                 checked += 1
@@ -7844,17 +7989,28 @@ def devices_behind(settings, platform, primary, device_name, minimum):
             if version_key(seen.get(safe_name(n), "0")) < version_key(minimum)]
 
 
-def step_now(settings, platform, when="", restored=()):
+def step_now(settings, platform, when="", restored=(), game=None, rivals=()):
     """
     15.0.0: brings the emulators and recomps of Settings.StepGroups in step (instep.py). Returns the results, [] when there
     is nothing to do. Whatever goes wrong is only logged: it never stops a game, a backup or a sync.
     restored (15.9.14): the folders of a save that you restored by hand: that one goes to the linked programs, whatever they hold.
+    game (16.0): the one that was just fetched or restored: when it cannot be done now, it is noted for later; rivals: see instep.rivals_of.
     """
+    device_name = get_device_name(settings, platform)
+
     if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+        try:
+            sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+            import instep
+            instep.forget_choices(sys.modules[__name__], device_name)      # 16.0: or they held up their games for ever
+        except Exception:
+            plog.debug("the choices of keep in step were not forgotten", exc_info=True)
+
         return []
 
     if game_opened():                                       # 15.9.36
         log.warning("Keep in step waits: something was started just now.")
+        step_later(settings, platform, [game] if game else [], rivals)
         return []
 
     try:
@@ -7864,12 +8020,185 @@ def step_now(settings, platform, when="", restored=()):
         with save_turn("instep", 60) as mine:               # 15.1.0: the PC watcher may be at it
             if not mine:
                 log.warning("Keep in step skipped: another Game Save Manager is still doing it.")
+                step_later(settings, platform, [game] if game else [], rivals)
                 return []
 
-            return instep.step_all(sys.modules[__name__], settings, platform, when, restored=restored)
+            return instep.step_all(sys.modules[__name__], settings, platform, when, restored=restored, fetched=game["Name"] if game else None, rivals=rivals)
     except Exception as error:
         log.warning("Keep in step skipped (%s)", error)
+        step_later(settings, platform, [game] if game else [], rivals)
         return []
+
+
+def step_later(settings, platform, games, rivals=()):
+    """16.0: the save of these games was not brought into their linked programs now: noted, and done when nothing is open (finish_linked). Never raises."""
+    try:
+        import instep
+        sm = sys.modules[__name__]
+
+        for game in games:
+            for group in instep.with_entries(sm, step_groups_of(settings, platform, game), settings, platform):
+                instep.left_for_later(sm, get_device_name(settings, platform), group, "not now", group["name"] in rivals)
+    except Exception:
+        plog.warning("INSTEP   what is left for later could not be noted", exc_info=True)
+
+
+def finish_linked(config, platform, played=None, step=True):
+    """16.0: what the steps of the linked games left to do (instep.finish). played: names of games that were just played or backed up here; None = all of it now. Never raises."""
+    settings = config.get("Settings", {})
+
+    try:
+        if not any((SCRIPT_DIR / "State").glob(f"{safe_name(get_device_name(settings, platform))}-linked-*.todo")):
+            return []
+
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import instep
+        return instep.finish(sys.modules[__name__], config, platform, played, step)
+    except Exception:
+        log.exception("The other entries of a linked game could not be backed up now")
+        return []
+
+
+def linked_after_game(game, config, platform, device_name, force_nas=False):
+    """16.0: a game was played and backed up: its other entries follow, also one that was only backed up here the last time (the NAS was away), or not at all. Never raises."""
+    finish_linked(config, platform, {game["Name"]})
+    settings = config.get("Settings", {})
+
+    for other in linked_entries(game, settings, platform):
+        try:
+            if save_digest(other, settings, platform) not in (None, get_base(device_name, other["Name"])) and not linked_hold(device_name, other["Name"]):
+                post_game_backup(other, settings, platform, device_name, force_nas)
+        except Exception:
+            log.exception("%s: the other entry of this game could not be sent", other["Name"])
+
+
+def linked_entries(game, settings, platform):
+    """16.0: the other entries of the same linked game on this device (the emulator's Switch title, the recomp), as they are now; [] = none."""
+    try:
+        if not step_groups_of(settings, platform, game):
+            return []
+
+        import instep
+        return instep.linked_entries(sys.modules[__name__], game, settings, platform)
+    except Exception as error:
+        log.warning("Could not read the linked games (%s)", error)
+        return []
+
+
+LINKED_KNOWN = {"key": None, "found": ({}, frozenset(), frozenset())}     # 16.0: what linked_known read last, and from which files
+
+
+def linked_known(device_name):
+    """
+    16.0: ({entry: why nothing of it goes now}, the names of all linked entries, those that may still be fetched) of this device. Two small files, read again only when they
+    changed.
+    """
+    key = [device_name]
+
+    for path in (SCRIPT_DIR / "State" / f"{safe_name(device_name)}-instep.json", conflicts_file(device_name)):
+        try:
+            stat = os.stat(path)
+            key.append((stat.st_mtime_ns, stat.st_size, stat.st_ino))
+        except OSError:
+            key.append(None)
+
+    if key[1] is None:
+        return {}, frozenset(), frozenset()
+
+    known = LINKED_KNOWN["key"], LINKED_KNOWN["found"]      # Sync all asks from several threads
+
+    if known[0] == key:
+        return known[1]
+
+    sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+    import instep
+    sm, state = sys.modules[__name__], instep.load_state(sys.modules[__name__], device_name)
+    found = (instep.holds(sm, device_name), frozenset(n for names in (state.get("entries") or {}).values() for n in names),
+             frozenset(n for entry in (state.get("waiting") or {}).values() if entry.get("rivals") for n in entry.get("entries") or ()))
+    LINKED_KNOWN.update(key=None)
+    LINKED_KNOWN.update(found=found)
+    LINKED_KNOWN.update(key=key)
+    return found
+
+
+def linked_hold(device_name, name):
+    """
+    16.0: why nothing of this game is sent or fetched by itself now ("" = it may): its copies on this device wait for your choice, or its other entry does. The one place for
+    this: every way to and from the NAS asks here.
+    """
+    try:
+        return linked_known(device_name)[0].get(name, "")
+    except Exception:
+        plog.warning("INSTEP   could not look whether %s waits for a choice", name, exc_info=True)
+        return ""
+
+
+def linked_pending(device_name):
+    """16.0: the entries that a step changed after a fetch, a moment ago (instep.pending): the device that sent the one mostly sends the other itself."""
+    try:
+        if not any((SCRIPT_DIR / "State").glob(f"{safe_name(device_name)}-linked-*.todo")):
+            return set()
+
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import instep
+        return instep.pending(sys.modules[__name__], device_name)
+    except Exception:
+        return set()
+
+
+def follow_line(game, settings, platform, device_name, shared=None):
+    """16.0: the NAS copy of this entry is only an earlier save of the same linked game (instep.line_goes_on): then it counts as in step, and this device's save may follow it."""
+    try:
+        if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+            return False
+
+        if game["Name"] not in linked_known(device_name)[1]:
+            return False                                    # not linked: the NAS is not asked
+
+        import instep
+        primary, _ = get_roots(settings, platform)
+        shared = read_meta(game_dir(primary, game["Name"])) if shared is None else shared
+
+        if not instep.line_goes_on(sys.modules[__name__], game, settings, platform, shared):
+            return False
+
+        log.info("%s: the copy on the NAS is an earlier save of this same game (sent by %s): this device's save goes on from it.", game["Name"], shared.get("last_device"))
+        set_base(device_name, game["Name"], shared["digest"])
+        note_conflict(device_name, game["Name"], None)
+        return True
+    except Exception as error:
+        plog.warning("INSTEP   %s: could not compare with the earlier saves (%s)", game.get("Name"), error)
+        return False
+
+
+def settle_linked(game, side, settings, platform, device_name):
+    """16.0: you chose "mine" or "nas" for this entry: the other entries of the same linked game follow when they hold the same saves (instep.settle_with). Never raises."""
+    try:
+        if settings.get("StepGroups") and settings.get("KeepInStep", True):
+            import instep
+            instep.settle_with(sys.modules[__name__], game, side, settings, platform, device_name)
+    except Exception:
+        log.exception("%s: your choice could not be used for its other entry", game["Name"])
+
+
+def save_digest(game, settings, platform):
+    """16.0: the fingerprint of the save here, as a backup of it would have it; None = no save."""
+    save_set = get_save_set(game, settings, platform)
+    files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+    return folder_digest(files) if files else None
+
+
+def linked_mark(game, settings, platform):
+    """16.0, for the record of a backup: {"linked": true} when this game is in more than one program here and they were not played apart (instep.in_one_line)."""
+    try:
+        if not step_groups_of(settings, platform, game):
+            return {}
+
+        import instep
+        return {"linked": True} if instep.in_one_line(sys.modules[__name__], game, settings, platform) else {}
+    except Exception as error:
+        plog.warning("INSTEP   %s: could not compare its linked programs (%s)", game.get("Name"), error)
+        return {}
 
 
 def log_what_waited():
@@ -8634,10 +8963,10 @@ def matches_filter(game, names):
     return any(n in game["Name"].lower() for n in names)
 
 
-def analyze_for_pull(game, settings, platform, device_name, root):
+def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
     """
     Decides what to do about this game WITHOUT changing anything. Returns (state, details):
-      uptodate / local_ahead / pull / conflict / nocloud / nopath / busy
+      uptodate / local_ahead / pull / conflict / nocloud / nopath / busy / linked (16.0: linked_hold; not with gate=False, for whoever settles exactly that)
     """
     save_set = get_save_set(game, settings, platform)
 
@@ -8645,6 +8974,17 @@ def analyze_for_pull(game, settings, platform, device_name, root):
         return "nopath", {}
 
     name = game["Name"]
+
+    if gate and linked_hold(device_name, name):
+        # The other device played both programs apart, and one of the two saves is not here yet: fetched where nothing was played, so that the question shows the real two
+        if name in linked_known(device_name)[2]:
+            state, details = analyze_for_pull(game, settings, platform, device_name, root, gate=False)
+
+            if state == "pull":
+                return state, details
+
+        return "linked", {"why": linked_hold(device_name, name)}
+
     game_folder = game_dir(root, name)
     current = game_folder / "Current"
 
@@ -9471,6 +9811,8 @@ def syncall_preview(args, config, platform, primary, fallback):
                 same += 1
             elif state == "busy":
                 busy.append(name)
+            elif state == "linked":                         # 16.0
+                ask_you.append(f"{name}  ({details['why']})")
             elif state == "pull":
                 fetch.append(f"{name}  (from {details.get('device', 'another device')})")
             elif state == "conflict":
@@ -9600,13 +9942,14 @@ def cmd_syncall(args, config, platform):
     pulled = []
     conflicts = []
     kept, sent = [], set()
-    failed = []
+    failed, held = [], {}                                   # held (16.0): {game: why it waits for another choice}
 
     def keep_and_send(game, details):
         """15.9.19: this device's save was chosen: sent now (it waited for the next Sync, and until then the other device had the old one)."""
         name = game["Name"]
         set_base(device_name, name, details["remote_digest"])
         keep_this_save(game, settings, platform, device_name)
+        settle_linked(game, "mine", settings, platform, device_name)      # 16.0
         kept.append(name)
 
         try:
@@ -9636,9 +9979,20 @@ def cmd_syncall(args, config, platform):
 
                 if state not in ("uptodate", "busy", "nopath"):
                     state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+
+                if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
+                    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
             except Exception:
                 log.exception("FAILED: %s", name)
                 failed.append(name)
+                continue
+
+            if state == "linked":                           # 16.0
+                held[name] = details["why"]
+                log.warning("[%d/%d] %s: %s", number, len(games), name, details["why"])
+                continue
+
+            if state == "conflict" and name in linked_pending(device_name):      # 16.0: its other entry was fetched in this very run: looked at again at the end
                 continue
 
             if state in ("local_ahead", "nocloud"):
@@ -9657,7 +10011,7 @@ def cmd_syncall(args, config, platform):
                         log.warning("[%d/%d] %s: NOT uploaded, the shared copy was left alone (%s) - needs your choice",
                                     number, len(games), name, nas_status)
                         conflicts.append(name)
-                    elif nas_status.startswith("pending") or nas_status in ("busy", "unfinished", "needs_sync"):      # 15.9.0: was "uploaded"
+                    elif nas_status.startswith("pending") or nas_status in ("busy", "unfinished", "needs_sync", "linked"):      # 15.9.0: was "uploaded"
                         log.warning("[%d/%d] %s: saved here, still to be uploaded (%s)", number, len(games), name, nas_status)
                         later.append(name)
                     else:
@@ -9757,9 +10111,17 @@ def cmd_syncall(args, config, platform):
                 ok = do_pull(game, settings, platform, device_name, details)
                 log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
                 (pulled if ok else failed).append(name)
+
+                if ok:
+                    settle_linked(game, "nas", settings, platform, device_name)      # 16.0
             else:
                 keep_and_send(game, details)
 
+    linked = [name for name in finish_linked(config, platform) if name not in uploaded]      # 16.0: the other entries of what was fetched, also one that was passed already
+    known = read_state(device_name)
+    linked = [name for name in linked if fallback and known.get(name) == read_meta(game_dir(fallback, name)).get("digest")]
+    uploaded += linked
+    pulled = [name for name in pulled if name not in linked]
     log.info("")
     log.info("=" * 45)
     log.info("Sync all finished")
@@ -9788,6 +10150,9 @@ def cmd_syncall(args, config, platform):
 
         if len(sent) < len(kept):
             log.warning("  Of these still to be sent: %s", ", ".join([n for n in kept if n not in sent][:5]))
+
+    if held:                                                # 16.0
+        log.warning("  Not sent and not fetched, the same game waits for a choice first (NEEDS YOU): %s", ", ".join(held))
 
     if conflicts:
         log.warning("  NEEDS YOUR DECISION (two different saves): %s", "; ".join(conflicts))
@@ -12146,6 +12511,12 @@ def pull_now(game, config, platform, choose=None):
 
     state, details = analyze_for_pull(game, settings, platform, device_name, primary)
 
+    if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
+        state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+
+    if state == "linked":                                   # 16.0
+        return f"Nothing was changed: {details['why']}."
+
     if state == "local_ahead" and details.get("remote_files") and name in waiting_conflicts(device_name):
         state = "conflict"                                  # 15.9.0: never synced here, so newer by date only: Sync refused it and you choose
 
@@ -12174,6 +12545,7 @@ def pull_now(game, config, platform, choose=None):
             set_base(device_name, name, details["remote_digest"])
             plog.info("PULLNOW  %s: both changed - this device's save kept", name)
             keep_this_save(game, settings, platform, device_name)                           # 14.8.20 (was: forgotten)
+            settle_linked(game, "mine", settings, platform, device_name)                    # 16.0
             return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
 
         if pick != "nas" and details.get("further"):        # 15.9.1
@@ -12190,6 +12562,9 @@ def pull_now(game, config, platform, choose=None):
 
     if ok:
         note_conflict(device_name, name, None)                                              # 14.8.12
+
+        if state == "conflict":
+            settle_linked(game, "nas", settings, platform, device_name)                     # 16.0
     return (f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it)." if ok
             else "Could not fetch it (see the log) - your save is unchanged.")
 
@@ -14912,8 +15287,28 @@ def expand_perfile(config, platform):
     return config
 
 
+KNOWN_GAMES = {}                                            # 16.0: (platform, device) -> the games of Games.json as they were read last: a linked game finds its other entries there
+
+
 def expand_games(config, platform):
-    return expand_perfile(expand_pergame(expand_switch(config, platform), platform), platform)
+    config = expand_perfile(expand_pergame(expand_switch(config, platform), platform), platform)
+    KNOWN_GAMES[platform, get_device_name(config.get("Settings", {}), platform)] = config["Games"]
+    return config
+
+
+def known_games(settings, platform):
+    """16.0: all games of this device, for what gets only the settings."""
+    key = platform, get_device_name(settings, platform)
+
+    if key not in KNOWN_GAMES:
+        try:
+            expand_games(load_config(), platform)
+        except (OSError, ValueError):
+            pass
+
+        KNOWN_GAMES.setdefault(key, [])
+
+    return KNOWN_GAMES[key]
 
 
 def cmd_library(args, config, platform):
@@ -16964,6 +17359,8 @@ def run():
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")
     p_step.add_argument("--yes", action="store_true", help="no questions (what needs a choice stays waiting)")
+    p_step.add_argument("--finish", action="store_true", help=argparse.SUPPRESS)               # 16.0: for the watcher: what the last steps left to do
+    p_step.add_argument("--only-the-save", action="store_true", help=argparse.SUPPRESS)
     p_step.set_defaults(func=lambda a, c, p: run_module("instep", c, p, a) or 0)
 
     sub.add_parser("tools", help="restore, sync, launch options and other tools").set_defaults(

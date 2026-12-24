@@ -6,14 +6,16 @@ all on one made-up NAS, without waiting for each other. Meanwhile and afterwards
   - no save, backup or version is a mix of two saves; the record on the NAS fits its files
   - when everything is quiet and the choices are made, all devices and the NAS have the same save
   - words: steps = every game is linked in two programs of a device (StepGroups), switch = in two emulators kept in step; both copies must be the same at the end;
+    twins (with steps, since 16.0) = the second program's folder is an entry of its own, as an emulator and a recomp have: both entries on the NAS must follow;
     kill = the menus are ended by force again and again, in the middle of anything, and start again as the program does (finish_half_way first)
-    python -B tools/random_days/together.py [seconds, default 25] [groups at the same time, default 2] [first number, default 1] [steps | switch] [kill] [-k: keep the folders of a group that went wrong]
+    python -B tools/random_days/together.py [seconds, default 25] [groups at the same time, default 2] [first number, default 1] [steps [twins] | switch] [kill] [-k: keep the folders of a group that went wrong]
 Nothing real is used: every device, save and NAS is a folder in the temporary directory.
 """
 import argparse, contextlib, importlib.util, io, json, logging, os, random, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 GAMES, DEVICES = ("Alpha", "Bravo", "Charlie"), (("PC", "Windows"), ("Deck", "SteamDeck"))
 fwd = lambda p: str(p).replace("\\", "/")
+def entries(base): return GAMES + tuple(f"{n} port" for n in GAMES) if (Path(base) / "twins").exists() else GAMES      # every name that has a backup of its own
 
 def load(folder):
     sys.path.insert(0, str(folder)); spec = importlib.util.spec_from_file_location("savemanager", Path(folder) / "savemanager.py")
@@ -47,9 +49,11 @@ class Device:
         c = self.conf; c["Games"] = [self.sm.newest_switch_copy(g, self.plat) for g in c["Games"]]; return c
     def syncall(self): return quietly(self.sm.cmd_syncall, ns(yes=True, only="", skip="", preview=False), self.fresh(), self.plat)
     def sync(self): return quietly(self.sm.cmd_sync, ns(), self.fresh(), self.plat)
-    def launch(self, n): return quietly(self.sm.pre_launch_check, self.game(n), self.conf["Settings"], self.plat, self.dev)
+    def launch(self, n):
+        s = self.conf["Settings"]; quietly(self.sm.check_linked_first, self.sm.linked_entries(self.game(n), s, self.plat), n, self.base / "nas", s, self.plat, self.dev)
+        return quietly(self.sm.pre_launch_check, self.game(n), s, self.plat, self.dev)
     def step(self): return quietly(self.sm.step_now, self.conf["Settings"], self.plat, "together")
-    def after(self, n): self.step(); return quietly(self.sm.post_game_backup, self.game(n), self.conf["Settings"], self.plat, self.dev)
+    def after(self, n): self.step(); r = quietly(self.sm.post_game_backup, self.game(n), self.conf["Settings"], self.plat, self.dev); quietly(self.sm.linked_after_game, self.game(n), self.fresh(), self.plat, self.dev); return r
     def play(self, n, number):
         """The game writes its save while no fetch is putting one in place (a game that saves during a fetch is another question)."""
         with self.sm.save_turn("backup", 60), self.sm.save_turn("instep", 60):
@@ -65,10 +69,10 @@ class Device:
 def worker(base, dev, role, seconds, seed):
     d, r, until, k = Device(base, dev), random.Random(f"{seed}{dev}{role}"), time.time() + float(seconds), 0; quietly(d.sm.finish_half_way, d.fresh(), d.plat)
     while time.time() < until:
-        n = r.choice(GAMES); k += 1
+        n = r.choice(GAMES); which = r.choice([e for e in entries(base) if e.split()[0] == n]); k += 1
         try:
-            if role == "menu": r.choice((d.syncall, d.syncall, d.sync, lambda: d.launch(n), lambda: d.after(n), *([d.step] if (d.base / "two").exists() else [])))()
-            elif r.random() < .8: d.play(n, f"{dev}{k}"); d.after(n)
+            if role == "menu": r.choice((d.syncall, d.syncall, d.sync, lambda: d.launch(which), lambda: d.after(which), *([d.step] if (d.base / "two").exists() else [])))()
+            elif r.random() < .8: d.play(n, f"{dev}{k}"); d.after(which)
             else: d.sender()
         except Exception as error:
             import traceback; print(f"CRASH {dev} {role}: {traceback.format_exc()[-700:]}"); return 1
@@ -85,6 +89,7 @@ def group(seed, seconds):
         book = json.loads((prog / "Games.json").read_text()); path = "Path" + ("" if plat == "Windows" else plat); other = lambda n: fwd(base / f"save{dev}" / (n + " second"))
         if "steps" in sys.argv:
             book["Settings"].update(KeepInStep=True, StepGroups=[{"Name": n, "Copies": [{"Name": "First", path: fwd(base / f"save{dev}" / n)}, {"Name": "Second", path: other(n)}]} for n in GAMES]); (base / f"save{dev}").mkdir()
+        if "twins" in sys.argv: book["Games"] += [{"Name": f"{n} port", **{"Source" + ("" if q == "Windows" else q): fwd(base / f"save{o}" / (n + " second")) for o, q in DEVICES}} for n in GAMES]; (base / "twins").write_text("")
         if "switch" in sys.argv:
             for k, g in enumerate(book["Games"]): g.update(SwitchTitleID=f"01000000000{k}A000", SwitchCopies=[{"path": other(g["Name"]), "emulator": "Second"}])
         if "steps" in sys.argv or "switch" in sys.argv: (base / "two").write_text("")
@@ -94,7 +99,7 @@ def group(seed, seconds):
         """{(game, save number)} of every whole copy in a backup folder now."""
         found = set()
         for root in ("nas", "localPC", "localDeck"):
-            for n in GAMES:
+            for n in entries(base):
                 g = base / root / n
                 try: folders = [g / "Current"] + ([v for v in (g / "Versions").iterdir() if v.is_dir() and not v.name.endswith(".partial")] if (g / "Versions").is_dir() else [])
                 except OSError: continue
@@ -107,7 +112,7 @@ def group(seed, seconds):
                 there = base / f"prog{dev}" / "Backups" / "Keep in step" / n
                 for f in there.iterdir() if there.is_dir() else []:
                     i = ident(f)
-                    if i not in (None, "?", "MIX"): found.add((n, i))
+                    if i not in (None, "?", "MIX"): found |= {(e, i) for e in entries(base) if e.split()[0] == n}
         return found
     jobs = [subprocess.Popen([sys.executable, "-B", __file__, "worker", str(base), dev, role, str(seconds), str(seed)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for dev, _ in DEVICES for role in ("menu", "watcher")]
     ever, killed, r, stop = set(), 0, random.Random(seed), time.time() + seconds
@@ -138,6 +143,7 @@ def end(base):
     sm = load(base / "progPC")
     for n in GAMES:
         g = base / "nas" / n; four = [ident(base / f"save{d}" / n) for d, _ in DEVICES] + [ident(g / "Current")]
+        if (base / "twins").exists(): four.append(ident(base / "nas" / f"{n} port" / "Current"))
         if (base / "two").exists(): four += [ident(base / f"save{d}" / (n + " second")) for d, _ in DEVICES]
         if len(set(four)) != 1 or "MIX" in four: bad.append(f"{n}: NO AGREEMENT {four} {[json.loads((base / f'prog{d}' / 'State' / f'{d}-conflicts.json').read_text()).get(n) if (base / f'prog{d}' / 'State' / f'{d}-conflicts.json').exists() else None for d, _ in DEVICES]}")
         if (g / "Current").is_dir() and sm.folder_digest(sm.list_files(g / "Current", [], [])) != sm.read_meta(g).get("digest"): bad.append(f"{n}: the record on the NAS does not fit")
@@ -154,6 +160,7 @@ def calm(base, dev):
     d = Device(base, dev); quietly(d.sm.finish_half_way, d.fresh(), d.plat); d.step(); import instep
     for n in list(instep.waiting(d.sm, dev)): quietly(instep.choose, d.sm, d.conf["Settings"], d.plat, n, "First")
     d.syncall()
+    for _ in range(2 if (d.base / "twins").exists() else 0): d.syncall(); [quietly(d.sm.settle_one, d.game(n), d.conf, d.plat, lambda *a: "nas") for n in list(d.sm.waiting_conflicts(dev))]
     for n in list(d.sm.waiting_conflicts(dev)): quietly(d.sm.settle_one, d.game(n), d.conf, d.plat, lambda *a: "nas")
     d.syncall(); return 0
 
@@ -164,5 +171,5 @@ if __name__ == "__main__":
     if a[:1] == ["calm"]: sys.exit(calm(a[1], a[2]))
     if a[:1] == ["group"]: sys.exit(not group(int(a[1]), float(a[2])))
     numbers = [x for x in a if x.isdigit()] + ["25", "2", "1"][len([x for x in a if x.isdigit()]):]; seconds, many, start = map(int, numbers)
-    runs = [subprocess.Popen([sys.executable, "-B", __file__, "group", str(start + i), str(seconds), *[x for x in a if x in ("-k", "steps", "switch", "kill")]]) for i in range(many)]
+    runs = [subprocess.Popen([sys.executable, "-B", __file__, "group", str(start + i), str(seconds), *[x for x in a if x in ("-k", "steps", "switch", "kill", "twins")]]) for i in range(many)]
     sys.exit(max(p.wait() for p in runs))
