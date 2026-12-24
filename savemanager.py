@@ -7565,6 +7565,8 @@ SETTING_ITEMS = [
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
     ("Hold a save that is suddenly much smaller, and ask", None, "HoldSmallerSave", "bool", "default on"),      # 16.0
+    ("Deck: install a new version from the NAS by itself", None, "DeckSelfUpdate", "bool", "default off; while nothing is open, and only while the Deck's watcher is on"),      # 16.0
+    ("Deck: how long a new version must be out before that", None, "DeckSelfUpdateAfter", ("At once", "1 day", "3 days", "7 days"), "default 1 day; counted from when the PC runs it"),
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -7661,7 +7663,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py", "selfupdate.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -8263,8 +8265,95 @@ def kept_before_cut():
     return folder if folder != UPGRADE_BACKUPS and main.is_file() and read_version(main) == __version__ else None
 
 
-def roll_back():
-    """upgrade --rollback: the newest kept version that is whole (after an Upgrade that was cut off: the one from before it)."""
+class NotNow(OSError):
+    """16.0: the Deck's own update (selfupdate.py) stops, because something is open just now. No failure: it comes back later."""
+
+
+def upgrade_note(name):
+    """
+    16.0: State/upgrade-<name>.json, {} = there is none.
+    skipped  {"version", "why", "failed"}: up to this version the Deck's watcher installs nothing by itself (you went back from it, or it did not start)
+    trial    {"version", "kept", "starts"}: a version that the watcher is installing or has installed; it counts when its own watcher has looked round once
+    """
+    try:
+        data = json.loads((SCRIPT_DIR / "State" / f"upgrade-{name}.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_upgrade_note(name, **data):
+    """Without data the note goes."""
+    path = SCRIPT_DIR / "State" / f"upgrade-{name}.json"
+
+    if data:
+        write_json_atomic(path, dict(data, when=datetime.now().isoformat(timespec="seconds")))
+    else:
+        path.unlink(missing_ok=True)
+
+
+def skip_version(version, why="", failed=False):
+    """16.0: the Deck's watcher does not install this version by itself any more ("" = that is over). A newer one it does."""
+    try:
+        write_upgrade_note("skipped", **({"version": version, "why": why, "failed": failed} if version else {}))
+    except OSError as error:
+        plog.info("UPGRADE  could not note that %s is left alone (%s)", version, error)
+
+
+def skipped_version():
+    return str(upgrade_note("skipped").get("version") or "")
+
+
+def mend_own_update():
+    """
+    16.0: at the start of the Deck's watcher, before any other program file is loaded. True = other files are in place now: start again.
+    An update that the watcher made was cut off while the files were replaced (some new, some old): the old version is put back whole, and the watcher tries
+    again later. Or it was done, but the new version's watcher has started twice and never got through one round: back to the version from before it.
+    What you installed by hand is left as it is: the next Upgrade or --rollback puts that right, as before.
+    """
+    if not upgrade_note("trial"):
+        return False
+
+    try:
+        with save_turn("upgrade", 0, say=False) as mine:
+            trial, cut = upgrade_note("trial"), kept_before_cut()
+
+            if not mine or not trial:
+                return False                                # it is being installed at this moment
+
+            if cut and cut.name == trial.get("kept"):       # else it was an Upgrade by hand
+                if roll_back(cut) == 0:
+                    write_upgrade_note("trial")
+                    LOG_LATER.append(f"UPGRADE  the update to {trial.get('version')} was cut off: {__version__} was put back whole")
+
+                return False                                # savemanager.py is replaced last: this one is of that version
+
+            if trial.get("version") != __version__:         # it never came that far, or is gone again
+                write_upgrade_note("trial")
+                return False
+
+            starts = trial.get("starts") if isinstance(trial.get("starts"), int) else 0
+
+            if starts < 2:
+                write_upgrade_note("trial", **dict(trial, starts=starts + 1))
+                return False
+
+            if roll_back(UPGRADE_BACKUPS / str(trial.get("kept"))) != 0:
+                return False
+
+            skip_version(__version__, "its watcher stopped each time it was started", failed=True)
+            write_upgrade_note("trial")
+            return True
+    except Exception as error:                              # never a reason not to start
+        LOG_LATER.append(f"UPGRADE  could not look after the update that was cut off ({error})")
+        return False
+
+
+def roll_back(first=None):
+    """
+    upgrade --rollback: the newest kept version that is whole (after an Upgrade that was cut off: the one from before it).
+    first (16.0): this kept version before all others.
+    """
     try:
         folders = sorted((f for f in UPGRADE_BACKUPS.glob("*") if f.is_dir()), key=lambda f: f.stat().st_mtime, reverse=True)
     except OSError:
@@ -8274,7 +8363,7 @@ def roll_back():
         print("No upgrade backups found.")
         return 1
 
-    before_cut = kept_before_cut()
+    before_cut = first or kept_before_cut()
     folders.sort(key=lambda f: f != before_cut)             # a sort keeps the order of the others
 
     for folder in folders:
@@ -8306,6 +8395,10 @@ def roll_back():
                 return not_installed(error)
 
         plog.info("UPGRADE  rolled back from %s to %s", __version__, folder.name)
+
+        if version_key(read_version(files["savemanager.py"])) < version_key(__version__):
+            skip_version(__version__, "you went back from it")      # 16.0
+
         print(f"Rolled back to the files saved in {folder.name}. Restart the program.")
         return 0
 
@@ -8399,7 +8492,16 @@ def cmd_upgrade(args, config, platform):
     if args.rollback:
         return roll_back()
 
-    source = args.source
+    source, own = args.source, None
+
+    if getattr(args, "auto", False):                        # 16.0: the Deck's watcher asked for it. Loaded now: later the file on the disk is the new version's
+        if not source or platform == "Windows":
+            print("--auto is for the Deck's watcher, with the package to install.")
+            return 1
+
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import selfupdate
+        own = selfupdate.Update(sys.modules[__name__], platform)
 
     if not source:
         # 14.8.5: one line for the newest version; every version (once each) only when asked for
@@ -8532,15 +8634,25 @@ def cmd_upgrade(args, config, platform):
         print("Check only (--check): nothing was installed.")
         return 0
 
-    if not getattr(args, "yes", False) and ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
+    if own:                                                 # 16.0: no question; it is tried in a copy instead
+        code = own.tried(new_dir, new_version, package_program_files(new_dir))
+
+        if code:
+            return code
+    elif not getattr(args, "yes", False) and ask("Install it? Your Games.json, MyIDs.json, logs and settings are not touched. [y/N]: ").strip().lower() != "y":
         return 1
 
     # 15.9.34: everything is made ready first, then the package and the old version are kept, and only then a program file is touched
-    turn = save_turn("upgrade", 60)
+    turn = save_turn("upgrade", 0 if own else 60)
 
     if not turn.__enter__():
         print("Another window is installing a version right now. Nothing was changed.")
-        return 1
+        return selfupdate.NOT_NOW if own else 1
+
+    if own and read_version(SCRIPT_DIR / "savemanager.py") != old_version:      # 16.0: another one did it a moment ago: the files here are not the old version any more
+        turn.__exit__()
+        print("Another version was installed a moment ago. Nothing was changed.")
+        return selfupdate.NOT_NOW
 
     before_cut = kept_before_cut()
     backup = before_cut or UPGRADE_BACKUPS / f"v{old_version}_{datetime.now():%Y%m%d-%H%M%S}"
@@ -8574,6 +8686,9 @@ def cmd_upgrade(args, config, platform):
             if not before_cut and (SCRIPT_DIR / name).exists():
                 copy_atomic(SCRIPT_DIR / name, backup / name)
 
+        if own:
+            own.begin(new_version, backup)                  # 16.0: raises NotNow when something is open by now
+
         installing = True
         write_text_atomic(halfway_note(), backup.name)
         put_program_files(files)
@@ -8586,13 +8701,26 @@ def cmd_upgrade(args, config, platform):
         if not isinstance(error, (OSError, ValueError)):    # Ctrl+C
             raise
 
+        if isinstance(error, NotNow):
+            print(f"Not now: {error}. Nothing was changed.")
+            return selfupdate.NOT_NOW
+
         if installing:
             return not_installed(error)
 
         print(f"The new version could not be made ready ({error}). Nothing was installed.")
         return 1
     finally:
+        if own:
+            own.end()
+
         turn.__exit__()
+
+    if own:
+        code = own.counts(backup, new_version)              # 16.0: does it start in its place as well? Else the old one is back now
+
+        if code:
+            return code
 
     copied = names
 
@@ -8615,6 +8743,12 @@ def cmd_upgrade(args, config, platform):
     print(f"\nUpdated: {', '.join(copied) or '-'}")
     print(f"Merged:  {', '.join(merged) or '-'}")
     plog.info("UPGRADE  %s -> %s  updated: %s", old_version, new_version, ", ".join(copied) or "-")
+
+    if version_key(new_version) < version_key(old_version):         # 16.0
+        skip_version(old_version, "you installed an older one")
+    elif version_key(new_version) >= version_key(skipped_version()):
+        skip_version("")
+
     still_missing = [name for name in REQUIRED_FILES if not (SCRIPT_DIR / name).exists()]
 
     if still_missing:
@@ -9884,7 +10018,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "DeckSelfUpdate", "DeckSelfUpdateAfter", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -12555,7 +12689,7 @@ SETTING_STEPS = {"BackupIntervalMinutes": [0, 5, 10, 15, 30, 60], "VersionCount"
 
 def setting_default(note):
     """14.8.16: the default a Settings line names in its own note ("default 25", "default on"), or None."""
-    found = re.search(r"default (\w+)", note)
+    found = re.search(r"default (\d+ days?\b|\w+)", note)      # 16.0: "1 day" is one of the choices of a line
 
     if not found:
         return None
@@ -17085,6 +17219,7 @@ def run():
     p_up.add_argument("source", nargs="?", help="new .zip or folder")
     p_up.add_argument("--rollback", action="store_true", help="restore the files from before the last upgrade")
     p_up.add_argument("--check", action="store_true", help="show what would change, install nothing")
+    p_up.add_argument("--auto", action="store_true", help="used by the Deck's watcher (setting DeckSelfUpdate): no question, only while nothing is open, and back again when the new version does not start")
     p_up.set_defaults(func=cmd_upgrade)
 
     p_all = sub.add_parser("syncall", help="send waiting saves to the NAS, then fetch the newest save for every game")
@@ -17158,6 +17293,10 @@ def run():
         steam_note = clear_steam_appid()
     else:
         steam_note = ""
+
+    if args.command == "pcwatch" and args.auto and platform != "Windows" and mend_own_update():      # 16.0
+        print("The version from before the update is back: starting again.")
+        sys.exit(75)                                        # pcwatch.AGAIN_CODE; that file is of the version that has just gone
 
     if args.command == "sendwaiting" and args.auto:         # 15.8.0: every 15 minutes: no log, no NAS, no settings when nothing waits
         try:
