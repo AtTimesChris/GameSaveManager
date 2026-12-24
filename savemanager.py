@@ -6011,7 +6011,7 @@ def start_launch_watcher(game_name, command, device_name, group=None):
                 old.unlink(missing_ok=True)
 
         write_json_atomic(watch_file(pid), {"pid": pid, "stamp": process_stamp(pid), "game": game_name, "device": device_name, "group": group,
-                                            "needle": game_needle(command), "started": datetime.now().isoformat(timespec="seconds")})
+                                            "needle": game_needle(command), "started": datetime.now().isoformat(timespec="seconds"), "clocks": play_clocks()})
         watcher = [sys.executable, str(Path(__file__).resolve()), "launchwatch", str(pid)]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("Steam", "STEAM", "SAVEMANAGER"))
                and k not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
@@ -6069,7 +6069,7 @@ def watch_launch(pid, pause=2.0, proc="/proc"):
     if not launch_was_killed(info):                         # it ended by itself, or the game was started again
         return None
 
-    info["ended"] = datetime.now().isoformat(timespec="seconds")
+    info["ended"], info["clocks_ended"] = datetime.now().isoformat(timespec="seconds"), play_clocks()
     return info
 
 
@@ -6141,7 +6141,7 @@ def cmd_launchwatch(args, config, platform):
         if result not in ("failed", "missing"):             # else it stays listed as a session that was not saved
             launch_lock_path(device_name, name).unlink(missing_ok=True)
 
-    record_session(device_name, name, datetime.fromisoformat(info["started"]), datetime.fromisoformat(info["ended"]))
+    record_play(device_name, name, info.get("clocks"), info.get("clocks_ended"), datetime.fromisoformat(info["started"]), datetime.fromisoformat(info["ended"]))
     plog.info("WATCHED  %s: %s, NAS %s", name, result, nas_status)
 
     if result in ("backed_up", "unchanged"):
@@ -6857,7 +6857,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
     linked = [p for group in step_groups_of(settings, platform, game) for c in group["copies"] for p in c["process"]] if platform == "Windows" else []
     linked = [p for p in dict.fromkeys(linked) if not process_running_any([p])]
     start_launch_watcher(name, command, device_name)        # 14.8.17: Steam's Exit game ends this program too
-    play_started = datetime.now()                           # 14.7.6: play time
+    play_started, clocks = datetime.now(), play_clocks()    # 14.7.6: play time
 
     try:
         exit_code = subprocess.run(command, cwd=cwd).returncode
@@ -6867,7 +6867,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
     if stop_timer is not None:
         stop_timer.set()
 
-    closed = datetime.now()
+    closed, clocks_ended = datetime.now(), play_clocks()
     log.info("Game command finished (exit code %s)", exit_code)
 
     # Some launchers hand over to another program and exit straight away.
@@ -6882,11 +6882,12 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
 
         waited = datetime.now()               # a launcher that handed over: the game ended now, not when it returned
         closed_for_playtime = closed if waited - closed < timedelta(seconds=14) else waited
+        clocks_ended = clocks_ended if closed_for_playtime is closed else play_clocks()
     else:
         closed_for_playtime = closed
 
-    if record_session(device_name, name, play_started, closed_for_playtime):
-        log.info("Play time: %s this session", human_duration((closed_for_playtime - play_started).total_seconds()))
+    if (seconds := record_play(device_name, name, clocks, clocks_ended, play_started, closed_for_playtime)):
+        log.info("Play time: %s this session", human_duration(seconds))
 
     if not hand_over(game, args, settings, platform, device_name, started, closed):      # 15.9.1
         after_launch(game, games, settings, platform, device_name, args.force_nas, started, closed, log_file)
@@ -7871,7 +7872,7 @@ PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
                  "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
-                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py"]
+                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -10697,6 +10698,11 @@ def push_logs(settings, platform, config=None):
             except Exception:
                 plog.debug("the problems of this device were not sent", exc_info=True)
 
+            try:
+                play_time().send(sys.modules[__name__], config, platform, primary)      # 16.0
+            except Exception:
+                plog.debug("the play time of this device was not sent", exc_info=True)
+
         device = safe_name(get_device_name(settings, platform))
         source = SCRIPT_DIR / "Logs" / device
         target = Path(primary) / NAS_PROGRAM_DIR / "logs" / device
@@ -13134,8 +13140,8 @@ def conflict_why(game, settings, platform, device_name, details=None, primary=No
                  if common and (record_time({"start": start}, "start") or 0) > common]
 
         if since:                                           # the notes keep the newest 30
-            text += (f" Played here {len(since)}{'+' if len(since) >= 30 else ''} time{'' if len(since) == 1 else 's'} since then with the launch "
-                     f"option, {human_duration(sum(since))}.")
+            text += (f" Played here {len(since)}{'+' if len(since) >= 30 else ''} time{'' if len(since) == 1 else 's'} since then, "
+                     f"{human_duration(sum(since))}.")
 
         return text
     except Exception as error:                              # it only explains: it never stops a choice
@@ -14706,37 +14712,43 @@ def load_playtime(device_name):
 SHORT_SESSION = 15                                          # seconds
 
 
-def record_session(device_name, game_name, started, ended):
+def play_time():
+    """16.0: the module that knows about play time (playtime.py)."""
+    sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+    import playtime
+    return playtime
+
+
+def play_clocks():
+    """16.0: two clocks that nobody sets, one of them stands still while the device sleeps (playtime.clocks). None: not known."""
+    try:
+        return play_time().clocks()
+    except Exception:
+        return None
+
+
+def record_play(device_name, game_name, before, after, started, ended):
+    """16.0: a session between two play_clocks(): sleep does not count, and a clock that was set does not either. Returns the seconds played, 0 when it does not count."""
+    try:
+        started, seconds = play_time().played(before, after, started, ended)
+    except Exception:
+        seconds = (ended - started).total_seconds()
+
+    return int(seconds) if record_session(device_name, game_name, started, ended, seconds) else 0
+
+
+def record_session(device_name, game_name, started, ended, awake=None):
     """
-    14.7.6: adds one play session (from the launch wrapper) to State/<device>-playtime.json:
-    { game: { "seconds": total, "count": sessions, "last": when it ended, "sessions": [[start, seconds], newest 30] } }.
+    14.7.6: adds one play session (from the launch wrapper, 16.0: and from the watcher) to State/<device>-playtime.json:
+    { game: { "seconds": total, "count": sessions, "last": when it ended, "sessions": [[start, seconds], newest 30], "spans": see playtime.py } }.
     Sessions under a minute are not counted (a launcher that closed at once); under 15 seconds they are counted as "short"
-    (15.2.0: probably crashed or did not start) and logged as SHORT. Never stops the caller.
+    (15.2.0: probably crashed or did not start) and logged as SHORT. awake: the seconds of it without the sleep. A time that is known already is not
+    counted twice, whoever tells it (playtime.add). True when something was counted. Never stops the caller.
     """
     try:
-        seconds = int((ended - started).total_seconds())
-
-        if seconds < SHORT_SESSION:                         # 15.2.0 (TODO 155): it probably did not start, or crashed
-            data = load_playtime(device_name)
-            entry = data.setdefault(game_name, {"seconds": 0, "count": 0, "sessions": []})
-            entry["short"] = int(entry.get("short", 0)) + 1
-            entry["last_short"] = ended.isoformat(timespec="seconds")
-            write_json_atomic(playtime_file(device_name), data, ensure_ascii=False)
-            plog.warning("SHORT    %s ended %d s after it started: did it crash or not start?", game_name, seconds)
-            return False
-
-        if seconds < 60:
-            return False
-
-        data = load_playtime(device_name)
-        entry = data.setdefault(game_name, {"seconds": 0, "count": 0, "sessions": []})
-        entry["seconds"] = int(entry.get("seconds", 0)) + seconds
-        entry["count"] = int(entry.get("count", 0)) + 1
-        entry["last"] = ended.isoformat(timespec="seconds")
-        entry["sessions"] = (entry.get("sessions", []) + [[started.isoformat(timespec="seconds"), seconds]])[-30:]
-        write_json_atomic(playtime_file(device_name), data, ensure_ascii=False)
-        return True
+        return play_time().record(sys.modules[__name__], device_name, game_name, started, ended, awake)
     except Exception:
+        plog.exception("PLAYTIME %s: this session could not be counted", game_name)
         return False
 
 
@@ -14771,97 +14783,82 @@ def play_status(state, game_name, last_played):
 
 
 def all_playtime(settings, platform):
-    """{device: playtime data}: this device's file, plus the other devices' newest copy in the NAS settings folder."""
-    device_name = get_device_name(settings, platform)
-    found = {device_name: load_playtime(device_name)}
-
-    try:
-        primary, _ = get_roots(settings, platform)
-
-        if primary and reachable(primary):
-            for folder in sorted(nas_dir(primary, NAS_SETTINGS).iterdir()):
-                if not folder.is_dir() or folder.name == safe_name(device_name):
-                    continue
-
-                days = sorted(p for p in folder.iterdir() if p.is_dir())
-
-                for day in reversed(days):
-                    copy = day / "State" / f"{folder.name}-playtime.json"
-
-                    if copy.is_file():
-                        with open(copy, "r", encoding="utf-8") as f:
-                            found[folder.name] = json.load(f)
-                        break
-    except (OSError, ValueError):
-        pass
-
-    return found
+    """
+    ({device: play time}, {device: the names that it calls one game}, lines about devices whose numbers are old): this device's file and what each other device sent to
+    the NAS; without the NAS what was read last (16.0: playtime.py).
+    """
+    play, device_name = play_time(), get_device_name(settings, platform)
+    others, fresh = play.others(sys.modules[__name__], settings, platform)
+    found = {device_name: play.clean(load_playtime(device_name)), **{name: one["games"] for name, one in others.items()}}
+    return found, {name: one["linked"] for name, one in others.items()}, [] if fresh else play.as_of(others)
 
 
 def cmd_playtime(args, config, platform):
     """
-    14.7.6  'playtime [game]': time played per game and device, counted by the launch wrapper since 14.7.6
-    (the other device's numbers come from its last settings copy on the NAS). Reads only.
+    14.7.6  'playtime [game]': time played per game and device, counted by the launch wrapper since 14.7.6 and by the watcher since 16.0. Reads only.
+    16.0: a linked game (an emulator and a recomp) is one line with the total of both, and under it a line for each name.
     """
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
-    data = all_playtime(settings, platform)
-    state = load_menu_state(device_name)
+    data, linked, old = all_playtime(settings, platform)
+    state, play = load_menu_state(device_name), play_time()
     wanted = (getattr(args, "game", None) or "").lower()
-    names = sorted({n for d in data.values() for n in d if wanted in n.lower()})
+    lists = [*play.linked(sys.modules[__name__], config, platform), *(one for lists in linked.values() for one in lists)]
+    names = [one for one in play.families(sorted({n for d in data.values() for n in d}), lists) if any(wanted in n.lower() for n in one)]
 
     if not names:
-        print("No play time recorded yet. It is counted when a game is started through its Steam launch option." if not wanted
+        print("No play time recorded yet. It is counted when a game is started through its Steam launch option, or seen by the watcher." if not wanted
               else f"No play time recorded for: {args.game}")
         return 0
 
     days = getattr(args, "days", None)
-
-    if days:                                                # 14.8.8: the last N days only (7 = week, 30 = month)
-        cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
-        period = []
-
-        for name in names:
-            per = {}
-
-            for dev, d in data.items():
-                seconds = sum(int(sec) for start, sec in d.get(name, {}).get("sessions", []) if str(start) >= cutoff)
-
-                if seconds:
-                    per[dev] = seconds
-
-            if per:
-                period.append((sum(per.values()), name, per))
-
-        print(f"\n  Played in the last {days} day(s): {human_duration(sum(p[0] for p in period))} in all")
-
-        for total, name, per in sorted(period, reverse=True):
-            parts = ", ".join(f"{dev} {human_duration(sec)}" for dev, sec in sorted(per.items()))
-            print(f"  {human_duration(total):>10}  {name}  ({parts})")
-
-        if not period:
-            print("  Nothing played in that time.")
-
-        return 0
-
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds") if days else ""      # 14.8.8: the last N days only (7 = week, 30 = month)
     rows = []
 
-    for name in names:
-        per = {dev: d[name] for dev, d in data.items() if name in d}
-        total = sum(int(e.get("seconds", 0)) for e in per.values())
-        last = max((str(e.get("last", "")) for e in per.values()), default="")
-        rows.append((last, name, total, per))
+    for family in names:
+        parts, per, last = {}, {}, ""                       # {name: {device: seconds}}, {device: seconds}
 
-    print()
+        for name in family:
+            for dev, d in data.items():
+                entry = d.get(name)
+                seconds = 0 if entry is None else sum(sec for start, sec in entry["sessions"] if start >= cutoff) if days else entry["seconds"]
 
-    for last, name, total, per in sorted(rows, reverse=True):
-        parts = ", ".join(f"{dev} {human_duration(e.get('seconds', 0))}" for dev, e in sorted(per.items()))
-        print(f"  {name}:  {human_duration(total)}  ({parts})   last {last[:16].replace('T', ' ')}   {play_status(state, name, last)}")
+                if entry is not None and (seconds or not days):
+                    parts.setdefault(name, {})[dev] = seconds
+                    per[dev] = per.get(dev, 0) + seconds
+                    last = max(last, str(entry.get("last") or ""))
 
-        if wanted:
-            for dev, entry in sorted(per.items()):
-                for start, seconds in entry.get("sessions", [])[-10:]:
-                    print(f"       {str(start)[:16].replace('T', ' ')}  {dev:<8} {human_duration(seconds)}")
+        if parts:
+            rows.append((sum(per.values()) if days else last, " + ".join(sorted(parts, key=lambda n: (-sum(parts[n].values()), n))), per, parts))
+
+    by_device = lambda per: ", ".join(f"{dev} {human_duration(sec)}" for dev, sec in sorted(per.items()))
+
+    if days:
+        print(f"\n  Played in the last {days} day(s): {human_duration(sum(row[0] for row in rows))} in all")
+    else:
+        print()
+
+    for last, name, per, parts in sorted(rows, key=lambda row: row[:2], reverse=True):
+        if days:
+            print(f"  {human_duration(last):>10}  {name}  ({by_device(per)})")
+        else:
+            print(f"  {name}:  {human_duration(sum(per.values()))}  ({by_device(per)})   last {last[:16].replace('T', ' ')}   "
+                  f"{play_status(state, next((n for n in parts if state.get('flags', {}).get(n, {}).get('Status')), name), last)}")
+
+        for part, its in sorted(parts.items(), key=lambda one: -sum(one[1].values())) if len(parts) > 1 else ():
+            print(f"{'':>14}{part}: {human_duration(sum(its.values()))}  ({by_device(its)})")
+
+        if wanted and not days:
+            for part in parts:
+                for dev in sorted(parts[part]):
+                    for start, seconds in data[dev][part]["sessions"][-10:]:
+                        print(f"       {start[:16].replace('T', ' ')}  {dev:<8} {human_duration(seconds)}" + (f"  {part}" if len(parts) > 1 else ""))
+
+    if days and not rows:
+        print("  Nothing played in that time.")
+
+    if old:
+        print(f"  The NAS does not answer. {', '.join(old)}.")
 
     return 0
 
@@ -16162,6 +16159,21 @@ def pick_game(title, games, state, page_size=12, config=None, platform=None):
                 start = found
 
 
+def together_lines(name, settings, platform, device_name):
+    """16.0: the play time of all devices, and of both names of a linked game, from files of this device only (nothing waits for the NAS); [] when it says nothing new."""
+    try:
+        play = play_time()
+        config = expand_games(load_config(), platform) if settings.get("StepGroups") else {}
+        devices, names = play.together(sys.modules[__name__], device_name, name, play.linked(sys.modules[__name__], config, platform))
+    except Exception:
+        plog.debug("the play time of all devices is not known", exc_info=True)
+        return []
+
+    parts = lambda found: ", ".join(f"{one} {human_duration(seconds)}" for one, seconds in sorted(found.items()))
+    lines = [f" Play time together : {human_duration(sum(devices.values()))} ({parts(devices)})"] if set(devices) - {device_name} or len(names) > 1 else []
+    return lines + ([f"   as {one} : {human_duration(seconds)}" for one, seconds in sorted(names.items(), key=lambda item: -item[1])] if len(names) > 1 else [])
+
+
 def show_details(game, settings, platform, device_name, state):
     print()
     print("=" * 52)
@@ -16180,7 +16192,11 @@ def show_details(game, settings, platform, device_name, state):
         print(f" Short starts     : {played['short']} ended within {SHORT_SESSION} seconds (crashed or did not start?), last {played.get('last_short', '?').replace('T', ' ')}")
 
     print(f" Play time here   : {human_duration(played.get('seconds', 0))} in {played.get('count', 0)} session(s) "
-          f"(counted since 14.7.6, launch option only)")
+          f"(counted since 14.7.6)")
+
+    for line in together_lines(game["Name"], settings, platform, device_name):
+        print(line)
+
     print(f" Status           : {play_status(state, game['Name'], played.get('last') or state['played'].get(game['Name']))}")
     primary, fallback = get_roots(settings, platform)
 
@@ -17889,7 +17905,7 @@ def run():
     p_far.set_defaults(func=lambda a, c, p: run_module("saveread", c, p, a))
     sub.add_parser("bigmenu", help="the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode").set_defaults(
         func=lambda a, c, p: big_menu(c, p))
-    p_play = sub.add_parser("playtime", help="time played per game and device (counted by the launch option)")
+    p_play = sub.add_parser("playtime", help="time played per game, on all devices together (counted by the launch option and the watcher)")
     p_play.add_argument("game", nargs="?")
     p_play.add_argument("--days", type=int, help="only the last N days (7 = a week, 30 = a month)")
     p_play.set_defaults(func=cmd_playtime)
@@ -18131,6 +18147,7 @@ def run():
         try:
             import otherdevices
             otherdevices.look_at_others(sys.modules[__name__], config, platform)      # 15.9.33: in the background
+            play_time().look_ahead(sys.modules[__name__], config.get("Settings", {}), platform)      # 16.0: the same for the play time in a game's details
         except Exception:
             plog.exception("OTHERS   could not look at the other devices' problems")
 

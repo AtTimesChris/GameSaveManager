@@ -44,7 +44,7 @@ class OldFault(Exception): pass                             # what the older ver
 def world(seed):
     r = random.Random(seed); CLOCK.offset = 0.0; MIXED.clear(); CUT.update(left=None, dead=False, count=0); DROP.update(left=None, gone=False)
     base = root / f"w{seed}"; nas = base / "nas"; DROP["root"] = os.path.normcase(os.path.abspath(nas)); nas.mkdir(parents=True); name = f"Game {seed}"; [(nas / "_GameSaveManager" / "settings" / d.name).mkdir(parents=True) for d in devs]
-    trail = []; anc = {}; full = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}
+    trail = []; anc = {}; full = {}; next_id = [0]; calm = [False]; due = {}; never_had = {}; hours = []
     if upgrade:
         for d in devs:
             if vers[devs.index(d)] != "new": d.use(vers[devs.index(d)]); due[d.name] = r.randint(1, max(1, steps - 5))
@@ -390,13 +390,13 @@ def world(seed):
         if d.old: return                                    # an older version's watcher is another one (and 15.6.0 has none on the Deck)
         N = nas_now()
         if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
-        k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame")
+        k = r.randrange(2) if two else 0; d.names.add(("fzgame", "fzport")[k] if linked else "fzgame"); began = CLOCK.now()
         one(d, "watcher (open)", looks(d, 2, 6))
         CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None)
         N = nas_now()
         if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])      # its first save here: known, as in op_backup
         if r.random() < .3: one(d, "watcher (still open)", looks(d, 4, 120), cut=cut); cut = None
-        d.names.clear(); CLOCK.offset += 5
+        d.names.clear(); hours.append((d.name, began, CLOCK.now())); CLOCK.offset += 5
         return one(d, "watcher", looks(d, r.choice((1, 6, 12)), 12), cut=cut)
     def op_launched(d, cut=None):
         """Played through 'launch': it leaves the rest to the watcher (LaunchHandsOver), or Steam ends it together with the game."""
@@ -406,7 +406,7 @@ def world(seed):
         k = 0 if not two else r.randrange(2); real["write_text"](lock, str(pid)); d.pids.add(pid); d.names.add(("fzgame", "fzport")[k] if linked else "fzgame"); began = FD.now()
         one(d, "launch, the watcher sees it", looks(d, 2, 6)); CLOCK.offset += r.choice((60, 3000)); play(d, spots(d)[k] if two else None); N = nas_now()
         if N and exists(d) and by_date(d): supersede(d, live(d), [N[0]])
-        d.names.clear(); CLOCK.offset += 5
+        d.names.clear(); hours.append((d.name, began.timestamp(), CLOCK.now())); d.sm.record_session(d.name, name, began, FD.now()); CLOCK.offset += 5      # as launch does: the watcher saw it too
         if handed:
             real["write_text"](lock.with_suffix(".note"), json.dumps({"lock": lock.name, "pid": pid, "game": name, "device": d.name, "force_nas": False, "started": began.isoformat(timespec="seconds"),
                                                                       "closed": FD.now().isoformat(timespec="seconds"), "at": CLOCK.now(), "version": "x", "left": []}))
@@ -503,6 +503,12 @@ def world(seed):
                 if w and n and all(a == b or (a and b and (a in A(b))) for a, b in zip(L, n[0])) and not any("RESTORE" in t or "UNDO" in t for t in trail):
                     tally["false conflict"] += 1
                     if "strict" in sys.argv: fault("FALSE CONFLICT", f"{d.name} live {L} nas {n} {w}")
+        for d in devs if watch and not upgrade else ():     # 2026-12-24 (16.0): the play time, told by launch and by the watcher: never twice; all of it when nothing was cut off
+            if d.old: continue
+            if d.w and not (cuts or drops): d.names.clear(); one(d, "watcher (the last look)", looks(d, 4, 12))
+            true = [b - a for n_, a, b in hours if n_ == d.name]; got = sum(e.get("seconds", 0) for e in d.sm.load_playtime(d.name).values()); tally["sessions"] += len(true)
+            if got > sum(true) + 20 * len(true): fault("PLAY TIME COUNTED TWICE", f"{d.name} {got} s, it was {sum(true):.0f} in {len(true)}")
+            if not (cuts or drops or forget or moves) and got < sum(true) - 20 * len(true): fault("PLAY TIME IS MISSING", f"{d.name} {got} s, it was {sum(true):.0f} in {len(true)}")
         # the end: everything on, all choices made, and the NAS stays
         calm[0] = True
         for d in devs:
@@ -537,7 +543,7 @@ def world(seed):
     real["rmtree"](base, ignore_errors=True)
     for d in devs:
         real["rmtree"](d.dir / "Backups", ignore_errors=True)
-        for f in [p for w in ("*.json", "*.lock", "*.note", "*.taken", "*.todo") for p in (d.dir / "State").glob(w)]: 
+        for f in [p for w in ("*.json", "*.lock", "*.note", "*.taken", "*.todo", "*.now", "*.sent", "*.others") for p in (d.dir / "State").glob(w)]: 
             try: f.unlink()
             except OSError: pass
     return ok

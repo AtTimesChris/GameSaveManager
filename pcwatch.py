@@ -557,6 +557,8 @@ class Watcher:
 
     def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False,
                  helper=launch_helper, files=program_files, commands=None):
+        sys.path.insert(0, str(sm.SCRIPT_DIR)) if str(sm.SCRIPT_DIR) not in sys.path else None
+        import playtime
         self.sm, self.platform, self.running, self.clock, self.helper, self.files, self.near = sm, platform, running, clock, helper, files, {}
         self.command, self.notice = command or self.run_command, notice
         self.commands = commands or (proc_commands if running is running_programs and not on_windows() else lambda: [])
@@ -579,6 +581,7 @@ class Watcher:
         self.troubles = read_problems(sm, self.device)
         self.born = self.first_day()
         self.others = []                                    # 15.9.33: the lines of other_devices, for the icon's menu
+        self.play = playtime.Counter(self)                  # 16.0: how long the programs are open
 
     # ---- settings
     def files_stamp(self):
@@ -1035,6 +1038,8 @@ class Watcher:
                 if emulator_of(program):
                     self.reload()                           # 15.9.35: a game played there for the first time has a new folder or memory card, which nobody knew
 
+        self.play.look(now)                                 # 16.0
+
         for program in list(self.closed):
             session = self.closed.get(program)
 
@@ -1066,6 +1071,8 @@ class Watcher:
                 for name in [program] + friends:
                     self.closed.pop(name, None)
 
+                self.play.done([program] + friends)         # 16.0: after the backup, which an error there never holds up
+
         if now >= self.next_minute:
             self.next_minute = now + MINUTE
             return self.every_minute(now, numbers)
@@ -1090,6 +1097,8 @@ class Watcher:
                 return False
 
             self.changing = stamp[2:]
+
+        self.play.note(now)                                 # 16.0
 
         for program, session in self.open.items():          # e.g. Lichii's window stays open after the game
             if not self.busy():
