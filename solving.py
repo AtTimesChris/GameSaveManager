@@ -164,22 +164,22 @@ def games_of_program(sm, config, name):
 
 def button_of(sm, config, platform, kind, entry):
     """(words, what to do by hand) for this very problem: a button that cannot work is none."""
-    words, by_hand = KINDS.get(kind, ("", "Look in the log: More tools > Show the program log."))
+    words, by_hand = KINDS.get(kind, ("", "The log says more: python savemanager.py log"))
 
-    if kind in ("session", "backup", "send", "fetch") and entry["game"] not in {game["Name"] for game in config.get("Games", [])}:      # and never a game that is only called like it
+    if kind in ("session", "choice", "backup", "send", "fetch") and entry["game"] not in {game["Name"] for game in config.get("Games", [])}:      # and never a game that is only called like it
         return "", "This game is not on this device any more, so there is nothing to do for it here."
 
     if kind == "damaged" and not entry["game"]:
         return "", "No game here uses this backup, so this device cannot put it right. Restore an older version, or look on your other device."
 
     if kind == "after" and not games_of_program(sm, config, entry["key"].partition(" ")[2]):
-        return "", "No game here has this program any more. Back up all in the menu makes sure."
+        return "", "No game here has this program any more. More tools > Backup all games makes sure."
 
     if kind == "watcher" and platform != "Windows":
         import pcwatch
 
         if not pcwatch.service_on():
-            return "", "The watcher is switched off here. More tools > Watcher switches it on."
+            return "", "The watcher is switched off here. More tools > Deck watcher switches it on."
 
     return words, by_hand
 
@@ -266,7 +266,7 @@ def look_at_game(sm, config, platform, key, name):
         elif state == "local_ahead" and details.get("remote_files") and waits:
             state = "conflict"                              # as pull_now
 
-    if state != "conflict" and not sm.reachable(primary):   # it went away while it was looked at: then everything looks like "nothing there"
+    if (state != "conflict" or not details.get("remote_files")) and not sm.reachable(primary):      # it went away while it was looked at: then everything looks like "nothing there"
         return answer("offline", "The NAS stopped answering. Try again later.")
 
     if state != "conflict":
@@ -440,8 +440,9 @@ def choose_side(sm, config, platform, key, name, side, token):
             return told(True, "kept", ("The save from before is back. " if side == "before" else "Kept this device's save. ")
                         + ("It is on the NAS now; the one that was there is in Versions." if sent else f"It is not on the NAS yet: the next backup or {SYNC} sends it."), sent)
 
-        if side == "theirs" and text.startswith(("Done", "Fetched")) and name not in sm.waiting_conflicts(device):
-            return told(True, "fetched", f"The save from {named(next(one['title'] for one in found['sides'] if one['id'] == 'theirs'))} is on this device now. The one you had is in Versions.")
+        if side == "theirs" and text.startswith(("Done", "Fetched")):
+            return told(True, "fetched", f"The save from {named(next(one['title'] for one in found['sides'] if one['id'] == 'theirs'))} is on this device now. The one you had is in Versions."
+                        + (" It waits for another choice now." if name in sm.waiting_conflicts(device) else ""))
 
     if not asked and text.startswith(("Settled", "This device already")):
         return told(True, "settled", "Settled: both sides have the same save now.")
@@ -725,7 +726,7 @@ def work_fetch(sm, config, platform, entry, ask):
     if text.startswith("Both devices"):
         return told(False, "asks", "There are two different saves now: compare them and choose one.")
 
-    return is_open(next(filter(None, opened))) if any(opened) else told(False, "failed", f"{text} More tools > Repair shows what is wrong with the copy on the NAS.")
+    return is_open(next(filter(None, opened))) if any(opened) else told(False, "failed", f"{text} More tools > Check the NAS copies says whether the copy there is whole.")
 
 
 def work_instep(sm, config, platform, entry, ask):
@@ -738,7 +739,9 @@ def work_instep(sm, config, platform, entry, ask):
     with watch_games(sm, config, platform):
         code = instep.run(sm, config, platform, argparse.Namespace(preview=False, yes=True))
 
-    return told(code == 0, "failed" if code else "done", "Not every save could be copied to its linked program. The log says why." if code else "Emulators and recomps are in step.")
+    later = any(not note.get("stepped") for note in instep.todo_notes(sm, sm.get_device_name(config.get("Settings", {}), platform)).values())
+    return told(code == 0, "failed" if code else "done", "Not every save could be copied to its linked program. The log says why." if code else
+                "Emulators and recomps are in step" + (", except of a game that is open now: that follows when you close it." if later else "."))
 
 
 def work_watcher(sm, config, platform, entry, ask):
@@ -749,7 +752,7 @@ def work_watcher(sm, config, platform, entry, ask):
     if not pcwatch.status(sm, device)[0]:
         if platform == "Windows":
             if not pcwatch.watch_on(config.get("Settings", {}), platform):
-                return told(False, "failed", "The watcher is switched off here. More tools > PC watcher switches it on.")
+                return told(False, "failed", "The watcher is switched off here. This switches it on: python savemanager.py pcwatch --install")
 
             pcwatch.start_hidden(sm)
         else:

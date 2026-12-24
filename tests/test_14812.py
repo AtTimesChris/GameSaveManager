@@ -95,7 +95,7 @@ report("7 a good backup forgets it", result == "backed_up" and "Zelda" not in sm
 calls = []
 real_sync, real_pull = sm.cmd_syncall, sm.pull_now
 sm.cmd_syncall = lambda a, c, p: sm.LAST_SYNC.__setitem__("conflicts", ["Zelda"]) or 0
-sm.pull_now = lambda g, c, p, choose=None: calls.append(g["Name"]) or "chosen"
+sm.pull_now = lambda g, c, p, choose=None, only_choice=False: calls.append(g["Name"]) or "chosen"
 code, out = capture(sm.big_menu, conf(), "Windows", keys=["pick:SYNC ALL", "select", "select", "back"])
 sm.cmd_syncall, sm.pull_now = real_sync, real_pull
 report("8 gaming mode asks straight after Sync all", calls == ["Zelda"], (calls, out[-300:]))
