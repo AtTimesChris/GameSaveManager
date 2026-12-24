@@ -173,7 +173,7 @@ real_prompt = sm.prompt_choice
 check("33 the question before a game starts too", lambda: (lambda t: (WHY in t, t))(launch())); check("34 and the one of Sync all", lambda: (lambda t: (WHY in t, t))(all_games())); sm.prompt_choice = real_prompt
 def with_notes():
     f = sm.playtime_file("PC"); f.write_text(json.dumps({"Alpha": {"seconds": 1, "count": 3, "sessions": [["%d-01-10T10:00:00" % Y, 600], ["%d-01-16T10:00:00" % Y, 3600], ["%d-01-20T17:00:00" % Y, 3600]]}}))
-    text = sm.conflict_why(G["Alpha"], st, P, "PC", None, nas); f.unlink(); return "Played here 2 times since then with the launch option, 2 h 00 min." in text, text
+    text = sm.conflict_why(G["Alpha"], st, P, "PC", None, nas); f.unlink(); return "Played here 2 times since then, 2 h 00 min." in text, text
 check("35 the play time notes: only what was played since the common save", with_notes)
 def no_proof():
     keep = sm.game_dir(w / "localPC", "Alpha"); shutil.move(str(keep / "Versions"), str(w / "aside")); sm.COMMON_SAVES.clear()

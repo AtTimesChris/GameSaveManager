@@ -37,7 +37,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `gameid` | names for games called by their ID (Switch, PS2, PS1, GameCube): list them, look one up, give one a name |
 | `furthest` | which copy of a save is furthest: all games (changes nothing), or one game and choose |
 | `bigmenu` | the gaming-mode menu (controller / arrow keys); opens by itself in the Deck's gaming mode |
-| `playtime` | time played per game and device (counted by the launch option) |
+| `playtime` | time played per game, on all devices together (counted by the launch option and the watcher) |
 | `search` | find a game by part of its name, a title ID or code (read only) |
 | `devices` | every device, its version and its last backup (read only) |
 | `pinned` | every pinned version of every game (read only) |

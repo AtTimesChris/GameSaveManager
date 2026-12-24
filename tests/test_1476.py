@@ -147,7 +147,7 @@ report("5f game menu 13 sets Finished; Details shows play time and status", sm.p
        and "Play time here   : 2 h 15 min in 2 session(s)" in text and "Status           : Finished" in text and "13  Status:" in text, text[-500:])
 got_sessions = []
 real_record = sm.record_session
-sm.record_session = lambda dev, name, a, b: (got_sessions.append((dev, name, a, b)), False)[1]
+sm.record_session = lambda dev, name, a, b, *rest: (got_sessions.append((dev, name, a, b)), False)[1]
 ran = Path(work) / "ran.txt"
 sm.cmd_launch(argparse.Namespace(game="Same", command=["--", sys.executable, "-c", f"open({str(ran)!r},'w').write('ran')"], force_nas=False), conf(), "Windows")
 sm.record_session = real_record
