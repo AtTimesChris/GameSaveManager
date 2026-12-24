@@ -7565,6 +7565,7 @@ SETTING_ITEMS = [
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
     ("Hold a save that is suddenly much smaller, and ask", None, "HoldSmallerSave", "bool", "default on"),      # 16.0
+    ("PC: try out the backups, each in a test folder once a month", None, "ProveRestores", "bool", "default on; never touches your saves"),      # 16.0
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -9884,7 +9885,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "ProveRestores", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -11000,6 +11001,14 @@ def status_screen(args, config, platform, facts):
         if settings.get("RommAutoSync", False):
             print("  RomM automatic sync: on, has not run yet.")
 
+    try:                                                    # 16.0
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import healthcheck
+        tried = healthcheck.proof_line(sys.modules[__name__], device_name, settings)
+        print(in_colour(f"  {tried}", "warn" if "NOT right" in tried else "ok")) if tried else None
+    except Exception:
+        pass
+
     facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
                  games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
 
@@ -11256,7 +11265,9 @@ def cmd_drill(args, config, platform):
     is named) into a temporary folder and checks that it holds exactly what its record says. Changes nothing.
     """
     import random
-    import tempfile
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import healthcheck
 
     settings = config.get("Settings", {})
     primary, _ = get_roots(settings, platform)
@@ -11278,6 +11289,7 @@ def cmd_drill(args, config, platform):
         picks = picks[:max(1, args.count)]
 
     failed = 0
+    _HASH_CACHE.clear()                                     # really read them
     used = {game_dir(primary, g["Name"]).name: g for g in config["Games"] if g.get("Locations")}      # 15.9.15
     print()
 
@@ -11295,18 +11307,22 @@ def cmd_drill(args, config, platform):
             print(f"  SKIP  {folder.name}: {human_size(size)} is too big for a drill")
             continue
 
-        with tempfile.TemporaryDirectory(prefix="gsm-drill-") as temp:
-            for relative, path in files.items():
-                target = Path(temp) / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, target)
+        # 16.0: put back with the code of a real restore (healthcheck.prove); one that is being sent now is no failure
+        wrong = healthcheck.what_is_wrong(sys.modules[__name__], folder, get_save_set(used[folder.name], settings, platform) if folder.name in used else None)
+        state, why = ("unsure", "it is being sent now, or cannot be read") if wrong is None else ("wrong", wrong) if wrong else healthcheck.prove(sys.modules[__name__], folder, used.get(folder.name))
 
-            copied, game = list_files(Path(temp), [], []), used.get(folder.name)
-            ok = any(folder_digest(not_in(these, meta.get("not_counted"))) == meta["digest"] for these in (copied, in_its_places(game, copied)))
+        if state == "unsure":
+            print(f"  SKIP  {folder.name}: {why}")
+            continue
 
+        if state == "right" and platform == "Windows":
+            now = datetime.now().isoformat(timespec="seconds")
+            healthcheck.note_checked(sys.modules[__name__], get_device_name(settings, platform), folder.name, same_day=True, when=now, bad="", proved=now, unproved="", untried="")
+
+        ok = state == "right"
         failed += 0 if ok else 1
         print(f"  {'PASS' if ok else 'FAIL'}  {folder.name}: {len(files)} file(s), {human_size(size)}"
-              + ("" if ok else "  - the copy does not match its record: run  repair  to see why"))
+              + ("" if ok else "  - the copy does not match its record: run  repair  to see why" if wrong and "zip" not in wrong else f"  - {why}"))
 
     print("\n  Nothing was changed (the copies were made in a temporary folder and removed).")
     return 1 if failed else 0
