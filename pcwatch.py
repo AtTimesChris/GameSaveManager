@@ -1856,7 +1856,7 @@ class Watcher:
                         self.refused[name] = meta["digest"]      # the copy itself is not whole: this one is not tried again
 
                     if name in self.refused and self.refused[name] == meta["digest"] or times > 1:
-                        self.problem("fetch " + name, f"{self.called(name)}: the newer save on the NAS could not be fetched. More tools > Repair shows why.")
+                        self.problem("fetch " + name, f"{self.called(name)}: the newer save on the NAS could not be fetched. More tools > Check the NAS copies shows why.")
                     else:
                         self.log(f"{name}: the newer save could not be fetched, nothing was changed: again in an hour")
                 elif text.startswith("Both devices") and name in sm.linked_pending(self.device):

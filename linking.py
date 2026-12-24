@@ -358,7 +358,8 @@ class Finder:
         return newgames.name_key(name)
 
     def refused(self):
-        return {str(k) for k in self.settings.get("NotProposed") or ()}
+        import newgames
+        return newgames.refused(self.settings)
 
     # ---- 1: linked on another device
     def like_the_others(self):

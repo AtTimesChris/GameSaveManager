@@ -349,7 +349,7 @@ export default () => {
 # The panel opens over a running game and asks again every minute, so an answer writes nothing (sm.ONLY_LOOK), is quick, and asks the NAS nothing. One page is an exception, the two saves
 # of a choice: the other one lies on the NAS. The Deck shows it only after you pressed A on that game.
 SMALL_NAMES = {"Windows": "PC", "SteamDeck": "Deck"}
-OVERVIEW_EVENTS, ALL_EVENTS, MOST_PROBLEMS = 4, 30, 6
+OVERVIEW_EVENTS, ALL_EVENTS, MOST_PROBLEMS, LINKS_SHOWN = 4, 30, 6, 8
 STAMP = "%d/%m %H:%M"
 
 
@@ -587,29 +587,30 @@ def step_button(now):
     return {"do": ["instep"], "text": "Bring in step now", "off": f"{now.runs} is open: close it first" if now.runs and now.platform != "Windows" else ""}
 
 
+TO_LINK = "To link: open Game Save Manager, ADD A GAME"
+
+
 def links_row(now):
-    """A game that is here in two programs which are not linked yet (newgames.links_seen). The yes needs the list with the folders, so it is given in the program."""
+    """One line for the overview: games that are here in two programs which are not linked yet (newgames.links_seen)."""
     import newgames
     links = newgames.links_seen(now.sm, now.config, now.platform)
-    return [{"text": links["text"], "small": "One save for its emulator and its recomp. Open Game Save Manager: ADD A GAME"}] if links["count"] else []
+    return [{"text": links["text"], "small": "One save for its emulator and its recomp. Press A to see them", "page": "linked"}] if links["count"] else []
 
 
-def copies_page(now, name):
-    """One linked game as it is at this moment: the copies here are read now, those of the other devices are as they told them."""
-    import instep
-    one = next((one for one in linked_games(now)[0] if one["name"] == name), None)
+def links_rows(now):
+    """The same on the page of the linked games: each opens its two saves. The yes needs the list with the folders, so it is given in the program."""
+    import newgames
+    names = newgames.links_seen(now.sm, now.config, now.platform)["names"]
+    rows = [{"text": now.name(name), "small": "In an emulator and as a recomp. Press A to see both saves", "page": f"copies {name}"} for name in names[:LINKS_SHOWN]]
+    return [head("Can be linked"), *rows, *[{"small": f"... and {len(names) - LINKS_SHOWN} more"}] * (len(names) > LINKS_SHOWN), {"small": f"{TO_LINK}."}] if names else []
 
-    if one is None:
-        return now.answer(now.name(name), "", [{"text": "This game is not linked on this device any more."}])
 
-    entries, buttons = [], []
+def copies_here(now, found):
+    """What instep.copies_of read a moment ago, as the pages show it."""
+    return [{"program": c["name"], "device": now.device, "here": True, "print": c["print"], "newest": c["newest"], "facts": [["", c["facts"]]] if c["facts"] else []} for c in found["copies"]]
 
-    if sum(c["here"] for c in one["copies"]) > 1:           # with one program here there is nothing to compare
-        found = instep.copies_of(now.sm, now.config, now.platform, name, facts=True)
-        here = [{"program": c["name"], "device": now.device, "here": True, "print": c["print"], "newest": c["newest"], "facts": [["", c["facts"]]] if c["facts"] else []} for c in found["copies"]]
-        one = side_by_side(dict(one, copies=here + [c for c in one["copies"] if not c["here"]], state={"different": "later"}.get(found["state"], found["state"]), why=found["why"]))
-        entries, buttons = found["entries"], [step_button(now)] if one["state"] in ("later", "failed") else []
 
+def copies_rows(one):
     rows = []
 
     for number, c in enumerate(one["copies"]):
@@ -617,8 +618,36 @@ def copies_page(now, name):
         rows.append({"text": f"{c['program']} ({c['device']})", "small": ". ".join([far] * bool(far) + [f"Saved {clock(c['newest'])}" if c["newest"] else "When it was saved is not known"]),
                      "level": "ok" if number in one["last"] else "warn"})
 
+    return rows
+
+
+def copies_page(now, name):
+    """One linked game, or one that can be linked, as it is at this moment: the copies here are read now, those of the other devices are as they told them."""
+    import instep, newgames
+    one = next((one for one in linked_games(now)[0] if one["name"] == name), None)
+
+    if one is None:                                         # not linked here: is it one that can be?
+        found = instep.copies_of(now.sm, now.config, now.platform, name, facts=True)
+
+        if not found["offered"]:
+            return now.answer(now.name(name), "", [{"text": "This game is not linked on this device any more."}])
+
+        one = side_by_side({"state": "", "copies": copies_here(now, found)})
+        row = {"same": {"text": "The same save in both, not linked yet", "small": TO_LINK, "level": "ok"}, "single": {"text": "Only one of them has a save, not linked yet", "small": f"{TO_LINK}. The other one gets it"},
+               "differ": {"text": "Two different saves, not linked yet", "small": f"{TO_LINK}. Both are kept, and you choose which one goes on", "level": "warn"}}[one["state"]] if one["copies"] else {"text": "No save yet"}
+        return now.answer(now.name(name), "The copies on this device were read just now", [*copies_rows(one), row])
+
+    entries, buttons = [], []
+
+    if sum(c["here"] for c in one["copies"]) > 1:           # with one program here there is nothing to compare
+        found = instep.copies_of(now.sm, now.config, now.platform, name, facts=True)
+        one = side_by_side(dict(one, copies=copies_here(now, found) + [c for c in one["copies"] if not c["here"]], state={"different": "later"}.get(found["state"], found["state"]), why=found["why"]))
+        entries, buttons = found["entries"], [step_button(now)] if one["state"] in ("later", "failed") else []
+
+    rows = copies_rows(one)
     rows += [{"text": "All the same save", "level": "ok"}] if one["state"] == "same" else [{"text": "The only copy"}] if one["state"] == "single" else state_rows(one) if one["copies"] else [{"text": "No save yet"}]
     rows += [{"small": f"In your list as: {', '.join(now.name(entry) for entry in entries)}"}] if entries else []
+    rows += [{"small": f"One more program here has this game. {TO_LINK}."}] if name in newgames.links_seen(now.sm, now.config, now.platform)["names"] else []
     return now.answer(one["shown"], "The copies on this device were read just now", rows, buttons=buttons)
 
 
@@ -639,8 +668,7 @@ def linked_page(now):
     rows += [{"small": f"This device: as it was at the last look. {'. '.join(told)}." if told else "As it was at the last look."}] if rows else []
     here = any(sum(c["here"] for c in one["copies"]) > 1 for one in games) or bool(sets)
     rows += [{"small": "Press A on a game to read its copies now."}] if games else []
-    links = links_row(now)
-    rows += [head("Can be linked"), *links] if links else []
+    rows += links_rows(now)
     small = "One save, shared by an emulator and a recomp" if rows else "Keep in step is switched off (setting KeepInStep)." if not now.settings.get("KeepInStep", True) else "No linked games are known yet."
     return now.answer("Linked games", small, rows, buttons=[step_button(now)] if here else [])
 
@@ -795,7 +823,7 @@ def as_text(data, width=84):
 
         end_table()
         small = str(row.get("small") or "")
-        small = small.partition("Press A")[0] + ("Choose in NEEDS YOU, or with X in the menu." if row.get("page", "").partition(" ")[2] else "") if "Press A" in small else small
+        small = small.partition("Press A")[0] + ("Choose in NEEDS YOU, or with X in the menu." if row.get("page", "").partition(" ")[0] != "copies" and row.get("page", "").partition(" ")[2] else "") if "Press A" in small else small
         text += ["", *wrap(row["text"], "  ", "  ")] if row.get("kind") == "head" else wrap(str(row.get("text") or ""), "  ", "    ") + wrap(small, "    " if row.get("text") else "  ", "    ")
 
     end_table()

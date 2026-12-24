@@ -14,20 +14,14 @@ Nothing here asks, touches a save or stops anything.
 import json, os, sys, threading, time
 from datetime import datetime, timedelta
 
+from otherdevices import read_json
+
 LOCK = threading.Lock()                                     # the watcher counts while its other thread sends
 KEEP = 30                                                   # so many times of each game, as "sessions"
 SEAM = 10                                                   # seconds: two times that only touch are two: closed, and started again at once
 SLACK = 5                                                   # seconds between two clocks that still mean the same
 AGAIN = 12 * 3600                                           # an unchanged list is written to the NAS again after this
 COUNTS = 60                                                 # shorter is not counted, as record_session does
-
-
-def read_json(path):
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 # ---------------------------------------------------------------- how long

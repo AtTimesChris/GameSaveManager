@@ -20,7 +20,9 @@ kept an old save, and nothing said so. A wrong link would copy one game over ano
 10    Ryujinx was installed anew and gave the game another number: the step uses the new folder, never the dead one; a save that is in it already is asked.
 11    A recomp without a known program name on the Deck: its save is written only when nothing is open there.
 12    A second recomp of a game that is linked already is added to that link; the first two stay as they are. What is switched off or held stays alone.
-13    Quiver on the Deck (<card>/Quiver/Apps/Ports): a moved game is found in it, "which program is this game" knows its port, and no folder of Quiver itself is ever taken for a save place."""
+13    Quiver on the Deck (<card>/Quiver/Apps/Ports): a moved game is found in it, "which program is this game" knows its port, and no folder of Quiver itself is ever taken for a save place.
+14    The panel (deckpanel.py) with a real offer: the overview leads to the linked games, "Can be linked" there to the two saves of that game, read at that moment (copies_of); nothing is written and no
+      button makes the link. After the link and the choice the same page shows both programs in step and nothing more to link. Many offers: eight lines and how many more there are; as text it fits 84 wide."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -182,5 +184,18 @@ def t13():
     programs = [(g, p) for g, p, *_ in x.pcwatch.quiver_programs(x.sm, x.conf(), x.plat, data)]
     return ports == (x.quiver / "Apps", 2) and at / "save" in [Path(f[1]) for f in found] and programs == [("Beta Quest", "beta-port")] and own == [], (ports, found, programs, own)
 check("13 Quiver on the Deck's card, for moved games and program names", t13)
+def t14():
+    x = in_port(linked("fourteen", st("emu"), st("port"))); [sys.modules.pop(m, None) for m in ("deckpanel", "otherdevices", "playtime", "selfupdate")]; import deckpanel as dp; assert str(Path(dp.__file__)).startswith(str(x.d))
+    page = lambda key="": (x.at_home(), hush(dp.look, x.sm, x.plat, key)[0])[1]; row = lambda data, text: next((r for r in data["rows"] if text in str(r.get("text", ""))), {}); heads = lambda data: [r["text"] for r in data["rows"] if r.get("kind") == "head"]
+    none = page("copies Alpha Quest"); hush(x.new.run, x.sm, x.conf(), x.plat, argparse.Namespace(look=True, list=False)); before = got(x.d), got(x.home); first, listed, two = page(), page("linked"), page("copies Alpha Quest"); quiet_ = before == (got(x.d), got(x.home)); text = dp.as_text(listed) + dp.as_text(two)
+    put(x.own, st("emu"), 1); equal = page("copies Alpha Quest"); put(x.own, st("port"), 1); x.answer("1", "", "1"); hush(x.instep.choose, x.sm, x.conf()["Settings"], x.plat, "Alpha Quest", "Ryujinx"); hush(x.sm.step_now, x.conf()["Settings"], x.plat, "test"); after, there = page("linked"), page("copies Alpha Quest")
+    real = x.new.links_seen; x.new.links_seen = lambda *a: {"count": 11, "text": "11 games can be linked", "names": [f"Game {n}" for n in range(11)]}
+    try: many = page("linked")
+    finally: x.new.links_seen = real
+    ok = {"none": "not linked" in json.dumps(none["rows"]), "overview": row(first, "1 game can be linked: Alpha Quest").get("page") == "linked", "listed": "Can be linked" in heads(listed) and row(listed, "Alpha Quest").get("page") == "copies Alpha Quest",
+          "two": [r["text"] for r in two["rows"]] == ["Ryujinx (Deck)", "Alpha Quest Recomp (Deck)", "Two different saves, not linked yet"] and not two["buttons"], "equal": bool(row(equal, "The same save in both, not linked yet")), "quiet": quiet_, "after": "Can be linked" not in heads(after) and "in step" in json.dumps(after["rows"]) and not row(page(), "can be linked"),
+          "there": bool(row(there, "All the same save")) and "ADD A GAME" not in json.dumps(there), "many": len([r for r in many["rows"] if str(r.get("page", "")).startswith("copies Game")]) == 8 and "... and 3 more" in json.dumps(many["rows"]), "text": all(len(l) <= 84 for l in text) and not any("Press A" in l or "NEEDS YOU" in l for l in text) and any("ADD A GAME" in l for l in text)}
+    return all(ok.values()), ([k for k, v in ok.items() if not v], [r["text"] for r in two["rows"]], listed["rows"], after["rows"], there["rows"], text)
+check("14 the panel shows what can be linked, and both saves", t14)
 for k, v in ENV.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 print("\n".join(res))

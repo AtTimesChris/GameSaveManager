@@ -82,10 +82,10 @@ def t2():
 check("2 the NAS is not asked, nothing is written", t2)
 def t3():
     l = waiting_deck("three"); l.deck.off = True; put(l.deck, "x", name=PORT); l.deck.backup(PORT); l.deck.off = False; phone(l); tell(l.pc, l.deck); d = page(l.deck); SEEN["overview"] = d
-    ng = mod("newgames"); real = ng.seen, ng.links_seen; ng.seen, ng.links_seen = lambda *a: {"count": 1, "text": "1 new game found: Star"}, lambda *a: {"count": 1, "text": "1 game can be linked: Beta"}
+    ng = mod("newgames"); real = ng.seen, ng.links_seen; ng.seen, ng.links_seen = lambda *a: {"count": 1, "text": "1 new game found: Star"}, lambda *a: {"count": 1, "text": "1 game can be linked: Beta", "names": ["Beta"]}
     try: x, y = page(l.deck), page(l.deck, "linked")
     finally: ng.seen, ng.links_seen = real
-    news = row(x, "1 new game found: Star") and row(x, "1 game can be linked: Beta") and row(y, "1 game can be linked: Beta") and not row(d, "can be linked")
+    news = row(x, "1 new game found: Star") and row(x, "1 game can be linked: Beta") and row(x, "1 game can be linked: Beta")["page"] == "linked" and row(y, "Beta").get("page") == "copies Beta" and not row(d, "can be linked")
     ask, send = row(d, "Tale: two different saves"), row(d, ": not on the NAS yet"); heads = [r["text"] for r in d["rows"] if r.get("kind") == "head"]; pc = [r for r in d["rows"] if "PC" in str(r.get("small"))]; keys_ = [s["key"] for s in d["switches"]]
     return (news and ask.get("page") == "choice " + T and "Press A to compare" in ask["small"] and ask["level"] == "warn" and send.get("do", [""])[0] == "solve" and send["do"][1].startswith("send ") and heads[:3] == ["Needs you", "What happened", "Linked games"] and "Other devices" in heads and heads[-1] == "Now" and pc
             and "Phone: Metroid could not be backed up" in said(d) and "Deck: " not in said(d) and [b["do"] for b in d["buttons"]] == [["backup"], ["sync"]] and keys_[:3] == ["DeckWatchFetch", "HolidayMode", "FindNewGames"] and "DeckSelfUpdate" in keys_
