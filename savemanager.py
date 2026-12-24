@@ -3470,29 +3470,50 @@ def collect_restore_points(game, roots):
     return found
 
 
-def compare_lines(game, left, right, titles):
+def compare_lines(game, left, right, titles, about=None):
     """15.5.0: two copies of a save next to each other (saveread.side_by_side), as lines. [] when that cannot be done: it only helps
     you choose and never stops a restore or a choice."""
     try:
         import saveread
-        return saveread.side_by_side(sys.modules[__name__], left, right, titles, game)
+        return saveread.side_by_side(sys.modules[__name__], left, right, titles, game, about=about)
     except Exception as error:
         plog.info("COMPARE  %s: not shown (%s: %s)", game.get("Name"), error.__class__.__name__, error)
         return []
 
 
-def furthest_side(game, local_files, remote_files, game_folder, device, behind=False):
+def compare_short(game, left, right, titles, seconds, kept=None):
+    """16.0: the comparison in at most six lines for a question that pops up (saveread.compare_short), with an empty line behind it, or "": it could not be
+    read, or not within `seconds`. The question never waits longer for it."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import saveread
+        done, lines = run_with_timeout(lambda: saveread.compare_short(sys.modules[__name__], game, left, right, titles, kept=kept), seconds)
+    except Exception as error:
+        plog.info("COMPARE  %s: not shown (%s: %s)", game.get("Name"), error.__class__.__name__, error)
+        return ""
+
+    lines = [re.sub("[<>&]", " ", line) for line in lines or []]      # the pop-up of the Deck can take these for formatting
+    return "\n".join(lines) + "\n\n" if done and lines else ""
+
+
+def about_shared(game_folder):
+    """16.0: who made the save in this backup folder and when, as saveread.compare_data wants it (about)."""
+    meta = read_meta(Path(game_folder))
+    return {"device": meta.get("last_device"), "saved": backup_time({"last_backup": meta.get("newest_save_time")}), "backed_up": backup_time(meta)}
+
+
+def furthest_side(game, local_files, remote_files, game_folder, device, behind=False, keep=None):
     """
     15.9.0, ConflictPolicy Furthest: ("mine" | "nas" | None, a sentence for the screen and the log). None = ask, as the policy Ask does.
     Only reads (saveread.settles). behind: the save here did not change, it is an older one; then only the NAS copy can be the further one,
-    because a further save here means that somebody went back on purpose.
+    because a further save here means that somebody went back on purpose. keep (16.0): a dict that gets what was read, for compare_short.
     """
     try:
         sys.path.insert(0, str(SCRIPT_DIR))
         import saveread
 
         if nas_copy_complete(game_folder, remote_files):
-            side, why = saveread.settles(sys.modules[__name__], game, local_files, remote_files)
+            side, why = saveread.settles(sys.modules[__name__], game, local_files, remote_files, keep)
             unseen = sorted(set(list_files(Path(game_folder) / "Current", [], [])) - set(remote_files)) if side == "mine" else []
 
             if unseen:                                      # the next backup would take it off the NAS, and then off the other device
@@ -5681,7 +5702,8 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
             log.warning("%s waits for your choice (NEEDS YOU) - keeping this device's save, whatever its date.", name)
             return True
 
-        side, said = (furthest_side(game, local_files, remote_files, game_folder, remote_device, behind)       # 15.9.0
+        was_read = {}
+        side, said = (furthest_side(game, local_files, remote_files, game_folder, remote_device, behind, was_read)       # 15.9.0
                       if policy == "Furthest" else (None, ""))
 
         if policy == "AutoNewest":
@@ -5705,7 +5727,10 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
             if said:
                 log.info("%s: %s", name, said)
                 why += f"\n{said}"
-            message = (f"{called or name}\n\n{why}\n\n"
+
+            # 16.0: what was read already, or a look of two seconds; never a second look at the NAS
+            short = compare_short(game, local_files, remote_files, ("this device", str(remote_device)), 2, was_read) if was_read or not (said or further) else ""
+            message = (f"{called or name}\n\n{why}\n\n{short}"
                        f"This device ({device_name}):\n  {describe_side(len(local_files), local_size, local_newest)}\n\n"
                        f"Cloud save from {remote_device} (backed up {format_time(read_last_backup(game_folder))}):\n"
                        f"  {describe_side(len(remote_files), sum(p.stat().st_size for p in remote_files.values()), remote_newest)}\n\n"
@@ -10240,11 +10265,11 @@ def cmd_syncall(args, config, platform):
                 continue
 
             by_itself = not never_by_date(device_name, name)
-            side, said = None, ""
+            side, said, was_read = None, "", {}
 
             if policy == "Furthest" and by_itself:          # 15.9.0
                 side, said = furthest_side(game, details["local_files"], details["remote_files"], details["game_folder"],
-                                           details["device"], details.get("behind"))
+                                           details["device"], details.get("behind"), was_read)
                 log.info("[%d/%d] %s: %s", number, len(games), name, said)
                 said = f"\n{said}"
 
@@ -10258,7 +10283,8 @@ def cmd_syncall(args, config, platform):
                 changed = (f"The save on this device {holds_less(less)}." if less else
                            f"The save on this device is newer, but it was {details['further']}." if details.get("further") else      # 15.9.1
                            "The save on this device is older than the NAS save." if details.get("behind") else "Both devices changed this save.")
-                message = (f"{name}\n\n{changed}{said}\n\n"
+                short = compare_short(game, details["local_files"], details["remote_files"], ("this device", str(details["device"])), 10, was_read) if was_read or not said else ""      # 16.0
+                message = (f"{name}\n\n{changed}{said}\n\n{short}"
                            f"This device ({device_name}):\n  newest file {format_time(details['local_newest'])}, "
                            f"{len(details['local_files'])} file(s)\n\n"
                            f"{details['device']} (on the NAS):\n  newest file {format_time(details['remote_newest'])}, "
@@ -16269,7 +16295,9 @@ def game_menu(game, config, platform):
         elif choice == "14":                                # 14.8.1
             def ask_side(g, details):
                 print("\n" + conflict_text(g, details, device_name))
-                print("\n".join(why_lines(conflict_why(g, settings, platform, device_name, details))))                      # 15.9.1
+                print("\n" + "\n".join(compare_lines(g, details.get("remote_files", {}), details.get("local_files", {}),      # 16.0: as in NEEDS YOU
+                                                     (f"N: from {details.get('device')}", "M: mine, this device"))
+                                       + why_lines(conflict_why(g, settings, platform, device_name, details))) + "\n")       # 15.9.1
                 answer = ask(f"Both devices changed this save.  N = use the one from {details.get('device')} (yours goes to Versions)   "
                              f"M = keep mine   Enter = decide later: ").strip().lower()
                 return {"n": "nas", "m": "mine"}.get(answer)

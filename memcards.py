@@ -6,6 +6,7 @@ GameCube (.gci, .raw). Only reads. saveread.py asks facts(files); what each form
 Every game on a card becomes one fact: the play time, percent or level that the game itself writes in the name of its save (what the
 console's own card screen shows), or hearts for two Zelda games. A game that writes nothing of the kind gets a fingerprint ("unread"):
 when two copies differ in such a game no copy is called furthest because of the others.
+each_save (16.0) has every save on the card by itself: a second save of a game that one card has and the other one has not is seen there.
 """
 import hashlib
 import re
@@ -128,14 +129,14 @@ def ps2(raw):
 
 
 def gci(raw):
-    """One GameCube save: 64 bytes about it, then the save itself."""
+    """One GameCube save: 64 bytes about it, then the save itself. (id, text, bytes, its name on the card: a game can have more than one)."""
     blocks, text = struct.unpack_from(">H", raw, 0x38)[0], struct.unpack_from(">I", raw, 0x3c)[0]
 
     if len(raw) != 64 + blocks * 8192 or not re.match(rb"[A-Z0-9]{6}", raw):
         return None
 
     both = raw[64 + text:64 + text + 64] if text < len(raw) else b""
-    return raw[:6].decode(), " ".join(plain(part.split(b"\0")[0]) for part in (both[:32], both[32:]) if part), raw[64:]
+    return raw[:6].decode(), " ".join(plain(part.split(b"\0")[0]) for part in (both[:32], both[32:]) if part), raw[64:], raw[8:40].split(b"\0")[0].decode("latin-1")
 
 
 def gamecube(raw):
@@ -166,7 +167,7 @@ def gamecube(raw):
 
 
 def saves(files):
-    """[(system, id, text, bytes)] of every card in {relative name: Path}; None when there is no card at all."""
+    """[(system, id, text, bytes)] of every card in {relative name: Path}, a GameCube save with its name on the card behind it; None when there is no card at all."""
     found, seen, folders = [], False, {}
 
     def add(system, some):
@@ -176,7 +177,7 @@ def saves(files):
             seen = True
             found.extend((system, *save) for save in some)
 
-    for name, path in files.items():
+    for name, path in sorted(files.items()):                 # 16.0: two cards in one save: the same order in every copy
         size, low, (folder, slash, last) = path.stat().st_size, name.lower(), name.rpartition("/")
 
         if folder + slash + "icon.sys" in files:
@@ -237,16 +238,59 @@ def game_id(system, code):
     return f"{disc[1]}-{disc[2]}" if disc else code
 
 
-def facts(files):
-    """(facts, {game: fingerprint of what cannot be read}) for the copy, or None when it has no memory card."""
-    found = saves(files)
+def label_of(system, code):
+    """The game as facts() calls it, the same in every copy; what is in brackets is not shown."""
+    game = game_id(system, code)
+    return f"{NAME(game) or game} [{game}]"
+
+
+def in_short(read, text):
+    """The play time, percent or level alone, for a narrow column: '2:04:55'."""
+    if not read:
+        return text or "a save"
+
+    number, kind, words = read
+
+    if kind == "time":
+        return f"{number // 3600}:{number % 3600 // 60:02}" + (f":{number % 60:02}" if number % 60 else " h")
+
+    return {"percent": f"{number}%", "level": f"level {number}"}.get(kind, words)
+
+
+def each_save(files, found=None):
+    """
+    16.0: every save on the cards by itself: {key: {"game": as in facts, "kind", "number": how far (0 = cannot be read), "shown": the save's own text,
+    "short", "digest"}}. The key is its name on the card (with the ID of the game in it): that stays the same when a card is copied or its blocks are moved.
+    The same name on two cards of one save: '#2' behind the second one. found: what saves(files) gave, when that was asked already.
+    """
+    each = {}
+
+    for system, code, text, data, *name in (saves(files) if found is None else found) or ():
+        if code[2:] == "DATA-SYSTEM":
+            continue
+
+        base, copy, read = " ".join((system, code, *name)), 2, progress(system, code, text, data)
+        key = base
+
+        while key in each:
+            key, copy = f"{base} #{copy}", copy + 1
+
+        each[key] = {"game": label_of(system, code), "kind": read[1] if read else "", "number": read[0] if read else 0, "shown": read[2] if read else text or "a save",
+                     "short": in_short(read, text), "digest": hashlib.sha256(data).hexdigest()}
+
+    return each
+
+
+def facts(files, found=None):
+    """(facts, {game: fingerprint of what cannot be read}) for the copy, or None when it has no memory card. found: as for each_save."""
+    found = saves(files) if found is None else found
 
     if found is None:
         return None
 
     games, rows, unread = {}, [], {}
 
-    for system, code, text, data in found:
+    for system, code, text, data, *_ in found:
         if code[2:] != "DATA-SYSTEM":                        # the console's own settings
             games.setdefault((system, game_id(system, code)), []).append((code, text, data))
 
@@ -255,8 +299,7 @@ def facts(files):
 
     for (system, code), each in sorted(games.items()):
         read = [progress(system, c, text, data) for c, text, data in each]
-        words, title, kinds = each[0][1], NAME(code), {r[1] for r in read if r}
-        label = f"{title or code} [{code}]"                  # the same in every copy; what is in brackets is not shown
+        words, label, kinds = each[0][1], label_of(system, each[0][0]), {r[1] for r in read if r}
 
         if None not in read and len(kinds) == 1:
             best = max(read)
