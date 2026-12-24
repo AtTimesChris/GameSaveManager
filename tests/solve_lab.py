@@ -5,7 +5,7 @@ from linked_lab import *
 import subprocess
 T = "Tale"
 def tale(d, lab): return {"Name": T, "Process": "talegame", **{"Source" + k: fwd(lab.base / q / "tale") for q, k in (("PC", ""), ("Deck", "SteamDeck"))}}
-def L(tag, **k): k.setdefault("extra", (tale,)); return Lab(tag, **k)
+def L(tag, start=False, **k): k.setdefault("extra", (tale,)); return Lab(tag, start=start, **k)      # start: the linked game has a save too, everywhere (slower)
 def mod(name): return __import__(name)
 def where(d, name=T): return d.lab.base / d.name / "tale" if name == T else d.port if name == PORT else d.emu
 def put(d, text, name=T, files=None):

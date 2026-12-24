@@ -835,8 +835,9 @@ class Watcher:
 
         for name in sorted(waiting - self.waiting):
             less = self.sm.shrunk(self.device, name)        # 16.0
-            self.problem("choice " + name, f"{self.called(name)}" + (f" {self.sm.holds_less(less)}. Not sent" if less else ": two different saves") + ". Open Game Save Manager and "
-                         + ("press X to choose." if self.platform == "Windows" else "choose under NEEDS YOU."))
+            self.problem("choice " + name, f"{self.called(name)}" + (f" {self.sm.holds_less(less)}. Not sent" if less else ": two different saves") + ". "
+                         + ("Open Game Save Manager and choose under NEEDS YOU." if self.platform != "Windows" else "Click the icon by the clock to choose, or open Game Save Manager and press X."
+                            if self.settings.get("PcWatchTray", True) else "Open Game Save Manager and press X to choose."))
 
         self.waiting = waiting
 

@@ -61,7 +61,7 @@ def t4():
     return a["result"] == c["result"] == "open" and one and still == ("zero", ["fetch " + T]) and solved(l, l.pc, r, "fetch " + T, "newer", "fetched"), (a, one, c, still, r)
 check("4 a newer save", t4)
 def t5():
-    l = L("five"); l.pc.play("port", "port new"); trouble(l.pc, "instep"); r = solve(l.pc, "instep"); one = r["ok"] and l.pc.both() == ["port new"] * 2 and not keys(l.pc)
+    l = L("five", start=True); l.pc.play("port", "port new"); trouble(l.pc, "instep"); r = solve(l.pc, "instep"); one = r["ok"] and l.pc.both() == ["port new"] * 2 and not keys(l.pc)
     import pcwatch; d = l.pc; did, runs = [], [False]; real = pcwatch.start_hidden, pcwatch.lives; pcwatch.start_hidden = lambda sm: did.append(1) or runs.__setitem__(0, True); pcwatch.lives = lambda f: runs[0]
     try:
         trouble(d, "watcher"); book = json.loads((d.dir / "Games.json").read_text()); off, on_ = [(book["Settings"].update(PcWatch=x), (d.dir / "Games.json").write_text(json.dumps(book)), solve(d, "watcher"))[2] for x in (False, True)]
@@ -73,7 +73,7 @@ def t6():
     later = lambda found, details: asked.append((found["key"], [s["id"] for s in found["sides"]], len(details["saves"]))) or None
     def three():
         l = two_saves("sixa"); yield l, l.pc, "choice " + T
-        l = L("sixb"); l.pc.play("port", "port own"); l.pc.play("emu", "emu own"); l.pc.command("instep", "--yes"); yield l, l.pc, "linked Alpha"
+        l = L("sixb", start=True); l.pc.play("port", "port own"); l.pc.play("emu", "emu own"); l.pc.command("instep", "--yes"); yield l, l.pc, "linked Alpha"
         l = newer("sixc"); put(l.pc, "own"); yield l, l.pc, "fetch " + T
     for l, d, key in three():
         b = everything(l); r = solve(d, key); one = everything(l) == b; r2 = solve(d, key, later); two = everything(l) == b; which = "Recomp" if key.startswith("linked") else "theirs"; end = solve(d, key, lambda found, details: which)
@@ -125,7 +125,7 @@ def t13():
     return one == ["backup " + T] and two == ([], "played") and three == [] and order == sorted(order) and -1 not in order and "other device" in e and "TRY THE" not in e and wide <= 88, (one, two, three, order, wide, a[-900:])
 check("13 NEEDS YOU in gaming mode", t13)
 def t14():
-    l = two_saves("fourteen"); d = l.pc; import pcwatch; [trouble(d, f"after prog{n}") for n in range(2)]; put(d, "x"); [trouble(d, "backup " + n) for n in (GAME, PORT)]; trouble(d, "settings"); trouble(d, "watcher"); trouble(d, "fetch " + PORT); d.watcher.to_solve(clock()); tray = pcwatch.Tray(d.sm, "PC"); plain = tray.menu_lines("x"); tray.problems = d.w.can_solve; lines = tray.menu_lines("x"); number = [n for n, _ in lines]
+    l = two_saves("fourteen", start=True); d = l.pc; import pcwatch; [trouble(d, f"after prog{n}") for n in range(2)]; put(d, "x"); [trouble(d, "backup " + n) for n in (GAME, PORT)]; trouble(d, "settings"); trouble(d, "watcher"); trouble(d, "fetch " + PORT); d.watcher.to_solve(clock()); tray = pcwatch.Tray(d.sm, "PC"); plain = tray.menu_lines("x"); tray.problems = d.w.can_solve; lines = tray.menu_lines("x"); number = [n for n, _ in lines]
     did = []; real = pcwatch.subprocess.Popen; pcwatch.subprocess.Popen = lambda *a, **k: did.append(a[0])
     try: tray.choose(100); tray.choose(999); tray.choose(1)
     finally: pcwatch.subprocess.Popen = real

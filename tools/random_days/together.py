@@ -1,7 +1,8 @@
 """
 Two programs and two devices at the same moment (2026-12-23, TODO 275). The random days (many.py) do one thing after the other; here real processes of the
 program run side by side on made-up saves: on each device a "menu" (Sync all, Sync, the check before a game) and a "watcher" (plays, then backs up; the sender),
-all on one made-up NAS, without waiting for each other. Meanwhile and afterwards:
+all on one made-up NAS, without waiting for each other. Since 16.0 the menus also choose between two saves with a button (solving.py), while the other device plays and sends; an answer
+that was refused must have changed nothing. Meanwhile and afterwards:
   - a save that was once whole in a backup folder (Current or Versions, here or on the NAS) is still somewhere at the end
   - no save, backup or version is a mix of two saves; the record on the NAS fits its files
   - when everything is quiet and the choices are made, all devices and the NAS have the same save
@@ -42,6 +43,7 @@ ns = argparse.Namespace
 class Device:
     def __init__(self, base, dev):
         self.base, self.dev, self.plat = Path(base), dev, dict(DEVICES)[dev]; self.sm = load(self.base / f"prog{dev}"); self.sm.prompt_choice = lambda *a: None; self.sm.ask = lambda *a: ""
+        import pcwatch; pcwatch.proc_commands = lambda *a: [(1, ["/usr/bin/gamescope-wl", "--steam"])]; pcwatch.running_programs = lambda: (set(), {1}); self.pressed = {}      # no game is open, whatever runs on this PC
     conf = property(lambda self: self.sm.load_config())
     def game(self, n): return next(g for g in self.fresh()["Games"] if g["Name"] == n)
     def fresh(self):
@@ -52,6 +54,14 @@ class Device:
     def launch(self, n):
         s = self.conf["Settings"]; quietly(self.sm.check_linked_first, self.sm.linked_entries(self.game(n), s, self.plat), n, self.base / "nas", s, self.plat, self.dev)
         return quietly(self.sm.pre_launch_check, self.game(n), s, self.plat, self.dev)
+    def press(self, r):
+        """Two saves are shown; a moment later a side is chosen, whatever happened meanwhile. Not while a game writes its save (play has the same turn)."""
+        import solving; waits = [f"choice {n}" for n in self.sm.waiting_conflicts(self.dev)] + [f"linked {n}" for n in self.sm.step_waiting(self.dev)]
+        if not waits: return self.syncall()
+        key = r.choice(waits); found = quietly(solving.look, self.sm, self.fresh(), self.plat, key); time.sleep(r.random() * .8)
+        if found["state"] != "choose": return None
+        said = quietly(solving.choose, self.sm, self.fresh(), self.plat, key, r.choice(found["sides"])["id"], found["token"]); self.pressed[said["result"]] = self.pressed.get(said["result"], 0) + 1
+        assert "error" not in said["text"], (key, said)
     def step(self): return quietly(self.sm.step_now, self.conf["Settings"], self.plat, "together")
     def after(self, n): self.step(); r = quietly(self.sm.post_game_backup, self.game(n), self.conf["Settings"], self.plat, self.dev); quietly(self.sm.linked_after_game, self.game(n), self.fresh(), self.plat, self.dev); return r
     def play(self, n, number):
@@ -71,13 +81,14 @@ def worker(base, dev, role, seconds, seed):
     while time.time() < until:
         n = r.choice(GAMES); which = r.choice([e for e in entries(base) if e.split()[0] == n]); k += 1
         try:
-            if role == "menu": r.choice((d.syncall, d.syncall, d.sync, lambda: d.launch(which), lambda: d.after(which), *([d.step] if (d.base / "two").exists() else [])))()
+            if role == "menu" and r.random() < .35: d.press(r)
+            elif role == "menu": r.choice((d.syncall, d.syncall, d.sync, lambda: d.launch(which), lambda: d.after(which), *([d.step] if (d.base / "two").exists() else [])))()
             elif r.random() < .8: d.play(n, f"{dev}{k}"); d.after(which)
             else: d.sender()
         except Exception as error:
             import traceback; print(f"CRASH {dev} {role}: {traceback.format_exc()[-700:]}"); return 1
         time.sleep(r.random() * .3)
-    print(f"{dev} {role}: {k}"); return 0
+    print(f"{dev} {role}: {k}" + (f" pressed {d.pressed}" if d.pressed else "")); return 0
 
 def group(seed, seconds):
     base = Path(tempfile.mkdtemp(prefix="gsm-together-")).resolve(); repo = Path(__file__).resolve().parents[2]; (base / "nas" / "_GameSaveManager" / "settings").mkdir(parents=True); wrong, seen = [], {}
@@ -128,7 +139,7 @@ def group(seed, seconds):
     r = subprocess.run([sys.executable, "-B", __file__, "end", str(base)], capture_output=True, text=True); wrong += [l for l in (r.stdout + r.stderr).splitlines() if l.strip()] if r.returncode else []
     after = kept()
     if ever - after: wrong.append(f"LOST AT THE END: {sorted(ever - after)}")
-    print(f"group {seed}: {', '.join(said)[:200]}; {len(ever)} saves seen in backups, {killed} times ended by force; {'fine' if not wrong else 'WRONG'}" + "".join(f"\n   {x}" for x in wrong), flush=True)
+    print(f"group {seed}: {', '.join(said)[:400]}; {len(ever)} saves seen in backups, {killed} times ended by force; {'fine' if not wrong else 'WRONG'}" + "".join(f"\n   {x}" for x in wrong), flush=True)
     if wrong and "-k" in sys.argv: print("   kept:", base)
     else: shutil.rmtree(base, ignore_errors=True)
     return not wrong

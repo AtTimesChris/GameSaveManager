@@ -117,7 +117,7 @@ def t12():
     return a["state"] == h["state"] == "offline" and r["result"] == r1["result"] == "offline" and one and r2["ok"] and not r2["sent"] and "not on the NAS yet" in r2["text"] and later == "deck" and l.there(T) == "pc" == has(l.pc), (a["why"], h["why"], r, r1, r2, later, l.there(T))
 check("12 the NAS is away", t12)
 def t13():
-    l = L("thirteen"); d = l.deck; d.names |= {"alphagame", "ryujinx"}; d.play("port", "port own"); d.play("emu", "emu own"); d.names.clear(); d.command("instep", "--yes"); v = look(d, "linked Alpha"); bad = choose(d, "Recomp", "0" * 24, "linked Alpha"); d.names.add("ryujinx"); no, w = choose(d, "Recomp", v["token"], "linked Alpha"), look(d, "linked Alpha"); d.names.clear(); still = d.both()
+    l = L("thirteen", start=True); d = l.deck; d.names |= {"alphagame", "ryujinx"}; d.play("port", "port own"); d.play("emu", "emu own"); d.names.clear(); d.command("instep", "--yes"); v = look(d, "linked Alpha"); bad = choose(d, "Recomp", "0" * 24, "linked Alpha"); d.names.add("ryujinx"); no, w = choose(d, "Recomp", v["token"], "linked Alpha"), look(d, "linked Alpha"); d.names.clear(); still = d.both()
     b = everything(l); same = look(d, "linked Alpha") == v and everything(l) == b; r = choose(d, "Recomp", v["token"], "linked Alpha"); there = l.there(GAME), l.there(PORT); l.quiet_time(1200)
     return (v["state"] == "choose" and [s["id"] for s in v["sides"]] == ["Emulator", "Recomp"] and len(v["compare"]["sides"]) == 2 and bad["result"] == "changed" and no["result"] == "open" and all(s["off"] for s in w["sides"]) and still == ["emu own", "port own"] and same
             and r["ok"] and r["result"] == "settled" and r["sent"] and there == ("port own",) * 2 and l.same("port own") and l.kept("emu own")), (v["state"], v["why"], v["sides"], bad, no, w["sides"], still, same, r, there, l.now())
@@ -125,7 +125,7 @@ check("13 two programs of one game", t13)
 def t14():
     out = {}
     for side in ("mine", "theirs"):
-        l = L("fourteen" + side); l.pc.play("emu", "pc own"); l.deck.play("port", "deck own"); l.deck.command("instep", "--yes"); [l.deck.backup(n) for n in (GAME, PORT)]; l.pc.command("instep", "--yes"); [l.pc.backup(n) for n in (GAME, PORT)]; names = [k for k in keys(l.pc) if k.startswith("choice")]; first = look(l.pc, names[0]); r = choose(l.pc, side, first["token"], names[0]); waits, both = l.pc.waits(), l.pc.both(); l.quiet_time(1500); want = "pc own" if side == "mine" else "deck own"
+        l = L("fourteen" + side, start=True); l.pc.play("emu", "pc own"); l.deck.play("port", "deck own"); l.deck.command("instep", "--yes"); [l.deck.backup(n) for n in (GAME, PORT)]; l.pc.command("instep", "--yes"); [l.pc.backup(n) for n in (GAME, PORT)]; names = [k for k in keys(l.pc) if k.startswith("choice")]; first = look(l.pc, names[0]); r = choose(l.pc, side, first["token"], names[0]); waits, both = l.pc.waits(), l.pc.both(); l.quiet_time(1500); want = "pc own" if side == "mine" else "deck own"
         out[side] = (r["ok"], waits == {}, both == [want] * 2, l.same(want), l.kept("pc own") and l.kept("deck own"), r["text"], l.now())
     return all(all(v[:5]) for v in out.values()), out
 check("14 one answer for both entries of a linked game", t14)

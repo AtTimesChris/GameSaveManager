@@ -65,6 +65,8 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `dashboard` | stale backups, pending uploads, storage |
 | `verify` | check that backed-up files still match their fingerprint |
 | `doctor` | the same as health: every check, and what to do about each problem (15.2.0) |
+| `choose` | two different saves of one game: compare them and choose (without a name: which games wait for it) |
+| `solve` | put one open problem of this device right (--list: which ones there are) |
 | `ids` | find your own IDs (Steam, Rockstar, Ubisoft...) and save them in MyIDs.json |
 | `launchoption` | print the Steam launch option line for a game |
 
@@ -788,6 +790,39 @@ options:
   -h, --help  show this help message and exit
   --fix       after the checks: put right what the program can, one question
               for each kind
+```
+
+## choose
+
+```text
+usage: savemanager.py choose [-h] [--token TOKEN] [--json] [game] [side]
+
+positional arguments:
+  game           the game's exact name
+  side           with --token: "mine", "theirs", "before", or the name of a
+                 linked program
+
+options:
+  -h, --help     show this help message and exit
+  --token TOKEN  from choose <game> --json: it stands for the saves that were
+                 shown; when they are others by now, nothing is done
+  --json         the last line printed is one line of JSON (for the Deck's
+                 panel); nothing is asked
+```
+
+## solve
+
+```text
+usage: savemanager.py solve [-h] [--list] [--json] [key]
+
+positional arguments:
+  key         the problem as --list names it, for example "send Dead Cells"
+
+options:
+  -h, --help  show this help message and exit
+  --list      every open problem of this device, only looks
+  --json      the last line printed is one line of JSON (for the Deck's
+              panel); nothing is asked
 ```
 
 ## ids
