@@ -266,12 +266,14 @@ options:
 ## instep
 
 ```text
-usage: savemanager.py instep [-h] [--preview] [--yes]
+usage: savemanager.py instep [-h] [--preview] [--yes] [--link]
 
 options:
   -h, --help  show this help message and exit
   --preview   only show what would be copied
   --yes       no questions (what needs a choice stays waiting)
+  --link      games that are here in an emulator and as a recomp and are not
+              linked: shows them and asks
 ```
 
 ## tools
