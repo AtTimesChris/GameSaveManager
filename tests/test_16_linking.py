@@ -19,7 +19,8 @@ kept an old save, and nothing said so. A wrong link would copy one game over ano
 9     The watcher's look tells it once; the menus read a small file; copies_of (for the panel) says for a game which copies are here, linked or not, the same or not.
 10    Ryujinx was installed anew and gave the game another number: the step uses the new folder, never the dead one; a save that is in it already is asked.
 11    A recomp without a known program name on the Deck: its save is written only when nothing is open there.
-12    A second recomp of a game that is linked already is added to that link; the first two stay as they are. What is switched off or held stays alone."""
+12    A second recomp of a game that is linked already is added to that link; the first two stay as they are. What is switched off or held stays alone.
+13    Quiver on the Deck (<card>/Quiver/Apps/Ports): a moved game is found in it, "which program is this game" knows its port, and no folder of Quiver itself is ever taken for a save place."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -174,5 +175,12 @@ def t12():
     y = linked("twelveb", st("one"), st("two"), groups=[{"Name": "Mine", "SwitchTitle": ONE, "Off": True, "Copies": []}]); off = y.find(); z = linked("twelvec", st("one"), st("two"), SwitchUnifyHold=[ONE]); held = z.find(); v = linked("twelved", st("one"), st("two"), KeepInStep=False); never = v.find()
     return [a["copy"] for a in o["adds"]] == ["Alpha Quest Two Ports"] and o["sure"] and [c["Name"] for c in now["Copies"]] == ["Ryujinx", "Alpha Quest Recomp", "Alpha Quest Two Ports"] and same and waits == ["Alpha Quest"] and off[0] == held[0] == never[0] == [], (o, now, same, waits, off, held, never)
 check("12 a second recomp joins the link; what is off or held stays alone", t12)
+def t13():
+    x = Rig("thirteen", games=[lambda r: {"Name": "yRecomp_Alpha Quest", "Platform": "Recomp", "SourceSteamDeck": fwd(r.home / "old" / "Alpha Quest" / "save")}, lambda r: {"Name": "Beta Quest", "SourceSteamDeck": fwd(r.quiver / "Apps/Ports/N64/Beta Quest-Beta Quest/save")}])
+    at = x.port("Alpha Quest", [ONE], st("one")); beta = x.port("Beta Quest", (), st("beta"), program="beta-port", system="N64"); import moved; data = x.raw()
+    search = moved.Search(x.sm, data, data["Settings"], x.plat); found = search.from_quiver({"path": x.home / "old/Alpha Quest/save", "places": [p for p in search.places if "Alpha" in p["name"]]}); ports = search.library, len(search.quiver_ports()); own = [p for p in (x.quiver, x.quiver / "Apps", x.quiver / "Apps/Ports") if not search.refuse({"path": x.home / "old/Alpha Quest/save", "places": search.places[:1]}, p)]
+    programs = [(g, p) for g, p, *_ in x.pcwatch.quiver_programs(x.sm, x.conf(), x.plat, data)]
+    return ports == (x.quiver / "Apps", 2) and at / "save" in [Path(f[1]) for f in found] and programs == [("Beta Quest", "beta-port")] and own == [], (ports, found, programs, own)
+check("13 Quiver on the Deck's card, for moved games and program names", t13)
 for k, v in ENV.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 print("\n".join(res))

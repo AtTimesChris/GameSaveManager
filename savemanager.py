@@ -3831,6 +3831,9 @@ def note_refused(game, settings, platform, device_name, primary, status):
         log.exception("%s: could not compare the save with the NAS copy", name)
 
 
+READING = "Reading the versions ..."                        # 16.0: many versions on a slow NAS take seconds, and nothing was on the screen meanwhile
+
+
 def how_far(game, points, settings, device_name):
     """15.5.0: {number of the restore point: 'Hearts 11, Place ...'} for what can be read within a few seconds. 16.0: a version that was read before is not read again (progress_of)."""
     try:
@@ -4598,6 +4601,7 @@ def cmd_restore(args, config, platform):
         print("No backup folder is reachable (NAS not connected and no local fallback).")
         return 1
 
+    print(f"\n{READING}", flush=True)
     points = collect_restore_points(game, roots)
 
     if not points:
@@ -11568,6 +11572,10 @@ def cmd_versions(args, config, platform):
         return 1
 
     game, versions = selected[0], []
+
+    if not getattr(args, "compare", None) and not getattr(args, "extract", None):
+        print(f"\n  {READING}", flush=True)
+
     entries = all_entries(game, config, platform)           # 16.0: a linked game has versions under both of its names
 
     for entry, _ in entries:
@@ -14792,6 +14800,8 @@ def big_menu(config, platform, keys=None):
 
     def pick_version(game, title, kinds=("version",)):
         """One save of a game: a row of timeline (16.0: of every device, with how far it is), or None."""
+        big_header(big_cut(f"{title}: {game['Name'].upper()}", GAMING_COLS - 5))
+        print(f"   {READING}", flush=True)
         found = [row for row in timeline(game, config, platform) if row["kind"] in kinds]
         rows = found[:40]
 

@@ -13,7 +13,8 @@ save you had not chosen. On the PC a program that nobody knows must not lock you
 8     furthest: the same, for a version and for the save of a linked program.
 9     The PC, something unknown is open (a launch of another game, a list of programs that cannot be read): you are asked; no = nothing, yes = done. The launch of this very game is refused without a question,
       and a known program too, with how to go on when it is not the game. The Deck never asks: there everything open counts.
-10    Sync all's own question: "Use the NAS save" is refused under the open game and the choice stays."""
+10    Sync all's own question: "Use the NAS save" is refused under the open game and the choice stays.
+11    A game with many versions on a slow NAS: "Reading the versions ..." is on the screen before the first version is read, in Restore, in the list of versions and in gaming mode."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from solve_lab import *
@@ -142,4 +143,18 @@ def t10():
         l = two_saves("ten" + tag); d = l.pc; d.names |= {"talegame"} if tag == "open" else set(); d.sm.prompt_choice = lambda *a: 0; d.asks_here(lambda: d.syncall(yes=False)); out[tag] = has(d), T in d.waits()
     return out == {"open": ("pc", True), "closed": ("deck", False)}, out
 check("10 the question of Sync all", t10)
+def t11():
+    l = played(L("eleven"), "one", "two", "three"); d = l.pc; out = {}
+    def before(what, f):
+        """What stood on the screen when this function was called for the first time."""
+        real, seen = getattr(d.sm, what), []
+        def first(*a, **k): seen.append(sys.stdout.getvalue() if hasattr(sys.stdout, "getvalue") else "".join(sys.stdout.parts)); return real(*a, **k)
+        setattr(d.sm, what, first)
+        try: f()
+        finally: setattr(d.sm, what, real)
+        return bool(seen) and "Reading the versions ..." in seen[0], seen[:1] and seen[0][-200:]
+    out["restore"] = before("collect_restore_points", lambda: screen(d, lambda: d.sm.cmd_restore(ns(game=T), d.conf(), d.plat), "0")); out["list"] = before("collect_versions", lambda: screen(d, lambda: d.sm.cmd_versions(ns(game=T), d.conf(), d.plat)))
+    out["gaming"] = before("timeline", lambda: big(d, "pick:GAMES  >", "pick:ALL GAMES", f"pick:{T}", "pick:RESTORE A VERSION")); wide = [line for text in SHOWN for line in text.splitlines() if len(line) > 88]
+    return all(v[0] for v in out.values()) and not wide, (out, wide[:3])
+check("11 something is on the screen while the versions are read", t11)
 finish()

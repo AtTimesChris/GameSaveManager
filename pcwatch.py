@@ -2247,7 +2247,7 @@ def started_with(sm, platform, names):
 def quiver_programs(sm, config, platform, data):
     """[(game, program, path, how we know)] of the ports in the Quiver library whose entry in Games.json has no program."""
     import quiver
-    root = quiver.quiver_folder(config.get("Settings", {}))
+    root = quiver.quiver_folder(config.get("Settings", {}), platform, data.get("Games", []))      # 16.0: also on the Deck's card
     results = quiver.check(sm, {"Settings": config.get("Settings", {}), "Games": data.get("Games", [])}, platform, root) if root else []
     return [(entry, plain(port["exe"]), str(port["install"] / port["exe"]), "Quiver starts") for kind, port, entry, _, _ in results
             if kind == "program" and can_be_the_game(plain(port["exe"]))]
