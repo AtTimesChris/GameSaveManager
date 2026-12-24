@@ -2,19 +2,21 @@
 Tests, builds and (only when asked) installs a version, and stops at the first step that fails (TODO 239: 14.8.19 was first
 installed with two failing tests, because the steps were typed one after the other).
     python -B -I tools/release.py [--overlay Testing/<version>]                        test and build, nothing is installed
-    python -B -I tools/release.py [--overlay Testing/<version>] --install [<folder>]   ... then Upgrade, compare, test again
+    python -B -I tools/release.py [--overlay Testing/<version>] --install [<folder>]   ... then Upgrade, and compare every installed file
     --out <folder>   where the package goes (default: the overlay, else the program folder)
     --again          replace a package of this version that is there already
-The steps: 1 build the package in a temporary folder; 2 run the whole test suite on the files taken out of that package; 3 only now
-put the package in its place; 4 with --install: the installed program's own Upgrade (it asks as always); 5 compare every installed
-program file with the package; 6 run the suite on the installed files. Ends with code 0 only when every step went well.
+    --again-installed   run the whole suite on the installed files as well, as it was before 16.0
+The steps: 1 build the package in a temporary folder, and compare it with the files it was made of; 2 run the whole test suite on the files taken
+out of that package, and look whether it still holds the tested files; 3 only now put the package in its place; 4 with --install: the installed
+program's own Upgrade (it asks as always); 5 compare every installed file with the tested ones. Ends with code 0 only when every step went well.
+16.0: the suite runs once (the user's yes): it copies the program files to a temporary folder anyway, so the same bytes give the same result.
 Tests come from the overlay when it has a tests folder.
 """
 import argparse, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPARE = (".py", ".txt")                                   # .sh / .bat may get other line endings or keep your NAS address
+MINE = re.compile(rb'^(NAS_IP|SHARE|SUBPATH|MOUNT_DIR|CRED_FILE)="[^"]*"', re.M)      # your own settings in the two NAS scripts: Upgrade keeps them
 
 
 class Stop(Exception):
@@ -36,6 +38,23 @@ def suite(tests, folder, what):
         raise Stop(f"the tests on {what} did not all pass")
 
     print(total.group(0))
+
+
+def content(path):
+    """What must be the same: every byte, but for the kind of line ending, and your NAS address in the two NAS scripts."""
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    return MINE.sub(rb'\1=""', data) if path.name in ("NasMount.sh", "NasAutoMount.sh") else data
+
+
+def compare(tested, name_to_path, what):
+    """Every tested file against the one that name_to_path gives for its name."""
+    names = sorted(p.name for p in tested.iterdir())
+    other = [name for name in names if not name_to_path(name).is_file() or content(name_to_path(name)) != content(tested / name)]
+
+    if other or not names:
+        raise Stop(f"these {what}: " + (", ".join(other) or "there are none"))
+
+    return len(names)
 
 
 def release(args):
@@ -63,9 +82,20 @@ def release(args):
             archive.extractall(temp / "files")
 
         files = temp / "files" / package.stem
+        compare(files, lambda name: overlay / name if overlay and (overlay / name).is_file() else ROOT / name, "files in the package are not the ones it was made of")
         suite(tests, files, "the package")
+
+        with zipfile.ZipFile(package) as archive:
+            archive.extractall(temp / "again")
+
+        compare(files, lambda name: temp / "again" / package.stem / name, "files in the package are not the tested ones any more")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(package, target)
+
+        if target.read_bytes() != package.read_bytes():
+            target.unlink()
+            raise Stop(f"{target} was not written correctly")
+
         print(f"\nPackage: {target}")
 
         if args.install is None:
@@ -82,15 +112,12 @@ def release(args):
         if subprocess.run([sys.executable, str(place / "savemanager.py"), "upgrade", str(target)], cwd=str(place)).returncode:
             raise Stop("Upgrade did not finish well (back: python savemanager.py upgrade --rollback)")
 
-        text = lambda path: path.read_bytes().replace(b"\r\n", b"\n")
-        other = [p.name for p in sorted(files.iterdir()) if p.suffix in COMPARE
-                 and (not (place / p.name).is_file() or text(place / p.name) != text(p))]
+        count = compare(files, lambda name: place / name, "installed files are not the tested ones (was Upgrade cancelled?)")
+        print(f"\nThe installed files are the tested ones: all {count} compared.")
 
-        if other:
-            raise Stop("these installed files are not the tested ones (was Upgrade cancelled?): " + ", ".join(other))
+        if args.again_installed:
+            suite(tests, place, "the installed files")
 
-        print("\nThe installed files are the tested ones.")
-        suite(tests, place, "the installed files")
         print("\nInstalled and tested.")
 
 
@@ -100,6 +127,7 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--install", nargs="?", const="")
     parser.add_argument("--again", action="store_true")
+    parser.add_argument("--again-installed", action="store_true", help="run the suite on the installed files too")
 
     try:
         release(parser.parse_args())

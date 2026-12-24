@@ -632,7 +632,7 @@ options:
 ## upgrade
 
 ```text
-usage: savemanager.py upgrade [-h] [--rollback] [--check] [source]
+usage: savemanager.py upgrade [-h] [--rollback] [--check] [--auto] [source]
 
 positional arguments:
   source      new .zip or folder
@@ -641,6 +641,9 @@ options:
   -h, --help  show this help message and exit
   --rollback  restore the files from before the last upgrade
   --check     show what would change, install nothing
+  --auto      used by the Deck's watcher (setting DeckSelfUpdate): no
+              question, only while nothing is open, and back again when the
+              new version does not start
 ```
 
 ## syncall

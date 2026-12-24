@@ -572,6 +572,7 @@ class Watcher:
         self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
         self.rang, self.rung, self.send_now = False, 0, set()
+        self.next_update, self.update_text, self.update_looked, self.update_stuck = 0, "", False, False      # 16.0, see selfupdate.py
         self.troubles, self.next_linked = {}, 0             # next_linked (16.0): see finish_steps
         self.load()
         self.troubles = read_problems(sm, self.device)
@@ -1154,17 +1155,35 @@ class Watcher:
             if self.platform == "Windows":
                 self.check_some(now)
 
+        if self.auto and self.platform != "Windows" and self.new_version(now):      # 16.0: the last thing of a round, for it can end the watcher
+            self.again = True
+            return False
+
         self.solved("watcher")                              # 16.0: this reads the list again, so what you took off it is not told on
 
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
                                                      "takes": ["launch"],             # 15.9.1: takes_launches
+                                                     "update": self.update_text,      # 16.0: a new version that waits, for the panel
                                                      "problems": [f"{t['text']}" for t in self.troubles.values()],
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:
             pass
 
         return True
+
+    def new_version(self, now):
+        """16.0: the Deck installs a new version by itself, when you switched that on (selfupdate.py). True: it is in place, start again."""
+        try:
+            sys.path.insert(0, str(self.sm.SCRIPT_DIR)) if str(self.sm.SCRIPT_DIR) not in sys.path else None
+            import selfupdate
+            return selfupdate.look(self, now)
+        except Exception as error:                          # never a reason to stop watching
+            if now >= self.next_update:
+                self.next_update = now + FETCH
+                self.log(f"could not look for a new version ({error})")
+
+            return False
 
     def first_day(self):
         """15.9.35: since when a watcher looks here (its first start), so a restart forgets no game that was never backed up before."""
@@ -2290,6 +2309,11 @@ def show_status(sm, config, platform, device):
     windows = platform == "Windows"
     lines = [f"  {'PC' if windows else 'Deck'} watcher: " + status(sm, device)[1]] + [f"    {line}" for line in did]
     lines += [f"  Starts with {'Windows' if windows else 'the Deck'}: {'yes' if (startup_link().is_file() if windows else service_on()) else 'no'}"]
+
+    if not windows:                                         # 16.0
+        import selfupdate
+        lines += selfupdate.status_lines(sm, settings, device)
+
     lines += ["  Icon by the clock: click it to stop the watcher"] if windows and settings.get("PcWatchTray", True) else []
     lines += [f"  Not solved yet: {t['text']}  ({t['when'].replace('T', ' ')})" for t in problems(sm, device).values()]
 
