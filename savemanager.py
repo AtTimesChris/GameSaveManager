@@ -4219,11 +4219,13 @@ def after_put(game, settings, platform, device_name, save_set, shared_meta, newe
 
 @in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
-                  restore_files, dest_files, changes, remove_extra, by_hand=False):
+                  restore_files, dest_files, changes, remove_extra, by_hand=False, seen=None):
     """
     Takes a "Pre-restore" safety snapshot of the current save, then copies the
     restore point over it. Returns the number of files copied, or None if it
     stopped for safety.
+    seen (16.0): upload_state of the copy on the NAS from before it was looked at and called whole (nas_copy_complete). Another whole save that came there since then
+    has other files: half of it was put in place and called complete.
     """
     if not restore_files:                                   # 15.9.5: an empty copy (or a NAS that is gone) never empties a save
         log.warning("%s: the copy to put in place has no files, or cannot be read now. Nothing of your save here was changed.", game["Name"])
@@ -4314,7 +4316,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
             else:
                 wanted.append((change["file"], restore_files[change["file"]], target))
 
-    before = upload_state(shared) if shared_meta else None  # 15.9.22: a copy that another device is writing to now is no save
+    before = (seen or upload_state(shared)) if shared_meta else None  # 15.9.22: a copy that another device is writing to now is no save
 
     if before and being_uploaded(shared, device_name):
         log.warning("%s: another device is sending this game to the NAS right now. Nothing of your save here was changed: try again in a moment.", game["Name"])
@@ -4607,6 +4609,7 @@ def cmd_restore(args, config, platform):
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
 
     # 15.9.32: without the program's own note of a pinned version: it went into the save folder, and over a save that is one file
+    seen = upload_state(Path(point["path"]).parent) if Path(point["path"]).name == "Current" else None      # 16.0
     restore_files = in_its_places(game, {k: v for k, v in list_files(point["path"], include, exclude).items() if k != PIN_FILE})
     dest_files = save_set.files(include, exclude)
     if Path(point["path"]).name == "Current" and not nas_copy_complete(Path(point["path"]).parent, restore_files):      # 15.9.5
@@ -4669,7 +4672,7 @@ def cmd_restore(args, config, platform):
         return 1
 
     copied = apply_restore(game, settings, platform, device_name, save_set,
-                           restore_files, dest_files, changes, remove_extra, by_hand=True)
+                           restore_files, dest_files, changes, remove_extra, by_hand=True, seen=seen)
 
     if copied is None:
         return 1
@@ -5989,6 +5992,8 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
         settle_linked(game, "mine", settings, platform, device_name)      # 16.0: one question, also for its other entry
         return True
 
+    seen = upload_state(game_folder)                        # 16.0
+
     if not nas_copy_complete(game_folder, remote_files):
         log.warning("The cloud copy does not match its record (an upload may have been cut off) - keeping this "
                     "device's save. The next backup from %s repairs the cloud copy.", remote_device)
@@ -6000,7 +6005,7 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
 
     changes = describe_fetch(remote_files, local_files, current, game, save_set, settings, platform)
     copied = apply_restore(game, settings, platform, device_name, save_set,
-                           remote_files, local_files, changes, True)
+                           remote_files, local_files, changes, True, seen=seen)
 
     if copied is None:
         log.warning("The cloud save was not put in place - keeping this device's save.")
@@ -9561,6 +9566,8 @@ def do_pull(game, settings, platform, device_name, details):
 
 
 def fetch_shared(game, settings, platform, device_name, details):
+    seen = upload_state(details["game_folder"])             # 16.0
+
     if not nas_copy_complete(details["game_folder"], details["remote_files"]):
         log.warning("%s: the NAS copy does not match its record (an upload may have been cut off) - not fetching it. "
                     "Your save is unchanged; the next backup from the other device repairs the NAS copy.", game["Name"])
@@ -9570,7 +9577,7 @@ def fetch_shared(game, settings, platform, device_name, details):
 
     try:
         copied = apply_restore(game, settings, platform, device_name, details["save_set"],
-                               details["remote_files"], details["local_files"], changes, True)
+                               details["remote_files"], details["local_files"], changes, True, seen=seen)
     except OSError as error:                                # 15.9.0: it ended the whole Sync all. Here: a drive of this device
         log.warning("%s: the fetch stopped (%s). The save from before is in Versions (Undo the last restore).", game["Name"], error)
         return False
@@ -13740,6 +13747,7 @@ def restore_version(game, version_path, config, platform):
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    seen = upload_state(Path(version_path).parent) if Path(version_path).name == "Current" else None      # 16.0
     # 15.9.32: by the rules, as cmd_restore does: a Pre-restore version may hold files that they leave out, which belong to the device they came from
     restore_files = in_its_places(game, {k: v for k, v in list_files(Path(version_path), include, exclude).items() if k != PIN_FILE})
     current_files = save_set.files(include, exclude)
@@ -13752,7 +13760,7 @@ def restore_version(game, version_path, config, platform):
 
     changes = (describe_fetch(restore_files, current_files, version_path, game, save_set, settings, platform) if Path(version_path).name == "Current" else      # 15.9.0
                describe_restore(restore_files, current_files))
-    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
+    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True, seen=seen)
     plog.info("BIGMENU  restored %s from %s: %s", game["Name"], Path(version_path).name, copied)
     return ("Nothing was changed." if copied is None else
             f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back).")

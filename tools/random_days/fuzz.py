@@ -20,6 +20,7 @@ PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
 launches = "launches" in sys.argv
 if launches and not watch: raise SystemExit("launches goes with watch")
+press = "press" in sys.argv                                 # 2026-12-24 (16.0): a choice made with a button (solving.py): also from an old screen, and while the other device sends
 bells = "bells" in sys.argv                                 # 2026-12-23: the other device's watcher hears an upload
 if bells and not watch: raise SystemExit("bells goes with watch")
 import threading
@@ -220,7 +221,7 @@ def world(seed):
         if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]      # every command reads Games.json again
         CUT.update(left=cut, dead=False, count=0, where="")
         was_cut = False; result = None
-        if drops and not calm[0] and r.random() < .35 and op in ("after game", "backup", "sync", "syncall", "launch", "watcher", "sender"): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
+        if drops and not calm[0] and r.random() < .35 and (op in ("after game", "backup", "sync", "syncall", "launch", "watcher", "sender") or op.startswith("presses")): DROP.update(left=int(r.expovariate(1 / 60)), gone=False, kind=r.randint(0, 1))
         def command():                                      # as savemanager.main: a fetch that a power cut stopped is finished first (15.9.18)
             if hasattr(d.sm, "finish_half_way") and d.sm.finish_half_way(conf[d.name], d.plat): tally["finished"] += 1
             return f()
@@ -333,6 +334,69 @@ def world(seed):
                 asked.append(1); l, n = mine(d, which), split_ids(nas_game(which) / "Current"); chosen_for(d, which, pick == "nas", l, n); return pick
             return d.sm.settle_one(game(d, which), conf[d.name], d.plat, choose)
         return one(d, f"settle {pick}{' port' * (which != name)}", f)
+    def op_press(d, cut=None):
+        """
+        The two saves are shown (solving.look), then a button is pressed (solving.choose). Meanwhile, sometimes: this device plays on, the other one sends its save, or sends it in the
+        very moment that the choice is worked on. Only the saves that were shown may take each other's place.
+        """
+        solving = d.kind.mod("solving"); group = linked and not d.old and name in d.kind.mod("instep").waiting(d.sm, d.name)
+        if d.old or not solving: return op_settle(d)
+        which = next((n for n in r.sample(names, len(names)) if n in d.sm.waiting_conflicts(d.name)), None)
+        if which is None and not group: return
+        if group: which = name
+        watch_ = d.kind.mod("pcwatch"); opened = watch and r.random() < .2; key = ("linked " if group else "choice ") + which; lines = [(5, ["/usr/bin/gamescope-wl", "--steam"])]
+        def asks(f):                                        # the made-up list of programs of this device
+            real_ = watch_.running_programs, watch_.proc_commands; watch_.running_programs = lambda: (set(d.names), {1}); watch_.proc_commands = lambda: lines + [(900 + k, ["/usr/bin/" + n]) for k, n in enumerate(sorted(d.names))]
+            try: return f()
+            finally: watch_.running_programs, watch_.proc_commands = real_
+        shown = {}; one(d, "looks" + " port" * (which == name2), lambda: shown.update(asks(lambda: solving.look(d.sm, conf[d.name], d.plat, key))) or shown["state"])
+        if shown.get("state") != "choose": return
+        saw = lambda: (both(d) if group else mine(d, which), None if group else nas_now(which) and nas_now(which)[0]); first = saw(); side = r.choice([s["id"] for s in shown["sides"]]); others = [x for x in devs if x is not d]; between = r.random(); e = r.choice(others)
+        if between < .2: play(d)
+        elif between < .4 and exists(e): play(e); one(e, "after game", lambda: after_game(e))
+        sends = None
+        if .4 <= between < .7 and not two and exists(e) and not e.old:      # it sends while the choice is worked on, right before one of these steps
+            play(e); sends = r.choice(("held_details", "analyze_for_pull", "settle_one", "bring_here", "apply_restore", "keep_this_save", "post_game_backup", "set_base", "note_conflict"))
+        before_ = saw(); done = {}
+        l, n = mine(d, which), first[1]
+        def f():
+            real_ = getattr(d.sm, sends) if sends else None; times = [r.randrange(3)]
+            def first_the_other(*a, **k):
+                times[0] -= 1
+                if times[0] == -1:
+                    setattr(d.sm, sends, real_); e.kind.turn()
+                    try: quietly(after_game, e); note(f"      ({e.name} sends at {sends}: nas {nas_now(which)})")
+                    finally: d.kind.turn()
+                return real_(*a, **k)
+            if sends: setattr(d.sm, sends, first_the_other)
+            if opened: d.names.add("fzgame")
+            def allowed():
+                if before_ != first: return
+                if group:
+                    now = dict(zip(("First", "Second"), first[0]))
+                    for x in now.values():
+                        if x and x != now[side]: A(now[side]).update(A(x))
+                    return
+                if side == "before": supersede(d, live(d), [l, n] if n else [l])
+                elif n: chosen_for(d, which, side == "theirs", l, n)
+                if side == "theirs" and n:                  # the other device went on from the very save that you chose, and sent that in the same moment
+                    for i in list(anc):
+                        for a, b in zip(l, n):
+                            if a and b and b in anc[i]: anc[i].update(A(a))
+            try: done.update(asks(lambda: solving.choose(d.sm, conf[d.name], d.plat, key, side, shown["token"])))
+            except BaseException: allowed(); raise
+            finally:
+                if sends: setattr(d.sm, sends, real_)
+                if opened: d.names.discard("fzgame")
+            if done["ok"]: allowed()
+            return done["result"], done["sent"], done["text"][:90]
+        if two and side == "theirs": given_up[d.name] |= {i for i in both(d) if i}
+        one(d, f"presses {side}{' port' * (which == name2)}{' (a game is open)' if opened else ''}{' (an old screen)' if before_ != first else ''}", f, authorised=side == "before", cut=cut); tally[f"pressed: {done.get('result', 'cut')}"] += 1
+        if not done or DROP["where"]: DROP["where"] = ""; return
+        if before_ != first and done["result"] in ("kept", "fetched"): fault("AN OLD SCREEN WAS TAKEN", f"{d.name} {side}: shown {first}, there {before_}: {done}")
+        if opened and done["result"] == "fetched": fault("REPLACED UNDER AN OPEN GAME", f"{d.name} {done}")
+        if not done["ok"] and not two and live(d) != before_[0]: fault("REFUSED, AND YET REPLACED", f"{d.name} {before_[0]} -> {live(d)}: {done}")
+        if done["result"] == "fetched" and d.sm.waiting_conflicts(d.name).get(which): fault("CHOSEN, AND IT STILL WAITS", f"{d.name} {done}")
     def op_restore(d):
         if not exists(d): return
         which = r.choice(names); yes = r.random() < .5; L = mine(d, which); N = nas_now(which); O = [o[0] for o in map(nas_now, names) if o and which] if twins else []
@@ -490,8 +554,11 @@ def world(seed):
             for d in devs:
                 if due.get(d.name) == turn_: new_version(d)
             d = r.choice(devs); op = r.choices([o for o, _ in ops], [w for _, w in ops])[0]
+            if press and r.random() < .5:                   # a save waits somewhere: mostly somebody presses a button soon
+                here = [x for x in devs if not x.old and (x.sm.waiting_conflicts(x.name) or linked and x.kind.mod("instep").waiting(x.sm, x.name))]
+                if here: d, op = r.choice(here), op_press
             d.offline = offline and r.random() < .2 and op in (op_exit, op_backup, op_syncall, op_sync, op_restore, op_undo, op_session, op_look, op_sender, op_launched)
-            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender, op_launched) else None
+            cut = r.randint(0, 30) if cuts and r.random() < .25 and op in (op_exit, op_sync, op_syncall, op_launch, op_backup, op_session, op_look, op_sender, op_launched, op_press) else None
             if op == "launchpick": op_launch(d, pick=r.choice((0, 1)))
             elif cut is not None: op(d, cut=cut)
             else: op(d)

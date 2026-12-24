@@ -446,7 +446,11 @@ def choose_side(sm, config, platform, key, name, side, token):
     if not asked and text.startswith(("Settled", "This device already")):
         return told(True, "settled", "Settled: both sides have the same save now.")
 
-    return is_open(next(filter(None, opened))) if any(opened) else told(False, "failed", text)
+    if any(opened):
+        return is_open(next(filter(None, opened)))
+
+    now = look_closer(sm, config, platform, key)[0]         # did the other device send another save in that moment?
+    return told(False, "failed", text) if now["token"] == token else told(False, "changed", OTHER_SAVE) if now["state"] == "choose" else not_now(now)
 
 
 def choose_copy(sm, config, platform, key, name, side, token):

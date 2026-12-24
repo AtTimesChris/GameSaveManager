@@ -18,7 +18,9 @@ when that was the thing to do by then), and the Deck's quick menu opens over a r
 15    No token, half a name, a side that is not there, an unknown game, a game that does not wait: refused, nothing touched.
 16    Both sides became the same save: settled without a question, nothing replaced.
 17    pull_now and settle_one with only_choice do nothing in any state that is no choice; without it they are as before.
-18    With a real program: "mine" with the token of the look; the same token again afterwards is refused."""
+18    With a real program: "mine" with the token of the look; the same token again afterwards is refused.
+19    The other device sends another save (with a file more) after this one was looked at and before it is put in place: by a button, by the menu's question (YES typed meanwhile), by a version
+      that is put back, by the question before a game, by Sync all. Its new record fits, so half of the new save was put here and called complete (random days, world 91002). Now nothing is changed."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from solve_lab import *
@@ -148,4 +150,29 @@ def t18():
     l = two_saves("eighteen"); _, v, _ = program(l.pc, "choose", T, "--json"); code, r, said = program(l.pc, "choose", K, "mine", "--token", v["token"], "--json"); code2, r2, _ = program(l.pc, "choose", K, "theirs", "--token", v["token"], "--json")
     return code == 0 and r["ok"] and r["sent"] and l.there(T) == "pc" and code2 == 1 and not r2["ok"] or r2["result"] == "settled" and has(l.pc) == "pc", (r, r2, said[-600:])
 check("18 with the real program", t18)
+def t19():
+    out = {}
+    def rig(tag):
+        l = L("nineteen" + tag); put(l.pc, "zero", files={"a.sav": "zero|a"}); l.pc.backup(T); l.deck.syncall(); put(l.deck, "deck", files={"a.sav": "deck|a"}); l.deck.backup(T); put(l.pc, "pc", files={"a.sav": "pc|a"}); l.pc.backup(T); return l
+    for tag in ("button", "yes", "version", "launch", "sync all"):
+        l = rig(tag); sm = l.pc.sm; real, sent = sm.apply_restore, []; asked = []
+        def meanwhile(): sent.append(1); put(l.deck, "", files={"a.sav": "deck two|a", "sub/b.sav": "deck two|b"}); l.deck.backup(T)
+        def late(*a, **k): meanwhile() if not sent else None; return real(*a, **k)
+        def answers(q):
+            asked.append(q)
+            if q.startswith("Choose restore"): return str(1 + next(n for n, p in enumerate(sm.collect_restore_points(l.pc.game(T), [("Main", l.nas), ("Local", l.base / "localPC")])) if Path(p["path"]) == sm.game_dir(l.nas, T) / "Current"))
+            if q.startswith("Also delete"): return "n"
+            if q.startswith("Type YES"): meanwhile(); return "YES"
+            return ""
+        if tag != "yes": sm.apply_restore = late
+        try:
+            if tag == "button": r = choose(l.pc, "theirs")["result"]
+            elif tag == "yes": sm.ask = answers; r = hush(sm.cmd_restore, ns(game=T), l.pc.conf(), l.pc.plat)
+            elif tag == "version": r = hush(sm.restore_version, l.pc.game(T), sm.game_dir(l.nas, T) / "Current", l.pc.conf(), l.pc.plat)
+            elif tag == "launch": sm.LAUNCH_GATE.update(busy=False, abandoned=False); sm.prompt_choice = lambda *a: 0; r = hush(sm.pre_launch_check, l.pc.game(T), l.pc.conf()["Settings"], l.pc.plat, "PC")
+            else: sm.prompt_choice = lambda *a: 0; r = l.pc.syncall(yes=False)
+        finally: sm.apply_restore, sm.ask, sm.prompt_choice = real, lambda *a: "", lambda *a: None
+        out[tag] = bool(sent) and read(where(l.pc)) == {"a.sav": "pc|a"} and l.there(T) == "deck two" and not list(l.base.rglob("*.gsm-part")), r, len(sent), read(where(l.pc)), l.there(T)
+    return all(v[0] for v in out.values()) and out["button"][1] == "changed", out
+check("19 another save on the NAS in the last moment", t19)
 finish()
