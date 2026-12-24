@@ -910,7 +910,7 @@ def run(sm, config, platform, args):
     links = read_notes(sm, sm.get_device_name(config.get("Settings", {}), platform)).get("links") or []
 
     if not found:
-        print("No new games found. A game is found when it has a save here and Steam, Quiver, the catalogue or your other device knows it.\n"
+        print("No new games found." if links else "No new games found. A game is found when it has a save here and Steam, Quiver, the catalogue or your other device knows it.\n"
               "Any other game: main menu N, Add a game.")
     elif getattr(args, "list", False):
         show(sm, platform, found, ask=False)
