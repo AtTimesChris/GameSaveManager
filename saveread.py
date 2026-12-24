@@ -485,16 +485,18 @@ DAMAGED = (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, 
 
 def read(files, title="", name=""):
     """{"facts": [...], "guess": bool, "by": the reader} of one copy ({relative name: Path}), or None when nothing could be read. A memory
-    card also has "unread": {game: (kind of progress, fingerprints)}, see memcards.facts."""
+    card also has "unread": {game: (kind of progress, fingerprints)}, see memcards.facts, and "saves": every save by itself, see memcards.each_save."""
     what = f"{title} {name}".lower()
 
     try:
-        card = memcards.facts(files)
+        found = memcards.saves(files)                        # 16.0: read once for both
+        card = memcards.facts(files, found) if found is not None else None
+        each = memcards.each_save(files, found) if card else None
     except (OSError, ValueError, IndexError, KeyError, struct.error, TypeError, OverflowError):
         card = None
 
     if card:
-        return {"facts": card[0], "guess": True, "unread": card[1], "by": memcards.facts}
+        return {"facts": card[0], "guess": True, "unread": card[1], "saves": each, "by": memcards.facts}
 
     for reader, guess in [(reader, guess) for key, reader, guess in READERS if key.lower() in what] or FAMILIES:
         try:
@@ -508,8 +510,12 @@ def read(files, title="", name=""):
     return None
 
 
+def card_names(sm):
+    return lambda code: gameids.name_of(sm, code[:4] if len(code) == 6 else code)[0]
+
+
 def read_game(sm, game, files):
-    memcards.NAME = lambda code: gameids.name_of(sm, code[:4] if len(code) == 6 else code)[0]
+    memcards.NAME = card_names(sm)
     return read(files, str(game.get("SwitchTitleID") or ""), f"{game.get('Name', '')} {sm.also_known(game)}")
 
 
@@ -549,6 +555,52 @@ def judge(readings):
     return top[0], ", ".join(f"{name(l)} {shown(top[0], l)} against {shown(second, l)}" if l in sides[second] else f"{name(l)} is only there" for l in higher)
 
 
+def save_name(label):
+    """A game on a card as it is shown. A game called by its ID gets its name here when memcards.NAME knows it by now."""
+    name, _, code = label.partition(" [")
+    return memcards.NAME(name) or name if name == code[:-1] else name
+
+
+def card_saves(readings):
+    """
+    16.0: every save on the memory cards of two or more copies, side by side: [{"game", "label": 'Parasite Eve save 2', "each": the save in each copy, None =
+    not on that card (memcards.each_save), "several": one of the cards has more than one save of that game}]. [] when they are no cards.
+    """
+    cards = [(reading or {}).get("saves") for reading in readings]
+
+    if None in cards:
+        return []
+
+    games, rows = {}, []
+
+    for key in sorted({key for card in cards for key in card}):
+        games.setdefault(next(card[key]["game"] for card in cards if key in card), []).append(key)
+
+    for game, keys in sorted(games.items()):
+        several = any(sum(key in card for key in keys) > 1 for card in cards)
+        rows += [{"game": game, "label": save_name(game) + (f" save {n}" if len(keys) > 1 else ""), "each": [card.get(key) for card in cards], "several": several}
+                 for n, key in enumerate(keys, start=1)]
+
+    return rows
+
+
+def saves_there(mine, theirs):
+    """16.0: ["Parasite Eve save 2 is only there"]: the saves that a card has more, or that are further on it, than this one. Of a game that this card does not have at
+    all, further_there says it itself."""
+    known, have, more = {save["digest"] for save in (mine.get("saves") or {}).values()}, mine.get("unread", {}), []
+
+    for row in card_saves([mine, theirs]):
+        here, there = row["each"]
+
+        if there and row["game"] in have and there["digest"] not in known:
+            if not here:
+                more.append(f"{row['label']} is only there")
+            elif there["kind"] == here["kind"] and there["number"] > here["number"]:
+                more.append(f"{row['label']} {there['short']} against {here['short']} here")
+
+    return more
+
+
 def further_there(sm, game, here, there):
     """
     15.9.1: what is further in the save on the NAS (there) than in the one of this device (here), both {relative name: Path}: a text, or ""
@@ -566,15 +618,16 @@ def further_there(sm, game, here, there):
     more = [label for label in other if other[label] > ours.get(label, -1) and (label not in ours or kind(mine, label) == kind(theirs, label))]
     shown = lambda reading, label: next(f["shown"] for f in reading["facts"] if f["label"] == label)
     name = lambda label: label.split(" [")[0] if " [" in label else label.lower()
-    text = ", ".join(f"{name(label)} {shown(theirs, label)} against {shown(mine, label)} here" if label in ours else f"{name(label)} is only there"
-                     for label in more[:2]) + (f" and {len(more) - 2} more" if len(more) > 2 else "")
+    more = [f"{name(label)} {shown(theirs, label)} against {shown(mine, label)} here" if label in ours else f"{name(label)} is only there"
+            for label in more] or saves_there(mine, theirs)      # 16.0: the best save of a game hid a second one
+    text = ", ".join(more[:2]) + (f" and {len(more) - 2} more" if len(more) > 2 else "")
     return ("probably " if mine["guess"] or theirs["guess"] else "") + f"further ({text})" if more else ""
 
 
 def further_here(sm, game, here, there):
     """16.0: can both saves be read, and is the one of this device (here) further in everything than the one on the NAS (there)? A guess counts: its date says so too."""
     mine, theirs = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (here, there))
-    return bool(mine and theirs) and mine["by"] is theirs["by"] and not odd(sm, here, there) and judge([mine, theirs])[0] == 0
+    return bool(mine and theirs) and mine["by"] is theirs["by"] and not odd(sm, here, there) and judge([mine, theirs])[0] == 0 and not saves_there(mine, theirs)
 
 
 def by_game(readings):
@@ -834,25 +887,32 @@ def slot_further_in_other(best, other):
     return None
 
 
-def settles(sm, game, here, there):
+def settles(sm, game, here, there, keep=None):
     """
     15.9.0, ConflictPolicy Furthest: which of two saves changed on both devices is the one to keep? here = this device's save, there = the one
     on the NAS, both {relative name: Path}. ("mine" | "nas" | None, why). Only reads. It names one only when nothing can be lost by it that
     this program can see: read exactly, every slot by itself, no slot lower or missing in it, nothing unknown in the other one. Else None:
-    you are asked.
+    you are asked. keep (16.0): a dict that gets what was read ("readings", "slots"), so that the question can show it without a second look at the NAS.
     """
     global READ_ONCE
     READ_ONCE = {}
 
+    keep = {} if keep is None else keep
+
     try:
-        return _settles(sm, game, here, there)
+        answer = _settles(sm, game, here, there, keep)
+
+        if answer[0] is None and keep:
+            keep["slots"] = [every_slot(sm, files, reading) for files, reading in zip((here, there), keep["readings"])]
+
+        return answer
     except DAMAGED as error:
         return None, f"the saves could not be read ({error.__class__.__name__})"
     finally:
         READ_ONCE = None
 
 
-def _settles(sm, game, here, there):
+def _settles(sm, game, here, there, keep):
     names = ("on this device", "on the NAS")
 
     if not here or not there:
@@ -872,6 +932,7 @@ def _settles(sm, game, here, there):
     if readings[0]["by"] is not readings[1]["by"]:
         return None, "the two saves are not of the same kind"
 
+    keep["readings"] = readings
     slots_of, harmless, reason = SETTLES.get(readings[0]["by"], (None, (), "it is not known whether every slot of the save is read"))
 
     if slots_of is None or any(r["guess"] or r.get("unread") for r in readings):
@@ -967,8 +1028,11 @@ def slots_changed(sm, game, old, new):
     if None in readings or readings[0]["by"] is not readings[1]["by"]:
         return []
 
-    if "unread" in readings[0]:                             # a memory card has a fact for each game on it
-        sides = [{f["label"].split(" [")[0]: f["shown"] for f in reading["facts"]} for reading in readings]
+    if "unread" in readings[0]:                             # a memory card has a fact for each game on it, and 16.0: each save when a game has several
+        rows = [row for row in card_saves(readings) if row["several"]]
+        several = {row["game"] for row in rows}
+        sides = [dict({f["label"].split(" [")[0]: f["shown"] for f in reading["facts"] if f["label"] not in several},
+                      **{row["label"]: row["each"][n]["short"] for row in rows if row["each"][n]}) for n, reading in enumerate(readings)]
     else:
         slots = [every_slot(sm, files, reading) for files, reading in zip((old, new), readings)]
         sides = [{name: short({"facts": facts}, 40) or "cannot be read" for name, facts in side.items()} for side in slots]
@@ -1086,66 +1150,260 @@ def _lost(sm, game, old, new, all_back):
     return ""
 
 
-def side_by_side(sm, left, right, titles, game, width=82):
+def compared_row(label, cells, **more):
+    """One line of a comparison: what each copy has (a fact, or None = not there). best: the copies that are furthest in it, [] when that cannot be said."""
+    numbers = [cell["number"] if cell else None for cell in cells]
+    ranks = [number if cell else -1 for cell, number in zip(cells, numbers)]
+    shown, best = [cell["shown"] if cell else "-" for cell in cells], max(ranks) if None not in ranks else None
+    return dict({"label": label, "shown": shown, "short": [cell.get("short", cell["shown"]) if cell else "-" for cell in cells], "numbers": numbers,
+                 "best": [n for n, rank in enumerate(ranks) if rank == best] if best is not None and min(ranks) < best else [], "differs": len(set(shown)) > 1}, **more)
+
+
+def card_row(row):
+    kinds = {save["kind"] for save in row["each"] if save}
+    cells = [save and dict(save, number=save["number"] if len(kinds) == 1 and (kinds != {""} or None in row["each"]) else None) for save in row["each"]]
+    return compared_row(row["label"], cells, differs=len({save and save["digest"] for save in row["each"]}) > 1)
+
+
+def slot_label(name):
+    """slot_00 -> Slot 1: a game counts its slots from 1, its folders from 0. Everything else as it is called."""
+    name = name.split("/")[-1]
+    number = re.fullmatch(r"slot_(\d+)", name)
+    return f"Slot {int(number[1]) + 1}" if number else name[:1].upper() + name[1:]
+
+
+def slot_rows(slots):
+    """Every slot of the copies side by side: [{"name", "label", "shown": one text for each copy, "differs", "facts": a row for each thing that was read}]."""
+    said = lambda copy, name: short({"facts": copy[name]}, 99) or "cannot be read" if name in copy else "-"
+    names, rows = sorted({name for copy in slots for name in copy}), []
+    labels = [slot_label(name) for name in names]
+
+    for name, label in zip(names, labels):
+        label, shown = label if labels.count(label) == 1 else name, [said(copy, name) for copy in slots]
+        read = list(dict.fromkeys(f["label"] for copy in slots for f in copy.get(name, [])))
+
+        def cell(copy, what):
+            if name not in copy:
+                return None
+
+            return next((f for f in copy[name] if f["label"] == what), fact(what, None, "-" if copy[name] else "cannot be read"))
+
+        facts = [compared_row(f"{label}: {what[:1].lower()}{what[1:]}", [cell(copy, what) for copy in slots]) for what in read]
+        rows.append({"name": name, "label": label, "shown": shown, "differs": len(set(shown)) > 1, "facts": facts or [compared_row(label, [cell(copy, "") for copy in slots])]})
+
+    return rows
+
+
+def compare_data(sm, game, left, right, titles, about=None):
+    """
+    16.0: two copies of a save next to each other as data: the one source of every screen and panel that shows a comparison (side_by_side, compare_short,
+    compare_cells). Only reads; a file that cannot be read raises. See compare_copies for what is in it, and for more than two copies.
+    """
+    return compare_copies(sm, game, (left, right), titles, about)
+
+
+def compare_copies(sm, game, copies, titles, about=None, kept=None):
+    """
+    16.0: any number of copies ({relative name: Path}) next to each other. No copy has a meaning of its own ("here", "the other one"): that is in the titles.
+    Every list with one thing for each copy has the order of `copies`; a copy is named by its number from 0. Only lists, dicts, texts and numbers: fit for JSON.
+      sides    [{"title", "device", "saved", "backed_up" (seconds; None = not known), "newest", "size", "files", "only": how many files no other copy has}]
+      rows     what to show: [{"label": "Slot 1: play time", "shown": ["6:10 h", "7:45 h"], "short", "numbers", "best": [1], "differs"}]: a line for each fact
+               of each slot when the save has more than one that can be told apart, else a line for each fact. A memory card: a line for each game, and for
+               each save that is not the same when a card has more than one save of that game. "-" = not in that copy. best: furthest in this line ([] = nobody)
+      facts    the lines without the slots; slots: [{"name", "label", "shown", "differs", "facts"}]
+      cards    True: they are memory cards. only: of those [{"side", "saves": [{"label", "shown"}]}]: the saves that no other copy has
+      same, different     files that are in every copy
+      state    same | further | split (one is further in this, another in that) | unsure | unread | other (not a save of the same game?)
+      best     the number of the furthest copy or None; probably: that is a guess; why; verdict: all of it in one sentence
+    about: for each copy None or {"device", "saved", "backed_up"}; without "saved" the newest file counts. kept: {"readings", "slots"} that were read before:
+    then no file is looked at, and sides has only the titles.
+    """
+    readings = kept["readings"] if kept else [read_game(sm, game, files) for files in copies]
+    slots = kept["slots"] if kept else [every_slot(sm, files, reading) for files, reading in zip(copies, readings)]      # 15.9.4
+    sides, same, both, strange = [], None, [], ""
+
+    for number, title in enumerate(titles):
+        known = dict((about[number] if about else None) or {})
+        side = {"title": title, "device": known.get("device"), "saved": known.get("saved"), "backed_up": known.get("backed_up")}
+
+        if not kept:
+            here, files = copy_of(title, copies[number]), copies[number]
+            side.update(newest=here["newest"], size=here["size"], files=here["count"], saved=side["saved"] or here["newest"],
+                        only=sum(1 for name in files if not any(name in other for n, other in enumerate(copies) if n != number)))
+
+        sides.append(side)
+
+    if not kept:
+        both = [name for name in copies[0] if all(name in files for files in copies[1:])]
+        same = sum(1 for name in both if all(same_file(copies[0][name], files[name]) for files in copies[1:]))
+        strange = next((text if len(copies) == 2 else f"{titles[n]}: {text}" for n, text in enumerate(odd(sm, copies[0], files) for files in copies) if n and text), "")
+
+    cards, facts = card_saves(readings), []
+
+    for label in dict.fromkeys(f["label"] for reading in readings for f in (reading or {}).get("facts", [])):
+        each = [row for row in map(card_row, (row for row in cards if row["game"] == label and row["several"])) if row["differs"]]
+        found = [next((f for f in (reading or {}).get("facts", []) if f["label"] == label), None) for reading in readings]
+        facts += each or [compared_row(save_name(label) if cards else label.split(" [")[0], found)]
+
+    rows = slot_rows(slots)
+    rows = rows if len(rows) > 1 else []
+    alone = [(n, [{"label": row["label"], "shown": row["each"][n]["shown"]} for row in cards if row["each"][n] and row["each"].count(None) == len(titles) - 1])
+             for n in range(len(titles))]
+    state, best, why, sentence = compare_verdict(titles, readings, slots, cards, strange, same is not None and all(same == len(files) for files in copies))
+    pretty = {row["name"]: row["label"] for row in rows}
+    return {"sides": sides, "cards": bool(cards), "rows": [line for row in rows for line in row["facts"]] or facts, "facts": facts, "slots": rows,
+            "only": [{"side": n, "saves": saves} for n, saves in alone if saves], "same": same, "different": None if same is None else len(both) - same,
+            "state": state, "best": best, "probably": best is not None and any(r["guess"] for r in readings), "why": why,
+            "verdict": sentence(lambda name: pretty.get(name, name)), "verdict_raw": sentence(str)}
+
+
+def compare_verdict(titles, readings, slots, cards, strange, same):
+    """(state, number of the furthest copy or None, why, a function that makes the sentence; it gets what turns the name of a slot into its shown name)."""
+    names, (best, why) = [title.upper() for title in titles], judge(readings)
+    why = why.replace("(1, 2)", "").strip() if len(titles) == 2 else re.sub(r"\(([\d, ]+)\)$", lambda m: f"({', '.join(titles[int(n) - 1] for n in m[1].split(','))})", why)
+    always = lambda text: lambda name: text
+    others = [n for n in range(len(titles)) if n != best]
+
+    if strange:
+        return "other", None, strange, always(strange[0].upper() + strange[1:])
+
+    if same:
+        return "same", None, "", always("The same save.")
+
+    if cards:                                                # 16.0: every save on the cards is looked at as a slot is
+        slots = [{row["label"]: [fact(row["each"][n]["kind"] or "save", row["each"][n]["number"], row["each"][n]["short"])] for row in cards if row["each"][n]}
+                 for n in range(len(titles))]
+
+    if best is not None:                                     # 15.9.4: the best slot alone decided this line
+        other, name = next(((n, name) for n in others for name in [slot_further_in_other(slots[best], slots[n])] if name), (None, None))
+
+        if name:
+            return "split", None, why, lambda label: (f"No copy is further in everything: the furthest {'save' if cards else 'slot'} is in {names[best]} ({why}), "
+                                                      f"but {label(name)} is {'only' if cards and name not in slots[best] else 'further'} in {names[other]}.")
+
+        return "further", best, why, always(f"{'Probably further' if any(r['guess'] for r in readings) else 'Further'}: {names[best]}  ({why})")
+
+    if not all(numbers(r) for r in readings):
+        return "unread", None, why, always("How far this game is cannot be read; a newer date alone does not prove more progress.")
+
+    if cards and why.startswith("the furthest copies read the same"):      # 16.0: only the best save of each game was looked at
+        ahead = []
+
+        for n, title in enumerate(names):
+            mine = [(row["label"], row["each"]) for row in cards if row["each"][n]]
+            further = [label for label, each in mine if any(save and save["kind"] == each[n]["kind"] and save["number"] < each[n]["number"] for save in each)]
+            alone = [label for label, each in mine if None in each]
+
+            if further or alone:
+                ahead.append((title, further, alone))
+
+        if len(ahead) == 1:
+            title, further, alone = ahead[0]
+            text = f"{further[0]} is further in {title}" if further else f"{title} has {len(alone)} save{'' if len(alone) == 1 else 's'} more"
+            return "unsure", None, text, always(f"Not the same: {text}.")
+
+        if ahead:
+            text = ", ".join(f"{further[0]} is further in {title}" if further else f"{alone[0]} is only in {title}" for title, further, alone in ahead)
+            return "split", None, text, always(f"No copy is further in everything: {text}.")
+
+        if all(save and save["digest"] == row["each"][0]["digest"] for row in cards for save in row["each"]):
+            return "same", None, "", always("The saves on the cards are the same; only the rest of the card is not.")
+
+    return "unsure", None, why, always(f"Not sure which is further: {why}.")
+
+
+def side_by_side(sm, left, right, titles, game, width=82, about=None):
     """
     Two copies next to each other: a line for each fact, the higher / newer one marked. left / right: {relative name: Path}.
-    Returns the lines (the normal menus print them, gaming mode shows them above its choices).
+    Returns the lines (the normal menus print them, gaming mode shows them above its choices). Everything in them comes from compare_data (16.0).
     """
-    sides = [copy_of(t, f) for t, f in zip(titles, (left, right))]
-    readings = [read_game(sm, game, side["files"]) for side in sides]
-    wide = min(25, max([16] + [len(f["label"].split(" [")[0]) + 2 for r in readings for f in (r or {}).get("facts", [])]))
+    data = compare_data(sm, game, left, right, titles, about)
+    sides, cards = data["sides"], data["cards"]
+    wide = min(25, max([16] + [len(row["label"]) + 2 for row in data["facts"]]))
     col = (width - 4 - wide) // 2
     cut = lambda text, room=col - 1: text if len(text) <= room else text[:room - 3] + "..."
     lines = [f"  {'':<{wide}}{cut(titles[0].upper()):<{col}}{cut(titles[1].upper())}", "  " + "-" * (width - 4)]
 
-    def row(label, values, shown, word):
+    def row(label, values, shown, word, brief=None):
         marks = ["", ""]
 
         if None not in values and values[0] != values[1]:
             marks[0 if values[0] > values[1] else 1] = f"  <- {word}"
 
+        number = re.search(r" save \d+$", label) if brief else None      # a long name keeps the number of its save
+        label = cut(label[:number.start()], wide - 1 - len(number[0])) + number[0] if number else cut(label, wide - 1)
+        shown = [b if brief and len(str(s)) > col - 1 - len(m) else s for s, b, m in zip(shown, brief or shown, marks)]
         cells = [cut(str(s), col - 1 - len(m)) + m for s, m in zip(shown, marks)]
-        lines.append(f"  {cut(label.split(' [')[0], wide - 1):<{wide}}{cells[0]:<{col}}{cells[1]}".rstrip())
+        lines.append(f"  {label:<{wide}}{cells[0]:<{col}}{cells[1]}".rstrip())
 
-    labels = list(dict.fromkeys(f["label"] for r in readings for f in (r or {}).get("facts", [])))
-    value = lambda r, label: next((f for f in (r or {}).get("facts", []) if f["label"] == label), fact(label, None, "-"))
-    facts = [(label, value(readings[0], label), value(readings[1], label)) for label in labels]
+    facts = [line for line in data["facts"] if line["differs"]] if len(data["facts"]) > 6 else data["facts"]
 
-    for label, a, b in ([x for x in facts if x[1]["shown"] != x[2]["shown"]] if len(facts) > 6 else facts)[:8]:
-        row(label, (a["number"], b["number"]), (a["shown"], b["shown"]), "further")
+    for line in facts[:8]:
+        row(line["label"], line["numbers"], line["shown"], "further", line["short"] if cards else None)
 
-    slots = [every_slot(sm, side["files"], reading) for side, reading in zip(sides, readings)]      # 15.9.4
-    room, said = 8 - min(len(facts), 8), lambda copy, name: short({"facts": copy[name]}, 99) or "cannot be read" if name in copy else "-"
+    if len(facts) > 8 and cards:
+        lines.append(f"  ... and {len(facts) - 8} more")
 
-    if len(set(slots[0]) | set(slots[1])) > 1:
-        differ = [name for name in sorted(set(slots[0]) | set(slots[1])) if said(slots[0], name) != said(slots[1], name)]
-
-        for name in differ[:max(room, 3)]:
-            row(name.capitalize(), (None, None), (said(slots[0], name), said(slots[1], name)), "")
+    for slot in [slot for slot in data["slots"] if slot["differs"]][:max(8 - min(len(data["facts"]), 8), 3)]:
+        row(slot["name"].split(" [")[0].capitalize(), (None, None), slot["shown"], "")
 
     row("Newest file", [int(side["newest"] // 60) if side["newest"] else None for side in sides], [sm.format_time(side["newest"]) for side in sides], "newer")
-    row("Size", (None, None), [f"{sm.human_size(side['size'])} in {side['count']} file(s)" for side in sides], "")
-    both = [k for k in left if k in right]
-    same = sum(1 for k in both if same_file(left[k], right[k]))
-    lines.append(f"  {'Files':<{wide}}{same} the same, {len(both) - same} different, {len(left) - len(both)} only left, {len(right) - len(both)} only right")
-    best, why = judge(readings)
-    strange = odd(sm, left, right)
 
-    if strange:
-        lines.append(f"  => {strange[0].upper() + strange[1:]}")
-    elif same == len(left) == len(right):
-        lines.append("  => The same save.")
-    elif best is not None and slot_further_in_other(slots[best], slots[1 - best]):      # 15.9.4: the best slot alone decided this line
-        name = slot_further_in_other(slots[best], slots[1 - best])
-        lines.append(f"  => No copy is further in everything: the furthest slot is in {titles[best].upper()} ({why}), but {name} is further in {titles[1 - best].upper()}.")
-    elif best is not None:
-        lines.append(f"  => {'Probably further' if any(r['guess'] for r in readings) else 'Further'}: {titles[best].upper()}  ({why})")
-    elif all(numbers(r) for r in readings):
-        lines.append(f"  => Not sure which is further: {why.replace('(1, 2)', '').strip()}.")
-    else:
-        lines.append("  => How far this game is cannot be read; a newer date alone does not prove more progress.")
+    if about:
+        for label, shown in (("Made on", [side["device"] or "-" for side in sides]), ("Backed up", [sm.format_time(side["backed_up"]) for side in sides])):
+            if set(shown) != {"-"}:
+                row(label, (None, None), shown, "")
 
-    return lines[:-1] + textwrap.wrap(lines[-1], width, initial_indent="  ", subsequent_indent="     ")
+    row("Size", (None, None), [f"{sm.human_size(side['size'])} in {side['files']} file(s)" for side in sides], "")
+    lines.append(f"  {'Files':<{wide}}{data['same']} the same, {data['different']} different, {sides[0]['only']} only left, {sides[1]['only']} only right")
+    last = [f"  => {data['verdict_raw']}"] + [f"  {only_text(titles[one['side']].upper(), one['saves'])}" for one in data["only"]]
+    return lines + [part for line in last for part in textwrap.wrap(line, width, initial_indent="  ", subsequent_indent="     ")]
+
+
+def only_text(title, saves):
+    """16.0: 'Only in PC: 1 save (Parasite Eve save 2: PE-03/02:04:55/DAY2).'"""
+    return (f"Only in {title}: {len(saves)} save{'' if len(saves) == 1 else 's'} (" + ", ".join(f"{save['label']}: {save['shown']}" for save in saves[:2])
+            + (f" and {len(saves) - 2} more" if len(saves) > 2 else "") + ").")
+
+
+def compare_short(sm, game, left, right, titles, most=5, kept=None):
+    """
+    16.0: the comparison in a few lines for a question that pops up: which one is further, and what is not the same. Without a table: a pop-up has no fixed
+    width for its letters. [] when nothing can be read. kept: what settles() read of the two (its keep); without it they are read here, once.
+    """
+    memcards.NAME = card_names(sm)
+
+    if not kept:                                             # not read_game: see _settles
+        readings = [read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (left, right)]
+        kept = {"readings": readings, "slots": [every_slot(sm, files, reading) for files, reading in zip((left, right), readings)]}
+
+    data = compare_copies(sm, game, (left, right), titles, kept=kept)
+
+    if data["state"] == "unread":
+        return []
+
+    rows = [row for row in data["rows"] if row["differs"]]
+    return [data["verdict"]] + [f"{row['label']}: " + ", ".join(f"{shown if shown != '-' else 'nothing'} ({title})" for shown, title in zip(row["short"], titles))
+                                for row in rows[:most - 1]] + ([f"... and {len(rows) - most + 1} more"] if len(rows) > most - 1 else [])
+
+
+def compare_cells(sm, data, most=12):
+    """
+    16.0: a comparison as the rows of the panel (FORMAT 1 in deckpanel.py): a table with a column for each copy, however many there are, the furthest value of
+    a line green; under it which copy is furthest and why. More than `most` lines: only those that differ, and how many are left out.
+    """
+    line = lambda label, texts, best=(): {"kind": "cells", "cells": [{"text": label, "level": "dim"}] + [{"text": text, "level": "ok"} if n in best else text for n, text in enumerate(texts)]}
+    rows = data["rows"] if len(data["rows"]) <= most else [row for row in data["rows"] if row["differs"]]
+    titles, saved = [side["title"] for side in data["sides"]], [side["saved"] for side in data["sides"]]
+    table = [{"kind": "cells", "cells": [{"text": text, "level": "dim"} for text in ["", *titles]]}]
+    table += [line("Saved", [sm.format_time(when) for when in saved])] if any(saved) else []
+    table += [line(row["label"], row["short"], row["best"]) for row in rows[:most]]
+    table += [{"small": f"... and {len(rows) - most} more"}] if len(rows) > most else []
+
+    if data["best"] is not None:
+        return table + [{"text": f"{'Probably furthest' if data['probably'] else 'Furthest'}: {titles[data['best']]}", "small": f"Nothing that can be read is lower in it: {data['why']}.", "level": "ok"}]
+
+    return table + [{"text": data["verdict"], "level": "ok" if data["state"] == "same" else "warn"}]
 
 
 def show(sm, copies, readings):
@@ -1171,6 +1429,16 @@ def show(sm, copies, readings):
 
         if len(rows) > 15:
             print(f"     ... and {len(rows) - 15} more games that differ")
+
+        # 16.0: a second save of a game stands behind the best one; it is named when not every card has it
+        extra = [row for row in card_saves([readings[n] for n in ranked]) if row["several"] and None in row["each"]]
+
+        for row in extra[:8]:
+            where = [str(ranked[n] + 1) for n, save in enumerate(row["each"]) if save]
+            print(f"     {row['label'][:44]:<46}only in {', '.join(where)}: {next(save['shown'] for save in row['each'] if save)[:60]}")
+
+        if len(extra) > 8:
+            print(f"     ... and {len(extra) - 8} more saves that not every card has")
 
     return best
 
