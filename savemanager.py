@@ -7661,7 +7661,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py", "deckpanel.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -16947,6 +16947,10 @@ def run():
     p_sw.add_argument("--status", action="store_true", help="what waits, and is the timer on? Sends nothing")
     p_sw.add_argument("--auto", action="store_true", help="how the timer starts it: ends at once when nothing waits")
     p_sw.set_defaults(func=lambda a, c, p: run_module("sendwaiting", c, p, a) or 0)
+
+    p_panel = sub.add_parser("panel", help="the panel in the Deck's quick menu (Decky Loader): make the file to install")
+    p_panel.add_argument("--zip", nargs="?", const="", metavar="FOLDER", help="make \"Game Save Manager.zip\" there (default: Downloads)")
+    p_panel.set_defaults(func=lambda a, c, p: run_module("deckpanel", c, p, a) or 0)
 
     p_qv = sub.add_parser("quiver", help="Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder")
     p_qv.add_argument("--fix", action="store_true", help="ask about each change (add a game, set its program, use the new save folder)")

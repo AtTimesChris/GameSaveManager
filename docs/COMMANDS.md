@@ -15,6 +15,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
 | `pcwatch` | notice games that were opened outside this program, back them up when they close (PC and Deck) |
 | `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
+| `panel` | the panel in the Deck's quick menu (Decky Loader): make the file to install |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `moved` | save folders that are gone because a game or launcher was moved: where are they now? (changes nothing) |
 | `edit` | change one game's entry: save folder, files, conflicts, versions, program names (asks before each change) |
@@ -188,6 +189,16 @@ options:
   --remove    Deck: take the timer away
   --status    what waits, and is the timer on? Sends nothing
   --auto      how the timer starts it: ends at once when nothing waits
+```
+
+## panel
+
+```text
+usage: savemanager.py panel [-h] [--zip [FOLDER]]
+
+options:
+  -h, --help      show this help message and exit
+  --zip [FOLDER]  make "Game Save Manager.zip" there (default: Downloads)
 ```
 
 ## quiver
