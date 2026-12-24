@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # 16.0: the longest first, in the order of the times that a run prints at its end, so that none of them runs on alone when the others are done
-SLOW = ("test_16_linked_cuts", "test_safe_upgrade", "test_16_self_update_cuts", "test_16_linked_more", "test_16_self_update_real", "test_16_self_update", "test_16_linked_found", "test_1510_more", "test_16_smaller", "test_16_newdevice",
+SLOW = ("test_16_linked_cuts", "test_safe_upgrade", "test_16_self_update_cuts", "test_16_linked_more", "test_16_self_update_real", "test_16_self_update", "test_16_linked_found", "test_1510_more", "test_16_smaller", "test_16_newdevice", "test_16_timeline",
         "test_16_linked", "test_16_choose", "test_1590", "test_deck_first", "test_16_bell", "test_1594", "test_16_newgames", "test_deck_fetch", "test_16_events", "test_other_problems", "test_16_solve",
         "test_safe_upgrade_back", "test_changed_layout", "test_1481", "test_safe_upgrade_cuts", "test_16_proof", "test_16_joined", "test_1591", "test_locked_files", "test_new_place",
         "test_16_no_memory", "test_1581", "test_16_known_here", "test_same_moment", "test_fixes", "test_deck_more", "test_1592", "test_1595", "test_fewer_questions",

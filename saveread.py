@@ -479,6 +479,7 @@ READERS = [("01008CF01BAAC000", read_echoes, False), ("01004D300C5AE000", read_k
            ("0100317013770000", read_sparks, False), ("010093801237C000", read_dread, False), ("0100152000022000", read_kart, False),
            ("0100A3D008C5C000", read_scarlet, False), ("01008F6008C5E000", read_scarlet, False), ("bloodborne", read_bloodborne, True),
            ("link to the past", read_lttp, False), ("minish cap", read_minish, False)]
+PROGRESS_FORMAT = 1                        # 16.0: one higher whenever a reader (here or in memcards.py) says something else than before: what is remembered of old versions is read again
 FAMILIES = [(read_zelda_table, False), (read_sfo, True), (read_named_time, True)]
 DAMAGED = (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, TypeError, RecursionError, OverflowError)
 
@@ -663,6 +664,51 @@ def short(reading, room=60):
     """One line: 'Hearts 11, Place Hyrule Castle'."""
     text = ", ".join(f"{f['label'].split(' [')[0]} {f['shown']}" for f in (reading or {}).get("facts", []))
     return text if len(text) <= room else text[:room - 3] + "..."
+
+
+# ---------------------------------------------------------------- 16.0: many versions of one game (savemanager.timeline)
+def to_keep(sm, game, files):
+    """What read_game and every_slot say of one copy, fit for JSON, so that a version is read only once. None = how far it is cannot be read."""
+    reading = read_game(sm, game, files)
+
+    if not reading:
+        return None
+
+    kept = {"facts": reading["facts"], "guess": reading["guess"], "unread": {name: [kind, sorted(prints)] for name, (kind, prints) in reading.get("unread", {}).items()},
+            "slots": every_slot(sm, files, reading)}
+    return dict(kept, saves=reading["saves"]) if reading.get("saves") is not None else kept
+
+
+def compare_kept(sm, kept, titles):
+    """compare_copies of copies that were read before (to_keep)."""
+    memcards.NAME = card_names(sm)
+    readings = [one and dict(one, unread={name: (kind, set(prints)) for name, (kind, prints) in one["unread"].items()}) for one in kept]
+    return compare_copies(sm, None, [None] * len(kept), titles, kept={"readings": readings, "slots": [one["slots"] if one else {} for one in kept]})
+
+
+def far_text(sm, one, room=70):
+    """One line of what was read of a copy: 'Play time 21:04 h, Hearts 11'. "" = cannot be read."""
+    facts = compare_kept(sm, [one], [""])["facts"] if one else []
+    text = ", ".join(f"{fact['label']} {fact['shown'][0]}" for fact in facts)
+    return text if len(text) <= room else text[:room - 3] + "..."
+
+
+def furthest_of(sm, copies):
+    """
+    (numbers of the copies that are further than all others, is it a guess?), ([], False) = none can be named. copies: [{"files", "kept": to_keep, "same": a mark that is equal for
+    copies of the same save}]. As in show(): one with other files than the first (another game's save?) is not ranked. A copy that cannot be read is no rival.
+    """
+    ranked = [n for n, copy in enumerate(copies) if copy["kept"] and not odd(sm, copies[0]["files"], copy["files"])]
+    first = {}
+
+    for n in ranked:
+        first.setdefault(copies[n]["same"], n)
+
+    if len(first) < 2:
+        return [], False
+
+    data = compare_kept(sm, [copies[n]["kept"] for n in first.values()], [""] * len(first))
+    return ([n for n in ranked if copies[n]["same"] == list(first)[data["best"]]], data["probably"]) if data["best"] is not None else ([], False)
 
 
 # ---------------------------------------------------------------- copies

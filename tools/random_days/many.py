@@ -15,6 +15,7 @@ press (since 16.0): two different saves are settled with a button (solving.look,
           the other device sends. Only the saves that were shown may take each other's place.
 twins (with steps, since 16.0): the two linked programs are two entries with a backup of their own each, as an emulator and a recomp are; both must follow. With it: apart = the second
           device has both programs but nobody linked them there; late = the second of the two backups after a game is sometimes made much later.
+onelist (since 16.0): more than half of the restores go through the list of all versions with one press (timeline, restore_one).
 upgrade (since 15.9.27): the device with the older version gets this one at a random step and goes on with its State and backups as they are, e.g.
           many.py 16 160 1 new,50bf0cd 1 upgrade     what the older version did wrong before that is counted, but is no fault of this one.
 options since 15.9.14: switch (two emulators kept in step), hold (with switch: kept apart), steps (StepGroups: two linked programs), watch (the watcher sees games

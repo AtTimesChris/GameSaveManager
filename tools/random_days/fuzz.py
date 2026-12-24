@@ -18,7 +18,7 @@ if drops: dropping()
 root = Path(tempfile.mkdtemp(prefix="fz-", dir=str(S)))
 PLATS = [("PC", "Windows"), ("Deck", "SteamDeck"), ("Lap", "Linux")]
 devs = [Dev(root, n, p, v, "f") for (n, p), v in zip(PLATS, vers)]
-launches = "launches" in sys.argv
+launches = "launches" in sys.argv; onelist = "onelist" in sys.argv      # 2026-12-24
 if launches and not watch: raise SystemExit("launches goes with watch")
 press = "press" in sys.argv                                 # 2026-12-24 (16.0): a choice made with a button (solving.py): also from an old screen, and while the other device sends
 bells = "bells" in sys.argv                                 # 2026-12-23: the other device's watcher hears an upload
@@ -406,6 +406,14 @@ def world(seed):
             pts = sm.collect_restore_points(g, roots)
             pts = [p for p in pts if not any(str(i).startswith("MIX") for i in split_ids(p["path"]))]
             if not pts: return "none"
+            if onelist and not d.old and r.random() < .7:       # the list of all versions and one press (gaming mode, restore --version)
+                pc = d.kind.mod("pcwatch"); pc.running_programs, pc.proc_commands = lambda: (set(), {1}), lambda *a: [(5, ["/usr/bin/gamescope-wl", "--steam"])]
+                rows = [x for x in sm.timeline(g, conf[d.name], d.plat, far=r.random() < .5, linked=False) if x["kind"] != "now" and not any(str(i).startswith("MIX") for i in split_ids(x["near"]))]
+                rows = [x for x in rows if x["kind"] == "version"] or rows
+                if rows:
+                    row = r.choice(rows); want = split_ids(row["near"])
+                    if yes: supersede(d, tuple(w if w else l for w, l in zip(want, L)), [L] + ([N[0]] if N else []) + O + [(i,) for i in both(d) if twins])
+                    return sm.restore_one(row, conf[d.name], d.plat, None, yes)["result"], row["kind"], want
             k = r.randrange(len(pts)); allp = sm.collect_restore_points(g, roots); k = next(i for i, p in enumerate(allp) if p["path"] == pts[k]["path"])
             want = split_ids(allp[k]["path"])
             if d.old or yes: 
@@ -538,7 +546,7 @@ def world(seed):
         if "first" not in sys.argv: [op_exit(devs[0])] + [(op_syncall(d), op_exit(d) if r.random() < .5 else None) for d in devs[1:]]
         ops = [(play, 6), (op_exit, 6), (op_sync, 3), (op_syncall, 5), (op_launch, 4), (op_backup, 2 if "direct" in sys.argv else 0)]
         if choices: ops += [(op_settle, 3), ("launchpick", 2)]
-        if restores: ops += [(op_restore, 1), (op_undo, .5)]
+        if restores: ops += [(op_restore, 4 if onelist else 1), (op_undo, .5)]
         if outs: ops += [(op_card, 1.5)]
         if linked: ops += [(op_pick, 3)]
         if watch: ops += [(op_session, 6), (op_look, 3)]
