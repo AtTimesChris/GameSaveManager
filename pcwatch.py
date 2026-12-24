@@ -557,6 +557,7 @@ class Watcher:
 
     def __init__(self, sm, platform="Windows", running=running_programs, clock=time.time, command=None, notice=show_notice, auto=False,
                  helper=launch_helper, files=program_files, commands=None):
+        sys.path.insert(0, str(sm.SCRIPT_DIR)) if str(sm.SCRIPT_DIR) not in sys.path else None
         import playtime
         self.sm, self.platform, self.running, self.clock, self.helper, self.files, self.near = sm, platform, running, clock, helper, files, {}
         self.command, self.notice = command or self.run_command, notice
