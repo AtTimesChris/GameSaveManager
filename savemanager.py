@@ -4829,7 +4829,7 @@ def cmd_backup(args, config, platform):
         selected = [g for g in games if g["Name"] not in gone]
 
         if len(selected) < len(games):
-            print(f"{len(games) - len(selected)} game(s) that you put away are left out (main menu H shows them).")
+            print(f"{len(games) - len(selected)} game(s) that you put away are left out (main menu V, then H, shows them).")
 
     skip_names = {s.lower() for s in args.skip}
     final = []
@@ -4923,7 +4923,13 @@ def cmd_backup(args, config, platform):
         log.info("Failed games: %s", ", ".join(failed))
 
     if counts.get("conflict"):
-        log.info("%d game(s) have a NEWER save from another device and were NOT overwritten (see CONFLICT lines).", counts["conflict"])
+        less = sum(1 for game in final if shrunk(device_name, game["Name"]))                # 16.0: that is no save of another device
+
+        if counts["conflict"] > less:
+            log.info("%d game(s) have a NEWER save from another device and were NOT overwritten (see CONFLICT lines).", counts["conflict"] - less)
+
+        if less:
+            log.info("%d game(s) have a save here that holds much less than before: NOT sent, you choose (NEEDS YOU).", less)
 
     log.info("Log file: %s", log_file)
 
@@ -8001,7 +8007,7 @@ def add_game_menu(config, platform):
 
 SETTING_ITEMS = [
     # (title, section or None, key, kind, help)
-    ("Timed backups every N minutes (0 = off)", None, "BackupIntervalMinutes", "float", "while a game runs"),
+    ("Timed backups every N minutes (0 = off)", None, "BackupIntervalMinutes", "float", "while a game runs; default 0"),
     ("Versions to keep per game", None, "VersionCount", "int", "newest N are kept (default 100)"),
     ("Thin versions older than N days to one per day (0 = off)", None, "VersionThinAfterDays", "int", "default 30"),
     ("Seconds to wait for the NAS upload after a game", None, "NasPushSeconds", "float", "default 25"),
@@ -8046,7 +8052,9 @@ def setting_key(item):
 
 
 def cmd_settings(args, config, platform):
-    """Change common settings without editing Games.json by hand (a backup copy is made first)."""
+    """Change common settings without editing Games.json by hand (a backup copy is made first). 16.0: two pages that fit the window; every number works on both."""
+    rest = False
+
     while True:
         data, _ = read_games_json()
         settings = data.setdefault("Settings", {})
@@ -8058,23 +8066,40 @@ def cmd_settings(args, config, platform):
         numbered = list(enumerate(SETTING_ITEMS, start=1))  # 16.0: the most used first; the numbers stay the same
         first = sorted((n for n in numbered if setting_key(n[1]) in SETTINGS_FIRST), key=lambda n: SETTINGS_FIRST.index(setting_key(n[1])))
 
-        for heading, group in (("Most used", first), ("The rest", [n for n in numbered if n not in first])):
-            print(f"\n {heading}")
+        others = [n for n in numbered if n not in first]
+        value_of = lambda section, key: settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
 
-            for number, (title, section, key, kind, note) in group:
-                value = settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
-                print(f" {number:>2}  {title}\n       now: {value}    ({note})")
+        def short_value(section, key, note):
+            """For the page without the notes: the default itself, and on / off."""
+            value = value_of(section, key)
+            plain = setting_default(note) if value == "(default)" else value
+            return ("on" if plain is True else "off" if plain is False else str(plain)) + ("  (default)" if value == "(default)" and plain is not None else "")
 
-        print("\n  0  Back")
-        pick = ask("\nChange which one? ").strip()
+        print(f"\n {'The rest' if rest else 'Most used'}")
+
+        for number, (title, section, key, kind, note) in others if rest else first:
+            print(f" {number:>2}  {title}: {short_value(section, key, note)}" if rest else f" {number:>2}  {title}\n       now: {value_of(section, key)}    ({note})")
+
+        print("" if rest else f"\n  R  The rest   ({len(others)} settings)")
+        print("  0  Back")
+        pick = ask("\nChange which one? ").strip().lower()
+
+        if pick == "r":
+            rest = True
+            continue
 
         if pick in ("0", ""):
-            return 0
+            if not rest:
+                return 0
+
+            rest = False
+            continue
 
         if not (pick.isdigit() and 1 <= int(pick) <= len(SETTING_ITEMS)):
             continue
 
         title, section, key, kind, note = SETTING_ITEMS[int(pick) - 1]
+        print(f"\n{title}\n   now: {value_of(section, key)}    ({note})\n")
 
         if isinstance(kind, tuple):
             for number, option in enumerate(kind, start=1):
@@ -10257,6 +10282,8 @@ def syncall_preview(args, config, platform, primary, fallback):
                    and not in_step_already(f, there, synced, sent, chosen)]      # 15.9.8: as Sync all itself; the others several at a time
         waiting = [f.name for f, waits_ in zip(folders, at_once(lambda f: local_backup_waiting(f, game_dir(primary, f.name)), folders, settings)) if waits_]
 
+    held = {safe_name(game["Name"]): game["Name"] for game in games if linked_hold(device_name, game["Name"])}      # 16.0: neither sent nor fetched before the choice
+    waiting = [name for name in waiting if name not in held]
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
     quick = analyze_many(games, settings, platform, device_name, primary, "Looking at every game (nothing is changed)")
 
@@ -10281,7 +10308,7 @@ def syncall_preview(args, config, platform, primary, fallback):
             elif state == "busy":
                 busy.append(name)
             elif state == "linked":                         # 16.0
-                ask_you.append(f"{name}  ({details['why']})")
+                held[safe_name(name)] = name
             elif state == "pull":
                 fetch.append(f"{name}  (from {details.get('device', 'another device')})")
             elif state == "conflict":
@@ -10304,6 +10331,7 @@ def syncall_preview(args, config, platform, primary, fallback):
                          ("Would be uploaded (this device's save is newer)", upload),
                          ("Would be fetched (the other device's save is newer; yours is kept in Versions first)", fetch),
                          ("Changed on both devices", ask_you),
+                         ("Two different saves on this device: not sent and not fetched before you choose (NEEDS YOU)", sorted(held.values())),
                          ("Skipped for now (an upload is in progress)", busy),
                          ("Could not be checked", failed)):
         if items:
@@ -10317,7 +10345,7 @@ def syncall_preview(args, config, platform, primary, fallback):
 
     print(f"  Already the same on both sides: {same}")
 
-    if not (waiting or upload or fetch or ask_you):
+    if not (waiting or upload or fetch or ask_you or held):
         print("  Nothing to do.")
 
     return 0
@@ -12020,8 +12048,10 @@ def offer_fixes(facts, config, platform):
     """15.2.0: after Status (More tools), one question per problem this program can fix itself. Enter = no."""
     settings = config.get("Settings", {})
 
-    if facts.get("waiting_uploads") and facts.get("nas", {}).get("reachable") and not holiday_mode(settings, platform):
-        if ask(f"\n  Send the {len(facts['waiting_uploads'])} waiting backup(s) to the NAS now? [y/N]: ").strip().lower() == "y":
+    send = set(facts.get("waiting_uploads") or ()) - set(facts.get("waiting_for_choice") or ())      # 16.0
+
+    if send and facts.get("nas", {}).get("reachable") and not holiday_mode(settings, platform):
+        if ask(f"\n  Send the {len(send)} waiting backup(s) to the NAS now? [y/N]: ").strip().lower() == "y":
             cmd_sync(argparse.Namespace(), config, platform)
 
     if facts.get("needs_you"):
@@ -12227,7 +12257,10 @@ def status_screen(args, config, platform, facts):
         if len(items) > 20:
             print(f"     ... and {len(items) - 20} more")
 
-    show("Local backups waiting to upload", waiting, "No local backups waiting to upload.")
+    # 16.0: Sync does not send these before the choice
+    held = {safe_name(game["Name"]) for game in config.get("Games", []) if linked_hold(device_name, game["Name"])} | {safe_name(name) for name in waiting_conflicts(device_name)} if waiting else set()
+    show("Local backups waiting to upload", [f"{name}  (waits for your choice: NEEDS YOU)" if name in held else name for name in waiting],
+         "No local backups waiting to upload.")
 
     if nas_ok:
         show("Being played on another device now", playing, "No game is being played on another device.", None)
@@ -12243,7 +12276,7 @@ def status_screen(args, config, platform, facts):
         if newer:
             print(f"  A newer program ({newer[0]}) is on the NAS: use Upgrade to install it.")
 
-    if waiting and nas_ok and not holiday_mode(settings, platform):
+    if set(waiting) - held and nas_ok and not holiday_mode(settings, platform):
         print("  Tip: run 'sync' (or Sync all) to upload the waiting backups now.")
 
     try:                                                    # 14.7.1: likely typing mistakes in Games.json
@@ -12295,7 +12328,7 @@ def status_screen(args, config, platform, facts):
     except Exception:
         pass
 
-    facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
+    facts.update(waiting_uploads=waiting, waiting_for_choice=sorted(set(waiting) & held), played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
                  games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
 
     try:
@@ -13114,10 +13147,15 @@ def run_module(module_name, config, platform, args):
 
 
 TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened", "Linked games")),
-                  ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
+                  ("Restore and history", ("Restore", "Recently", "List games", "Furthest", "Versions of")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
                   ("Setup", ("",)))            # 14.8.12: headings by what an item is; its number never changes
+# 16.0: the first page of More tools, by how a line begins, never by number; then the letter of each heading, and words that find a line without standing in it
+TOOLS_FIRST = ("Backup all games", "Backup one game", "Restore a game", "Recently backed up", "Status", "Sync all: preview", "Keep emulators", "Furthest save of one game", "Find moved games", "Put right what")
+TOOLS_LETTERS = {"Every day": "e", "Restore and history": "h", "RomM": "r", "Checks and space": "c", "Setup": "s"}
+TOOLS_WORDS = {"Put right what": "solve problems choose two different saves", "Keep emulators": "linked games", "New games found": "add a game, link linked games", "What happened": "events history",
+               "Versions of one game": "timeline history all versions", "Set up this device": "new device", "Panel for": "plugin"}
 
 
 def tools_items(config, platform):
@@ -13213,29 +13251,54 @@ def tools_items(config, platform):
     items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
     items.append(("What happened (backups, fetches, problems; newest first)",                                                 # 16.0
-                  lambda: cmd_events(argparse.Namespace(count=30), config, platform)))
+                  lambda: cmd_events(argparse.Namespace(count=25), config, platform)))
 
     if platform != "Windows":
         items.append(("Panel for the Deck's quick menu (Decky): make the file to install",                                    # 16.0
                       lambda: run_module("deckpanel", config, platform, argparse.Namespace(zip=""))))
 
     items.append(("New games found on this device (one yes adds them)", lambda: find_new_games(config, platform)))          # 16.0
-    items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
+    items.append(("Set up this device: what is done, what is left (a new PC or Deck)",                      # 16.0
                   lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
     items.append(("Linked games: which programs have a copy, are they in step (changes nothing)",                              # 16.0
                   lambda: run_module("deckpanel", config, platform, argparse.Namespace(page="linked"))))
+
+    def versions_of_one():
+        game = choose_game(config["Games"])
+
+        if game:
+            look_at_versions(game, config, platform)
+
+    items.append(("Versions of one game: how far each one is, compare two, put one back", versions_of_one))                            # 16.0
     return items
 
 
 def tools_like(items, text):
     """15.9.21 (TODO 296): the numbers of the tools whose line holds every word that was typed, in any order; capitals do not matter."""
     words = text.lower().split()
-    return [n for n, (label, _) in enumerate(items, start=1) if words and all(word in label.lower() for word in words)]
+    known = lambda label: " ".join([label] + [more for start, more in TOOLS_WORDS.items() if label.startswith(start)]).lower()      # 16.0
+    return [n for n, (label, _) in enumerate(items, start=1) if words and all(word in known(label) for word in words)]
 
 
-def tools_menu(config, platform):
+def tools_by_heading(items):
+    """[(heading, the numbers of its tools)]: every tool once, under the first heading that knows how its line begins (14.8.12)."""
+    found, shown = [], set()
+
+    for heading, starts in TOOLS_SECTIONS:
+        numbers = [n for n, (label, _) in enumerate(items, start=1) if n not in shown and any(label.startswith(start) for start in starts)]
+        shown.update(numbers)
+        found += [(heading, numbers)] if numbers else []
+
+    return found
+
+
+def tools_menu(config, platform, short=False):
+    """More tools. short (16.0, T in the main menu): first the most used ones and a letter for each heading. A number is the same everywhere and
+    works on every page. The command 'tools' shows the whole list, as always."""
     device = get_device_name(config.get("Settings", {}), platform)
     items, only = tools_items(config, platform), None
+    sections = tools_by_heading(items)
+    letters = {TOOLS_LETTERS[heading]: numbers for heading, numbers in sections} if short else {}
 
     while True:
         print()
@@ -13243,27 +13306,40 @@ def tools_menu(config, platform):
         print(f" Tools   {device} ({platform})")
         print("=" * 45)
 
-        shown = set()                                       # 14.8.12: grouped under headings; the numbers stay the same
+        if letters and only is None:
+            most = [n for start in TOOLS_FIRST for n, (label, _) in enumerate(items, start=1) if label.startswith(start)]
+            pages = [("Most used", sorted(most))]
+        else:
+            pages = [(heading, [n for n in numbers if only is None or n in only]) for heading, numbers in sections]
 
-        for heading, starts in TOOLS_SECTIONS:
-            numbers = [n for n, (label, _) in enumerate(items, start=1)
-                       if n not in shown and (only is None or n in only) and any(label.startswith(start) for start in starts)]
-
+        for heading, numbers in pages:
             if numbers:
                 print(f"\n {heading}")
 
                 for number in numbers:
-                    shown.add(number)
                     print(f" {number:>2}  {items[number - 1][0]}")
 
-        print("\n  Q  Quit" if only is None else "\n  Q  The whole list")
-        choice = ask("\nSelect: " if BIG_STATE.get("ask") else "\nSelect (a number, or a word to look for): ").strip().lower()
+        if letters and only is None:
+            print("\n All of them")
+
+            for heading, numbers in sections:
+                print(f"  {TOOLS_LETTERS[heading].upper()}  {heading}   ({len(numbers)})")
+
+            print("  W  The whole list")
+
+        print("\n  Q  Quit" if only is None else "\n  Q  Back" if letters else "\n  Q  The whole list")
+        choice = ask("\nSelect: " if BIG_STATE.get("ask") else "\nSelect (a number, a letter, or a word to look for): " if letters else
+                     "\nSelect (a number, or a word to look for): ").strip().lower()
 
         if choice in ("q", ""):
             if only is None:
                 return 0
 
             only = None                                     # 15.9.21: from what was found back to the whole list
+            continue
+
+        if choice in letters or (letters and choice == "w"):
+            only = letters.get(choice, range(1, len(items) + 1))
             continue
 
         if not choice.isdigit():
@@ -14203,7 +14279,7 @@ def big_summary(text, result=None):
 
         if line and line not in seen and any(word in line for word in BIG_SUMMARY_WORDS):
             seen.add(line)
-            lines.append(line[:110])
+            lines.append(line if len(line) <= 160 else line[:156].rsplit(" ", 1)[0] + " ...")      # 16.0: two lines on the screen, and never cut in a word
 
     problems = [l for l in lines if any(w in l for w in ("WARNING", "ERROR", "FAILED", "CONFLICT", "FAIL ", "not reachable"))]
     rest = [l for l in lines if l not in problems]
@@ -15313,9 +15389,13 @@ def big_menu(config, platform, keys=None):
         return "Installed." if result == 0 else "Not installed (see above)."
 
     def whats_new():
-        text = (SCRIPT_DIR / "CHANGES.txt").read_text(encoding="utf-8", errors="replace")
-        print("\n".join(text.splitlines()[:80]))
-        return f"The changes in {__version__} and before: Down reads them."
+        """16.0: the text itself, at once: a summary of it was a few lines without their beginning."""
+        try:
+            text = "\n".join((SCRIPT_DIR / "CHANGES.txt").read_text(encoding="utf-8", errors="replace").splitlines()[:80])
+        except OSError:
+            text = "CHANGES.txt is not there."
+
+        pager("WHAT'S NEW", None, text)
 
     def healthcheck_run(name):
         sys.path.insert(0, str(SCRIPT_DIR))
@@ -15370,17 +15450,9 @@ def big_menu(config, platform, keys=None):
 
     def tools_folder():
         """15.4.0: More tools, the same list as the normal menu's T, by heading."""
-        items, shown, sections = tools_items(config, platform), set(), []
-
-        for heading, starts in TOOLS_SECTIONS:
-            mine = [(label, action) for label, action in items if label not in shown and any(label.startswith(s) for s in starts)]
-            shown |= {label for label, _ in mine}
-
-            if mine:
-                sections.append((f"{heading.upper()}   ({len(mine)})", "open", (lambda h=heading, m=mine: folder(
-                    "MORE TOOLS: " + h.upper(), lambda: [(label, "pad", action) for label, action in m]))))
-
-        return sections
+        items = tools_items(config, platform)
+        return [(f"{heading.upper()}   ({len(numbers)})", "open", (lambda h=heading, m=[items[n - 1] for n in numbers]: folder(
+            "MORE TOOLS: " + h.upper(), lambda: [(label, "pad", action) for label, action in m]))) for heading, numbers in tools_by_heading(items)]
 
     def setup_folder():
         """15.4.0: the 'Set up' letters of the normal menu."""
@@ -15410,7 +15482,7 @@ def big_menu(config, platform, keys=None):
         return [
             update_item,
             ("LAST RESULT  (read it again)", "open", show_last),
-            ("WHAT'S NEW", "do", whats_new),
+            ("WHAT'S NEW", "open", whats_new),
             ("SHARE SETTINGS NOW", "do", lambda: cmd_share(NS(), config, platform)),
             ("SUPPORT BUNDLE  (a zip to ask for help)", "do", lambda: cmd_bundle(NS(), config, platform)),
         ]
@@ -16779,7 +16851,7 @@ def put_game_away(game, config, back=False):
     config["Settings"]["PutAway"] = away
     plog.info("AWAY     %s: %s", name, "taken back" if back else "put away")
     return (f"{name} is back in the lists, Backup all and Sync all." if back else
-            f"{name} is put away on every device: not in the lists, Backup all and Sync all any more. Its save and all backups stay. H, Hidden, shows it.")
+            f"{name} is put away on every device: not in the lists, Backup all and Sync all any more. Its save and all backups stay. It is in the list of hidden games: main menu V, then H.")
 
 
 MENU_NEEDS = set()                                          # 15.2.0 (TODO 202): names that need a choice, set by the main menu
@@ -16984,9 +17056,9 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     3: "Restore: choose an older version, of any device. Your save now is kept first; 9 brings it back.",
     4: "Details: the save folder, the program names, when it was backed up, play time.",
     5: "Pin: puts the game at the top of the main menu. The save is not touched.",
-    6: "Favourites: the list under F in the main menu.",
+    6: "Favourites: stands under Favourites in the main menu. V, then F, shows all of them.",
     7: "Hide: leaves it out of the lists. It is still backed up.",
-    8: "Category: the group it is shown under in C, Categories.",
+    8: "Category: the group it is shown under in Categories (main menu V, then C).",
     9: "Undo the last restore / pull: the save from before a restore or a fetch on this device comes back.",
     10: "Pin a version: that one is never deleted when old versions are cleared away.",
     11: "List versions: every kept save with its date, device and how far it is; compare two of them, or put one back.",
@@ -16996,6 +17068,19 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     15: "Edit: the save folder, which files count, how many versions are kept, the program names. Shows old and new before it writes.",
     16: "Put away: for a game you are done with. Gone from the lists, Backup all and Sync all on every device; its save and backups stay. 16 again takes it back.",
     0: "Back to the menu before."}
+
+
+def look_at_versions(game, config, platform):
+    """Game menu 11, and More tools (16.0)."""
+    shown = argparse.Namespace(game=game["Name"], versions=[])
+    cmd_versions(shown, config, platform)
+    pair = ask("\nCompare two? Type two numbers (e.g. 2 1). Put one back? Type its number. Enter = back: ").split()
+
+    if len(pair) == 2:
+        cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
+    elif len(pair) == 1:                                    # 16.0
+        found = _pick_version(shown.versions, pair[0])
+        print("\n" + (restore_one(version_row(*found), config, platform, ask_restore)["text"] if found else "There is no version with that number. Nothing was changed."))
 
 
 def game_menu(game, config, platform):
@@ -17070,16 +17155,7 @@ def game_menu(game, config, platform):
             pin_version_menu(game, config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "11":                                # 14.7.3
-            shown = argparse.Namespace(game=game["Name"], versions=[])
-            cmd_versions(shown, config, platform)
-            pair = ask("\nCompare two? Type two numbers (e.g. 2 1). Put one back? Type its number. Enter = back: ").split()
-
-            if len(pair) == 2:
-                cmd_versions(argparse.Namespace(game=game["Name"], compare=pair), config, platform)
-            elif len(pair) == 1:                            # 16.0
-                found = _pick_version(shown.versions, pair[0])
-                print("\n" + (restore_one(version_row(*found), config, platform, ask_restore)["text"] if found else "There is no version with that number. Nothing was changed."))
-
+            look_at_versions(game, config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "12":
             cmd_export(argparse.Namespace(game=game["Name"], to=None), config, platform)
@@ -17207,15 +17283,44 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "g": "Settings: the numbered list of settings, with what each one does now.", "o": "Steam setup: lets Steam start games through this program (save check before, backup after).",
     "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
     "d": "Dashboard: old backups, uploads still waiting, space used.", "k": "Health check (also: doctor): program files, NAS, clock, space, what to do about each problem.",
-    "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: everything else, grouped by what it is for.",
+    "u": "Upgrade: install a newer version, or go back to an older one.", "t": "More tools: the most used first, the rest under headings; type a word to find one.",
+    "v": "Everything else: the lists of games, your IDs, Steam, the health check. Those letters work here as well.",      # 16.0
     "z": "Again: does the last letter you chose once more (shown after the first one).",
     "q": "Quit.", "?": "This list."}
 
 
-def menu_help(platform, primary, waiting, last=None):
-    """The lines of '?': only the letters this screen shows."""
-    shown = [k for k in MENU_HELP if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows") and (k != "z" or last)]
-    return [f"  {k.upper()}  {MENU_HELP[k]}" for k in shown] + ["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."]
+MENU_FIRST = "ybexsngtudvqz?"                               # 16.0: the first screen; every other letter stands behind V, and works on both
+
+
+def menu_help(platform, primary, waiting, last=None, first=True):
+    """The lines of '?': only the letters this screen shows. first: the main menu; else what is behind V."""
+    shown = [k for k in (MENU_FIRST if first else [k for k in MENU_HELP if k not in MENU_FIRST or k in "q?"])
+             if (k != "y" or primary) and (k != "x" or waiting) and (k != "i" or platform != "Windows") and (k != "z" or last)]
+    lines = [f"  {k.upper()}  {MENU_HELP[k] if first or k != 'q' else 'Back to the main menu.'}" for k in shown]
+    return lines + (["  1-9  A game from the lists above: its own menu (back up, restore, versions ...)."] if first else [])
+
+
+def other_letters(platform, primary, waiting):
+    """16.0: V in the main menu: the letters that are not on its first screen. Returns the one that was chosen, or "" = back."""
+    while True:
+        print()
+        print("=" * 60)
+        print(" Everything else  (each letter works in the main menu too)")
+        print("=" * 60)
+        print(" Find      : A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
+        print(" Set up    : M My IDs   O Steam setup   L Steam launch line" + ("   I Desktop icon" if platform != "Windows" else ""))
+        print(" Checks    : K Health check")
+        print(" Leave     : Q Back   ? Help")
+        choice = ask("\nSelect a letter: ").strip().lower()
+
+        if choice in ("", "q", "v"):
+            return ""
+
+        if choice == "?":
+            print("\n" + "\n".join(menu_help(platform, primary, waiting, first=False)))
+            ask("\nPress Enter to continue...")
+        elif len(choice) == 1 and choice in MENU_HELP and choice != "z":
+            return choice
 
 
 NEWER_PROGRAM = {"version": None}                           # 15.9.1: the newer version the start of the program saw on the NAS
@@ -17358,29 +17463,33 @@ def service_menu(config, platform):
 
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
-                print(f"\n{title}\n{'-' * len(title)}")
+                print(f"\n{title}")                        # 16.0: no ruler under it, so that the whole page stays on the screen
 
                 for game in items:
                     numbered.append(game)
                     print(f" {len(numbered):>2}  {game['Name']}")
 
         if not numbered:
-            print("\n (No pinned, favourite or recent games yet - use S, A or C to find one.)")
+            print("\n (No pinned, favourite or recent games yet - use S to find one.)")
 
         print()
         print("-" * 52)
         primary, fallback = get_roots(settings, platform)
-        # 14.8.12: the same letters, grouped by what they are for
+        # 14.8.12: grouped by what they are for. 16.0: ten letters, the others behind V (other_letters); each still works here
         print(" Every day : " + ("Y Sync all (send + get newest)   " if primary else "") + "B Backup all now   E Restore a game"
               + ("   X Choose (both changed)" if waiting_choice else ""))
-        print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
-        print(f" Set up    : N Add a game{new_games(config, platform)}   M My IDs   G Settings   O Steam setup   L Steam launch line"
-              + ("   I Desktop icon" if platform != "Windows" else ""))
-        print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help"
-              + (f"   Z Again ({last.upper()})" if last else ""))
+        print(f" Games     : S Search   N Add a game{new_games(config, platform)}")
+        print(" Program   : G Settings   T More tools   U Upgrade   D Dashboard")
+        print(" Other     : V Everything else   Q Quit   ? Help" + (f"   Z Again ({last.upper()})" if last else ""))
         print(f" ({len(visible)} games on this device, {len(games) - len(here)} have no save path here)")
         choice = ask("\nSelect (number or letter): ").strip().lower()
         picked = None
+
+        if choice == "v":                                   # 16.0
+            choice = other_letters(platform, primary, waiting_choice)
+
+            if not choice:
+                continue
 
         if choice == "z" and last:
             choice = last
@@ -17485,7 +17594,7 @@ def service_menu(config, platform):
             cmd_desktopicon(argparse.Namespace(), config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "t":
-            tools_menu(config, platform)
+            tools_menu(config, platform, short=True)
 
         if picked is not None:
             game_menu(picked, config, platform)

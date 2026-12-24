@@ -158,7 +158,7 @@ report("6e afterwards keys are menu moves again", not sm.BIG_STATE.get("typing")
 # ---------------------------------------------------------------- gaming mode
 os.environ["SteamGameId"] = "1"                              # started by Steam, as in Big Picture: ask() gave "" there before
 big = lambda *keys: out_of(sm.big_menu, conf(), "Windows", keys=list(keys))
-code, out = big("pick:MORE  >", "pick:FULL MENU", "pick:All games", "pick:Beta", "pick:Backup now", "select", "pick:Back", "back", "back", "back")
+code, out = big("pick:MORE  >", "pick:FULL MENU", "pick:Everything else", "pick:All games", "pick:Beta", "pick:Backup now", "select", "pick:Back", "back", "back", "back")
 report("7a FULL MENU: all games > Beta > backup, only with choices", (nas / "Beta").is_dir() or (loc / "Beta").is_dir(), out[-900:])
 report("7b after it nothing is left switched on", not sm.BIG_STATE.get("ask") and not sm.BIG_STATE.get("pressed") and sm.launched_by_steam() and sm.ask("x") == "")
 code, out = big("pick:MORE  >", "pick:FULL MENU", "pick:Search", "type:gam", "pick:Set category", "type:My shelf", "back", "back", "back", "back")

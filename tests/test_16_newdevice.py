@@ -177,7 +177,7 @@ def t14():
     x = world("fourteen"); x.all(W); keep = x.at / "keep"; x.live[W].rename(keep); lost(x); keep.rename(x.live[W]); live = tree(x.live[W]); code = wizard(x); base = all(x.sm[W].get_base("PC", n) for n in NAMES); return code == 0 and tree(x.live[W]) == live and base and not x.sm[W].waiting_conflicts("PC") and "3 here already" in x.said and tree(x.nas) == x.before, (code, base, x.said[-900:])
 check("14 only the program was lost", t14)
 def t15():
-    x = world("fifteen"); sm = x.sm[W]; last = sm.tools_items(x.config(W), W)[-2][0]; deck_ = sm.tools_items(x.config(W), D)[-2][0]; sm.BIG_STATE["ask"] = lambda p="": x.asked.append(p) or ""
+    x = world("fifteen"); sm = x.sm[W]; last, deck_ = [next(l for l, _ in sm.tools_items(x.config(W), p) if l.startswith("Set up")) for p in (W, D)]; sm.BIG_STATE["ask"] = lambda p="": x.asked.append(p) or ""
     try: code = wizard(x, {"": "y"})
     finally: sm.BIG_STATE.pop("ask")
     lines = x.said.splitlines(); source = (x.prog[W] / "savemanager.py").read_text(encoding="utf-8"); pad = [l for l in source.splitlines() if '"THIS DEVICE' in l]

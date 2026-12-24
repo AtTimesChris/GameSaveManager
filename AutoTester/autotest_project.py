@@ -743,7 +743,7 @@ def main_menu_picture(ctx):
 @step("13c.7", "T More tools: the items under their headings (picture for you)", area="menus", where="onscreen")
 def tools_picture(ctx):
     pic = console_run(ctx, ["t\n"], "13c.7_more_tools")
-    return "needs you", "Look at the picture: Every day, Restore and history, RomM, Checks and space, Setup.", [pic]
+    return "needs you", "Look at the picture: the ten most used, then a letter for each heading: Every day, Restore and history, RomM, Checks and space, Setup.", [pic]
 
 
 @step("13h.3", "Typing part of a name in a game list jumps to it (picture for you)", area="menus", where="onscreen")
