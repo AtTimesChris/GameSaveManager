@@ -333,6 +333,15 @@ def show_notice(title, text):
         pass
 
 
+FIRST_PROBLEM = 100                                         # 16.0: the lines that come and go in the icon's menu are numbered from here
+
+
+def line_under(lines, place):
+    """Does a line go under this one in the icon's menu? Under the first, between what it tells, the problems (16.0) and the fixed choices, and among those."""
+    number, after = lines[place][0], lines[place + 1][0] if place + 1 < len(lines) else None
+    return number in (2, 4) or number == 0 and (place == 0 or after != 0) or number >= FIRST_PROBLEM and after is not None and 0 < after < FIRST_PROBLEM
+
+
 class Tray:
     """15.1.2: the watcher's icon by the clock. Its own thread runs a hidden window for the icon's messages; the menu says how it
     is and stops it. The balloon of this icon also carries the notices (no PowerShell needed while it runs)."""
@@ -344,6 +353,7 @@ class Tray:
         self.stop, self.hwnd, self.tip, self.ready, self.added = False, None, "Game Save Manager watcher", None, False
         self.games = {}                                     # 15.4.0: name -> game, for the names of games called by their ID
         self.others = []                                    # 15.9.33: the other devices' problems, as the watcher's last look at the NAS found them
+        self.problems, self.offered = [], []                # 16.0: this device's own (Watcher.to_solve), and the ones that stand in the menu that is open
 
     # ---- what a menu line does (tested without Windows)
     def choose(self, number):
@@ -352,6 +362,11 @@ class Tray:
         if number in (1, 5):
             subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py"), *(["events", "--wait"] if number == 5 else [])], cwd=str(sm.SCRIPT_DIR),
                              creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        elif number >= FIRST_PROBLEM:                       # 16.0: in a window of its own: it asks which save, or says what was done
+            entry = self.offered[number - FIRST_PROBLEM] if number - FIRST_PROBLEM < len(self.offered) else None
+
+            if entry:
+                subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py"), "solve", entry["key"], "--wait"], cwd=str(sm.SCRIPT_DIR), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         elif number == 2:
             log = next((Path(h.baseFilename) for h in sm.plog.handlers if getattr(h, "baseFilename", None)), None)
 
@@ -367,8 +382,20 @@ class Tray:
             self.stop = True
 
     def menu_lines(self, last):
-        """The watcher's state, the last save changes (15.4.0: which game, when, on which device), then what can be chosen."""
-        return [(0, f"Watcher running - {last}"[:120])] + [(0, line) for line in self.recent() + [text[:120].replace("&", "&&") for text in self.others]] + list(self.ITEMS.items())
+        """The watcher's state, the last save changes (15.4.0: which game, when, on which device), the problems with a button (16.0), then what can always be chosen."""
+        return ([(0, f"Watcher running - {last}"[:120])] + [(0, line) for line in self.recent() + [text[:120].replace("&", "&&") for text in self.others]] + self.to_solve() + list(self.ITEMS.items()))
+
+    def to_solve(self, most=5):
+        """16.0: "Choose: Zelda ..." and "Solve: ...", numbered from FIRST_PROBLEM. One that was settled since the watcher's last look is left out: two small files here say so."""
+        try:
+            waits = {f"choice {name}" for name in self.sm.waiting_conflicts(self.device)} | {f"linked {name}" for name in self.sm.step_waiting(self.device)} if self.problems else ()
+            left = [entry for entry in self.problems if not entry["asks"] or entry["key"] in waits]
+        except Exception:
+            left = []
+
+        self.offered = left[:most]
+        lines = [(FIRST_PROBLEM + n, f"{'Choose' if entry['asks'] else 'Solve'}: {entry['text']}"[:120].replace("&", "&&")) for n, entry in enumerate(self.offered)]
+        return lines + ([(0, f"    and {len(left) - most} more: open Game Save Manager")] if len(left) > most else [])
 
     def recent(self, count=3):
         """Reads one small file on this PC (load_recent), so the menu opens at once even when the NAS is off."""
@@ -470,7 +497,7 @@ class Tray:
         for place, (number, text) in enumerate(lines):
             u.AppendMenuW(menu, 1 if number == 0 else 0, number, text)          # MF_GRAYED for the lines that only tell something
 
-            if number in (2, 4) or number == 0 and (place == 0 or lines[place + 1][0] != 0):
+            if line_under(lines, place):
                 u.AppendMenuW(menu, 0x800, 0, None)        # MF_SEPARATOR
 
         point = self.wt.POINT()
@@ -581,6 +608,7 @@ class Watcher:
         self.troubles = read_problems(sm, self.device)
         self.born = self.first_day()
         self.others = []                                    # 15.9.33: the lines of other_devices, for the icon's menu
+        self.can_solve, self.solve_stamp, self.next_solve = [], None, 0      # 16.0, see to_solve
         self.play = playtime.Counter(self)                  # 16.0: how long the programs are open
 
     # ---- settings
@@ -1201,6 +1229,13 @@ class Watcher:
 
         self.solved("watcher")                              # 16.0: this reads the list again, so what you took off it is not told on
 
+        if self.platform == "Windows":                      # 16.0: the Deck has no icon
+            try:
+                self.to_solve(now)
+            except Exception as error:                      # it only fills a menu
+                self.next_solve = now + 10 * MINUTE
+                sm.plog.info("PCWATCH  could not list the problems for the icon (%s)", error)
+
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
                                                      "takes": ["launch"],             # 15.9.1: takes_launches
@@ -1580,6 +1615,26 @@ class Watcher:
             self.problem("sync", f"Still only on this device: {', '.join(map(self.called, left[:3])) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
+
+    def to_solve(self, now):
+        """16.0: this device's problems that have a button, for the icon's menu. From files here, and only when one of them changed (or after ten minutes): it is asked every minute."""
+        sm, stamp = self.sm, []
+        state = sm.SCRIPT_DIR / "State"
+
+        for name in ("conflicts", "instep", "trouble", "pcwatch-problems", "recent", "sendwaiting"):
+            try:
+                stat = os.stat(state / f"{sm.safe_name(self.device)}-{name}.json")
+                stamp.append((stat.st_mtime_ns, stat.st_size))
+            except OSError:
+                stamp.append(None)
+
+        stamp.append(sorted(lock.name for lock in state.glob(sm.glob_name(sm.safe_name(self.device)) + "-launch-*.lock")))
+
+        if stamp != self.solve_stamp or now >= self.next_solve:
+            sys.path.insert(0, str(sm.SCRIPT_DIR)) if str(sm.SCRIPT_DIR) not in sys.path else None
+            import solving
+            self.can_solve = [entry for entry in solving.problems_here(sm, self.config, self.platform) if entry["button"]]
+            self.solve_stamp, self.next_solve = stamp, now + 10 * MINUTE
 
     def other_devices(self, primary):
         """15.9.33: the other devices' open problems for the icon's menu, and this one's list for them."""
@@ -2534,7 +2589,7 @@ def run(sm, config, platform, args):
                 break
 
             if tray:
-                tray.games, tray.others = watcher.games, watcher.others
+                tray.games, tray.others, tray.problems = watcher.games, watcher.others, watcher.can_solve
                 tray.update(watcher.last[6:] if watcher.last[:2].isdigit() else watcher.last)
 
             faults = 0

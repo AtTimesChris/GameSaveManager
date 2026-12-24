@@ -1138,13 +1138,24 @@ def fix(sm, config, platform):
     def shortcuts():
         return [name for name, _ in other_copies(sm, platform)[1]], lambda: part_of(sm, "steamsetup").run(sm, config, platform, relink=True)
 
+    def problems():                                         # 16.0: what the steps above do not look at, each with its own button elsewhere (solving.py)
+        solving = part_of(sm, "solving")
+        found = [p for p in solving.problems_here(sm, config, platform) if p["button"] and not p["asks"] and p["key"].partition(" ")[0] not in ("session", "send")]
+
+        def work():
+            for problem in found:
+                print(f"  {problem['text']}\n    {solving.solve(sm, config, platform, problem['key'])['text']}")
+
+        return [f"{p['text'][:90]}" for p in found], work
+
     steps = ((sessions, "were not backed up after the last time you played", "Back them up now?"),
              (linked, "have a different save in two linked programs", "Choose one by one?"),
              (choices, "changed on two devices", "Choose one by one?"),
              (waiting, "are backed up on this device only", "Send them to the NAS now?"),
              (copies, "have a copy on the NAS with files missing, while this device has that very save", "Copy the missing files in again?"),
              (moved, "save folder(s) are gone and may be somewhere else now", "Look at them one by one?"),
-             (shortcuts, "Steam shortcut(s) start another copy of the program", "Point them at this one? (Steam is closed for it, you are asked first)"))
+             (shortcuts, "Steam shortcut(s) start another copy of the program", "Point them at this one? (Steam is closed for it, you are asked first)"),
+             (problems, "problem(s) that the watcher or a backup could not solve", "Try to solve them now?"))
     offered = left = 0
     print("\nWhat can be put right here (Enter = leave it as it is):")
 
@@ -1161,7 +1172,7 @@ def fix(sm, config, platform):
                 continue
 
             offered += 1
-            print(f"\n  {len(found)} {what if look in (moved, shortcuts) else 'game(s) ' + what}: {some(found)}")
+            print(f"\n  {len(found)} {what if look in (moved, shortcuts, problems) else 'game(s) ' + what}: {some(found)}")
 
             if sm.ask(f"  {question} [y/N]: ").strip().lower() != "y":
                 left += 1

@@ -10,7 +10,7 @@ commands that did it before, and never do anything without a yes.
 7     y: the moved folders and the Steam shortcuts are given to their own commands, which ask again themselves.
 8     Afterwards nothing is offered any more. What is still there after a repair is not called done.
 9     The NAS is away: what needs it is left out, and it is said; the rest is still offered.
-10    An error in one of them does not stop the others.
+10    An error in one of them does not stop the others (four of them ask about the sessions or are offered here: since 16.0 the last step, the list of problems, reads the sessions too).
 11    'doctor' without --fix never asks; More tools has the line, at the end."""
 import argparse, contextlib, io, json, os, shutil, sys, time, types
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -97,7 +97,7 @@ def t10():
     real = sm.unfinished_sessions; sm.unfinished_sessions = lambda *a: 1 / 0
     try: code, text = doctor(lambda q: "")
     finally: sm.unfinished_sessions = real
-    return code == 1 and "could not be looked at" in text and "0 of 3 put right, 3 left" in text and any("Point them" in q for q in asked), (text, asked)
+    return code == 1 and "could not be looked at" in text and "0 of 4 put right, 4 left" in text and any("Point them" in q for q in asked), (text, asked)
 check("10 an error in one does not stop the others", t10)
 def t11(): asked.clear(); sm.ask = lambda q="": asked.append(q) or ""; hush(healthcheck.health, sm, sm.load_config(), P); quiet(sm); labels = [l for l, _ in sm.tools_items(sm.load_config(), P)]; at = lambda start: [n for n, l in enumerate(labels) if l.startswith(start)]; return not asked and at("Put right") == [at("Games the watcher cannot see")[0] + 1], (asked, labels[-3:])      # 16.0: newer lines stand after it
 check("11 the check alone never asks; More tools has the line after the older ones", t11)

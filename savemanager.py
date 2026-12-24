@@ -2541,10 +2541,36 @@ def before_line(details):
     return f"the save from before, only on this device ({format_time(before['newest'])}, {human_size(sum(p.stat().st_size for p in before['files'].values()))})" if before else ""
 
 
-def settle_one(game, config, platform, choose):
+def held_details(game, settings, platform, device_name, primary):
+    """16.0: the two sides (and the save from before) of a save that is not sent before you choose, whatever its date (settle_one; solving.py looks without choosing). Only reads."""
+    folder = game_dir(Path(primary), game["Name"])
+    meta = read_meta(folder)
+    save_set = get_save_set(game, settings, platform)
+    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    local = save_set.files(game.get("Include", []), exclude) if save_set else {}
+    remote = list_files(folder / "Current", [], [])
+    newest = lambda files: max((p.stat().st_mtime for p in files.values()), default=None)
+    return {"device": meta.get("last_device", "the other device"), "local_newest": newest(local), "local_files": local,
+            "remote_newest": newest(remote), "remote_files": remote, "game_folder": folder,
+            "before": from_before(game, settings, platform, device_name, meta.get("digest"))}, meta
+
+
+def held_for_choice(why):
+    """16.0: is this the reason of a choice that settle_one makes itself (held_details)? Any other goes through pull_now."""
+    return "laid out" in str(why) or waits_for_choice(why)
+
+
+def same_as_shared(details, meta):
+    """16.0: are the two sides of held_details one save?"""
+    local, remote = details["local_files"], details["remote_files"]
+    return bool(local and remote and meta.get("digest") in (folder_digest(local), record_digest(details["game_folder"], folder_digest(local))))
+
+
+def settle_one(game, config, platform, choose, only_choice=False):
     """
     14.8.12: one remembered conflict. A save laid out differently is settled here (use the shared copy = restore it,
     your save kept first; keep mine = sent at the next backup); any other goes through pull_now.
+    only_choice (16.0): see pull_now.
     """
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
@@ -2555,8 +2581,8 @@ def settle_one(game, config, platform, choose):
     name, game = game["Name"], newest_switch_copy(game, platform)      # 16.0: as pull_now: a menu that was open for a while still named the other emulator's save
     entry = load_conflicts(device_name).get(name) or {}
 
-    if "laid out" not in str(entry.get("why", "")) and not waits_for_choice(entry.get("why", "")):
-        return pull_now(game, config, platform, choose)
+    if not held_for_choice(entry.get("why", "")):
+        return pull_now(game, config, platform, choose, only_choice)
 
     primary, _ = get_roots(settings, platform)
 
@@ -2566,19 +2592,10 @@ def settle_one(game, config, platform, choose):
     if linked_hold(device_name, name):                      # 16.0: its programs here first
         return f"Nothing was changed: {linked_hold(device_name, name)}."
 
-    folder = game_dir(Path(primary), name)
-    meta = read_meta(folder)
-    save_set = get_save_set(game, settings, platform)
-    include = game.get("Include", [])
-    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    local = save_set.files(include, exclude) if save_set else {}
-    remote = list_files(folder / "Current", [], [])
-    newest = lambda files: max((p.stat().st_mtime for p in files.values()), default=None)
-    details = {"device": meta.get("last_device", "the other device"), "local_newest": newest(local), "local_files": local,
-               "remote_newest": newest(remote), "remote_files": remote, "game_folder": folder,
-               "before": from_before(game, settings, platform, device_name, meta.get("digest"))}      # 16.0
+    details, meta = held_details(game, settings, platform, device_name, primary)
+    folder = details["game_folder"]
 
-    if local and remote and meta.get("digest") in (folder_digest(local), record_digest(folder, folder_digest(local))):
+    if same_as_shared(details, meta):
         renew_local_backup(game, settings, platform, device_name, meta)      # 15.8.1: two equal saves were shown to choose from
         set_base(device_name, name, meta["digest"])
         note_conflict(device_name, name, None)
@@ -10358,13 +10375,8 @@ def cmd_syncall(args, config, platform):
         settle_linked(game, "mine", settings, platform, device_name)      # 16.0
         kept.append(name)
 
-        try:
-            result, nas_status = post_game_backup(game, settings, platform, device_name)
-
-            if nas_status in ("pushed", "same", "NAS direct") and result in ("backed_up", "unchanged"):
-                sent.add(name)
-        except Exception:
-            log.exception("%s: this device's save is kept, but could not be sent now", name)
+        if send_kept(game, settings, platform, device_name):
+            sent.add(name)
 
         log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
                  " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
@@ -13132,11 +13144,26 @@ def back_up_unfinished(game, lock, config, platform):
     return result, nas_status
 
 
-def pull_now(game, config, platform, choose=None):
+CHANGED = "changed"                                         # 16.0: what pull_now and settle_one say with only_choice when there is nothing to choose (any more): they did nothing
+
+
+def send_kept(game, settings, platform, device_name):
+    """16.0: you chose this device's save (keep_this_save): it is sent now. True: it is on the NAS. Never raises: the choice stands, and it goes up at the next backup or Sync all."""
+    try:
+        result, nas_status = post_game_backup(newest_switch_copy(game, platform), settings, platform, device_name)
+        return nas_status in ("pushed", "same", "NAS direct") and result in ("backed_up", "unchanged")
+    except Exception:
+        log.exception("%s: this device's save is kept, but could not be sent now", game["Name"])
+        return False
+
+
+def pull_now(game, config, platform, choose=None, only_choice=False):
     """
     14.8.1 "Get the other device's save now" for one game. Uses the same check and the same fetch as Sync all (the
     save here is kept in Versions first). choose(game, details) is asked only when both devices changed the save and
     answers "nas", "mine" or None. Returns a sentence saying what happened.
+    only_choice (16.0): you were shown two saves and answer now. When they are no choice any more, nothing is done and the answer is CHANGED: on an old
+    screen "keep mine" fetched the other save, because meanwhile that was the thing to do. (Two sides that are the same by now are still settled.)
     """
     settings = config.get("Settings", {})
     device_name = get_device_name(settings, platform)
@@ -13147,11 +13174,11 @@ def pull_now(game, config, platform, choose=None):
         return "The NAS is not reachable - nothing fetched."
 
     if choose and shrunk(device_name, name):                # 16.0: there can be a third answer
-        return settle_one(game, config, platform, choose)
+        return settle_one(game, config, platform, choose, only_choice)
 
     state, details = analyze_for_pull(game, settings, platform, device_name, primary)
 
-    if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
+    if state == "conflict" and not only_choice and follow_line(game, settings, platform, device_name):      # 16.0
         state, details = analyze_for_pull(game, settings, platform, device_name, primary)
 
     if state == "linked":                                   # 16.0
@@ -13159,6 +13186,9 @@ def pull_now(game, config, platform, choose=None):
 
     if state == "local_ahead" and details.get("remote_files") and name in waiting_conflicts(device_name):
         state = "conflict"                                  # 15.9.0: never synced here, so newer by date only: Sync refused it and you choose
+
+    if only_choice and state not in ("conflict", "uptodate"):
+        return CHANGED
 
     if state == "uptodate":
         set_base(device_name, name, details["remote_digest"])
@@ -14594,9 +14624,24 @@ def big_menu(config, platform, keys=None):
                         for key, entry in sorted(watcher_problems(device_name).items())]
 
     def watcher_seen(key, entry):
-        import pcwatch
-        pcwatch.forget_problem(sys.modules[__name__], device_name, key)
-        return f"{entry['text']}  ({short_stamp(entry['when'])})  Taken off this list; back up or Sync all does it by hand."
+        """16.0: solve it, take it off the list, or leave it. Without a button the text says what to do."""
+        import pcwatch, solving
+        sm = sys.modules[__name__]
+        problem = next((p for p in solving.problems_here(sm, config, platform) if p["key"] == key), None) or {"button": "", "do": ""}
+        lines = textwrap.wrap(f"{entry['text']}  ({short_stamp(entry['when'])})", 80) + ([problem["do"]] if problem["do"] and not problem["button"] else [])
+        choices = ([problem["button"].upper()] if problem["button"] else []) + ["TAKE IT OFF THIS LIST", "LATER"]
+        picked = big_choose("WATCHER", choices, next_key, lines)
+        picked = "LATER" if picked is None else choices[picked]
+
+        if picked == "TAKE IT OFF THIS LIST":
+            pcwatch.forget_problem(sm, device_name, key)
+            return f"{entry['text']}  ({short_stamp(entry['when'])})  Taken off this list; back up or Sync all does it by hand."
+
+        def which(found, details):                          # both devices changed that save meanwhile
+            side = pick_side(next(g for g in config["Games"] if g["Name"] == key.partition(" ")[2]), details)
+            return {"nas": "theirs"}.get(side, side)
+
+        return "Left for later." if picked == "LATER" else solving.solve(sm, config, platform, key, which)["text"]
 
     def pick_step(name, entry):
         import instep
@@ -18226,6 +18271,19 @@ def run():
 
     sub.choices["verify"].add_argument("--some", action="store_true", help="only a few, the ones not looked at for the longest time (the PC watcher does this once a day)")
 
+    p_choose = sub.add_parser("choose", help="two different saves of one game: compare them and choose (without a name: which games wait for it)")      # 16.0
+    p_choose.add_argument("game", nargs="?", help="the game's exact name")
+    p_choose.add_argument("side", nargs="?", help='with --token: "mine", "theirs", "before", or the name of a linked program')
+    p_choose.add_argument("--token", default="", help="from choose <game> --json: it stands for the saves that were shown; when they are others by now, nothing is done")
+    p_solve = sub.add_parser("solve", help="put one open problem of this device right (--list: which ones there are)")
+    p_solve.add_argument("key", nargs="?", help='the problem as --list names it, for example "send Dead Cells"')
+    p_solve.add_argument("--list", action="store_true", help="every open problem of this device, only looks")
+
+    for p_one in (p_choose, p_solve):
+        p_one.add_argument("--json", action="store_true", help="the last line printed is one line of JSON (for the Deck's panel); nothing is asked")
+        p_one.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)      # from the icon by the clock: the window stays open
+        p_one.set_defaults(func=lambda a, c, p: run_module("solving", c, p, a))
+
     sub.add_parser("ids", help="find your own IDs (Steam, Rockstar, Ubisoft...) and save them in MyIDs.json").set_defaults(func=cmd_ids)
 
     p_option = sub.add_parser("launchoption", help="print the Steam launch option line for a game")
@@ -18308,7 +18366,7 @@ def run():
     tidy_step = timed("Program files, old backups and logs")
     tidy_step.__enter__()
 
-    if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade"):     # never slow down a game start / never touch an upgrade
+    if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "choose", "solve"):     # never slow down a game start / never touch an upgrade
         try:
             back = restore_missing_program_files()          # 14.8.2
 
@@ -18342,8 +18400,9 @@ def run():
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
     only_look = (args.command == "events" or args.command == "newdevice" and args.check      # 16.0: at once, and nothing is written on the NAS
-                 or args.command == "newgames" and args.look)
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share") and not only_look
+                 or args.command == "newgames" and args.look
+                 or args.command == "choose" and args.json and not args.side or args.command == "solve" and (args.list or not args.key))
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "choose", "solve") and not only_look
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
