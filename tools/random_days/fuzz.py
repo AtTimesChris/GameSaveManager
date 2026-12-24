@@ -340,7 +340,7 @@ def world(seed):
     def watcher(d):
         if d.w is None:
             def command(*words):
-                if words[0] == "verify": return 0
+                if words[0] in ("verify", "newgames"): return 0
                 if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]
                 if words[0] == "instep": d.sm.step_now(conf[d.name]["Settings"], d.plat, "watcher"); return 0
                 if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[-1], skip=[], platform=None, force_nas=False, dry_run=False, only_the_save="--only-the-save" in words), conf[d.name], d.plat)

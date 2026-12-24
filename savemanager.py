@@ -2331,6 +2331,7 @@ NEW_PLACE = "from another folder than the last backup, and not newer work on tha
 SHRUNK = "much smaller than the last backup"                # 16.0: see hold_smaller. Never a "changed" or "both" in it
 KEPT_BIG = "The save from before one that holds much less. Kept until you choose (NEEDS YOU)."
 PLACE_CAME_BACK = "different in a place that was missing here for a while"
+ADDED_HERE = f"of a game added here, and the NAS had a save of it already; {RESTORED_HERE}"      # 16.0 (newgames.py): held everywhere as RESTORED_HERE is
 CHOSEN_BEFORE = "changed on another device after you chose this device's save"
 NEVER_IN_STEP = "never in step with the NAS from here"       # 15.9.1: see nas_is_further
 
@@ -2545,6 +2546,9 @@ def wrong_save(game_name, device_name, files, known, other_wrote_it=True):
 
     if SHRUNK in known_why:
         return f"is {SHRUNK}"                               # 16.0
+
+    if ADDED_HERE in known_why:
+        return f"is {ADDED_HERE}"                           # 16.0
 
     if RESTORED_HERE in known_why:
         return f"was {RESTORED_HERE}"                       # 15.9.0
@@ -5562,7 +5566,7 @@ def pre_launch_check(game, settings, platform, device_name):
             log.info("No sync history yet, and this device's save is newer - keeping it.")
             set_base(device_name, name, remote_digest)
 
-            if conflict_policy(game, settings) == "AutoNewest":
+            if conflict_policy(game, settings) == "AutoNewest" and not never_by_date(device_name, name):
                 keep_this_save(game, settings, platform, device_name)      # 16.0: chosen by that policy, as below: hold_smaller does not ask about it
 
             return True
@@ -7488,6 +7492,20 @@ def add_typed_game(config, platform):
         after_adding(entry, config, platform)
 
 
+def new_games(config, platform):
+    """16.0: " (2 new games found)" for the menus, or "": what the last look found (newgames.py). Reads one small file of this device."""
+    try:
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import newgames
+        return newgames.how_many(sys.modules[__name__], config, platform)
+    except Exception:
+        return ""
+
+
+def find_new_games(config, platform):
+    return run_module("newgames", config, platform, argparse.Namespace(look=False, list=False))
+
+
 def add_game_menu(config, platform):
     while True:
         print()
@@ -7498,6 +7516,7 @@ def add_game_menu(config, platform):
         print(" 2  A NEW game: find its save folder by playing it")
         print(" 3  I know the save folder - type it")
         print(" 4  Look it up on the internet (Steam genres + PCGamingWiki save folder)")
+        print(f" 5  New games found on this device{new_games(config, platform)}")      # 16.0
         print(" 0  Back")
         choice = ask("\nSelect: ").strip()
 
@@ -7535,6 +7554,8 @@ def add_game_menu(config, platform):
                 continue
 
             gameinfo.lookup_flow(sys.modules[__name__], config, platform)
+        elif choice == "5":
+            find_new_games(config, platform)
 
 
 SETTING_ITEMS = [
@@ -7565,6 +7586,7 @@ SETTING_ITEMS = [
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
     ("Hold a save that is suddenly much smaller, and ask", None, "HoldSmallerSave", "bool", "default on"),      # 16.0
+    ("Look for new games now and then (the watcher)", None, "FindNewGames", "bool", "default on; it only proposes them"),      # 16.0
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -7661,7 +7683,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py", "newgames.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -9709,7 +9731,7 @@ def cmd_syncall(args, config, platform):
 
             policy = conflict_policy(game, settings)
 
-            if policy == "AlwaysLocal":
+            if policy == "AlwaysLocal" and ADDED_HERE not in str((load_conflicts(device_name).get(name) or {}).get("why", "")):      # 16.0: that one is asked
                 keep_and_send(game, details)
                 continue
 
@@ -9884,7 +9906,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads", "FindNewGames", "NotProposed"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -11705,6 +11727,7 @@ def tools_items(config, platform):
                   lambda: run_module("pcwatch", config, platform, argparse.Namespace(names=True))))
     items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
+    items.append(("New games found on this device (one yes adds them)", lambda: find_new_games(config, platform)))          # 16.0
     return items
 
 
@@ -12304,6 +12327,8 @@ def conflict_why(game, settings, platform, device_name, details=None, primary=No
                     + (f". The one from before is version {entry['kept']} on this device" if entry.get("kept") else ""))
         elif OLDER_THAN_SHARED in why or (details or {}).get("behind"):
             text = "The save here is an older one than the shared copy"
+        elif ADDED_HERE in why:                             # 16.0
+            text = "You added this game here, and the NAS had a save of it already"
         elif RESTORED_HERE in why:
             text = "This save was put back here and not chosen for the other devices yet"
         elif PLACE_CAME_BACK in why:
@@ -13803,6 +13828,7 @@ def big_menu(config, platform, keys=None):
             ("MY IDS  (Steam and others that save paths need)", "pad", lambda: cmd_ids(NS(), config, platform)),
             ("STEAM LAUNCH LINE OF A GAME", "pad", lambda: cmd_launchoption(NS(game=None), config, platform)),
             ("NAME EMULATOR FOLDERS", "pad", lambda: cmd_library(NS(), config, platform)),
+            ("NEW GAMES ON THIS DEVICE  (look now)", "pad", lambda: find_new_games(config, platform)),      # 16.0
         ]
 
     def full_menu():
@@ -13845,6 +13871,8 @@ def big_menu(config, platform, keys=None):
             others = other_device_problems(short=True)      # 15.9.33
             items += [(f"THE OTHER DEVICE   ({others})"[:76], "open", other_device)] if others else []
             items += [update_item] if update else []
+            new = new_games(config, platform)               # 16.0
+            items += [(f"ADD A GAME {new.upper()}", "pad", lambda: find_new_games(config, platform))] if new else []
             notes = []
 
             if just_updated:                                # 14.8.15: said once after an update restarted the menu
@@ -15573,7 +15601,7 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "s": "Search: type part of a game's name.", "a": "All games on this device, by name; type part of a name to jump.",
     "c": "Categories: games by genre or platform.", "r": "Recent backups: what was backed up last, and by which device.",
     "p": "Pinned games (pin one in its game menu).", "f": "Favourites.", "h": "Hidden games (left out of the lists), and the ones you put away.",
-    "n": "Add a game: from the catalogue, by looking for its save folder, or typed in.", "m": "My IDs: your Steam and other IDs that save paths need.",
+    "n": "Add a game: from the catalogue, by looking for its save folder, or typed in; new games that were found here.", "m": "My IDs: your Steam and other IDs that save paths need.",
     "g": "Settings: the numbered list of settings, with what each one does now.", "o": "Steam setup: lets Steam start games through this program (save check before, backup after).",
     "l": "Steam launch line: the line to paste into a game's launch options in Steam.", "i": "Desktop icon (Deck): an icon to start this program in desktop mode.",
     "d": "Dashboard: old backups, uploads still waiting, space used.", "k": "Health check (also: doctor): program files, NAS, clock, space, what to do about each problem.",
@@ -15744,7 +15772,7 @@ def service_menu(config, platform):
         print(" Every day : " + ("Y Sync all (send + get newest)   " if primary else "") + "B Backup all now   E Restore a game"
               + ("   X Choose (both changed)" if waiting_choice else ""))
         print(" Find      : S Search   A All games   C Categories   R Recent backups   P Pinned   F Favourites   H Hidden")
-        print(f" Set up    : N Add a game   M My IDs   G Settings   O Steam setup   L Steam launch line"
+        print(f" Set up    : N Add a game{new_games(config, platform)}   M My IDs   G Settings   O Steam setup   L Steam launch line"
               + ("   I Desktop icon" if platform != "Windows" else ""))
         print(" Checks    : D Dashboard   K Health check   U Upgrade   T More tools   Q Quit   ? Help"
               + (f"   Z Again ({last.upper()})" if last else ""))
@@ -16957,6 +16985,11 @@ def run():
     p_mv.add_argument("--fix", action="store_true", help="ask about each one, then change Games.json (a copy is kept)")
     p_mv.set_defaults(func=lambda a, c, p: run_module("moved", c, p, a) or 0)
 
+    p_ng = sub.add_parser("newgames", help="games with a save on this device that are not in your list yet: shows them, and adds the ones you choose")
+    p_ng.add_argument("--list", action="store_true", help="only show them, ask nothing")
+    p_ng.add_argument("--look", action="store_true", help="used by the watcher: only remember what is found, for the menus")
+    p_ng.set_defaults(func=lambda a, c, p: run_module("newgames", c, p, a) or 0)
+
     p_ed = sub.add_parser("edit", help="change one game's entry: save folder, files, conflicts, versions, program names (asks before each change)")
     p_ed.add_argument("game", nargs="?", help="game name (partial / fuzzy is fine)")
     p_ed.set_defaults(func=lambda a, c, p: run_module("editgame", c, p, a) or 0)
@@ -17242,7 +17275,8 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share")
+    quiet_look = args.command == "newgames" and args.look   # 16.0: the watcher's look for new games asks the NAS nothing
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share") and not quiet_look
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
@@ -17251,7 +17285,7 @@ def run():
             if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
                 config = expand_games(load_config(), platform)
 
-    if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
+    if args.command not in ("version", "upgrade") and not quiet_look:      # 14.8.9: logs to the NAS when the program ends
         import atexit
         atexit.register(push_logs, config.get("Settings", {}), platform, config)
 

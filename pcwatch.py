@@ -573,6 +573,7 @@ class Watcher:
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
         self.rang, self.rung, self.send_now = False, 0, set()
         self.troubles = {}
+        self.next_games = self.clock() + QUIET_OPEN         # 16.0, see look_for_games: not in the first minutes after Windows or the Deck started
         self.load()
         self.troubles = read_problems(sm, self.device)
         self.born = self.first_day()
@@ -1125,6 +1126,9 @@ class Watcher:
             if self.platform == "Windows":
                 self.check_some(now)
 
+        if now >= self.next_games and not self.open and not self.closed and not self.handing and not self.playing and self.settings.get("FindNewGames", True):
+            self.look_for_games(now)                        # 16.0
+
         self.solved("watcher")
 
         try:
@@ -1501,6 +1505,34 @@ class Watcher:
 
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
             self.solved(key)
+
+    def look_for_games(self, now):
+        """
+        16.0: games on this device that are not in Games.json yet (newgames.py, a program of its own, 20 seconds at most), once a day, or an hour after the last
+        time when Steam or Quiver has a new game. One notice for each certain one, ever; a yes is given in the menu. Nothing is added from here.
+        """
+        try:
+            sys.path.insert(0, str(self.sm.SCRIPT_DIR)) if str(self.sm.SCRIPT_DIR) not in sys.path else None
+            import newgames
+
+            if not newgames.due(self.sm, self.device, now):
+                self.next_games = now + QUIET_OPEN
+                return
+
+            if self.busy() or self.something_open():
+                return                                      # asked again in a minute
+
+            self.next_games = now + newgames.SOONER         # also when it fails
+
+            if self.command("newgames", "--look") == 0:
+                names = newgames.to_tell(self.sm, self.config, self.platform)
+
+                if names:
+                    self.log(f"new games found: {', '.join(names)}")
+                    self.notice("Game Save Manager", f"New games found: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}. Open the program, N Add a game, to add them.")
+        except Exception as error:                          # it only proposes something: never a reason to stop
+            self.next_games = now + RETRY
+            self.sm.plog.info("PCWATCH  could not look for new games (%s)", error)
 
     def fetch(self):
         """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU. False: the NAS did not answer."""

@@ -1,0 +1,874 @@
+"""
+16.0  New games: games on this device that have a save and no place in Games.json yet are found and proposed; your one yes adds them.
+    python savemanager.py newgames          looks, shows what was found, and asks (a yes adds the games and makes their first backup)
+    python savemanager.py newgames --list   only shows it
+    python savemanager.py newgames --look   used by the watcher: looks and remembers what was found, asks nothing and changes nothing
+Where it looks: only where something is known already, never through a drive, and never on the internet or the NAS:
+  1  Quiver Launcher's ports that are in no entry of Games.json (quiver.check)
+  2  the ready-made entries of Games.catalogue.json whose save folder is here
+  3  games of your list without a save folder on this device: the folder of the other device, in the place where it is on this one (Proton's little
+     Windows on the Deck, your user folder on the PC, Steam's userdata)
+  4  the games Steam has installed here, by their Steam number: the files that Steam Cloud lists for it, its userdata/<you>/<number>/remote folder, and
+     on the Deck the game's own Proton folder
+Nothing is added without a yes. "Not certain" is never part of "add all certain ones". "Never ask about it" is remembered for all devices
+(Settings.NotProposed). A whole AppData, home, Steam or Quiver folder is never a save place, nor one that touches the save of another game. A game
+that has a save on the NAS already gets no first backup: that save is not replaced, you choose.
+What was found is kept in State/<device>-newgames.json, so the menus, the watcher and the Deck's panel only read a small file: seen().
+"""
+import json, os, re, time
+from datetime import datetime
+from pathlib import Path
+
+LIMITS = {"seconds": 20, "folders": 4000, "files": 3000, "bytes": 500 * 1024 ** 2}      # the first two: of one look; the others: of one save
+AGAIN, SOONER = 20 * 3600, 3600                             # seconds: a look a day, and an hour after the last one when a game was installed or started for the first time
+PAGE, BIG_PAGE = 15, 6                                      # games on one screen (gaming mode: with their folders above them, nothing to scroll)
+SAVE_EXTS = (".sav", ".dat", ".save", ".sl2", ".bin", ".srm", ".profile")           # findsaves.SAVE_EXTS without what settings are made of as well
+WINDOWS_BASES = ("AppData/Local", "AppData/Roaming", "AppData/LocalLow", "Documents", "Documents/My Games", "Saved Games")
+
+
+def notes_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-newgames.json"
+
+
+def read_notes(sm, device):
+    try:
+        data = json.loads(notes_file(sm, device).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_notes(sm, device, notes):
+    try:
+        sm.write_json_atomic(notes_file(sm, device), notes, ensure_ascii=False)
+        return True
+    except OSError:
+        return False
+
+
+def key_of(path):
+    return os.path.normcase(os.path.abspath(str(path))).rstrip("\\/")
+
+
+def touch(a, b):
+    """Two keys: the same folder, or one inside the other."""
+    return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+
+def name_key(name):
+    """The words of a name, the same on every device: 'The Witcher III' and 'Witcher 3' are one. What other alphabets write counts as well."""
+    import moved, steamsetup
+    return " ".join(steamsetup.name_tokens(name) + [moved.foreign(name)]).strip() or str(name).lower()
+
+
+def refused(settings):
+    """The names you said "never ask about it" to (shared by all devices)."""
+    return {str(name) for name in settings.get("NotProposed") or ()}
+
+
+def number_of(game):
+    return str(game.get("SteamAppID") or "").strip()
+
+
+# ---------------------------------------------------------------- the look
+class Look:
+    """One look. Reads only."""
+    def __init__(self, sm, config, platform):
+        import healthcheck, moved
+        self.sm, self.config, self.platform, self.settings = sm, config, platform, config.get("Settings", {})
+        self.key, self.found, self.cut, self.folders = sm.source_key(platform), [], "", LIMITS["folders"]
+        self.until = time.monotonic() + LIMITS["seconds"]
+        self.raw = [g for g in sm.read_games_json()[0].get("Games") or [] if isinstance(g, dict) and g.get("Name")]
+        self.refused, self.stamps = refused(self.settings), {}
+
+        try:
+            self.user = healthcheck.steam_user_folder(sm, platform)        # the profile that logged in last, never another one's
+        except Exception as error:
+            self.user = None
+            sm.plog.info("NEWGAMES Steam's folder could not be read (%s)", error)
+
+        self.steam_home = self.user.parents[1] if self.user else None
+        roots = [self.settings.get(name, {}).get(platform) for name in ("BackupRoots", "FallbackRoots")]
+        self.ours = [key_of(sm.expand_path(text, self.settings, platform)) for text in roots if text] + [key_of(sm.SCRIPT_DIR)]
+        self.taken, self.names = {}, set()                  # {place: the game it belongs to}; the names of the backup folders
+
+        for place in moved.all_places(sm, {"Games": self.raw}, self.settings, platform):
+            self.take(place["path"], place["name"])
+
+        for game in config.get("Games", []) + self.raw:
+            self.names |= {sm.safe_name(str(game[k])).lower() for k in ("Name", "EntryName") if game.get(k)}
+
+            for path in [p for _, p in sm.save_locations(game, self.settings, platform)] + [c["path"] for c in game.get("SwitchCopies") or []]:
+                self.take(path, game["Name"])
+
+    def take(self, path, name):
+        key = key_of(path)
+
+        if key not in self.taken:
+            self.taken[key] = name
+
+            if not any(touch(key, own) for own in self.ours[:1]):      # a place on the NAS is not looked at
+                self.taken.setdefault(os.path.normcase(os.path.realpath(key)), name)
+
+    def time_left(self):
+        if time.monotonic() > self.until:
+            self.cut = self.cut or f"{LIMITS['seconds']} seconds"
+        elif self.folders <= 0:
+            self.cut = self.cut or f"{LIMITS['folders']} folders"
+
+        return not self.cut
+
+    def entries(self, folder):
+        """The names in one folder: [os.DirEntry]; [] when it cannot be read or the look has reached its limit."""
+        if not self.time_left():
+            return []
+
+        self.folders -= 1
+
+        try:
+            with os.scandir(folder) as listing:
+                return list(listing)
+        except OSError:
+            return []
+
+    def measure(self, path):
+        """What is in a save place: {"files", "bytes", "newest", "saves": files that are more than settings, "like": files named as saves mostly are}."""
+        import quiver
+        found, todo = {"files": 0, "bytes": 0, "newest": 0, "saves": 0, "like": 0, "all": True}, [str(path)]
+
+        def count(name, info):
+            found["files"] += 1
+            found["bytes"] += info.st_size
+            found["newest"] = max(found["newest"], info.st_mtime)
+            found["saves"] += not quiver.NOISE.search(name)
+            found["like"] += name.lower().endswith(SAVE_EXTS)
+
+        try:
+            if os.path.isfile(path):
+                count(os.path.basename(path), os.stat(path))
+                return found
+        except OSError:
+            return found
+
+        while todo and found["files"] < LIMITS["files"]:
+            for entry in self.entries(todo.pop()):
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        todo.append(entry.path)
+                    elif entry.is_file():
+                        count(entry.name, entry.stat())
+                except OSError:
+                    continue
+
+        found["all"] = not todo and found["files"] <= LIMITS["files"] and not self.cut
+        return found
+
+    # ---- may this be proposed?
+    def broad(self, path, install=None):
+        """A whole home, AppData, Documents, Steam, Quiver or game folder, or anything around one, is never a save place."""
+        import quiver
+        home, roaming, local = quiver.homes()
+        bases = [home / b for b in WINDOWS_BASES] + [home, roaming, local, home / "OneDrive" / "Documents", home / "OneDrive" / "Documents" / "My Games",
+                 home / ".config", home / ".local" / "share", home / ".var" / "app", quiver.quiver_folder(self.settings), self.steam_home, self.steam_home and self.steam_home / "steamapps" / "common", self.user, install]
+        inner = re.match(r"(.*[\\/]drive_c)(?:[\\/]|$)", str(path))
+        bases += [Path(inner.group(1)) / "users" / "steamuser" / b for b in WINDOWS_BASES] + [Path(inner.group(1)) / "ProgramData"] if inner else []
+        mine = {key_of(path), os.path.normcase(os.path.realpath(path))}
+        keys = {key for base in bases if base for key in (key_of(base), os.path.normcase(os.path.realpath(base)))}
+        return Path(path).parent == Path(path) or any(key == one or key.startswith(one + os.sep) for key in keys for one in mine)
+
+    def fits(self, path, install=None):
+        """"" or why this place cannot be the save place of a new game."""
+        keys = {key_of(path), os.path.normcase(os.path.realpath(path))}
+
+        if self.broad(path, install):
+            return "a whole folder of many programs"
+
+        if any(touch(key, own) for key in keys for own in self.ours):
+            return "a backup folder, or this program's own"
+
+        owner = next((name for place, name in self.taken.items() if any(touch(key, place) for key in keys)), None)
+        return f"it belongs to {owner}" if owner else ""
+
+    def offer(self, name, paths, why, fields, sure=True, doubt="", entry=None, install=None, program=""):
+        """Adds one proposal, when nothing speaks against it."""
+        sm, key = self.sm, name_key(entry or name)
+        paths = [Path(p) for p in paths]
+
+        if key in self.refused or any(key == p["key"] for p in self.found) or not self.time_left():
+            return
+
+        no = next((no for no in (self.fits(p, install) for p in paths) if no), "")
+
+        if not entry and sm.safe_name(name).lower() in self.names:      # two games with one backup folder
+            no = no or "a game with that name is in the list"
+
+        if no:
+            sm.plog.info("NEWGAMES %s is not proposed (%s): %s", name, no, paths[0])
+            return
+
+        sizes = [self.measure(p) for p in paths]
+        files, size = sum(s["files"] for s in sizes), sum(s["bytes"] for s in sizes)
+
+        if not files:
+            return                                          # not played yet
+
+        if not all(s["all"] for s in sizes) or size > LIMITS["bytes"]:
+            doubt = doubt or f"very large for a save: {sm.human_size(size)}{'' if all(s['all'] for s in sizes) else ' or more'}"
+        elif not any(s["saves"] for s in sizes):
+            doubt = doubt or "only settings are in it"
+
+        for path in paths:                                  # the next one may not have the same place
+            self.take(path, entry or name)
+
+        self.names.add(sm.safe_name(name).lower())
+        self.found.append({"key": key, "name": entry or name, "entry": entry, "path": str(paths[0]), "more": [str(p) for p in paths[1:]], "why": why, "sure": sure and not doubt,
+                           "doubt": doubt, "files": files, "bytes": size, "newest": max(s["newest"] for s in sizes), "program": program, "fields": fields})
+
+    # ---- what is in your list already
+    def place_here(self, game):
+        return bool(self.sm.resolve_source(game, self.settings, self.platform)) or any(game.get(k + ("" if self.key == "Source" else self.platform)) for k in (
+            "SwitchSource", "SwitchRyujinxSource", "PerGameSource", "PerFileSource"))
+
+    def known(self, name):
+        """(the entry of this name, "same" | "like" | "number"): the same words; much like it; much like it, but with another number (a part 2). An emulator
+        or a recomp of a game is not the game itself."""
+        import moved, steamsetup
+        words, best, signs = steamsetup.name_tokens(name), (None, "", (-1, 0)), moved.foreign(name)
+
+        if not hasattr(self, "words"):                      # once: 200 games of Steam against 400 of the list are 80,000 comparisons
+            self.words = [(g, steamsetup.name_tokens(g["Name"]), moved.foreign(g["Name"])) for g in self.raw if not (
+                steamsetup.recomp_like(g) or g.get("Platform") == "Emulators" or str(g["Name"]).startswith("zEmu_") or g.get("SwitchTitleID"))]
+
+        for game, other, its_signs in self.words:
+            if signs != its_signs and not (re.search("[a-z]", " ".join(words)) and re.search("[a-z]", " ".join(other))):
+                continue                                    # two Japanese names of which only a number is left
+
+            score, numbers = steamsetup.similarity(words, other), [{w for w in one if w.isdigit()} for one in (words, other)]
+            how = "same" if score == 1 else "like" if numbers[0] == numbers[1] else "number"
+            rank = (("number", "like", "same").index(how), score)      # an entry that is this game goes before one that is only like it
+
+            if score >= steamsetup.ASK_SCORE and rank > best[2]:
+                best = (game, how, rank)
+
+        return best[:2]
+
+    # ---- 1: Quiver
+    def quiver(self):
+        import quiver
+        root = quiver.quiver_folder(self.settings)
+
+        if not root:
+            return
+
+        self.watch(root / "Ports", root)
+
+        for kind, port, name, _, _ in quiver.check(self.sm, {"Settings": self.settings, "Games": self.raw}, self.platform, root):
+            place = next((p[0] for p in port["places"] if p[1]), None)
+            name = f"yRecomp_{port['name']}" if kind == "missing" else name
+            entry = self.sm.find_raw_game({"Games": self.raw}, name or "")
+
+            if not place or kind not in ("missing", "moved") or entry and self.place_here(entry) or kind == "moved" and not entry:
+                continue
+
+            fields = {} if entry else {"Platform": "Recomp"}
+            fields.update({"Process": port["exe"]} if port["exe"] else {})
+            doubt = "" if kind == "missing" or port["exe"] and port["exe"].lower() in map(str.lower, self.sm.process_names(entry)) else "is this port the same game?"
+            self.offer(name, [place], "Quiver Launcher's port keeps its save there", fields, doubt=doubt, entry=entry and entry["Name"], install=port["install"], program=port["exe"])
+
+    # ---- 2: the catalogue
+    def catalogue(self):
+        try:
+            listed = json.loads(self.sm.CATALOGUE_FILE.read_text(encoding="utf-8-sig"))["Games"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+
+        for game in listed:
+            if not isinstance(game, dict) or not game.get("Name") or self.platform in (game.get("SkipOn") or []) or not self.time_left():
+                continue
+
+            suffix = "" if self.key == "Source" else self.platform
+            texts = [v for one in game.get("Locations") or [game] if isinstance(one, dict) for k, v in one.items() if k.endswith("Source" + suffix)]
+            paths = [Path(p) for _, p in self.sm.save_locations(game, self.settings, self.platform)]
+
+            if not paths or self.sm.unresolved_variables(texts, self.settings, self.platform):
+                continue
+
+            there = [p for p in paths if p.is_absolute() and p.exists()]
+            entry, how = self.known(game["Name"]) if there else (None, "")
+
+            if not there or how == "like" or entry and how == "same" and (self.place_here(entry) or game.get("Locations")):
+                continue
+
+            if how == "same":                               # in your list, without a place here
+                doubt = "" if str(entry.get("Source", "")).lower() == str(game.get("Source", "")).lower() else "its folder in your list is another one than in the ready-made entry"
+                self.offer(entry["Name"], there, "the ready-made entry of this game names this folder", {self.key: game[self.key]}, doubt=doubt, entry=entry["Name"])
+            else:
+                doubt = f"another part of {entry['Name']}?" if how == "number" else ""
+                self.offer(game["Name"], there, "a ready-made entry of the catalogue", {k: v for k, v in game.items() if k != "Name"}, doubt=doubt,
+                           program=", ".join(self.sm.process_names(game)[:1]))
+
+    # ---- Steam, for 3 and 4
+    def steam(self):
+        """{number: {"name", "apps": the steamapps folder, "install"}} of the games Steam has installed here (read once)."""
+        if not hasattr(self, "apps"):
+            import healthcheck
+            from concurrent.futures import ThreadPoolExecutor
+            self.apps, self.libraries = {}, []
+
+            if self.user:
+                self.listed = {e.name for e in self.entries(self.user) if e.name.isdigit()}
+                # The PC: only what Steam keeps files of (a manifest for each of 170 games is a lot to read); the Deck: a game's name may be all that is known
+                installed = healthcheck.steam_installed(self.steam_home, self.listed if self.platform == "Windows" else None)
+                self.libraries = sorted({apps for apps, _ in installed.values()} | {self.steam_home / "steamapps"})
+                numbers = sorted(installed)
+
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    texts = pool.map(lambda n: healthcheck.text_vdf(installed[n][0] / f"appmanifest_{n}.acf"), numbers)
+                    names = {n: healthcheck.vdf_part(text, "AppState", "name") for n, text in zip(numbers, texts)}
+
+                self.apps = {n: {"name": names[n], "apps": installed[n][0], "install": installed[n][1] and installed[n][0] / "common" / installed[n][1]}
+                             for n in numbers if isinstance(names[n], str) and names[n]}
+                self.watch(self.user, *self.libraries, *[apps / "compatdata" for apps in self.libraries])
+
+        return self.apps
+
+    def cloud_list(self, number):
+        """The files that Steam Cloud keeps of a game, as its remotecache.vdf names them: {name: its "root" number}."""
+        import healthcheck
+
+        if not self.user or number not in self.listed:
+            return {}
+
+        cache = next((part for part in healthcheck.text_vdf(self.user / number / "remotecache.vdf").values() if isinstance(part, dict)), {})
+        return {name: str(healthcheck.vdf_part(entry, "root") or 0) for name, entry in cache.items()
+                if isinstance(entry, dict) and healthcheck.vdf_part(entry, "persiststate") in ({}, "", "0")}
+
+    # ---- 3: in your list, but without a place on this device
+    def known_here(self):
+        away = self.sm.put_away(self.settings, self.platform)
+
+        for game in self.raw:
+            if (self.place_here(game) or game.get("Locations") or game.get("Virtual") or game["Name"] in away or self.platform in (game.get("SkipOn") or [])
+                    or not any(isinstance(game.get(k), str) and game[k].strip() for k in ("Source", "SourceSteamDeck", "SourceLinux"))):
+                continue
+
+            places, by_name = self.places_of_the_other(game)
+
+            if places:
+                fields = {"SteamAppID": int(by_name)} if by_name.isdigit() else {}
+                self.offer(game["Name"], places[:1], "in your list already; the folder of your other device, as it is on this one", fields,
+                           doubt="" if len(places) == 1 else f"it is in {len(places)} places here", entry=game["Name"])
+
+    def places_of_the_other(self, game):
+        """([the folder of the other device's entry, where it is on this device], the Steam number when it was found by the name)."""
+        sm, found = self.sm, []
+
+        if self.platform == "Windows":
+            _, roaming, local = homes = __import__("quiver").homes()
+
+            for other in ("SteamDeck", "Linux"):
+                text = sm.expand_path(str(game.get("Source" + other) or ""), {"Variables": {"-": self.settings.get("Variables", {}).get(other, {})}}, "-").replace("\\", "/")
+                inner = re.search(r"/compatdata/\d+/pfx/drive_c/(?:users/steamuser/(?P<own>.+)|ProgramData/(?P<data>.+))$", text)
+
+                if inner and inner["own"]:
+                    rest = inner["own"]
+                    start = next(((b, f) for b, f in (("AppData/Roaming/", roaming), ("AppData/Local/", local)) if rest.startswith(b)), ("", homes[0]))
+                    found += [start[1] / rest[len(start[0]):]] + ([homes[0] / "OneDrive" / rest] if rest.startswith("Documents/") else [])
+                elif inner:
+                    found.append(Path(os.environ.get("ProgramData") or "C:/ProgramData") / inner["data"])
+
+                found += self.in_userdata(text)
+
+            return self.real_ones(found), ""
+
+        text = str(game.get("Source") or "")
+
+        for name, value in {**self.settings.get("Variables", {}).get("Windows", {}), **sm.load_my_ids()}.items():
+            text = text.replace("{" + name + "}", str(value))
+
+        for name, value in (("USERPROFILE", ""), ("APPDATA", "/AppData/Roaming"), ("LOCALAPPDATA", "/AppData/Local"), ("PUBLIC", None), ("PROGRAMDATA", None)):
+            if value is not None:
+                text = re.sub(f"%{name}%", lambda _: "C:/Users/me" + value, text, flags=re.I)
+
+        text = re.sub("%PROGRAMDATA%", "C:/ProgramData", text, flags=re.I).replace("\\", "/")
+        found += self.in_userdata(text)
+        own = re.match(r"(?i)c:/users/[^/]+/(?:OneDrive/(?=Documents/))?(.+)$", text)
+        rest = "users/steamuser/" + own[1] if own else text[3:] if re.match(r"(?i)c:/ProgramData/.", text) else ""
+        number, by_name = number_of(game), ""
+        self.steam()
+
+        if rest and not number:                             # no number in your list: Steam has a game with exactly these words here
+            same = [n for n, app in self.apps.items() if self.known(app["name"]) == (game, "same")]
+            number = by_name = same[0] if len(same) == 1 else ""
+
+        found += [self.right_case(apps / "compatdata" / number / "pfx" / "drive_c", rest) for apps in self.libraries] if rest and number else []
+        return self.real_ones(found), by_name
+
+    def in_userdata(self, text):
+        """The same folder of Steam's userdata on this device: only of the same account."""
+        self.steam()
+        inside = re.search(r"/userdata/(\d+)/(\d+/.+)$", text)
+        return [self.user / inside[2]] if inside and self.user and inside[1] == self.user.name else []
+
+    @staticmethod
+    def real_ones(paths):
+        """Which of these exist, each once."""
+        return [Path(p) for p in {os.path.normcase(os.path.realpath(p)): p for p in paths if p and os.path.exists(p)}.values()]
+
+    def right_case(self, base, rest):
+        """A path as Windows writes it, on a disk where capitals count; None when it is not there."""
+        here = Path(base)
+
+        for part in [p for p in rest.split("/") if p]:
+            here = here / part if (here / part).exists() else next((Path(e.path) for e in self.entries(here) if e.name.lower() == part.lower()), None)
+
+            if here is None:
+                return None
+
+        return here
+
+    # ---- 4: the games of Steam
+    def steam_games(self):
+        numbers = {number_of(g) for g in self.raw}
+
+        for number, app in self.steam().items():
+            if number in numbers or not self.time_left():
+                continue
+
+            entry, how = self.known(app["name"])
+
+            if how in ("same", "like"):
+                continue
+
+            place, why, doubt = self.cloud_place(number, app) or self.own_prefix(number, app) or (None, "", "")
+
+            if place:
+                program = self.program(app)
+                self.offer(app["name"], [place], why, {**({"Process": program} if program else {}), "SteamAppID": int(number), "Platform": "Steam"},
+                           doubt=f"another part of {entry['Name']}?" if entry else doubt, install=app["install"], program=program)
+
+    def cloud_place(self, number, app):
+        """(folder, why, doubt) of what Steam Cloud keeps: the folder that holds all files of Steam's list, or the game's own "remote" folder."""
+        import healthcheck
+        remote, spots = self.user / number / "remote", set()
+
+        for name, root in self.cloud_list(number).items():
+            bases = healthcheck.cloud_places(int(root), self.platform, number, app["apps"], app["install"] and app["install"].name, remote) if root.isdecimal() else []
+            here = {os.path.realpath(p) for p in (os.path.normpath(os.path.join(b, *re.split(r"[\\/]+", name.strip("\\/")))) for b in bases) if os.path.isfile(p)}
+
+            if len(here) > 1:                               # the same file in Documents and in OneDrive: which one is it?
+                return None
+
+            spots |= here
+
+        if spots:
+            try:
+                folder = os.path.commonpath([os.path.dirname(spot) for spot in spots])
+            except ValueError:                              # on two drives
+                return None
+
+            if self.fits(folder, app["install"]) == "":
+                return Path(folder), "Steam's own list of this game's saves (Steam Cloud keeps them too)", ""
+
+        return (remote, "Steam keeps this game's save there (Steam Cloud)", "") if number in self.listed and any(e.is_file() or e.is_dir() for e in self.entries(remote)) else None
+
+    def own_prefix(self, number, app):
+        """The Deck: the one folder that the game made in its own little Windows."""
+        if self.platform == "Windows":
+            return None
+
+        import findsaves
+        user, holds = app["apps"] / "compatdata" / number / "pfx" / "drive_c" / "users" / "steamuser", []
+
+        for base in WINDOWS_BASES:
+            for entry in self.entries(user / base) if (user / base).is_dir() else []:
+                if entry.is_dir(follow_symlinks=False) and entry.name.lower() not in findsaves.SKIP_FOLDER_NAMES and not entry.name.startswith("."):
+                    folder = self.narrow(Path(entry.path))
+                    size = self.measure(folder)
+                    holds += [(size["newest"], folder)] if size["like"] else []
+
+        doubt = "" if len(holds) == 1 else f"{len(holds)} folders of this game hold files like a save"
+        return (max(holds)[1], "the only folder with saves that this game made on this device" if len(holds) == 1 else "the folder of this game that changed last", doubt) if holds else None
+
+    def narrow(self, folder):
+        """From the folder of a studio to the one of the game (as the PC's entry names it): down as long as there is nothing else in it."""
+        for _ in range(4):
+            inside = self.entries(folder)
+            folders = [e for e in inside if e.is_dir(follow_symlinks=False)]
+            saves = next((e for e in folders if e.name.lower() == "savegames" and folder.name.lower() == "saved"), None)      # Unreal: beside logs and settings
+
+            if not saves and (len(folders) != 1 or len(inside) != 1):
+                break
+
+            folder = Path((saves or folders[0]).path)
+
+        return folder
+
+    def program(self, app):
+        """The program of the game, so that the watcher sees it: the one in its own folder that can be it, or ""."""
+        try:
+            import pcwatch
+            found = app["install"] and pcwatch.program_of(app["name"], [app["install"]], min(self.until, time.monotonic() + 2))
+            return pcwatch.shown_program(*found) if found else ""
+        except Exception:
+            return ""
+
+    def watch(self, *folders):
+        """Folders that change when a game is installed or started for the first time: due() asks for their dates."""
+        for folder in folders:
+            try:
+                self.stamps[str(folder)] = os.stat(folder).st_mtime_ns
+            except OSError:
+                pass
+
+
+def find(sm, config, platform):
+    """(the proposals, the Look itself). Each source on its own: one that cannot be read never hides the others."""
+    look = Look(sm, config, platform)
+
+    for source in (look.quiver, look.catalogue, look.known_here, look.steam_games):
+        try:
+            if look.time_left():
+                source()
+        except Exception as error:
+            sm.plog.info("NEWGAMES %s could not be looked at (%s: %s)", source.__name__, error.__class__.__name__, error)
+
+    look.found.sort(key=lambda p: (not p["sure"], -p["newest"]))
+    return look.found, look
+
+
+def look_and_note(sm, config, platform):
+    """Looks, and keeps what was found for seen(), the menus and the watcher."""
+    began, device = time.monotonic(), sm.get_device_name(config.get("Settings", {}), platform)
+    found, look = find(sm, config, platform)
+    notes = read_notes(sm, device)
+    write_notes(sm, device, {"when": datetime.now().isoformat(timespec="seconds"), "found": found, "told": notes.get("told") or [], "folders": look.stamps})
+    sm.plog.info("NEWGAMES %d found, %d certain, in %.1f s%s", len(found), sum(p["sure"] for p in found), time.monotonic() - began, f"; stopped at {look.cut}" if look.cut else "")
+    return found, look.cut
+
+
+# ---------------------------------------------------------------- for the menus, the watcher and the panel: only a small file is read
+def seen(sm, config, platform):
+    """
+    What the last look found and is still new: {"count", "sure", "names", "text", "when"}; text = "2 new games found: A, B", or "" when there is nothing
+    to say. For the menus, the watcher and the Deck's panel. Reads State/<device>-newgames.json only: no save folder, no NAS.
+    """
+    settings, none = config.get("Settings", {}), {"count": 0, "sure": 0, "names": [], "text": "", "when": ""}
+
+    try:
+        notes = read_notes(sm, sm.get_device_name(settings, platform)) if settings.get("FindNewGames", True) else {}
+        found = [p for p in notes.get("found") or [] if isinstance(p, dict) and p.get("name")]
+
+        if not found:
+            return dict(none, when=str(notes.get("when") or ""))
+
+        here = {str(g.get("Name", "")).lower() for g in config.get("Games", []) if sm.resolve_source(g, settings, platform)}
+        found = [p for p in found if p["name"].lower() not in here and p["key"] not in refused(settings)]
+        names = [p["name"] for p in found]
+        text = f"{len(names)} new game{'' if len(names) == 1 else 's'} found: {', '.join(names[:3])}{' ...' if len(names) > 3 else ''}" if names else ""
+        return {"count": len(names), "sure": sum(bool(p.get("sure")) for p in found), "names": names, "text": text, "when": str(notes.get("when") or "")}
+    except Exception as error:                              # it only tells something: a menu never stops for it
+        sm.plog.info("NEWGAMES what was found could not be shown (%s: %s)", error.__class__.__name__, error)
+        return none
+
+
+def how_many(sm, config, platform):
+    """' (2 new games found)' for a line of a menu, or ''."""
+    count = seen(sm, config, platform)["count"]
+    return f" ({count} new game{'' if count == 1 else 's'} found)" if count else ""
+
+
+def due(sm, device, now):
+    """Is it time for the watcher to look: once a day, or sooner when a game was installed or started for the first time since the last look."""
+    if os.environ.get("GSM_NEW_GAMES") == "0":              # the tests: the program that a made-up watcher starts would ask the registry for Steam and read the real one
+        return False
+
+    notes = read_notes(sm, device)
+
+    try:
+        ago = now - datetime.fromisoformat(notes["when"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return True
+
+    if not 0 <= ago < AGAIN:                                # also a date in the future (a clock that was wrong)
+        return True
+
+    def changed(folder, stamp):
+        try:
+            return os.stat(folder).st_mtime_ns != stamp
+        except OSError:
+            return False                                    # a drive that is not connected
+
+    return ago >= SOONER and any(changed(folder, stamp) for folder, stamp in (notes.get("folders") or {}).items())
+
+
+def to_tell(sm, config, platform):
+    """The certain ones that no notice named yet, noted as told: each game gets one notice, ever."""
+    device = sm.get_device_name(config.get("Settings", {}), platform)
+    notes, still = read_notes(sm, device), set(seen(sm, config, platform)["names"])
+    new = [p for p in notes.get("found") or [] if p.get("sure") and p["name"] in still and p["key"] not in (notes.get("told") or [])]
+
+    # When it cannot be noted, nothing is said either: better no notice than one every day
+    return [p["name"] for p in new] if new and write_notes(sm, device, dict(notes, told=(notes.get("told") or []) + [p["key"] for p in new])) else []
+
+
+# ---------------------------------------------------------------- the screen
+def squeeze(text, room):
+    """A long path with its middle left out: the start says where, the end which game."""
+    text = str(text)
+    return text if len(text) <= room else text[:room // 3] + " ... " + text[len(text) - (room - room // 3 - 5):]
+
+
+def where(sm, platform, path):
+    """As it goes into Games.json (%USERPROFILE% for your own folder)."""
+    text = sm.portable_path(path, platform)
+    return "%USERPROFILE%\\AppData\\LocalLow" + text[17:] if re.match(r"%LOCALAPPDATA%Low(?=[\\/]|$)", text) else text
+
+
+def facts(sm, one):
+    return f"{one['files']} file{'' if one['files'] == 1 else 's'}, {sm.human_size(one['bytes'])}, last changed {sm.day_text(one['newest'])}"
+
+
+def show(sm, platform, found, first=1, ask=True):
+    """The list. In gaming mode a game is one line to mark, and its folder stands above the list."""
+    big = ask and sm.BIG_STATE.get("ask")
+
+    if big:
+        for one in found:
+            print("- " + squeeze(f"{one['name'][:30]}: {where(sm, platform, one['path'])}", 80))      # "- ": "Title: A Sub Title" looked like a choice with the letter A
+
+    for number, one in enumerate(found, start=first):
+        doubt = f"   (not certain: {one['doubt']})" if one["doubt"] else ""
+
+        if big:
+            print(f" {number}  {one['name'][:34]}, {sm.day_text(one['newest'])}, {one['files']} file(s){doubt}")
+            continue
+
+        print(f"\n {number:>2}  {one['name']}{doubt}")
+
+        for path in [one["path"]] + one["more"]:
+            print(f"       save: {where(sm, platform, path)}")
+
+        print(f"       {facts(sm, one)}{'; program: ' + one['program'] if one['program'] else ''}")
+        print(f"       {one['why']}")
+
+
+def picked(answer, found, first):
+    """The games behind the numbers of an answer."""
+    numbers = {int(word) for word in re.split(r"[\s,]+", answer) if word.isdecimal()}
+    return [one for number, one in enumerate(found, start=first) if number in numbers]
+
+
+def ask_about(sm, config, platform, found):
+    """Shows what was found, a page at a time, and does what you answer. Enter changes nothing."""
+    start, page, said = 0, BIG_PAGE if sm.BIG_STATE.get("ask") else PAGE, ""
+
+    while found:
+        start = start if start < len(found) else 0
+        shown, first = found[start:start + page], start + 1
+        sure, only = [p for p in shown if p["sure"]], len(found) == 1
+        print("\n" + "=" * 60)
+        print(f" New games found on this device: {len(found)}{f'   ({first} to {start + len(shown)})' if len(found) > len(shown) else ''}")
+        print("=" * 60)
+        print(said) if said else None
+        show(sm, platform, shown, first)
+        print("\nWhat you add is backed up at once.")
+        every = f"   A = add {'the certain one' if len(sure) == 1 else f'all {len(sure)} certain ones'}{' of this list' if len(found) > len(shown) else ''}" if sure else ""
+        more = f"   M = show the other {len(found) - len(shown)}" if len(found) > len(shown) else ""
+        answer = sm.ask(f"\nAdd {'it' if only else 'which'}? Enter = later{every}   numbers = add these{more}   N = never ask about {'it' if only else 'some'}: ").strip().lower()
+
+        if not answer:
+            print("\nNothing was changed. They stay in this list.")
+            return
+
+        if answer == "m" and more:
+            start += page
+            continue
+
+        if answer == "n":
+            gone, said = never(sm, config, shown, first), ""
+        elif answer == "a" and sure:
+            gone, said = add(sm, config, platform, sure), ""
+        else:
+            picks = picked(answer, shown, first)
+
+            if not picks:
+                said = f"'{answer[:20]}' is no number of this list. Nothing was changed."
+                continue
+
+            gone, said = add(sm, config, platform, picks), ""
+
+        found = [p for p in found if p["key"] not in gone]
+
+        if found and gone and answer != "n":                # what was done can be read, and is no part of the next question (gaming mode makes choices of its lines)
+            sm.ask("\nPress Enter to go on with the others...")
+
+    print("\nNo new games left.")
+
+
+def never(sm, config, shown, first):
+    """"Never ask about it": one setting for all devices. Returns the keys."""
+    picks = shown
+
+    if len(shown) > 1:
+        print("\nNever ask again about:")
+        print("\n".join(f" {number}  {one['name']}" for number, one in enumerate(shown, start=first)))
+        picks = picked(sm.ask("\nWhich ones? numbers = never ask about these   Enter = none: "), shown, first)
+
+    if not picks:
+        return []
+
+    now = datetime.now().strftime("%Y-%m-%d")
+
+    def change(data):
+        listed = data.setdefault("Settings", {}).get("NotProposed")
+        data["Settings"]["NotProposed"] = {**(listed if isinstance(listed, dict) else {str(k): now for k in listed or ()}), **{p["key"]: now for p in picks}}
+
+    if not sm.edit_games_json(change):
+        return []
+
+    config.setdefault("Settings", {})["NotProposed"] = {**{k: now for k in refused(config.get("Settings", {}))}, **{p["key"]: now for p in picks}}
+    sm.plog.info("NEWGAMES never ask about: %s", ", ".join(p["name"] for p in picks))
+    print(f"\nNoted for all your devices: {', '.join(p['name'] for p in picks)}. To be asked again: take the name out of NotProposed in Games.json (Settings).")
+    return [p["key"] for p in picks]
+
+
+# ---------------------------------------------------------------- your yes
+def change_for(sm, picks, platform):
+    """change(data) for edit_games_json: all picks in one go. It looks again: what is in the list by now is left alone. change.done = the names it added."""
+    key = sm.source_key(platform)
+
+    def change(data):
+        change.done = []
+
+        for one in picks:
+            fields = {**{key: where(sm, platform, one["path"])}, **one["fields"]}
+            game = sm.find_raw_game(data, one["name"])
+
+            if one["entry"]:
+                if game is None or game.get(key) or game.get("Locations"):
+                    continue
+
+                for field, value in fields.items():
+                    game.setdefault(field, value) if game.get(field) else game.__setitem__(field, value)
+            elif any(sm.safe_name(str(g.get("Name", ""))).lower() == sm.safe_name(one["name"]).lower() for g in data["Games"]):
+                continue
+            else:
+                data["Games"].append({"Name": one["name"], **({k: v for k, v in fields.items() if k != key} if fields.get("Locations") else fields)})
+
+            change.done.append(one["name"])
+
+        return None if change.done else False
+
+    change.done = []
+    return change
+
+
+def on_the_nas(sm, config, platform, names):
+    """{game: True = the NAS has a save of it, False = not, None = it cannot be asked now}."""
+    settings = config.get("Settings", {})
+    primary, _ = sm.get_roots(settings, platform)
+
+    if not primary:
+        return {name: None if sm.holiday_mode(settings, platform) else False for name in names}      # False: there is no NAS at all
+
+    def one(name):
+        try:
+            with os.scandir(sm.game_dir(primary, name)) as listing:
+                return any(entry.name in ("Current", "meta.json") for entry in listing)
+        except FileNotFoundError:
+            return False if sm.reachable(primary) else None      # Windows calls a NAS that is gone "not found" as well
+        except OSError:
+            return None
+
+    return {name: one(name) for name in names} if sm.reachable(primary) else {name: None for name in names}
+
+
+def add(sm, config, platform, picks):
+    """
+    Your yes: all entries in one change of Games.json, then the first backup of each. A game that the NAS knows already is not backed up: whatever ConflictPolicy
+    says, no save there is replaced because a game was added; it waits for your choice (sm.ADDED_HERE), noted before the entry is there, so that no watcher is
+    faster. Returns the keys that are new no more.
+    """
+    settings, names = config.get("Settings", {}), [p["name"] for p in picks]
+    device, there = sm.get_device_name(settings, platform), on_the_nas(sm, config, platform, names)
+    entries = {g["Name"]: g for g in config.get("Games", [])}
+    by_date = {p["name"] for p in picks if sm.conflict_policy({**entries.get(p["name"], {}), **p["fields"]}, settings) in ("AutoNewest", "AlwaysLocal")}
+    waits = set(sm.load_conflicts(device))
+    hold = [n for n in names if (there[n] or there[n] is None and n in by_date) and n not in waits]      # not asked now: the other policies ask by themselves later
+
+    for name in hold:
+        sm.note_conflict(device, name, sm.ADDED_HERE)
+
+    change = change_for(sm, picks, platform)
+    copy = sm.edit_games_json(change)
+    done = change.done if copy else []
+
+    for name in set(hold) - set(done):
+        sm.note_conflict(device, name, None)
+
+    if not done:
+        print("\nNothing was changed: they are in your list by now.")
+        return [p["key"] for p in picks]
+
+    sm.plog.info("NEWGAMES added: %s", ", ".join(done))
+    print(f"\nAdded to your games: {', '.join(done)}   (the old Games.json is kept as {copy.name})")
+    fresh = sm.expand_games(sm.load_config(), platform)
+    config.clear()
+    config.update(fresh)
+    saved, failed, games = [], [], {g["Name"]: g for g in config["Games"]}
+
+    for name in [n for n in done if not there[n]]:
+        try:
+            print(f"\nFirst backup: {name} ...")
+            code = sm.cmd_backup(sm.argparse.Namespace(game=name, skip=[], platform=None, dry_run=False, force_nas=False), config, platform)
+            (failed if code else saved).append(name)
+        except Exception as error:                          # the game is in the list, so the next Backup all tries it again
+            sm.plog.exception("NEWGAMES the first backup of %s failed", name)
+            print(f"  {name} could not be backed up now ({error}). The next backup tries it again.")
+            failed.append(name)
+
+    waiting = []
+
+    for name in [n for n in done if there[n]]:
+        said = sm.settle_one(games[name], config, platform, None) if name in games else ""      # the very same save on both sides: nothing to choose
+        (saved if name not in sm.waiting_conflicts(device) else waiting).append(name)
+        sm.plog.info("NEWGAMES %s has a save on the NAS already: %s", name, said)
+
+    if any(there[n] is None for n in done):
+        print("\nThe NAS cannot be asked now: these backups are on this device, and go there by themselves later.")
+
+    print("\n" + f"Done: {len(done)} added" + (f", {len(saved)} backed up" if saved else "") + (f", {len(failed)} not backed up yet" if failed else "") + (
+        f", {len(waiting)} to choose" if waiting else "") + ".")
+
+    if waiting:
+        print(f"\nThe NAS has another save already of: {', '.join(waiting)}. Nothing was replaced; you choose which save is the right one.")
+
+        if sm.ask("Choose now? (no = they wait in NEEDS YOU) [y/N]: ").strip().lower() == "y":
+            sm.choose_conflicts(config, platform, names=waiting)
+
+    return [p["key"] for p in picks]
+
+
+def run(sm, config, platform, args):
+    """python savemanager.py newgames [--look | --list]"""
+    if getattr(args, "look", False):
+        look_and_note(sm, config, platform)
+        return 0
+
+    print("\nLooking for games that are not in your list yet ...")
+    found, cut = look_and_note(sm, config, platform)
+
+    if cut:
+        print(f"(Stopped after {cut}: there may be more. The next look goes on with what is still new.)")
+
+    if not found:
+        print("No new games found. A game is found when it has a save here and Steam, Quiver, the catalogue or your other device knows it.\n"
+              "Any other game: main menu N, Add a game.")
+    elif getattr(args, "list", False):
+        show(sm, platform, found, ask=False)
+        print("\nNothing was changed.  python savemanager.py newgames  asks which ones to add.")
+    else:
+        ask_about(sm, config, platform, found)
+
+    return 0

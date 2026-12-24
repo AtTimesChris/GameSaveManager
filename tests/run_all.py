@@ -47,6 +47,7 @@ def main():
     # A list of nothing, not "": Windows drops an empty variable when it starts a program, so the tests never got it (15.4.0)
     os.environ["GSM_SWITCH_GAMES"] = os.pathsep                     # 15.3.0: the tests never read the real ROM folders
     os.environ["GSM_GAME_LISTS"] = os.pathsep                       # 15.4.0: nor the emulators' own game lists
+    os.environ["GSM_NEW_GAMES"] = "0"                               # 16.0: nor Steam's real library (newgames.due; test_16_newgames.py switches it on for its own)
     files = program_files()
     missing = [name for name in files if not (PROGRAM / name).is_file()]
 
