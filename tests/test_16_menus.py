@@ -13,8 +13,10 @@ What and why (made-up games in a temporary folder; the actions are stand-ins tha
 11    With one pinned, two favourite and five recent games both pages of the main menu fit a window of 120 x 30, and no line is longer than 110, also with a choice that waits and new games.
 12    Texts that were wrong or cut. A save that is held because it got much smaller is not called "a NEWER save from another device" after a backup, and one of each kind is counted as what it is.
 13    The page after an action never cuts a line in the middle of a word (it did at 110 characters: "choose first (NEE"), and with ten long lines it still fits the Deck's window.
-14    A linked game whose two saves here differ is not sent by Sync: Status says so behind its name and gives no tip to run sync, the preview of Sync all has it under a line of its own.
-15    The lines of 16.0 in More tools fit gaming mode's window whole; the set-up list names Steam setup where it really is; WHAT'S NEW shows the text from its beginning."""
+14    A linked game whose two saves here differ is not sent by Sync: Status says so behind its name, gives no tip to run sync and does not offer to send it, the preview of Sync all has it under a line of its own.
+15    The lines of 16.0 in More tools fit gaming mode's window whole; the set-up list names Steam setup where it really is; WHAT'S NEW shows the text from its beginning.
+16    With 120 games and with 3, on the PC and on the Deck: every folder of gaming mode fits 88 x 30, nothing to scroll and no line cut but the two old long ones of More tools; the pages of the normal menu
+      behind V, T (each heading) and G (both pages) fit 30 lines."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -187,11 +189,12 @@ def t14():
     out = []
     for why in ("", "the save folders of Game 7 on this device hold two different saves: choose first (NEEDS YOU)"):
         real, sm.linked_hold = sm.linked_hold, lambda device, name, why=why: why if name == "Game 7" else ""
-        try: status = hush(sm.cmd_status, argparse.Namespace(fix=False), conf(), W)[1]; ahead = hush(sm.cmd_syncall, argparse.Namespace(only="Game 7", skip="", yes=True, preview=True), conf(), W)[1]
-        finally: sm.linked_hold = real
+        questions = []; keep = sm.ask; sm.ask = lambda q="": questions.append(q) or ""
+        try: status = hush(sm.cmd_status, argparse.Namespace(fix=True), conf(), W)[1] + "".join(questions); ahead = hush(sm.cmd_syncall, argparse.Namespace(only="Game 7", skip="", yes=True, preview=True), conf(), W)[1]
+        finally: sm.linked_hold, sm.ask = real, keep
         out.append((status, ahead))
     (free, sent), (held, not_sent) = out
-    return "     - Game 7\n" in free and "Tip: run 'sync'" in free and "would be sent to the NAS (1)" in sent and "     - Game 7  (first choose between its two saves here: NEEDS YOU)\n" in held and "Tip: run 'sync'" not in held and "would be sent" not in not_sent and "Two different saves on this device: not sent and not fetched before you choose (NEEDS YOU) (1):\n     - Game 7\n" in not_sent and "Nothing to do" not in not_sent, out
+    return "     - Game 7\n" in free and "Tip: run 'sync'" in free and "Send the 1 waiting backup(s)" in free and "Send the" not in held and "would be sent to the NAS (1)" in sent and "     - Game 7  (waits for your choice: NEEDS YOU)\n" in held and "Tip: run 'sync'" not in held and "would be sent" not in not_sent and "Two different saves on this device: not sent and not fetched before you choose (NEEDS YOU) (1):\n     - Game 7\n" in not_sent and "Nothing to do" not in not_sent, out
 check("14 a linked game that waits for a choice is not said to be sent", t14)
 def t15():
     room = sm.GAMING_COLS - 10; labels = [l for plat in (W, D) for l, _ in sm.tools_items(conf(plat), plat)]; new = [l for l in labels if l.startswith(("What happened", "New games found", "Set up this device", "Versions of one game", "Panel for"))]
@@ -201,4 +204,27 @@ def t15():
     finally: sm.big_pager = real
     return len(new) == 9 and all(len(l) <= room for l in new) and "main menu V, then O, Steam setup" in steam[1] and "O" in sm.MENU_HELP["o"].upper() and pages_ == [("WHAT'S NEW", None, "16.0  first line\n\nNEW     something")], (new, [len(l) for l in new], steam, pages_)
 check("15 the new lines fit, Steam setup is where the list says, WHAT'S NEW from its beginning", t15)
+def t16():
+    bad, count = [], []
+    for many in (120, 3):
+        book = json.loads((d / "Games.json").read_text()); names = [f"{'ABCDGHILMPSW'[n % 12]} made-up game {n}" for n in range(many)]
+        book["Games"] = [{"Name": g, **{q: fwd(w / "menus" / "Game 1") for q in ("Source", "SourceSteamDeck", "SourceLinux")}, "Category": ("RPG", "Action", "Puzzle")[n % 3]} for n, g in enumerate(names)]; (d / "Games.json").write_text(json.dumps(book))
+        for plat in (W, D):
+            seen, asked, real = [], [], (sm.big_choose, sm.big_screen_size, sm.big_paint); sm.big_screen_size = lambda: (sm.GAMING_COLS, sm.GAMING_ROWS)
+            def choose(title, lines, *more, **words): asked.append(title); return real[0](title, lines, *more, **words)
+            sm.big_choose, sm.big_paint = choose, lambda text: seen.append((asked[-1], sm.big_plain(text)))
+            keys = ["pick:GAMES  >", "pick:ALL GAMES", "pick:A", *["back"] * (3 if many > 3 else 2), "pick:CATEGORIES", "back", "back", "pick:BACK UP AND", "back", "pick:CHECKS", "back", "pick:SETTINGS", "pick:RARELY", "back", "back", "pick:MORE  >", "pick:ROMM", "back", "pick:MORE TOOLS"]
+            keys = keys[:3] + (["pick:A made"] if many > 3 else []) + keys[3:] + [k for h, _ in sm.TOOLS_SECTIONS for k in (f"pick:{h.upper()}", "back")] + ["back", "pick:SET UP", "back", "pick:PROGRAM", "back", "back", "back"]
+            try: hush(lambda: sm.big_menu(conf(plat), plat, keys=keys))
+            finally: sm.big_choose, sm.big_screen_size, sm.big_paint = real
+            count.append(len({title for title, _ in seen}))
+            for title, text in seen:
+                rows = text.rstrip("\n").splitlines(); cut = [r for r in rows if r.endswith("...") and not r.strip(" >").startswith(("Quiver recomps", "Find moved games", "NAS backup folder", "Local backup folder"))]
+                if len(rows) > sm.GAMING_ROWS - 1 or max(map(len, rows)) > sm.GAMING_COLS or "more below" in text or "more above" in text or cut: bad.append((many, plat, title, len(rows), cut[:2]))
+            stand_ins(); sm.tools_menu, sm.cmd_settings = REAL["tools_menu"], REAL["cmd_settings"]
+            try: s, asked_ = menu("v", "", "t", *[x for letter in "ehrcs" for x in (letter, "")], "", "g", "r", "0", "0", plat=plat)
+            finally: put_back()
+            bad += [(many, plat, n, len(text.splitlines())) for n, text in enumerate(s) if len(text.splitlines()) > 29]; bad += [] if len(s) == 19 else [(many, plat, "pages", len(s))]
+    return not bad and min(count) >= 18, (bad, count)
+check("16 every folder and page fits, with 120 games and with 3", t16)
 print("\n".join(res))

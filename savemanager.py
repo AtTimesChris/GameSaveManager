@@ -8040,10 +8040,17 @@ def cmd_settings(args, config, platform):
 
         others = [n for n in numbered if n not in first]
         value_of = lambda section, key: settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
+
+        def short_value(section, key, note):
+            """For the page without the notes: the default itself, and on / off."""
+            value = value_of(section, key)
+            plain = setting_default(note) if value == "(default)" else value
+            return ("on" if plain is True else "off" if plain is False else str(plain)) + ("  (default)" if value == "(default)" and plain is not None else "")
+
         print(f"\n {'The rest' if rest else 'Most used'}")
 
         for number, (title, section, key, kind, note) in others if rest else first:
-            print(f" {number:>2}  {title}: {value_of(section, key)}" if rest else f" {number:>2}  {title}\n       now: {value_of(section, key)}    ({note})")
+            print(f" {number:>2}  {title}: {short_value(section, key, note)}" if rest else f" {number:>2}  {title}\n       now: {value_of(section, key)}    ({note})")
 
         print("" if rest else f"\n  R  The rest   ({len(others)} settings)")
         print("  0  Back")
@@ -11552,8 +11559,10 @@ def offer_fixes(facts, config, platform):
     """15.2.0: after Status (More tools), one question per problem this program can fix itself. Enter = no."""
     settings = config.get("Settings", {})
 
-    if facts.get("waiting_uploads") and facts.get("nas", {}).get("reachable") and not holiday_mode(settings, platform):
-        if ask(f"\n  Send the {len(facts['waiting_uploads'])} waiting backup(s) to the NAS now? [y/N]: ").strip().lower() == "y":
+    send = set(facts.get("waiting_uploads") or ()) - set(facts.get("waiting_for_choice") or ())      # 16.0
+
+    if send and facts.get("nas", {}).get("reachable") and not holiday_mode(settings, platform):
+        if ask(f"\n  Send the {len(send)} waiting backup(s) to the NAS now? [y/N]: ").strip().lower() == "y":
             cmd_sync(argparse.Namespace(), config, platform)
 
     if facts.get("needs_you"):
@@ -11759,8 +11768,9 @@ def status_screen(args, config, platform, facts):
         if len(items) > 20:
             print(f"     ... and {len(items) - 20} more")
 
-    held = {safe_name(game["Name"]) for game in config.get("Games", []) if linked_hold(device_name, game["Name"])} if waiting else set()      # 16.0: Sync does not send these
-    show("Local backups waiting to upload", [f"{name}  (first choose between its two saves here: NEEDS YOU)" if name in held else name for name in waiting],
+    # 16.0: Sync does not send these before the choice
+    held = {safe_name(game["Name"]) for game in config.get("Games", []) if linked_hold(device_name, game["Name"])} | {safe_name(name) for name in waiting_conflicts(device_name)} if waiting else set()
+    show("Local backups waiting to upload", [f"{name}  (waits for your choice: NEEDS YOU)" if name in held else name for name in waiting],
          "No local backups waiting to upload.")
 
     if nas_ok:
@@ -11829,7 +11839,7 @@ def status_screen(args, config, platform, facts):
     except Exception:
         pass
 
-    facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
+    facts.update(waiting_uploads=waiting, waiting_for_choice=sorted(set(waiting) & held), played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
                  games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
 
     try:
@@ -12746,7 +12756,7 @@ def tools_items(config, platform):
     items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
     items.append(("What happened (backups, fetches, problems; newest first)",                                                 # 16.0
-                  lambda: cmd_events(argparse.Namespace(count=30), config, platform)))
+                  lambda: cmd_events(argparse.Namespace(count=25), config, platform)))
 
     if platform != "Windows":
         items.append(("Panel for the Deck's quick menu (Decky): make the file to install",                                    # 16.0
