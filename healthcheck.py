@@ -1412,21 +1412,12 @@ class GameStarted(OSError):
     """A game was started: the trial stops at the next file. (An OSError: bring_here then takes its half away and raises it.)"""
 
 
-def a_game_is_open(sm, platform):
+def a_game_is_open(sm, config, platform):
     """
-    The question "is a game open now?" for the daily look, a program of its own beside the watcher: the watcher's own answer (known programs, launch).
+    The question "is a game open now?" for the daily look and for newdevice, programs of their own beside the watcher: solving.something_runs.
     Returns a function that gives a name or None; what cannot be answered counts as yes.
     """
-    try:
-        watch = part_of(sm, "pcwatch")
-
-        if platform != "Windows":                           # by hand on the Deck; a Watcher there writes a note about its first day
-            return lambda: watch.open_game(watch.proc_commands())
-
-        return watch.Watcher(sm, platform, command=lambda *words: 0, notice=lambda *text: None).now_open
-    except Exception as error:
-        text = f"something ({error})"
-        return lambda: text
+    return lambda: part_of(sm, "solving").something_runs(sm, config, platform) or None
 
 
 def remove_proof(sm, folder):
@@ -1484,8 +1475,8 @@ def prove(sm, folder, game=None, opened=None, keep_out=()):
             raise GameStarted(f"{name} was started")
 
     def one_by_one(wanted):
-        for one in wanted:
-            started()
+        for number, one in enumerate(wanted):
+            started() if number % every == 0 else None
             yield one
 
     try:
@@ -1510,6 +1501,7 @@ def prove(sm, folder, game=None, opened=None, keep_out=()):
         if any(place == home or place in home.parents for place in map(Path, keep_out)):
             return "unsure", "the temporary folder lies in a save folder"
 
+        every = 1 + len(files) // 50                        # the question takes a fiftieth of a second on Windows: a save of thousands of files would take minutes
         started()
         test = proof_folder(sm)
         base, only = test / "save", next(iter(files))
@@ -1538,8 +1530,8 @@ def prove(sm, folder, game=None, opened=None, keep_out=()):
 
         back, bad = save_set.files([], []), []
 
-        for name, path in files.items():
-            started()
+        for number, (name, path) in enumerate(files.items()):
+            started() if number % every == 0 else None
 
             if name not in back or sm.file_hash(back[name]) != sm.file_hash(path):
                 bad.append(name)
@@ -1625,7 +1617,10 @@ def once_a_month(sm, device, settings):
     sm.write_json_atomic(file, {"month": month})
 
     if text:
+        good, every, untried, wrong = proof_summary(sm, device)
         sm.plog.info("PROOF    %s", text)
+        sm.note_event(device, "proof", text=f"{good} of {every} backups were put back in a test folder and were right" + (f", {len(wrong)} not" if wrong else "")
+                      + (f"; {len(untried)} not tried" if untried else ""))
 
     return text
 
@@ -1650,7 +1645,7 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     folders = [f for f in sm.game_folders(primary) if f.name in used]
     notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
     until, done, read = time.time() + seconds, 0, 0
-    trying, tried, opened = settings.get("ProveRestores", True) and platform == "Windows", 0, opened or a_game_is_open(sm, platform)
+    trying, tried, opened = settings.get("ProveRestores", True) and platform == "Windows", 0, opened or a_game_is_open(sm, config, platform)
     places = [path for g in config.get("Games", []) for _, path in sm.save_locations(g, settings, platform)] if trying else []
     sm._HASH_CACHE.clear()                                  # really read them: a fingerprint is remembered by size and date
 

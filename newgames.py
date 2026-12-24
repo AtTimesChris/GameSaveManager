@@ -812,6 +812,9 @@ def add(sm, config, platform, picks):
         return [p["key"] for p in picks]
 
     sm.plog.info("NEWGAMES added: %s", ", ".join(done))
+
+    for name in done:
+        sm.note_event(device, "added", name)
     print(f"\nAdded to your games: {', '.join(done)}   (the old Games.json is kept as {copy.name})")
     fresh = sm.expand_games(sm.load_config(), platform)
     config.clear()

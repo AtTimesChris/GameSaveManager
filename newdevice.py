@@ -360,10 +360,10 @@ def step_moved(at):
 def look_at_saves(at):
     """
     What Sync all's own check says about every game, sorted: fetch, same (only the note is missing), mine (a save was here before the first fetch), away (its
-    drive is not here), busy (another device is sending it now), unread. Reads only.
+    drive is not here), busy (another device is sending it now), linked (its programs here hold different saves: you choose first), unread. Reads only.
     """
     import moved
-    sm, plan = at.sm, {"fetch": [], "same": [], "mine": [], "away": [], "unread": [], "busy": [], "size": 0}
+    sm, plan = at.sm, {"fetch": [], "same": [], "mine": [], "away": [], "unread": [], "busy": [], "linked": [], "size": 0}
     games = sm.available_games(at.config["Games"], at.settings, at.platform)
     drives, found = {}, sm.analyze_many(games, at.settings, at.platform, at.device, at.primary(), "Looking at every game")
     known = sm.load_conflicts(at.device)
@@ -387,8 +387,8 @@ def look_at_saves(at):
 
         if state == "unread":
             plan["unread"].append(name)
-        elif state == "busy":
-            plan["busy"].append(name)
+        elif state in ("busy", "linked"):
+            plan[state].append(name)
         elif state == "uptodate" and new_here:
             plan["same"].append(game)
         elif state == "pull" and name not in at.failed:
@@ -420,6 +420,7 @@ def step_saves(at):
     rest += [f"could not be fetched: {', '.join(sorted(at.failed)[:5])} (see the log)"] if at.failed else []
     rest += [f"could not be looked at: {', '.join(plan['unread'][:5])}"] if plan["unread"] else []
     rest += [f"another device is sending: {', '.join(plan['busy'][:5])}. The next Sync all or the watcher fetches it"] if plan["busy"] else []
+    rest += [f"their linked programs here hold different saves, so you choose first: {', '.join(plan['linked'][:5])}"] if plan["linked"] else []
 
     if not (plan["fetch"] or plan["same"] or plan["mine"]):
         return ("left", "; ".join(rest), None) if rest else ("done", "every save of the NAS that belongs here is here", None)
@@ -440,7 +441,7 @@ def fetch_saves(at, plan):
     """The watcher's own way to fetch (pull_now), one game after the other: what was fetched stays fetched when it stops halfway. Nothing is sent."""
     import healthcheck
     sm = at.sm
-    is_open, opened, fetched = healthcheck.a_game_is_open(sm, at.platform), [], 0
+    is_open, opened, fetched = healthcheck.a_game_is_open(sm, at.config, at.platform), [], 0
     at.plan = None
 
     def started():
@@ -483,6 +484,9 @@ def fetch_saves(at, plan):
 
                     continue
 
+                if sm.linked_hold(at.device, game["Name"]):  # its programs here hold different saves: that choice waits as well
+                    continue
+
                 if any(opened):
                     print(f"  {next(filter(None, opened))} was started. Close it, then start this again: it goes on where it was.")
                     return False
@@ -500,7 +504,8 @@ def fetch_saves(at, plan):
 
 
 def step_choice(at):
-    waits = sorted(at.sm.waiting_conflicts(at.device), key=str.lower)
+    names, linked = sorted(at.sm.waiting_conflicts(at.device), key=str.lower), sorted(at.sm.step_waiting(at.device), key=str.lower)
+    waits = names + linked
 
     if not waits:
         return "done", "no save waits for your choice", None
@@ -508,7 +513,18 @@ def step_choice(at):
     text = f"{len(waits)} save(s) wait for your choice (NEEDS YOU): {', '.join(waits[:4])}{' ...' if len(waits) > 4 else ''}"
 
     def choose():
-        return yes(at.sm, f"{text}. Look at them now, one by one?") and not at.sm.choose_conflicts(at.config, at.platform, waits)
+        if not yes(at.sm, f"{text}. Look at them now, one by one?"):
+            return False
+
+        if names:
+            at.sm.choose_conflicts(at.config, at.platform, names)
+
+        if at.sm.step_waiting(at.device):                   # the first choice mostly settled it for the linked programs too
+            import instep
+            instep.ask_waiting(at.sm, at.settings, at.platform)
+
+        at.plan = None                                      # what waited for it can be fetched now
+        return True
 
     return "todo", text, choose
 

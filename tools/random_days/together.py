@@ -81,7 +81,7 @@ def worker(base, dev, role, seconds, seed):
 
 def group(seed, seconds):
     base = Path(tempfile.mkdtemp(prefix="gsm-together-")).resolve(); repo = Path(__file__).resolve().parents[2]; (base / "nas" / "_GameSaveManager" / "settings").mkdir(parents=True); wrong, seen = [], {}
-    os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
+    os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep; os.environ["GSM_NEW_GAMES"] = "0"
     for dev, plat in DEVICES:
         prog = base / f"prog{dev}"; prog.mkdir(); (base / f"local{dev}").mkdir(); [shutil.copy2(f, prog) for f in [*repo.glob("*.py"), repo / "CHANGES.txt"]]; key = "Source" + ("" if plat == "Windows" else plat)
         (prog / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": dev, "KeepInStep": False, "VersionCount": 5000, "ConflictPolicy": "Ask", "BackupRoots": {plat: fwd(base / "nas")}, "FallbackRoots": {plat: fwd(base / f"local{dev}")}},

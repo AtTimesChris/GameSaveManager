@@ -5,6 +5,8 @@ from pathlib import Path
 if os.environ.get("GSM_TEST_FSYNC") != "1":                 # 16.0: no test proves that something is on the disk itself, and forcing it makes every small write slower
     os.fsync = lambda fd: None                              # (test_1520_safety.py asks for the real one: it counts the calls. A program that a test starts by itself has the real one too)
 
+os.environ.setdefault("GSM_NEW_GAMES", "0")                 # 16.0: also a test that is started by itself never looks into the real Steam library (newgames.due)
+
 def load(progdir, tag):
     spec = importlib.util.spec_from_file_location(f"sm_{tag}", Path(progdir) / "savemanager.py")
     sm = importlib.util.module_from_spec(spec)

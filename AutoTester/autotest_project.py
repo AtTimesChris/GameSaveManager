@@ -114,7 +114,7 @@ def environment():
     home = BOX / "home"
     os.environ.update(USERPROFILE=str(home), HOME=str(home), APPDATA=str(home / "AppData" / "Roaming"),
                       LOCALAPPDATA=str(home / "AppData" / "Local"), TEMP=str(BOX / "temp"), TMP=str(BOX / "temp"),
-                      PYTHONIOENCODING="utf-8", NO_COLOR="1", GSM_SWITCH_GAMES=str(BOX / "roms"))
+                      PYTHONIOENCODING="utf-8", NO_COLOR="1", GSM_SWITCH_GAMES=str(BOX / "roms"), GSM_NEW_GAMES="0")      # 16.0: a watcher here never asks the registry for the real Steam
     os.environ.pop("SteamGameId", None); os.environ.pop("SteamAppId", None)
 
 

@@ -10,7 +10,7 @@ its name was only known on the day that somebody needed it.
 6     A power cut in the middle: the test folder is removed a day later. Folders without our mark, with another name, or younger stay, and so does what the user has there.
 7     Tried five days ago: only read. 31 days ago: tried again. Switched off, or on the Deck: never. The limits of number and size count it.
 8     Nothing that changes a save, a note about saves or a version is used (each of these raises here).
-9     A game is started: it stops at the next file, that game is not called tried, and the rest is left for another day. Also with the watcher's own question, a launch and a list of programs that cannot be read.
+9     A game is started: it stops at the next file, that game is not called tried, and the rest is left for another day. Also with the program's own question (solving.something_runs), a launch and a list of programs that cannot be read.
 10    The sentence once a month in the log, with the right numbers; Status and the health check have it too; the watcher's problem comes, stays and goes.
 11    The restore drill by hand: PASS, FAIL and SKIP; an upload that is under way was called FAIL. A pass counts as tried and does not put off the daily look.
 12    Never a test folder inside a save folder.
@@ -118,11 +118,10 @@ def t9():
     out = []
     for n in range(1, 12):
         x.h.checked_file(x.sm, "PC").unlink(missing_ok=True); before = tree(x.nas); code, text = x.some(opened=after(n)); e = x.notes(); done = [k for k in e if e[k].get("proved")]; out.append(code == 0 and "game3 was started" in text and len(done) == n // 6 and not any(v.get("unproved") for v in e.values()) and x.left() == [] and tree(x.nas) == before)
-    ask = x.h.a_game_is_open(x.sm, "Windows"); real = x.pcwatch.running_programs; names = set()
-    W = sys.modules["pcwatch"].Watcher; init = W.__init__; W.__init__ = lambda self, sm, plat, **k: init(self, sm, plat, running=lambda: (names, {4242}) if names is not None else 1 / 0, **k)
+    watch = sys.modules["pcwatch"]; real = watch.running_programs; names = set(); watch.running_programs = lambda: (names, {4242}) if names is not None else 1 / 0      # solving.something_runs asks it
     try:
-        ask = x.h.a_game_is_open(x.sm, "Windows"); nothing = ask(); names.add("game2"); one = ask(); names.clear(); lock = x.d / "State" / "PC-launch-Game 1.lock"; lock.write_text("4242"); two = ask(); lock.unlink(); names = None; three = ask()
-    finally: W.__init__ = init
+        ask = x.h.a_game_is_open(x.sm, x.config(), "Windows"); nothing = ask(); names.add("game2"); one = ask(); names.clear(); lock = x.d / "State" / "PC-launch-Game 1.lock"; lock.write_text("4242"); two = ask(); lock.unlink(); names = None; three = ask()
+    finally: watch.running_programs = real
     return all(out) and nothing is None and one == "game2" and "launch" in two and "something" in three, (out, nothing, one, two, three)
 check("9 a game that is started stops it at once", t9)
 def t10():

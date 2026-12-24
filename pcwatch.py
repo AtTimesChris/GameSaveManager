@@ -1622,13 +1622,13 @@ class Watcher:
         """
         try:
             sys.path.insert(0, str(self.sm.SCRIPT_DIR)) if str(self.sm.SCRIPT_DIR) not in sys.path else None
-            import newgames
+            import newgames, solving
 
             if not newgames.due(self.sm, self.device, now):
                 self.next_games = now + QUIET_OPEN
                 return
 
-            if self.busy() or self.something_open():
+            if self.busy() or solving.something_runs(self.sm, self.config, self.platform, running=self.running, commands=self.commands):
                 return                                      # asked again in a minute
 
             self.next_games = now + newgames.SOONER         # also when it fails

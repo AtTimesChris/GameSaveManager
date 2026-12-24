@@ -8868,7 +8868,7 @@ def cmd_upgrade(args, config, platform):
 
         sys.path.insert(0, str(SCRIPT_DIR))
         import selfupdate
-        own = selfupdate.Update(sys.modules[__name__], platform)
+        own = selfupdate.Update(sys.modules[__name__], config, platform)
 
     if not source:
         # 14.8.5: one line for the newest version; every version (once each) only when asked for
@@ -12176,7 +12176,8 @@ def event_line(event, games=(), here=None, not_sent=()):
             "sent": "sent to the NAS now",
             "conflict": (text or "two different saves") + ", waits for your choice (NEEDS YOU)",
             "proof": text or "a backup was tried out, it is good",
-            "updated": text or "Game Save Manager was updated"}.get(what, text or what)
+            "updated": text or "Game Save Manager was updated",
+            "added": "added to your games"}.get(what, text or what)
     device = event.get("device")
     parts = [device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said]      # a problem's text names the game itself
     return f"{short_stamp(event.get('when'))}  " + ": ".join(part for part in parts if part)
@@ -17522,7 +17523,7 @@ def cmd_share(args, config, platform):
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
 SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
-NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json")      # 16.0: notes about what was sent, and what is only kept to be quick
+NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json", "-newgames.json")      # 16.0: notes about what was sent, and what is only kept to be quick
 
 
 RULES_FILE = "rules.json"

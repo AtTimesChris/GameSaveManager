@@ -2,7 +2,7 @@
 import argparse, builtins, contextlib, datetime as dtm, importlib, importlib.util, io, json, logging, os, random, re, shutil, sys, time, types
 from pathlib import Path
 S = Path(os.environ["RANDOM_DAYS"])                         # made by many.py: a folder for each version of the program
-os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
+os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep; os.environ["GSM_NEW_GAMES"] = "0"
 
 class PowerCut(BaseException): pass
 class Clock:

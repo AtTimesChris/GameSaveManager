@@ -65,7 +65,7 @@ def t6():
                       ("menu", [py, me]), ("sender", [py, me, "sendwaiting", "--auto"])):
         x.procs.append((900, line)); x.go(1200); out[tag] = (len(looked), len(x.asked())); x.procs.pop()
     held = open(d / "State" / "backup.turn", "a+b"); x.sm.save_turn.hold(held); x.go(1200); out["backup"] = (len(looked), len(x.asked())); held.close(); keep = list(x.procs); x.procs.clear(); x.go(1200); out["empty"] = (len(looked), len(x.asked())); x.procs.extend(keep)
-    x.now_open = lambda: "something (unreadable)"; x.go(1200); out["unreadable"] = (len(looked), len(x.asked())); del x.now_open; broken = [bool(x.selfupdate.at_work(c, set())) for c in (lambda: 1 / 0, lambda: [])]
+    x.now_open = lambda: "something (unreadable)"; x.go(1200); out["unreadable"] = (len(looked), len(x.asked())); del x.now_open; broken = [bool(x.selfupdate.at_work(x.sm, x.config, "SteamDeck", c, set())) for c in (lambda: 1 / 0, lambda: [])]
     return all(v == (0, 0) for v in out.values()) and x.go(60) is False and len(x.asked()) == 1 and broken == [True, True], (out, x.asked(), broken, x.last)
 check("6 nothing while something is open, and soon after it", t6)
 def t7():

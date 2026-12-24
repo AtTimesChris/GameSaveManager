@@ -70,7 +70,7 @@ check("1 the PC: four sources, each with its folder and program, and nothing els
 def t2():
     x = rig("two", "SteamDeck", [{"Name": "By Number", "Source": "%USERPROFILE%\\Documents\\By Number\\Saves", "SteamAppID": 601}, {"Name": "By Its Name", "Source": "{Docs}/ByName"}, {"Name": "Data One", "Source": "%PROGRAMDATA%/Data One", "SteamAppID": "603"},
                                  {"Name": "Absent", "Source": "%APPDATA%/Absent", "SteamAppID": 604}, {"Name": "Other Disk", "Source": "D:/Games/Other", "SteamAppID": 605}, {"Name": "yRecomp_Boat", "Source": "C:/Ports/Boat/saves", "Process": "Boat"}, {"Name": "Has Both", "Source": "%APPDATA%/Both", "SourceSteamDeck": fwd(w / "two/home/both"), "SteamAppID": 606}],
-            Variables={"Windows": {"Docs": "C:/Users/somebody/OneDrive/Documents"}})
+            Variables={"Windows": {"Docs": "C:/Users/username/OneDrive/Documents"}})
     for n, name in ((601, "By Number"), (602, "By its Name"), (605, "Other Disk"), (606, "Has Both"), (611, "Studio Game"), (612, "Unreal Thing"), (613, "Only Settings")): x.installed(n, name, name.split()[0].lower() + "game")
     save(x.prefix(601) / "documents/By number/saves/a.sav", "a", 900); save(x.prefix(602) / "Documents/ByName/a.sav", "b", 900); save(x.prefix(603).parents[1] / "ProgramData/Data One/d.sav", "c", 900); save(x.prefix(606) / "AppData/Roaming/Both/a.sav", "c", 900)
     save(x.prefix(611) / "AppData/LocalLow/Big Studio/Studio Game/one.save", "d", 900); save(x.prefix(611) / "AppData/Local/Microsoft/x.dat", "no", 900)

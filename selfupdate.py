@@ -104,12 +104,12 @@ def status_lines(sm, settings, device):
 
 
 # ---------------------------------------------------------------- may it be installed?
-def at_work(commands, mine):
+def at_work(sm, config, platform, commands, mine):
     """
-    What is open that must end first (None = nothing): a game or emulator (pcwatch.open_game), or another program of the save manager: a menu, a launch, its
+    What is open that must end first (None = nothing): a game or emulator (solving.something_runs), or another program of the save manager: a menu, a launch, its
     helper, a sync. mine: the process numbers that do not count. A list that is empty or cannot be read counts as something.
     """
-    import pcwatch
+    import solving
 
     try:
         commands = commands()
@@ -119,12 +119,13 @@ def at_work(commands, mine):
     if not commands:
         return "something (no list of programs)"
 
-    found = pcwatch.open_game(commands)
+    found = solving.something_runs(sm, config, platform, commands=lambda: commands)
 
     if found:
         return found
 
-    ours = [number for number, words in commands if number not in mine and any("savemanager.py" in w.lower() for w in words)]
+    # that one leaves our own menu out, also Steam's line around it: here it counts
+    ours = [number for number, words in commands if number not in mine and (any("savemanager.py" in w.lower() for w in words) or solving.our_menu(words))]
     return "another window of Game Save Manager" if ours else None
 
 
@@ -213,7 +214,7 @@ def look(watcher, now):
     if now < watcher.awake + FIRST or now < watcher.next_update <= now + PAUSE:      # further away than that: the clock was put back
         return False
 
-    if watcher.open or watcher.closed or watcher.handing or watcher.busy() or watcher.now_open() or at_work(watcher.commands, {os.getpid()}):
+    if watcher.open or watcher.closed or watcher.handing or watcher.busy() or watcher.now_open() or at_work(sm, watcher.config, watcher.platform, watcher.commands, {os.getpid()}):
         return False                                        # it stays due: soon after the game
 
     watcher.next_update = now + ROUND
@@ -269,6 +270,7 @@ def proved(watcher):
     if trial and trial.get("version") == sm.__version__:
         sm.write_upgrade_note("trial")
         watcher.log(f"version {sm.__version__} was installed by itself and works")
+        sm.note_event(watcher.device, "updated", text=f"Game Save Manager was updated to {sm.__version__} by itself")
         watcher.notice("Game Save Manager", f"This Deck now runs version {sm.__version__}.")
 
 
@@ -315,8 +317,8 @@ def starts(sm, folder, platform, version):
 class Update:
     """What an Upgrade by the watcher does more than one by hand. Only in a process of its own: `upgrade --auto`."""
 
-    def __init__(self, sm, platform):
-        self.sm, self.platform, self.turn = sm, platform, None
+    def __init__(self, sm, config, platform):
+        self.sm, self.config, self.platform, self.turn = sm, config, platform, None
         self.limit = threading.Timer(READY_SECONDS, os._exit, (NOT_NOW,))       # nothing here is changed before begin()
         self.limit.daemon = True
         self.limit.start()
@@ -370,7 +372,7 @@ class Update:
             raise sm.NotNow("a backup or sync is running")
 
         import pcwatch
-        found = at_work(pcwatch.proc_commands, {os.getpid(), os.getppid()})      # the watcher started this one
+        found = at_work(sm, self.config, self.platform, pcwatch.proc_commands, {os.getpid(), os.getppid()})      # the watcher started this one
 
         if found:
             raise sm.NotNow(f"{found} is open")

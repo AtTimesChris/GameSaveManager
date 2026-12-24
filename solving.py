@@ -48,30 +48,31 @@ def programs_of(sm, config, platform, game):
     return names
 
 
-def something_runs(sm, config, platform, game=None):
+def something_runs(sm, config, platform, game=None, running=None, commands=None):
     """
     The name of what is open now and may use this game's save (game None: any save), "" = nothing. On the Deck every game counts, whoever knows it, and every emulator; on the
     PC the programs in Games.json (a game without one cannot be seen there). When it cannot be answered, that counts as open.
+    running, commands: the watcher's own ways to ask for the list of programs (the PC, the Deck); else pcwatch's.
     """
     try:
         import pcwatch
-        windows, commands = platform == "Windows", []
+        windows, lines = platform == "Windows", []
 
         if windows:
-            names, numbers = pcwatch.running_programs()
+            names, numbers = (running or pcwatch.running_programs)()
         else:
-            commands = pcwatch.proc_commands()
+            lines = (commands or pcwatch.proc_commands)()
 
-            if not commands:
+            if not lines:
                 raise OSError("there is no list of programs")
 
-            names, numbers = set().union(*(pcwatch.command_names(words) for _, words in commands)), {number for number, _ in commands}
+            names, numbers = set().union(*(pcwatch.command_names(words) for _, words in lines)), {number for number, _ in lines}
 
         if by_launch(sm, sm.get_device_name(config.get("Settings", {}), platform), numbers):
             return "a game (by launch)"
 
         wanted = programs_of(sm, config, platform, game)
         found = sorted((names if windows else pcwatch.as_known(names, wanted)) & wanted)
-        return found[0] if found else "" if windows else pcwatch.open_game([line for line in commands if not our_menu(line[1])]) or ""
+        return found[0] if found else "" if windows else pcwatch.open_game([line for line in lines if not our_menu(line[1])]) or ""
     except Exception as error:
         return f"something ({error})"
