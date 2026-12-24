@@ -54,6 +54,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `addgame` | add a game to Games.json (catalogue, by playing, or by typing the folder) |
 | `upgrade` | install a new version without touching your settings or Games.json |
 | `syncall` | send waiting saves to the NAS, then fetch the newest save for every game |
+| `newdevice` | a PC or Deck that was installed again or has a new disk: settings and saves back from the NAS, step by step |
 | `settings` | change settings from a menu |
 | `library` | name the games found in per-game emulator folders |
 | `version` | show the version |
@@ -655,6 +656,19 @@ options:
   --yes        do not ask about conflicts (they are listed instead)
   --preview    only list what would be uploaded, fetched or asked; change
                nothing
+```
+
+## newdevice
+
+```text
+usage: savemanager.py newdevice [-h] [--nas PATH] [--check]
+
+options:
+  -h, --help  show this help message and exit
+  --nas PATH  the folder with the backups on the NAS, when it is not found by
+              itself
+  --check     only the list of what is done and what is left, nothing is
+              changed
 ```
 
 ## settings

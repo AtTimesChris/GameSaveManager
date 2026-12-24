@@ -7724,6 +7724,7 @@ SETTING_ITEMS = [
     ("PC: launch ends with the game, the watcher backs up", None, "LaunchHandsOver", "bool", "default off; does nothing on the Deck for now"),      # 15.9.1
     ("Deck: the watcher fetches newer saves while no game is open", None, "DeckWatchFetch", "bool", "default on; it works only while the Deck's watcher is on"),      # 15.9.36
     ("Hold a save that is suddenly much smaller, and ask", None, "HoldSmallerSave", "bool", "default on"),      # 16.0
+    ("PC: try out the backups, each in a test folder once a month", None, "ProveRestores", "bool", "default on; never touches your saves"),      # 16.0
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -7821,7 +7822,7 @@ PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
                  "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
-                 "solving.py"]
+                 "solving.py", "newdevice.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -10265,7 +10266,7 @@ KNOWN_GAME_KEYS = [
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
-    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
+    "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "ProveRestores", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -11381,6 +11382,14 @@ def status_screen(args, config, platform, facts):
         if settings.get("RommAutoSync", False):
             print("  RomM automatic sync: on, has not run yet.")
 
+    try:                                                    # 16.0
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import healthcheck
+        tried = healthcheck.proof_line(sys.modules[__name__], device_name, settings)
+        print(in_colour(f"  {tried}", "warn" if "NOT right" in tried else "ok")) if tried else None
+    except Exception:
+        pass
+
     facts.update(waiting_uploads=waiting, played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
                  games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
 
@@ -11637,7 +11646,9 @@ def cmd_drill(args, config, platform):
     is named) into a temporary folder and checks that it holds exactly what its record says. Changes nothing.
     """
     import random
-    import tempfile
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import healthcheck
 
     settings = config.get("Settings", {})
     primary, _ = get_roots(settings, platform)
@@ -11659,6 +11670,7 @@ def cmd_drill(args, config, platform):
         picks = picks[:max(1, args.count)]
 
     failed = 0
+    _HASH_CACHE.clear()                                     # really read them
     used = {game_dir(primary, g["Name"]).name: g for g in config["Games"] if g.get("Locations")}      # 15.9.15
     print()
 
@@ -11676,18 +11688,22 @@ def cmd_drill(args, config, platform):
             print(f"  SKIP  {folder.name}: {human_size(size)} is too big for a drill")
             continue
 
-        with tempfile.TemporaryDirectory(prefix="gsm-drill-") as temp:
-            for relative, path in files.items():
-                target = Path(temp) / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, target)
+        # 16.0: put back with the code of a real restore (healthcheck.prove); one that is being sent now is no failure
+        wrong = healthcheck.what_is_wrong(sys.modules[__name__], folder, get_save_set(used[folder.name], settings, platform) if folder.name in used else None)
+        state, why = ("unsure", "it is being sent now, or cannot be read") if wrong is None else ("wrong", wrong) if wrong else healthcheck.prove(sys.modules[__name__], folder, used.get(folder.name))
 
-            copied, game = list_files(Path(temp), [], []), used.get(folder.name)
-            ok = any(folder_digest(not_in(these, meta.get("not_counted"))) == meta["digest"] for these in (copied, in_its_places(game, copied)))
+        if state == "unsure":
+            print(f"  SKIP  {folder.name}: {why}")
+            continue
 
+        if state == "right" and platform == "Windows":
+            now = datetime.now().isoformat(timespec="seconds")
+            healthcheck.note_checked(sys.modules[__name__], get_device_name(settings, platform), folder.name, same_day=True, when=now, bad="", proved=now, unproved="", untried="")
+
+        ok = state == "right"
         failed += 0 if ok else 1
         print(f"  {'PASS' if ok else 'FAIL'}  {folder.name}: {len(files)} file(s), {human_size(size)}"
-              + ("" if ok else "  - the copy does not match its record: run  repair  to see why"))
+              + ("" if ok else "  - the copy does not match its record: run  repair  to see why" if wrong and "zip" not in wrong else f"  - {why}"))
 
     print("\n  Nothing was changed (the copies were made in a temporary folder and removed).")
     return 1 if failed else 0
@@ -12286,6 +12302,8 @@ def tools_items(config, platform):
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
     items.append(("What happened (backups, fetches, problems; newest first)",                                                 # 16.0
                   lambda: cmd_events(argparse.Namespace(count=30), config, platform)))
+    items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
+                  lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
     return items
 
 
@@ -14402,6 +14420,7 @@ def big_menu(config, platform, keys=None):
             ("MY IDS  (Steam and others that save paths need)", "pad", lambda: cmd_ids(NS(), config, platform)),
             ("STEAM LAUNCH LINE OF A GAME", "pad", lambda: cmd_launchoption(NS(game=None), config, platform)),
             ("NAME EMULATOR FOLDERS", "pad", lambda: cmd_library(NS(), config, platform)),
+            ("THIS DEVICE  (what is set up, what is left)", "pad", lambda: run_module("newdevice", config, platform, NS(nas=None, check=True))),      # 16.0
         ]
 
     def full_menu():
@@ -17721,6 +17740,11 @@ def run():
     p_all.add_argument("--preview", action="store_true", help="only list what would be uploaded, fetched or asked; change nothing")
     p_all.set_defaults(func=cmd_syncall)
 
+    p_new = sub.add_parser("newdevice", help="a PC or Deck that was installed again or has a new disk: settings and saves back from the NAS, step by step")      # 16.0
+    p_new.add_argument("--nas", default=None, metavar="PATH", help="the folder with the backups on the NAS, when it is not found by itself")
+    p_new.add_argument("--check", action="store_true", help="only the list of what is done and what is left, nothing is changed")
+    p_new.set_defaults(func=lambda a, c, p: run_module("newdevice", c, p, a) or 0)
+
     sub.add_parser("settings", help="change settings from a menu").set_defaults(func=cmd_settings)
     sub.add_parser("library", help="name the games found in per-game emulator folders").set_defaults(func=cmd_library)
     sub.add_parser("version", help="show the version").set_defaults(func=cmd_version)
@@ -17808,9 +17832,14 @@ def run():
     except FileNotFoundError:
         start_program_log(get_device_name({}, platform), args.command or "menu")
 
-        if args.command not in ("version", "upgrade"):
+        if (args.command is None and sys.stdin is not None and sys.stdin.isatty() and not launched_by_steam()      # 16.0
+                and ask("There are no settings here yet. Is this a new or newly installed PC or Deck, to be set up from the NAS? [y/N]: ").strip().lower() == "y"):
+            args = parser.parse_args(["--os", platform, "newdevice"])
+
+        if args.command not in ("version", "upgrade", "newdevice"):
             print(f"Games.json was not found in {SCRIPT_DIR}")
             print("Put Games.json in the same folder as savemanager.py and try again.")
+            print("A PC or Deck that was installed again, or has a new disk: python savemanager.py newdevice")      # 16.0
             sys.exit(1)
 
         config = {"Settings": {}, "Games": []}
@@ -17869,7 +17898,8 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "events")      # events (16.0): it only looks, and at once
+    only_look = args.command == "events" or args.command == "newdevice" and args.check      # 16.0: at once, and nothing is written on the NAS
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share") and not only_look
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
@@ -17878,7 +17908,7 @@ def run():
             if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
                 config = expand_games(load_config(), platform)
 
-    if args.command not in ("version", "upgrade", "events"):      # 14.8.9: logs to the NAS when the program ends
+    if args.command not in ("version", "upgrade") and not only_look:      # 14.8.9: logs to the NAS when the program ends
         import atexit
         atexit.register(push_logs, config.get("Settings", {}), platform, config)
 

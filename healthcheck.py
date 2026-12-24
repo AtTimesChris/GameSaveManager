@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import types
 from concurrent.futures import ThreadPoolExecutor
@@ -474,6 +475,11 @@ def check_pending(sm, config, platform):
         bad, month = [n for n, entry in checked.items() if entry.get("bad")], f"{datetime.fromtimestamp(time.time() - 30 * 86400):%Y-%m-%d}"
         say("warn" if bad else "ok", f"{sum(1 for entry in checked.values() if str(entry.get('when')) >= month)} backup(s) on the NAS were read and compared in the last "
             f"30 days, {len(bad) or 'none'} not right", "; ".join(f"{n}: {checked[n]['bad']}" for n in bad[:4]) + (". Sync all or a backup puts it right on the device that still has that save; else restore an older version" if bad else ""))
+
+    line = proof_line(sm, sm.get_device_name(settings, platform), settings)      # 16.0
+
+    if line:
+        say("warn" if "NOT right" in line else "ok", line)
 
     if older:
         say("warn", f"{len(older)} save(s) on the NAS are older than what this device had sent before", some(older) + ". Was the NAS put back to an "
@@ -1397,11 +1403,239 @@ def what_is_wrong(sm, folder, save_set=None):
         return None
 
 
-def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 1024, again=3):
+# ---------------------------------------------------------------- 16.0: does a backup come back? Tried in a test folder, once a month for each game
+PROVE_EVERY = 30                                            # days
+PROOF_FOLDER, PROOF_MARK = "gsm-proof-", ".gsm-proof"       # <temporary folder>/gsm-proof-xxxxxxxx, with this file in it: only such a folder is ever removed
+
+
+class GameStarted(OSError):
+    """A game was started: the trial stops at the next file. (An OSError: bring_here then takes its half away and raises it.)"""
+
+
+def a_game_is_open(sm, platform):
+    """
+    The question "is a game open now?" for the daily look, a program of its own beside the watcher: the watcher's own answer (known programs, launch).
+    Returns a function that gives a name or None; what cannot be answered counts as yes.
+    """
+    try:
+        watch = part_of(sm, "pcwatch")
+
+        if platform != "Windows":                           # by hand on the Deck; a Watcher there writes a note about its first day
+            return lambda: watch.open_game(watch.proc_commands())
+
+        return watch.Watcher(sm, platform, command=lambda *words: 0, notice=lambda *text: None).now_open
+    except Exception as error:
+        text = f"something ({error})"
+        return lambda: text
+
+
+def remove_proof(sm, folder):
+    """Takes one of our own test folders away: directly in the temporary folder, with our name and our mark. Anything else stays."""
+    folder = Path(folder)
+
+    if (folder.parent != Path(tempfile.gettempdir()) or not re.fullmatch(re.escape(PROOF_FOLDER) + r"[A-Za-z0-9_]+", folder.name)
+            or folder.is_symlink() or not (folder / PROOF_MARK).is_file()):
+        return False
+
+    for above, _, names in os.walk(folder):                 # Windows does not remove a read-only file
+        for name in names:
+            sm.writable(Path(above) / name)
+
+    mark = folder / PROOF_MARK
+
+    for inside in list(folder.iterdir()):                   # the mark goes last: a removal that is cut off is still known as ours
+        if inside != mark:
+            shutil.rmtree(inside, ignore_errors=True) if inside.is_dir() else inside.unlink()
+
+    mark.unlink()
+    folder.rmdir()
+    return True
+
+
+def proof_folder(sm):
+    """A new empty test folder. One that a power cut left there goes first, when it is ours and older than a day."""
+    home = Path(tempfile.gettempdir())
+
+    for old in home.glob(PROOF_FOLDER + "*"):
+        try:
+            if time.time() - old.stat().st_mtime > 86400:
+                remove_proof(sm, old)
+        except OSError:
+            continue
+
+    folder = Path(tempfile.mkdtemp(prefix=PROOF_FOLDER, dir=home))
+    (folder / PROOF_MARK).write_text("A test folder of Game Save Manager: a backup is tried out here. It is removed by itself.", encoding="utf-8")
+    return folder
+
+
+def prove(sm, folder, game=None, opened=None, keep_out=()):
+    """
+    16.0: a real restore of the shared copy of one game, into a test folder: the two halves of a restore (bring_here, put_in_place) and SaveSet's choice
+    of the place for each file, then every file there is read and compared. ("right" | "wrong" | "unsure", why). It gets no settings and no save
+    folder, and everything that is not certain is "unsure": a false alarm is worse than none. Not apply_restore: that writes notes, versions and backups.
+    opened: the question "is a game open?", asked before each file. keep_out: the save places; a test folder is never made inside one.
+    """
+    test = None
+
+    def started():
+        name = opened() if opened else None
+
+        if name:
+            raise GameStarted(f"{name} was started")
+
+    def one_by_one(wanted):
+        for one in wanted:
+            started()
+            yield one
+
+    try:
+        digest = sm.read_meta(folder).get("digest")
+
+        if not digest or (folder / sm.PUSH_MARKER).exists():
+            return "unsure", "it has no record, or it is being sent now"
+
+        files = sm.in_its_places(game, sm.list_files(folder / "Current", [], []))
+        size = sum(path.stat().st_size for path in files.values())
+        home = Path(tempfile.gettempdir()).resolve()
+
+        if not files:
+            return "unsure", "it holds no files"
+
+        if size > sm.DRILL_MAX_BYTES:
+            return "unsure", f"too big ({human(size)})"
+
+        if size + sm.RESTORE_SPARE_BYTES > shutil.disk_usage(home).free:
+            return "unsure", f"no room for {human(size)} in the temporary folder"
+
+        if any(place == home or place in home.parents for place in map(Path, keep_out)):
+            return "unsure", "the temporary folder lies in a save folder"
+
+        started()
+        test = proof_folder(sm)
+        base, only = test / "save", next(iter(files))
+        base.mkdir()
+
+        if (game or {}).get("Locations") and all("/" in name for name in files):
+            places = [(label, base / label) for label in sorted({name.split("/", 1)[0] for name in files})]
+        elif len(files) == 1 and "/" not in only and Path(only).suffix:
+            places = [("", base / only)]                    # a memory card: the save place is the file itself
+        else:
+            places = [("", base)]
+
+        save_set = sm.SaveSet(places)
+        wanted = [(name, path, save_set.target(name)) for name, path in files.items()]
+
+        if any(target is None or test.resolve() not in target.resolve().parents for _, _, target in wanted):
+            return "wrong", "a file in it has a name that leads out of the save folder"
+
+        ready, on_the_way = sm.bring_here(one_by_one(wanted), save_set)
+
+        for _, target, copy in ready:
+            sm.put_in_place(copy, target)
+
+        for one in on_the_way:
+            shutil.rmtree(one, ignore_errors=True)
+
+        back, bad = save_set.files([], []), []
+
+        for name, path in files.items():
+            started()
+
+            if name not in back or sm.file_hash(back[name]) != sm.file_hash(path):
+                bad.append(name)
+
+        bad += [name for name in back if name not in files]
+
+        if not bad:
+            return "right", ""
+
+        if sm.read_meta(folder).get("digest") != digest or (folder / sm.PUSH_MARKER).exists() or what_is_wrong(sm, folder, None if places[0][0] == "" else save_set) != "":
+            return "unsure", "it changed while it was tried"
+
+        return "wrong", f"{len(bad)} of {len(files)} file(s) did not arrive as they are in the backup: {some(sorted(bad), 3)}"
+    except OSError as error:                                # the Wi-Fi, the disk, a path that is too long, a game that was started
+        return "unsure", str(error)
+    finally:
+        if test:
+            try:
+                remove_proof(sm, test)
+            except OSError as error:                        # an antivirus reads it: a later trial removes it
+                sm.plog.info("PROOF    %s stays for a day (%s)", test, error)
+
+
+def note_checked(sm, device, name, same_day=False, **what):
+    """
+    Writes down what was found about one game folder. The notes are read again each time: another program may have repaired a copy meanwhile (damage_repaired).
+    same_day: the file keeps its date, by which the watcher knows when its own daily look was.
+    """
+    file, notes = checked_file(sm, device), read_checked(sm, device)
+
+    try:
+        when = file.stat().st_mtime
+    except OSError:
+        when = 0
+
+    notes[name] = dict(notes.get(name, {}), **what)
+    sm.write_json_atomic(file, notes, ensure_ascii=False)
+
+    if same_day:
+        os.utime(file, (when, when))
+
+
+def tried_long_ago(entry):
+    return str(entry.get("proved") or "") < f"{datetime.fromtimestamp(time.time() - PROVE_EVERY * 86400).isoformat(timespec='seconds')}"
+
+
+def proof_summary(sm, device):
+    """(how many backups came back right in the last 30 days, of how many, {game folder: why not tried}, {game folder: what went wrong}). From the notes here, not the NAS."""
+    notes = {name: entry for name, entry in read_checked(sm, device).items() if entry.get("when")}
+    good = [name for name, entry in notes.items() if not tried_long_ago(entry) and not entry.get("unproved")]
+    wrong = {name: entry["unproved"] for name, entry in notes.items() if entry.get("unproved")}
+    return len(good), len(notes), {name: entry.get("untried") or "not its turn yet" for name, entry in notes.items() if name not in good and name not in wrong}, wrong
+
+
+def proof_line(sm, device, settings):
+    """One line for Status, the health check and the month; "" while nothing was tried (always so on the Deck) and when it is switched off."""
+    if not settings.get("ProveRestores", True):
+        return ""
+
+    good, every, untried, wrong = proof_summary(sm, device)
+
+    if not good and not wrong:
+        return ""
+
+    big = [name for name, why in untried.items() if why.startswith("too big")]
+    return (f"{good} of {every} backups were put back in a test folder in the last {PROVE_EVERY} days and were right" + (f". NOT right: {some(sorted(wrong), 4)}" if wrong else "")
+            + (f". Not tried yet: {len(untried)}" + (f" (too big: {some(sorted(big), 4)})" if big else "") if untried else "") + ".")
+
+
+def once_a_month(sm, device, settings):
+    """The first daily look of a month says in the log how it stands. The first one ever only begins to count. Returns the text or ""."""
+    file, month = sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-proof.json", f"{datetime.now():%Y-%m}"
+
+    try:
+        before = str(json.loads(file.read_text(encoding="utf-8"))["month"])
+    except (OSError, ValueError, KeyError, TypeError):
+        before = ""
+
+    if before == month:
+        return ""
+
+    text = proof_line(sm, device, settings) if before else ""
+    sm.write_json_atomic(file, {"month": month})
+
+    if text:
+        sm.plog.info("PROOF    %s", text)
+
+    return text
+
+
+def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 1024, again=3, opened=None):
     """
     15.9.10 (TODO 19): the watcher runs this once a day while no game is open: the backups on the NAS that were not looked at for the longest time are
     read whole and compared with their records, within these limits. So each one is looked at every few weeks, and a damaged one is known before it is
     needed. Only reads; what is wrong is noted and said. Returns 2 when something is wrong, else 0.
+    16.0 (setting ProveRestores): one that is right and was not tried for a month is also put back in a test folder (prove). opened: "is a game open?"; then it stops.
     """
     settings = config.get("Settings", {})
     device = sm.get_device_name(settings, platform)
@@ -1416,10 +1650,18 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     folders = [f for f in sm.game_folders(primary) if f.name in used]
     notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
     until, done, read = time.time() + seconds, 0, 0
+    trying, tried, opened = settings.get("ProveRestores", True) and platform == "Windows", 0, opened or a_game_is_open(sm, platform)
+    places = [path for g in config.get("Games", []) for _, path in sm.save_locations(g, settings, platform)] if trying else []
     sm._HASH_CACHE.clear()                                  # really read them: a fingerprint is remembered by size and date
 
     for folder in sorted(folders, key=lambda f: str(notes.get(f.name, {}).get("when") or "")):
         if done >= games or time.time() > until or read > size:
+            break
+
+        started = opened()                                  # 16.0
+
+        if started:
+            print(f"{started} was started: the rest another day.")
             break
 
         save_set = sm.get_save_set(used[folder.name], settings, platform)
@@ -1431,19 +1673,32 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
 
         if wrong is not None:
             done += 1
-            read += sum(p.stat().st_size for p in sm.list_files(folder / "Current", [], []).values())
+            whole = sum(p.stat().st_size for p in sm.list_files(folder / "Current", [], []).values())
+            read += whole
 
-        notes[folder.name] = {"when": datetime.now().isoformat(timespec="seconds"), "bad": (notes.get(folder.name, {}).get("bad") or "") if wrong is None else wrong}
+        # 15.9.13: at once, or a run that is stopped begins with the same ones. 16.0: only this entry
+        note_checked(sm, device, folder.name, when=datetime.now().isoformat(timespec="seconds"), **({} if wrong is None else {"bad": wrong}))
 
-        sm.write_json_atomic(checked_file(sm, device), notes, ensure_ascii=False)      # 15.9.13: at once, or a run that is stopped begins with the same ones
+        if wrong == "" and trying and tried_long_ago(notes.get(folder.name, {})):
+            state, why = prove(sm, folder, used[folder.name], opened, places)
+            read, tried = read + whole, tried + (state == "right")
+            note_checked(sm, device, folder.name, **{"right": {"proved": datetime.now().isoformat(timespec="seconds"), "unproved": "", "untried": ""},
+                                                     "wrong": {"unproved": why, "untried": ""}, "unsure": {"untried": why}}[state])      # never in "bad": that rewrites the copy on the NAS
+            (sm.plog.warning if state == "wrong" else sm.plog.info)("PROOF    %s: %s", folder.name, {"right": "put back in a test folder, every file is right"}.get(state) or f"{state}: {why}")
+
+            if state == "wrong":
+                print(f"  {folder.name}: a test restore did not give the same files: {why}")
 
         if wrong:
             print(f"  {folder.name}: {wrong}")
             sm.plog.warning("CHECKED  %s: %s", folder.name, wrong)
 
+    names = {f.name for f in folders}
+    notes = {name: entry for name, entry in read_checked(sm, device).items() if name in names}      # a game that is gone leaves them
     sm.write_json_atomic(checked_file(sm, device), notes, ensure_ascii=False)
+    once_a_month(sm, device, settings) if trying else None
     bad = [name for name, entry in notes.items() if entry.get("bad")]
-    print(f"{done} backup(s) on the NAS were read and compared with their records. {'All of them are right.' if not bad else 'Not right: ' + ', '.join(bad[:8])}")
+    print(f"{done} backup(s) on the NAS were read and compared with their records{f', {tried} of them put back in a test folder and compared' if tried else ''}. {'All of them are right.' if not bad else 'Not right: ' + ', '.join(bad[:8])}")
     sm.plog.info("CHECKED  %d backup(s) on the NAS, %d not right", done, len(bad))
     return 2 if bad else 0
 

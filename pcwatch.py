@@ -1580,6 +1580,18 @@ class Watcher:
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
             self.solved(key)
 
+        self.tried_out(healthcheck)
+
+    def tried_out(self, healthcheck):
+        """16.0: the backups that did not come back whole in a test folder (healthcheck.prove). The backup itself was read and is right, so nothing is sent again."""
+        wrong = healthcheck.proof_summary(self.sm, self.device)[3] if self.settings.get("ProveRestores", True) else {}
+
+        for name, why in wrong.items():
+            self.problem("restore " + name, f"A test restore of {self.called(name)} on this device did not give the same files: {why}. The backup itself is right: restore it on the other device, or see the log.")
+
+        for key in [k for k in self.troubles if k.startswith("restore ") and k[8:] not in wrong]:
+            self.solved(key)
+
     def fetch(self):
         """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU. False: the NAS did not answer."""
         sm = self.sm

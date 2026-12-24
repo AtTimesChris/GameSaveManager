@@ -101,6 +101,6 @@ def t11():
     return all(x.startswith("something (") for x in a), a
 check("11 not known counts as open", t11)
 def t12():
-    l = lab("twelve"); sm = l.pc.sm; sm.PROGRAM_FILES = [n for n in sm.PROGRAM_FILES if n != "solving.py"]; names = sm.package_program_files(progdir); return "solving.py" in names and l.deck.sm.PROGRAM_FILES[-1] == "solving.py", names[-3:]
+    l = lab("twelve"); sm = l.pc.sm; sm.PROGRAM_FILES = [n for n in sm.PROGRAM_FILES if n != "solving.py"]; names = sm.package_program_files(progdir); every = l.deck.sm.PROGRAM_FILES; return "solving.py" in names and every.index("solving.py") == every.index("otherdevices.py") + 1, names[-7:]
 check("12 a new program file", t12)
 finish()

@@ -132,7 +132,7 @@ def t12():
     for d in (l.pc, l.deck):
         for n in range(70): tick(); d.sm.note_event(d.name, "failed", f"A game with a very long name number {n}, The Collection of All of Them", "the file is in use by another program, and this is a long reason")
         d.sm.big_screen_size = lambda: (88, 30); text = out(lambda: d.sm.big_menu(d.conf(), d.plat, keys=["pick:CHECKS", "pick:WHAT HAPPENED", "down", "back", "back", "back"])); text = re.sub(r"\x1b\[[?0-9;]*[A-Za-z]", "", text.replace("\x1b[H", "\n")); wide = [x for x in text.split("\n") if len(x) > 88]
-        tools = [label for label, _ in d.sm.tools_items(d.conf(), d.plat)]; every = next(starts for heading, starts in d.sm.TOOLS_SECTIONS if heading == "Every day"); sizes.append((not wide, "number 69, The Collection" in " ".join(text.split()), tools[-1].startswith("What happened"), any(tools[-1].startswith(s) for s in every), sum(t.startswith("What happened") for t in tools)))
+        tools = [label for label, _ in d.sm.tools_items(d.conf(), d.plat)]; every = next(starts for heading, starts in d.sm.TOOLS_SECTIONS if heading == "Every day"); at = [n for n, t in enumerate(tools) if t.startswith("What happened")]; sizes.append((not wide, "number 69, The Collection" in " ".join(text.split()), tools[at[0] - 1].startswith("Put right"), any(tools[at[0]].startswith(s) for s in every), len(at)))      # the first of the new lines of 16.0
     return sizes == [(True, True, True, True, 1)] * 2, (sizes, wide[:2])
 check("12 gaming mode and More tools", t12)
 def t13():
