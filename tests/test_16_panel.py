@@ -15,7 +15,8 @@ By hand:  python -B -I tests/test_16_panel.py PROGRAM WORK FOLDER      also writ
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
-import asyncio, base64, html, types, zipfile
+from panel_lab import *
+import asyncio, types, zipfile
 
 dim = lambda text: {"text": text, "level": "dim"}; ok = lambda text: {"text": text, "level": "ok"}; warn = lambda text: {"text": text, "level": "warn"}
 head = lambda text: {"kind": "head", "text": text}; cells = lambda *c: {"kind": "cells", "cells": list(c)}
@@ -142,59 +143,7 @@ def t7():
 check("7 what goes wrong is a sentence", t7)
 for k, v in real.items(): setattr(os, k, v) if v else delattr(os, k)
 
-# ---- the page in a real browser engine
-LAB = r'''
-const later = window.setTimeout.bind(window), timers = [], calls = [], toasts = [], heardBy = {}, results = [], state = { busy: "", answers: {}, reply: { ok: true }, broken: null };
-window.setTimeout = (f, ms) => { timers.push({ f, ms }); return timers.length; }; window.clearTimeout = (n) => { if (timers[n - 1]) timers[n - 1].off = true; };
-const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => later(r, 0)); };
-// A small stand-in for React: elements, function parts with useState / useRef / useEffect, and React's own refusal of an object as a child
-const Fragment = Symbol("fragment"), flat = (c) => (Array.isArray(c) ? c.flatMap(flat) : [c]);
-const h = (type, props, ...children) => { if (!type) throw new Error("an element without a type"); const p = { ...(props || {}) }; if (children.length) p.children = children.length === 1 ? children[0] : children; return { el: true, type, props: p, key: p.key }; };
-const hooks = new Map(); let now = null, used = null, root = null, host = null, dirty = false;
-const slot = (make) => { const list = now.list, i = now.i++; if (i >= list.length) list.push(make()); return list[i]; };
-const again = () => { if (dirty) return; dirty = true; Promise.resolve().then(() => { dirty = false; draw(); }); };
-const React = { createElement: h, Fragment,
-  useState: (first) => { const s = slot(() => ({ v: typeof first === "function" ? first() : first })); return [s.v, (n) => { const v = typeof n === "function" ? n(s.v) : n; if (!Object.is(v, s.v)) { s.v = v; again(); } }]; },
-  useRef: (v) => slot(() => ({ current: v })),
-  useEffect: (f, deps) => { const s = slot(() => ({})); if (!s.deps || !deps || deps.some((x, i) => !Object.is(x, s.deps[i]))) { s.deps = deps; s.todo = f; } } };
-const UNITLESS = new Set(["opacity", "fontWeight", "flex"]);
-const build = (node, path, into) => {
-  if (node === null || node === undefined || typeof node === "boolean") return;
-  if (typeof node === "string" || typeof node === "number") { into.append(String(node)); return; }
-  if (Array.isArray(node)) { const keys = node.filter((n) => n && n.el && n.key !== undefined).map((n) => n.key); if (new Set(keys).size !== keys.length) throw new Error("two children with the same key"); node.forEach((n, i) => build(n, path + "/" + (n && n.key !== undefined ? n.key : i), into)); return; }
-  if (!node.el) throw new Error("Objects are not valid as a React child: " + JSON.stringify(node));
-  if (node.type === Fragment) return build(node.props.children, path + "/f", into);
-  if (typeof node.type === "function") { const at = path + "/" + node.type.name, was = now; if (!hooks.has(at)) hooks.set(at, []); used.add(at); now = { list: hooks.get(at), i: 0 }; const got = node.type(node.props); now = was; return build(got, at, into); }
-  const e = node.type === "svg" || node.type === "path" ? document.createElementNS("http://www.w3.org/2000/svg", node.type) : document.createElement(node.type);
-  for (const [k, v] of Object.entries(node.props)) { if (k === "style") { for (const [a, b] of Object.entries(v || {})) if (b !== undefined) e.style[a] = typeof b === "number" && !UNITLESS.has(a) ? b + "px" : b; } else if (k === "onClick" && v) e.onclick = v; else if (k.startsWith("data-")) e.setAttribute(k, v); else if (k === "className") e.className = v; }
-  build(node.props.children, path + "/" + node.type, e); into.append(e);
-};
-const draw = () => {
-  const fresh = document.createElement("div"); used = new Set(); build(root, "", fresh); host.replaceChildren(...fresh.childNodes);
-  for (const [at, list] of hooks) { if (!used.has(at)) { list.forEach((s) => s.end && s.end()); hooks.delete(at); } else list.forEach((s) => { if (s.todo) { const f = s.todo; s.todo = null; if (s.end) s.end(); s.end = f() || undefined; } }); }
-};
-const mount = (el) => { root = el; draw(); }, unmount = () => mount(null);
-// Stand-ins for Steam's parts, with about their look. Each notes what it was given, so a test can press it
-const parts = []; const saw = (kind, p, el) => { parts.push({ kind, p }); return el; };
-const DFL = {
-  PanelSection: (p) => h("div", { className: "section" }, p.title ? h("div", { className: "heading" }, p.title) : null, p.children),
-  PanelSectionRow: (p) => h("div", { className: "line" }, p.children),
-  ButtonItem: (p) => saw("button", p, h("div", null, h("div", { className: "button" + (p.disabled ? " off" : "") }, p.children), p.description ? h("div", { className: "small" }, p.description) : null)),
-  Field: (p) => saw("field", p, h("div", { className: "field" + (p.bottomSeparator === "none" ? "" : " under") }, h("div", null, p.label), p.description ? h("div", { className: "small" }, p.description) : null)),
-  ToggleField: (p) => saw("toggle", p, h("div", { className: "toggle" }, h("div", null, p.label, p.description ? h("div", { className: "small" }, p.description) : null), h("span", { className: "knob" + (p.checked ? " on" : "") }, h("i", null)))),
-  DropdownItem: (p) => saw("choice", p, h("div", { className: "field" }, h("div", null, p.label), p.description ? h("div", { className: "small" }, p.description) : null, h("div", { className: "button drop" }, (p.rgOptions.find((o) => o.data === p.selectedOption) || { label: "?" }).label, h("span", null, "\u25be")))),
-  Focusable: (p) => saw("focus", p, h("div", { style: p.style }, p.children)),
-};
-window.SP_REACT = React; window.DFL = DFL;
-window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = { connect: (version, name) => ({
-  callable: (what) => async (...a) => { calls.push([what, ...a]); if (state.broken) throw state.broken; if (what === "look") { const v = state.answers[a[0]]; return v && typeof v === "object" ? { ...v, busy: state.busy } : v; } return state.reply; },
-  addEventListener: (e, f) => { heardBy[e] = f; return f; }, removeEventListener: (e, f) => { if (heardBy[e] === f) delete heardBy[e]; }, toaster: { toast: (t) => toasts.push(t) } }) };
-const redraw = () => { parts.length = 0; draw(); };
-const shown = () => host.innerText.replace(/\s+/g, " "), find = (kind, text) => { redraw(); const has = (n) => (typeof n === "string" ? n : Array.isArray(n) ? n.map(has).join(" ") : n && n.el ? has(n.props.children) : ""); return parts.find((q) => q.kind === kind && (has(q.p.label) + " " + has(q.p.children)).includes(text)); };
-const click = async (kind, text) => { const q = find(kind, text); if (!q) throw new Error("not on the page: " + text); if (q.p.disabled) return false; const f = q.p.onClick || q.p.onActivate; if (f) { f({}); if (q.p.onActivate && q.p.onClick) q.p.onActivate({}); } await settle(); return !!f; };
-const colourOf = (text) => { const all = [...host.querySelectorAll("*")].filter((e) => e.textContent === text); const e = all[all.length - 1]; return e ? getComputedStyle(e).color : "none"; };
-const alive = () => timers.filter((t) => !t.off && !t.done), fire = async () => { const t = alive()[0]; t.done = true; t.f(); await settle(); };
-'''
+# ---- the page in a real browser engine (panel_lab.py)
 SCENES = r'''
 const GREEN = "rgb(139, 195, 74)", YELLOW = "rgb(255, 200, 44)", RED = "rgb(255, 107, 107)", GREY = "rgb(154, 164, 173)";
 const test = async (name, f) => { try { const [good, detail] = await f(); results.push([name, !!good, JSON.stringify(detail)]); } catch (e) { results.push([name, false, String(e && e.stack || e)]); } };
@@ -224,33 +173,16 @@ await test("three devices beside each other", async () => { await start({ "": S.
 await test("a Steam part that is gone", async () => { for (const n of Object.keys(DFL)) DFL[n + "_"] = DFL[n], delete DFL[n]; try { await start(all); const gone = missing({ ...S.overview, title: "" }); return [!gone.length, gone]; } finally { for (const n of Object.keys(DFL)) DFL[n.slice(0, -1)] = DFL[n], delete DFL[n]; } });
 await test("taken away by Decky", async () => { unmount(); plugin.onDismount(); return [!heardBy.done, Object.keys(heardBy)]; });
 '''
-STYLE = """body{margin:0;background:#0e141b;color:#dcdedf;font:15px/1.4 'Segoe UI',sans-serif}#host{padding:0 16px 16px;box-sizing:border-box;width:WIDEpx}.decky{padding:12px 16px;font-size:16px;font-weight:600;color:#fff}
-.heading{color:#9aa4ad;font-size:13px;margin:16px 0 4px}.small{color:#9aa4ad;font-size:13px}.field{padding:8px 0}.under{border-bottom:1px solid #222b34}.button{background:#23303d;color:#fff;border-radius:4px;padding:10px;margin:7px 0;text-align:center}.off{opacity:.5}
-.drop{display:flex;justify-content:space-between}.toggle{display:flex;justify-content:space-between;align-items:center;padding:8px 0}.knob{flex:none;width:36px;height:20px;border-radius:10px;background:#3d4955;position:relative}.knob i{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
-.on{background:#1a9fff}.on i{left:auto;right:2px}#out{display:none}"""
-def page_text(scene, wide=420, decky=False):
-    module = base64.b64encode(deckpanel.INDEX_JS.encode()).decode(); samples = json.dumps(SAMPLES).replace("<", "\\u003c")
-    return (f"<!doctype html><meta charset=utf-8><style>{STYLE.replace('WIDE', str(wide))}</style>" + ("<div class=decky>&larr;&nbsp; Game Save Manager</div>" if decky else "") + "<div id=host></div><pre id=out></pre><script type=module>"
-            + LAB + f'\nhost = document.getElementById("host"); const S = {samples}; const finish = () => {{ document.getElementById("out").textContent = JSON.stringify(results); }};\n'
-            + f'try {{ const plugin = (await import("data:text/javascript;base64,{module}")).default();\n{scene}\n}} catch (e) {{ results.push(["the page can be loaded", false, String(e && e.stack || e)]); }}\nfinish();</script>')
-def browser():
-    named = [Path(os.environ.get(root, "C:/none")) / rest for root in ("ProgramFiles(x86)", "ProgramFiles") for rest in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe")] if os.name == "nt" else []
-    return next((str(p) for p in named if p.is_file()), None) or next((found for found in map(shutil.which, ("microsoft-edge", "google-chrome", "chromium", "chromium-browser")) if found), None)
-def engine(name, text, *more):
-    at = w / "web"; at.mkdir(exist_ok=True); page = at / f"{name}.html"; page.write_text(text, encoding="utf-8")
-    words = [browser(), "--headless=new", f"--user-data-dir={at / 'profile'}", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-component-update", "--disable-background-networking",
-             "--disable-gpu", "--host-resolver-rules=MAP * ~NOTFOUND", "--virtual-time-budget=20000", *more, page.as_uri()]
-    return subprocess.run(words, capture_output=True, timeout=100, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
 def pictures(folder):
     folder.mkdir(parents=True, exist_ok=True); go = 'state.answers = { "": S.overview, "choice Ocarina of Time": S.%s, linked: S.linked }; mount(plugin.content); await settle();'; choose = ' await click("field", "two different saves");'
     for name, scene, wide, tall in (("1-overview", go % "choice", 420, 1010), ("2-choose", go % "choice" + choose, 420, 700), ("3-linked", go % "choice" + ' await click("field", "All linked programs");', 420, 720), ("4-error", 'state.answers = { "": S.error }; mount(plugin.content); await settle();', 420, 140),
                                     ("5-busy", 'state.busy = "Back up now"; ' + go % "choice", 420, 1040), ("6-choose-narrow", go % "choice" + choose, 300, 800), ("7-three-devices-narrow", go % "three" + choose, 300, 520), ("8-later-version", 'state.answers = { "": S.later }; mount(plugin.content); await settle();', 420, 480)):
-        engine(name, page_text(scene, wide, True), f"--screenshot={folder / (name + '.png')}", f"--window-size={wide},{tall}", "--force-device-scale-factor=2", "--hide-scrollbars"); print("picture", name, (folder / f"{name}.png").is_file())
-if not browser(): report("8 the page in a browser engine", True, "skipped: neither Edge nor Chrome is here")
-elif "it runs" not in engine("ready", "<!doctype html><p id=p></p><script type=module>document.getElementById('p').textContent = 'it' + ' runs'</script>", "--dump-dom"): report("8 the page in a browser engine", True, "skipped: the browser here does not answer without a window")
+        picture(folder, web, name, page_text(deckpanel.INDEX_JS, SAMPLES, scene, wide, True), wide, tall)
+web = w / "web"; why = answers(web)
+if why: report("8 the page in a browser engine", True, f"skipped: {why}")
 else:
-    dom = engine("tests", page_text(SCENES), "--dump-dom"); found = dom.partition("<pre id=\"out\">")[2].partition("</pre>")[0]; found = json.loads(html.unescape(found)) if found else []
-    report("8 the page in a browser engine answers", len(found) == 10, (len(found), dom[-400:] if not found else found if len(found) < 10 else ""))
+    found, end = tests_in(web, "tests", page_text(deckpanel.INDEX_JS, SAMPLES, SCENES))
+    report("8 the page in a browser engine answers", len(found) == 10, (len(found), end if not found else found if len(found) < 10 else ""))
     for name, good, detail in found: report(f"8 {name}", good, detail.encode("ascii", "replace").decode())
 if len(sys.argv) > 3 and browser(): pictures(Path(sys.argv[3]))
 print("\n".join(res))

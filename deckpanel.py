@@ -348,7 +348,7 @@ export default () => {
 # The panel opens over a running game and asks again every minute, so an answer writes nothing (sm.ONLY_LOOK), is quick, and asks the NAS nothing. One page is an exception, the two saves
 # of a choice: the other one lies on the NAS. The Deck shows it only after you pressed A on that game.
 SMALL_NAMES = {"Windows": "PC", "SteamDeck": "Deck"}
-OVERVIEW_EVENTS, ALL_EVENTS = 4, 30
+OVERVIEW_EVENTS, ALL_EVENTS, MOST_PROBLEMS = 4, 30, 6
 STAMP = "%d/%m %H:%M"
 
 
@@ -386,22 +386,26 @@ def line(*texts, level="", levels=()):
     return {"kind": "cells", "cells": [{"text": text, "level": levels[n] if n < len(levels) else level} for n, text in enumerate(texts)]}
 
 
+def programs_now(platform):
+    """The command lines of what runs on the Deck; [] on the PC, and when there is no list (which counts as something open)."""
+    import pcwatch
+
+    try:
+        return [] if platform == "Windows" else pcwatch.proc_commands()
+    except OSError:
+        return []
+
+
 class Now:
     """What several parts of a page need, each asked once."""
 
     def __init__(self, sm, platform, plain):
-        import pcwatch
         import solving
         self.sm, self.platform = sm, platform
         self.config = local_config(sm, platform, plain)
         self.settings, self.games = self.config.get("Settings", {}), self.config.get("Games", [])
         self.device = sm.get_device_name(self.settings, platform)
-
-        try:
-            self.programs = [] if platform == "Windows" else pcwatch.proc_commands()
-        except OSError:                                     # no list: that counts as something open
-            self.programs = []
-
+        self.programs = programs_now(platform)
         self.runs = solving.something_runs(sm, self.config, platform, commands=lambda: self.programs)      # "" = nothing is open
         self.holiday = sm.holiday_mode(self.settings, platform)
 
@@ -428,21 +432,27 @@ def watcher_row(now):
     return {"text": "Watcher is switched off" if off else "Watcher is not running", "small": f"{'More tools > Deck watcher switches it on' if off else 'Your saves are backed up only by launch, or by hand'}. {seen}", "level": "warn"}
 
 
-def problem_rows(now, problems):
-    rows = []
+def problem_rows(now, problems, most=MOST_PROBLEMS):
+    """After a week without the NAS a hundred saves wait: that is one line and one button, which sends them all."""
+    rows, waits = [], [one for one in problems if one["key"].startswith("send ") and one["button"]]
 
-    for one in problems:
+    if len(waits) > 2:
+        first_of, problems = problems.index(waits[0]), [one for one in problems if one not in waits]
+        names = ", ".join(one["name"] for one in waits[:3])
+        problems.insert(first_of, dict(waits[0], text=f"{len(waits)} saves are not on the NAS yet", more=f"{names}{' ...' if len(waits) > 3 else ''}. "))
+
+    for one in problems[:most]:
         row = {"text": one["text"], "level": "warn", "small": f"Press A to {first_small(one['button'])}" if one["button"] else one["do"]}
 
         if one["asks"] or one["button"] and one["key"].startswith("fetch "):      # a fetch can be a choice too, when both devices played: its page says which
             row["page"] = one["key"]
             row["small"] = "Press A to compare and choose" if one["asks"] else "Press A to look at it"
         elif one["button"]:
-            row["do"] = ["solve", one["key"]]
+            row["do"], row["small"] = ["solve", one["key"]], one.get("more", "") + row["small"]
 
         rows.append(row)
 
-    return rows
+    return rows + [{"small": f"and {len(problems) - most} more: press A for all", "page": "problems"}] * (len(problems) > most)
 
 
 def event_rows(now, events, whole=False):
@@ -507,20 +517,24 @@ def linked_games(now):
 
     games = [found[name] for name in dict.fromkeys(names) if name in found and any(c["print"] for c in found[name]["copies"])]
 
-    for one in games:
-        one["copies"] = [c for c in one["copies"] if c["print"]]
-        prints, newest = {c["print"] for c in one["copies"]}, max(one["copies"], key=lambda c: c["newest"])
-        one["last"] = [n for n, c in enumerate(one["copies"]) if c["print"] == newest["print"]]
+    return [side_by_side(one) for one in games], sets
 
-        if one["state"] not in ("ask", "later", "failed"):
-            one["state"] = "single" if len(one["copies"]) == 1 else "same" if len(prints) == 1 else "differ"
 
-        facts = {c["print"]: c["facts"] for c in one["copies"] if c["facts"]}      # the same save has the same facts, whoever read it
+def side_by_side(one):
+    """The copies of one game that hold a save, on every device: which are the same, and which was saved last. Only equal or not, and a time: how far a save is, the facts say."""
+    one["copies"] = [c for c in one["copies"] if c["print"]]
+    prints, newest = {c["print"] for c in one["copies"]}, max(one["copies"], key=lambda c: c["newest"], default={"print": ""})
+    one["last"] = [n for n, c in enumerate(one["copies"]) if c["print"] == newest["print"]]
 
-        for c in one["copies"]:
-            c["facts"] = c["facts"] or facts.get(c["print"], [])
+    if one["state"] not in ("ask", "later", "failed"):
+        one["state"] = "single" if len(one["copies"]) == 1 else "same" if len(prints) == 1 else "differ"
 
-    return games, sets
+    facts = {c["print"]: c["facts"] for c in one["copies"] if c["facts"]}      # the same save has the same facts, whoever read it
+
+    for c in one["copies"]:
+        c["facts"] = c["facts"] or facts.get(c["print"], [])
+
+    return one
 
 
 def linked_row(games, sets):
@@ -543,21 +557,66 @@ def linked_rows(one):
     labels = list(dict.fromkeys(label for c in copies for label, value in c["facts"] if len(str(value)) <= 10))[:2]
     rows = [head(one["shown"])]
     rows += [line("Program", *labels, "" if same else "Saved", level="dim")]
+    page = {"page": f"copies {one['name']}"}
 
     for number, c in enumerate(copies):
         facts, last = {label: str(value) for label, value in c["facts"]}, number in one["last"]
         state = ("the only copy" if one["state"] == "single" else "in step") if same else clock(c["newest"]) if c["newest"] else "?"
-        rows.append(line(f"{c['program']} ({c['device']})", *[facts.get(label, "-") for label in labels], state, levels=("",) * (1 + len(labels)) + ("dim" if one["state"] == "single" else "ok" if last else "warn",)))
+        rows.append({**page, **line(f"{c['program']} ({c['device']})", *[facts.get(label, "-") for label in labels], state, levels=("",) * (1 + len(labels)) + ("dim" if one["state"] == "single" else "ok" if last else "warn",))})
 
-    if not same:
-        newest = copies[one["last"][0]] if one["last"] else copies[0]
-        last = f"Saved last: {newest['program']} ({newest['device']}), {clock(newest['newest'])}."
-        rows.append({"ask": {"text": "Two different saves on this device", "small": f"{last} Press A to compare and choose", "level": "warn", "page": f"linked {one['name']}"},
-                     "later": {"text": "Not in step yet", "small": f"{last} It is copied when nothing is open" + (f" (now: {one['why']})" if one["why"] and one["why"] != "not now" else ""), "level": "warn"},
-                     "failed": {"text": "It could not be copied", "small": f"{last} The log says why", "level": "warn"},
-                     "differ": {"text": "Not the same on every device yet", "small": last}}[one["state"]])
+    return rows + state_rows(one)
 
-    return rows
+
+def state_rows(one):
+    """What a game that is not in step waits for."""
+    if one["state"] in ("same", "single"):
+        return []
+
+    newest = one["copies"][one["last"][0]]
+    last = f"Saved last: {newest['program']} ({newest['device']}), {clock(newest['newest'])}."
+    return [{"ask": {"text": "Two different saves on this device", "small": f"{last} Press A to compare and choose", "level": "warn", "page": f"linked {one['name']}"},
+             "later": {"text": "Not in step yet", "small": f"{last} It is copied when nothing is open" + (f" (now: {one['why']})" if one["why"] and one["why"] != "not now" else ""), "level": "warn"},
+             "failed": {"text": "It could not be copied", "small": f"{last} The log says why", "level": "warn"},
+             "differ": {"text": "Not the same on every device yet", "small": last}}[one["state"]]]
+
+
+def step_button(now):
+    return {"do": ["instep"], "text": "Bring in step now", "off": f"{now.runs} is open: close it first" if now.runs and now.platform != "Windows" else ""}
+
+
+def links_row(now):
+    """A game that is here in two programs which are not linked yet (newgames.links_seen). The yes needs the list with the folders, so it is given in the program."""
+    import newgames
+    links = newgames.links_seen(now.sm, now.config, now.platform)
+    return [{"text": links["text"], "small": "One save for its emulator and its recomp. Open Game Save Manager: ADD A GAME"}] if links["count"] else []
+
+
+def copies_page(now, name):
+    """One linked game as it is at this moment: the copies here are read now, those of the other devices are as they told them."""
+    import instep
+    one = next((one for one in linked_games(now)[0] if one["name"] == name), None)
+
+    if one is None:
+        return now.answer(now.name(name), "", [{"text": "This game is not linked on this device any more."}])
+
+    entries, buttons = [], []
+
+    if sum(c["here"] for c in one["copies"]) > 1:           # with one program here there is nothing to compare
+        found = instep.copies_of(now.sm, now.config, now.platform, name, facts=True)
+        here = [{"program": c["name"], "device": now.device, "here": True, "print": c["print"], "newest": c["newest"], "facts": [["", c["facts"]]] if c["facts"] else []} for c in found["copies"]]
+        one = side_by_side(dict(one, copies=here + [c for c in one["copies"] if not c["here"]], state={"different": "later"}.get(found["state"], found["state"]), why=found["why"]))
+        entries, buttons = found["entries"], [step_button(now)] if one["state"] in ("later", "failed") else []
+
+    rows = []
+
+    for number, c in enumerate(one["copies"]):
+        far = ", ".join(f"{label} {value}".strip() for label, value in c["facts"])
+        rows.append({"text": f"{c['program']} ({c['device']})", "small": ". ".join([far] * bool(far) + [f"Saved {clock(c['newest'])}" if c["newest"] else "When it was saved is not known"]),
+                     "level": "ok" if number in one["last"] else "warn"})
+
+    rows += [{"text": "All the same save", "level": "ok"}] if one["state"] == "same" else [{"text": "The only copy"}] if one["state"] == "single" else state_rows(one) if one["copies"] else [{"text": "No save yet"}]
+    rows += [{"small": f"In your list as: {', '.join(now.name(entry) for entry in entries)}"}] if entries else []
+    return now.answer(one["shown"], "The copies on this device were read just now", rows, buttons=buttons)
 
 
 def linked_page(now):
@@ -576,8 +635,11 @@ def linked_page(now):
     told = [f"{device} told it {clock(data.get('when'))}" for device, data in otherdevices.seen(now.sm, now.device) if data.get("linked")]
     rows += [{"small": f"This device: as it was at the last look. {'. '.join(told)}." if told else "As it was at the last look."}] if rows else []
     here = any(sum(c["here"] for c in one["copies"]) > 1 for one in games) or bool(sets)
+    rows += [{"small": "Press A on a game to read its copies now."}] if games else []
+    links = links_row(now)
+    rows += [head("Can be linked"), *links] if links else []
     small = "One save, shared by an emulator and a recomp" if rows else "Keep in step is switched off (setting KeepInStep)." if not now.settings.get("KeepInStep", True) else "No linked games are known yet."
-    return now.answer("Linked games", small, rows, buttons=[{"do": ["instep"], "text": "Bring in step now", "off": f"{now.runs} is open: close it first" if now.runs and now.platform != "Windows" else ""}] if here else [])
+    return now.answer("Linked games", small, rows, buttons=[step_button(now)] if here else [])
 
 
 # ---------------------------------------------------------------- the pages
@@ -616,7 +678,8 @@ def overview(now):
     rows += [head("Linked games"), linked] if linked else []
     rows += [head("Other devices"), *device_rows(now, lists)] if lists else []
     new = newgames.seen(sm, now.config, now.platform)
-    rows += [head("New games"), {"text": new["text"], "small": "Open Game Save Manager to look at them: ADD A GAME"}] if new["count"] else []
+    new = [{"text": new["text"], "small": "Open Game Save Manager to look at them: ADD A GAME"}] * bool(new["count"]) + links_row(now)
+    rows += [head("New games"), *new] if new else []
     rows += [head("Now"), watcher_row(now)]
     rows += [{"text": "Holiday mode is on", "small": f"Backups stay on {here_is(now.platform)}, nothing is fetched", "level": "warn"}] if now.holiday else []
     update = otherdevices.read_json(sm.SCRIPT_DIR / "State" / f"{sm.safe_name(now.device)}-pcwatch.json").get("update")
@@ -630,6 +693,11 @@ def overview(now):
 def events_page(now):
     events = now.sm.what_happened(now.config, now.platform, ALL_EVENTS)
     return now.answer("What happened", "Newest first", event_rows(now, events, whole=True) or [{"small": "Nothing yet: this list begins with version 16.0."}])
+
+
+def problems_page(now):
+    import solving
+    return now.answer("Needs you", f"Open problems of {here_is(now.platform)}, oldest first", problem_rows(now, solving.problems_here(now.sm, now.config, now.platform), most=99) or [{"text": "Nothing", "level": "ok"}])
 
 
 def choice_page(now, key):
@@ -654,11 +722,17 @@ def choice_page(now, key):
                       buttons=[{"do": ["choose", key, one["id"], found["token"]], "text": one["button"], "off": one["off"]} for one in found["sides"]])
 
 
+PAGES = {"": overview, "events": events_page, "linked": linked_page, "problems": problems_page}
+
+
 def page_of(sm, platform, page, plain):
     now = Now(sm, platform, plain)
 
-    if page in ("", "events", "linked"):
-        return {"": overview, "events": events_page, "linked": linked_page}[page](now)
+    if page in PAGES:
+        return PAGES[page](now)
+
+    if page.startswith("copies ") and page != "copies ":
+        return copies_page(now, page.partition(" ")[2])
 
     if page.partition(" ")[0] in ("choice", "linked", "fetch") and page.partition(" ")[2]:
         return choice_page(now, page)
@@ -743,7 +817,7 @@ def back_up_now(sm, config, platform):
     done = {"sent": [], "here": [], "asks": [], "failed": []}
 
     with solving.watch_games(sm, config, platform):
-        if platform != "Windows" and pcwatch.desktop_mode(pcwatch.proc_commands()):      # there a game can be open that nobody knows
+        if platform != "Windows" and pcwatch.desktop_mode(programs_now(platform)):      # there a game can be open that nobody knows
             sm.ONLY_THE_SAVE["on"] = True
 
         for name in watcher.games:
@@ -776,7 +850,7 @@ def sync_all(sm, config, platform):
         return why
 
     runs = solving.something_runs(sm, config, platform)
-    desk = platform != "Windows" and not runs and pcwatch.desktop_mode(pcwatch.proc_commands())
+    desk = platform != "Windows" and not runs and pcwatch.desktop_mode(programs_now(platform))
     sm.LAST_SYNC.update(conflicts=[], short="", held=0, sent=0)
 
     with solving.watch_games(sm, config, platform) as opened:
@@ -795,6 +869,9 @@ def sync_all(sm, config, platform):
         text = sm.LAST_SYNC["short"].removeprefix("In short: ").replace("NEED YOUR CHOICE", "waiting for your choice")
         text = text[:1].upper() + text[1:] + (f" {sm.LAST_SYNC['held']} wait for the choice of their linked game." if sm.LAST_SYNC["held"] else "")
         text += f" {next(filter(None, opened))} was opened meanwhile: what is left follows when you close it." if any(opened) else ""
+
+        if code and any(opened):                            # that is why, not a fault
+            return solving.told(False, "open", text.strip())
 
     return solving.told(not code, "failed" if code else "done", text.strip() + (" Not everything worked: the log says why." if code else ""))
 
