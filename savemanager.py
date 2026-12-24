@@ -1684,7 +1684,7 @@ def same_files(one, two):
 
 def is_safety_snapshot(folder):
     """Pre-restore and Unify snapshots: the copies that let you undo something. Never thinned to one per day."""
-    return "__PreRestore" in folder.name or "__Unify-" in folder.name
+    return "__PreRestore" in folder.name or "__Unify-" in folder.name or "__BeforeLink-" in folder.name      # 16.0: linking.py
 
 
 HALF_VERSION = "NotWhole"      # 15.9.35: <date>__<device>__NotWhole: what a backup that was cut off left, files of two moments. Kept, but never as an ordinary version
@@ -8078,7 +8078,7 @@ PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
                  "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
-                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py"]
+                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py", "linking.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -12417,6 +12417,7 @@ def event_line(event, games=(), here=None, not_sent=()):
             "conflict": (text or "two different saves") + ", waits for your choice (NEEDS YOU)",
             "proof": text or "a backup was tried out, it is good",
             "updated": text or "Game Save Manager was updated",
+            "joined": text or "linked with its other program",
             "added": "added to your games"}.get(what, text or what)
     device = event.get("device")
     parts = [device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said]      # a problem's text names the game itself
@@ -18040,6 +18041,7 @@ def run():
     p_step = sub.add_parser("instep", help="keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits")
     p_step.add_argument("--preview", action="store_true", help="only show what would be copied")
     p_step.add_argument("--yes", action="store_true", help="no questions (what needs a choice stays waiting)")
+    p_step.add_argument("--link", action="store_true", help="games that are here in an emulator and as a recomp and are not linked: shows them and asks")      # 16.0
     p_step.add_argument("--finish", action="store_true", help=argparse.SUPPRESS)               # 16.0: for the watcher: what the last steps left to do
     p_step.add_argument("--only-the-save", action="store_true", help=argparse.SUPPRESS)
     p_step.set_defaults(func=lambda a, c, p: run_module("instep", c, p, a) or 0)

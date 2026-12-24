@@ -1675,6 +1675,12 @@ class Watcher:
                 if names:
                     self.log(f"new games found: {', '.join(names)}")
                     self.notice("Game Save Manager", f"New games found: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}. Open the program, N Add a game, to add them.")
+
+                links = newgames.links_to_tell(self.sm, self.config, self.platform)
+
+                if links:
+                    self.log(f"games to link found: {', '.join(links)}")
+                    self.notice("Game Save Manager", f"In an emulator and as a recomp: {', '.join(links[:3])}{' ...' if len(links) > 3 else ''}. Open the program, N Add a game, 5, to let both keep the same save.")
         except Exception as error:                          # it only proposes something: never a reason to stop
             self.next_games = now + RETRY
             self.sm.plog.info("PCWATCH  could not look for new games (%s)", error)
