@@ -15,7 +15,8 @@ launch with the entry of an emulator (TODO 352).
       the card that changed is backed up afterwards. The other entry is not taken for it.
 10    The same with a Switch emulator's entry: every Switch game belongs to it; the watcher knows that this launch owns them. An unknown name still starts the game.
 A backup that was cut off (TODO 353, 354).
-11    What it left becomes "..__NotWhole" in Versions, the next backup is whole, the old save is there whole, and there is no warning that the save is much smaller.
+11    What it left becomes "..__NotWhole" in Versions, the next backup is whole, the old save is there whole. 16.0: this save is compared with
+      that whole one (never with the half), and it holds much less: it waits for a choice, with the whole one as the save from before. Until then there was only no warning.
 12    Restore calls it NOT WHOLE, "furthest" does not look at it, and the thinning of old versions never keeps it instead of that day's whole one.
 13    A backup after a good one is called and warned about as before.
 Checks 14 to 21 are in test_deck_more.py (a file of its own, so that both run side by side)."""
@@ -138,9 +139,9 @@ def halfway(tag):
     sm.copy_atomic = real; said.clear(); next_second(); r = backed_up(sm, "Echo"); folder = next((w / tag / "local").rglob("Echo")); versions = sorted(p.name for p in (folder / "Versions").iterdir())
     return sm, live, folder, versions, said, r
 def t11():
-    sm, live, folder, versions, said, r = halfway("eleven"); half = [v for v in versions if v.endswith("__NotWhole")]; whole = [v for v in versions if v not in half]; rd = lambda p: {q.relative_to(p).as_posix(): q.read_text() for q in p.rglob("*") if q.is_file()}
+    sm, live, folder, versions, said, r = halfway("eleven"); half = [v for v in versions if v.endswith("__NotWhole")]; whole = [v for v in versions if v not in half]; rd = lambda p: {q.relative_to(p).as_posix(): q.read_text() for q in p.rglob("*") if q.is_file() and q.name != "PINNED.txt"}
     old = rd(folder / "Versions" / whole[0]) if whole else {}
-    return r == "backed_up" and len(half) == 1 and len(whole) == 1 and len(old) == 5 and set(old.values()) == {"A" * 40000, "A" * 90000} and {k: v for k, v in rd(folder / "Current").items() if k.endswith("main")} == {f"slot{k}/main": "B" * 9000 for k in range(4)} and not any("much smaller" in s for s in said), (r, versions, [s for s in said if "smaller" in s])
+    return r == "backed_up" and len(half) == 1 and len(whole) == 1 and len(old) == 5 and set(old.values()) == {"A" * 40000, "A" * 90000} and {k: v for k, v in rd(folder / "Current").items() if k.endswith("main")} == {f"slot{k}/main": "B" * 9000 for k in range(4)} and sm.shrunk("Deck", "Echo").get("kept") == whole[0], (r, versions, [s for s in said if "smaller" in s])
 check("11 what a cut-off backup left is marked", t11)
 def t12():
     sm, live, folder, versions, said, r = halfway("twelve"); config = sm.load_config(); game = config["Games"][0]; roots = [("Local", w / "twelve" / "local")]; points = str(sm.collect_restore_points(game, roots)); import saveread

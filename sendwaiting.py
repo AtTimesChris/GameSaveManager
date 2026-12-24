@@ -131,7 +131,7 @@ def not_sent(sm, settings, platform, device, primary, names):
 
 
 def game_runs(sm, device):
-    for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.safe_name(device)}-launch-*.lock"):
+    for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-launch-*.lock"):
         try:
             if sm.pid_alive(lock.read_text(encoding="utf-8").strip()):
                 return True

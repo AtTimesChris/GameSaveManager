@@ -203,8 +203,9 @@ def world(seed):
             next_id[0] += 1; i = str(next_id[0]); old = dict(zip(LABELS, live(d)))[l]
             anc[i] = {i} | (set(A(old)) if old else never_had.get(d.name, set()))
             if SHRINKS["on"]:                               # a save that lost almost everything never takes the place of a big one unasked; a big one that comes back does
-                full[i] = anc[i] | full.get(old, set()); known = (d.sm.load_conflicts(d.name).get(name) or {}).get("keep") == "mine"      # chosen and not sent yet: what is played on it goes with it
-                known = known or any(str(split_ids(g / "Current")[0]).startswith("MIX") for g in (local_game(d), nas_game()))      # by design: a backup that was cut off is nothing to compare with
+                full[i] = anc[i] | full.get(old, set())
+                try: known = len(json.loads(d.sm.accepted_file(d.name).read_text()).get(name, [])) >= 2      # by design: the same loss was accepted twice, so it is not asked again
+                except (OSError, ValueError, AttributeError): known = False
                 anc[i] = set(full[i]) if big(i) or known else anc[i] if old and not str(old).startswith("MIX") and not big(old) else {x for x in full[i] if x == i or not str(x).startswith("MIX") and not big(x)}
                 if not big(i) and old and not str(old).startswith("MIX") and big(old): tally["shrinks"] += 1
             p = live_dir(d, l); shutil.rmtree(p, ignore_errors=True); CLOCK.offset += 5

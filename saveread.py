@@ -625,9 +625,22 @@ def further_there(sm, game, here, there):
 
 
 def further_here(sm, game, here, there):
-    """16.0: can both saves be read, and is the one of this device (here) further in everything than the one on the NAS (there)? A guess counts: its date says so too."""
-    mine, theirs = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (here, there))
-    return bool(mine and theirs) and mine["by"] is theirs["by"] and not odd(sm, here, there) and judge([mine, theirs])[0] == 0 and not saves_there(mine, theirs)
+    """
+    16.0: can both saves be read, and is the one of this device (here) further in everything than the one on the NAS (there)? A guess counts: its date says so too. But
+    a reader that knows only the highest play time saw 41 hours against 40 and not that the second slot of 30 hours was missing here: no file may be missing, no file with a
+    play time of its own may be lower, and nothing else may be lost.
+    """
+    what = str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")
+    mine, theirs = (read(files, *what) for files in (here, there))
+
+    if not mine or not theirs or mine["by"] is not theirs["by"] or odd(sm, here, there) or judge([mine, theirs])[0] != 0 or saves_there(mine, theirs):
+        return False
+
+    if any(name not in here for name in there if not NO_PROGRESS.search(name)) or lost(sm, game, there, here):
+        return False
+
+    timed = {name: read_named_time({name: path}) for name, path in there.items()} if mine["by"] is read_named_time and len(there) < 200 else {}
+    return all((read_named_time({name: here[name]}) or [{"number": -1}])[0]["number"] >= facts[0]["number"] for name, facts in timed.items() if facts and name in here)
 
 
 def by_game(readings):
@@ -1040,33 +1053,92 @@ def slots_changed(sm, game, old, new):
     return [f"{name}: {sides[1].get(name, 'gone')} (was {sides[0].get(name, 'empty')})" for name in sorted(set(sides[0]) | set(sides[1])) if sides[0].get(name) != sides[1].get(name)]
 
 
-NO_PROGRESS = re.compile(r"\.(?:png|jpe?g|bmp|gif|webp|tga|dds|mp4|webm|avi|mkv|log|dmp|tmp|bak|old)$|auto_?save|quick_?save|backup|cache|crash|screenshot|thumb|replay|ghost", re.I)
+JUNK = re.compile(r"\.(?:png|jpe?g|bmp|gif|webp|tga|dds|mp4|webm|avi|mkv|log|dmp|tmp|bak|old)$|cache|crash|screenshot|thumb", re.I)
+NO_PROGRESS = re.compile(JUNK.pattern + r"|auto_?save|quick_?save|backup|replay|ghost", re.I)
+ONLY_SETTINGS = re.compile(r"option|setting|config|prefs|preference|keybind|\.(?:ini|cfg|conf)$", re.I)
+AGAIN = "was much smaller for a while"                       # 16.0: a save that waits and is as big as before again, but nothing proves that it is the one from before
 
 
-def lost(sm, game, old, new, all_back=False):
+def weight(files):
+    return sum(path.stat().st_size for path in files.values())
+
+
+def with_progress(old, new):
+    """
+    16.0: the two copies without what games throw away themselves (screenshots, logs, old autosaves). But a game that only saves by itself has nothing but an autosave beside
+    its options: when no other save is left in the old one, the autosaves are the save.
+    """
+    for useless in (NO_PROGRESS, JUNK):
+        some = {name: path for name, path in old.items() if not useless.search(name)}
+        real = weight({name: path for name, path in some.items() if not ONLY_SETTINGS.search(name)})
+
+        if real >= 1024 or real and weight({name: path for name, path in old.items() if not JUNK.search(name)}) < 64 * 1024:
+            return some, {name: path for name, path in new.items() if not useless.search(name)}
+
+    return old, new
+
+
+def much_the_same(sm, old, new):
+    """16.0: are nine tenths of what is in the old save still at the same place in the new one? Then the save from before is back and was played on; a new game that has grown to the same size is not."""
+    same = total = 0
+
+    for name, path in old.items():
+        data, other = load(old, name), load(new, name) if name in new else b""
+
+        if data is None:                                    # too big to look into
+            total += path.stat().st_size
+            same += path.stat().st_size if name in new and not sm.files_differ(path, new[name]) else 0
+            continue
+
+        for at in range(0, len(data), 256):
+            block = data[at:at + 256]
+            much = len(block) - block.count(0) - block.count(255)
+            total += much
+            same += much if other is not None and other[at:at + 256] == block else 0
+
+    return total > 0 and same * 10 >= total * 9
+
+
+def goes_on_elsewhere(old, new):
+    """16.0: a play time that fell belongs to one small file, and the bigger rest of the save went on (a game played in runs writes the time of the run): nothing is lost."""
+    timed = {name for name, path in old.items() if read_named_time({name: path})}
+    rest = [{name: path for name, path in files.items() if name not in timed and not NO_PROGRESS.search(name)} for files in (old, new)]
+    return (weight(rest[0]) * 2 >= weight(old) and weight(rest[1]) >= weight(rest[0])
+            and any(name not in rest[0] or load(rest[0], name) != load(rest[1], name) for name in rest[1]))
+
+
+def lost(sm, game, old, new, all_back=False, more=None):
     """
     16.0: does this save (new) suddenly hold much less than the last backup (old)? Both {relative name: Path}. What is lost, in a few words, or "". Only reads.
     First what can be read of the progress: a slot or a game on a card that is gone, or less than half of the play time. Read exactly and nothing lost = "",
     whatever the size. Else the size, without what games throw away themselves and without zeroes at the end of a file.
-    all_back: the strict question for a save that waits already: "" only when nothing in it is lower than in the old one. What cannot be compared is not back.
+    all_back: the strict question for a save that waits already: "" only when this is proved to be the old save, or one that goes on from it: read, and nothing in it is lower, or
+    nine tenths of it are the same. A new game that has only grown to the size of the old one is not. What cannot be compared is not back.
+    more: a dict that gets "sizes": [before, now] when the size alone says it.
     """
     global READ_ONCE
     READ_ONCE = {}
 
     try:
-        return _lost(sm, game, old, new, all_back)
+        return _lost(sm, game, old, new, all_back, {} if more is None else more)
     except DAMAGED as error:
         return f"the two could not be compared: {error.__class__.__name__}" if all_back else ""
     finally:
         READ_ONCE = None
 
 
-def _lost(sm, game, old, new, all_back):
-    if odd(sm, old, new):                                    # wrong_save has its own answer to that
-        return "the two are laid out differently" if all_back else ""
+def _lost(sm, game, old, new, all_back, more):
+    strange = odd(sm, old, new)                              # many games make up a new file name for a new game: then only the size can be compared
+
+    if strange and all_back:
+        return f"it {AGAIN}: its files have other names now than in the save from before"
+
+    if strange and sm.another_games_save(str(game.get("Name") or ""), new, old):
+        return ""                                            # wrong_save has its own answer to that
 
     # not read_game: see _settles
-    before, now = (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (old, new))
+    before, now = (None, None) if strange else (read(files, str(game.get("SwitchTitleID") or ""), str(game.get("Name") or "")) for files in (old, new))
+    proved = False
     name = lambda label: label.split(" [")[0]
 
     def less(had, have):
@@ -1098,6 +1170,10 @@ def _lost(sm, game, old, new, all_back):
                 if kind == now["unread"][label][0] and (kind == "time" or all_back) and other["number"] * (1 if all_back else 2) < one["number"]:
                     return f"{name(label)} {other['shown']}, it was {one['shown']}"
 
+                # its name is on the card again: a new game has that as well. Without a play time only the very same save proves something
+                if all_back and (kind != now["unread"][label][0] or kind != "time" and before["unread"][label][1] - now["unread"][label][1]):
+                    return f"it {AGAIN}: {name(label)} is on the memory card, but it is not the save from before"
+
             return ""
 
         slots = [every_slot(sm, files, reading) for files, reading in ((old, before), (new, now))]
@@ -1112,18 +1188,19 @@ def _lost(sm, game, old, new, all_back):
             if less(facts, slots[1][slot]):
                 return f"{slot}: {less(facts, slots[1][slot])}"
 
-        return "" if slots[0] else less(before["facts"], now["facts"])
+        if SETTLES.get(before["by"], (None,))[0]:            # every slot is read
+            return "" if slots[0] else less(before["facts"], now["facts"])
 
-    if before and now and now["by"] is before["by"]:         # a guess: it can say that something is lost, never that nothing is
-        if less(before["facts"], now["facts"]):
+    if before and now and now["by"] is before["by"]:         # a guess, or only the best value: it can say that something is lost, never that nothing is
+        if less(before["facts"], now["facts"]) and not (before["by"] is read_named_time and goes_on_elsewhere(old, new)):
             return less(before["facts"], now["facts"])
+
+        proved = any(f["label"] == "Play time" for f in before["facts"])
     elif before and all_back:
         return "how far it is cannot be read any more"
 
-    some = {name: path for name, path in old.items() if not NO_PROGRESS.search(name)}
-    old, new = (some, {name: path for name, path in new.items() if not NO_PROGRESS.search(name)}) if some else (old, new)
+    old, new = with_progress(old, new)
     differ = {name for name in {*old, *new} if name not in old or name not in new or sm.files_differ(old[name], new[name])}
-    weigh = lambda files: sum(path.stat().st_size for path in files.values())
 
     def filled(files):                                       # some games keep a file of one size and fill it with zeroes
         size = 0
@@ -1134,12 +1211,14 @@ def _lost(sm, game, old, new, all_back):
 
         return size
 
-    have, had = filled(new), weigh(old)
+    have, had = filled(new), weight(old)
+    other = lambda: f"it {AGAIN}: it is {sm.human_size(have)} now, but most of it is not the save from before" if all_back and not proved and not much_the_same(sm, old, new) else ""
 
     if have >= had:                                          # most backups end here: the old one, maybe on the NAS, is not read
-        return ""
+        return other()
 
     had = filled(old)
+    more["sizes"] = [had, have]
 
     if had >= 1024 and not have:
         return "nothing is left in it" if new else "its files are gone"
@@ -1147,7 +1226,8 @@ def _lost(sm, game, old, new, all_back):
     if had >= 64 * 1024 and have * 2 < had or all_back and have * 10 < had * 9:
         return f"{sm.human_size(have)}, it was {sm.human_size(had)}"
 
-    return ""
+    more.pop("sizes")
+    return other()
 
 
 def compared_row(label, cells, **more):

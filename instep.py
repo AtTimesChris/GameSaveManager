@@ -93,11 +93,37 @@ def groups(sm, settings, platform):
                     known = {plain(p) for p in copy["process"]}
                     copy["process"] += [p for p in sm.process_names(game) if plain(p) not in known]
 
-        if len(copies) > 1:
+        if len(copies) > 1:                                 # 16.0: the program in an entry of its own (the recomp's) can have that save open as well; the group named only its launcher
+            for place, names in own_programs(sm, settings, platform):
+                for copy in copies:
+                    if place == path_key(copy["path"]) or place.startswith(path_key(copy["path"]) + os.sep):
+                        known = {plain(p) for p in copy["process"]}
+                        copy["process"] = copy["process"] + [p for p in names if plain(p) not in known]
+
             found.append({"name": str(group["Name"]), "title": str(group.get("SwitchTitle") or "").upper(),
                           "exclude": group.get("Exclude") or [], "copies": copies})
 
     return found
+
+
+OWN = {"games": None, "found": []}                           # 16.0: own_programs, for one list of games
+
+
+def own_programs(sm, settings, platform):
+    """16.0: [(key of a save place, the program names)] of the ordinary entries that name their program."""
+    games = sm.known_games(settings, platform)
+
+    if OWN["games"] is not games:
+        found = []
+
+        for game in games:
+            names = [] if game.get("SwitchTitleID") or game.get("SwitchOtherSaves") else sm.process_names(game)
+            save_set = sm.get_save_set(game, settings, platform) if names else None
+            found += [(path_key(path), names) for _, path in (save_set.locations if save_set else ())]
+
+        OWN.update(games=games, found=found)
+
+    return OWN["found"]
 
 
 def plain(name):
@@ -133,8 +159,8 @@ def target_of(path, name):
     return path if name == "" else path / name
 
 
-def decide(seen, base):
-    """(what to do, name of the copy that wins, why) from {copy name: look()} and the base fingerprint."""
+def decide(seen, base, came=()):
+    """(what to do, name of the copy that wins, why) from {copy name: look()} and the base fingerprint. came (16.0): the copies whose save was fetched, see step_group."""
     real = {n: s for n, s in seen.items() if s["digest"]}
 
     if not real:
@@ -157,7 +183,7 @@ def decide(seen, base):
     name = next(iter(changed))
     before = next((s for s in real.values() if s["digest"] == base), None)
 
-    if before and (changed[name]["used"] * 2 < before["used"] or len(changed[name]["files"]) * 2 < len(before["files"])):
+    if before and name not in came and (changed[name]["used"] * 2 < before["used"] or len(changed[name]["files"]) * 2 < len(before["files"])):
         return "ask", None, f"the newer save ({name}) is less than half as big as the one before - a new game?"
 
     return "copy", name, ""
@@ -276,7 +302,9 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
         if one and one["digest"] != entry.get("digest") and note.get("from") in seen and half_written(one["files"], note.get("save") or {}, place):
             one["digest"], one["half"] = entry.get("digest"), True
 
-    what, name, why = decide(seen, entry.get("digest"))
+    # 16.0: a new game that you confirmed on the other device: it was asked again here, where nobody played, and held the whole game back
+    came = {n for n in entry_copies(sm, group, fetched)} if fetched else {n for n, s in seen.items() if s["digest"] and s["digest"] == note.get("came")}
+    what, name, why = decide(seen, entry.get("digest"), came)
 
     if what in ("same", "copy") and seen[name].get("half") or what == "same" and any(s.get("half") for s in seen.values()):      # the others are the save from before again: the half one is made whole
         what, name = "copy", next(n for n, s in seen.items() if s["digest"] and not s.get("half"))
@@ -313,7 +341,7 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
                 entry.pop("digest", None)
 
             if device:                                      # 16.0: nobody did it afterwards; now the watcher, Sync all or the next backup does (finish)
-                left_for_later(sm, device, group, "open")
+                left_for_later(sm, device, group, "open", came=seen[name]["digest"] if name in came else None)
 
             return "open", name, ", ".join(busy)
 
@@ -322,7 +350,7 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
 
         if device:                                          # 16.0: written before the first file, so that a power cut forgets neither the step nor the backups after it
             again = note if note.get("half") and not forced else {}
-            note = write_todo(sm, device, group, {"stepped": False, "from": name, "half": {}, "of": fetched or again.get("of"), "send": bool(forced or again.get("send")), "save": marks_of(seen[name]["files"]),
+            note = write_todo(sm, device, group, {"stepped": False, "from": name, "half": {}, "of": fetched or again.get("of"), "send": bool(forced or again.get("send")), "save": marks_of(seen[name]["files"]), "came": seen[name]["digest"] if name in came else None,
                                                   "fetched": datetime.now().timestamp() if fetched else again.get("fetched")})
 
         def begins(one, place):
@@ -333,6 +361,14 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
         for copy in group["copies"]:
             if copy["name"] == name or seen[copy["name"]]["digest"] == seen[name]["digest"] and not seen[copy["name"]].get("half"):
                 continue
+
+            started = sm.game_opened()                      # 16.0: a game that nobody knows, in the seconds since this command was started: the note stays, and the next one goes on
+
+            if started:
+                if restored:
+                    entry.pop("digest", None)
+
+                return "open", name, str(started)
 
             try:
                 bring(sm, group, winner, copy, seen, begins)
@@ -515,8 +551,15 @@ def run(sm, config, platform, args):
         print("Keep in step is switched off (Settings: KeepInStep).")
         return 0
 
-    if getattr(args, "finish", False):                      # 16.0: started by the watcher
-        done = finish(sm, config, platform, played=(), step=not getattr(args, "only_the_save", False))
+    if getattr(args, "finish", False):                      # 16.0: started by the watcher, seconds ago: right before a save is replaced it is asked again whether something is open
+        import solving
+        sm.GAME_OPENED["ask"] = lambda: solving.something_runs(sm, config, platform) or None
+
+        try:
+            done = finish(sm, config, platform, played=(), step=not getattr(args, "only_the_save", False))
+        finally:
+            sm.GAME_OPENED["ask"] = None
+
         print(f"Linked games: {len(done)} backup(s) made.")
         return 0
 
@@ -613,6 +656,20 @@ def linked_entries(sm, game, settings, platform):
     return [sm.newest_switch_copy(g, platform) for name in names for g in sm.known_games(settings, platform) if g["Name"] == name]
 
 
+def entry_copies(sm, group, name):
+    """16.0: the names of the copies of this group that are the save of this entry."""
+    settings, platform = group["of"]
+    game = next((g for g in sm.known_games(settings, platform) if g["Name"] == name), None)
+    save_set = sm.get_save_set(sm.newest_switch_copy(game, platform), settings, platform) if game else None
+    places = {path_key(path) for _, path in save_set.locations} if save_set else set()
+    return [c["name"] for c in group["copies"] if any(place == path_key(c["path"]) or place.startswith(path_key(c["path"]) + os.sep) for place in places)]
+
+
+def came_digest(sm, group, name):
+    """The fingerprint of the copy that this entry's save was just fetched into; None = it is no copy of the group."""
+    return next((look(sm, c, group["exclude"])["digest"] for c in group["copies"] if c["name"] in entry_copies(sm, group, name)), None)
+
+
 def digests_of(sm, group):
     """{entry: the fingerprint of its save as a backup of it would have it now}."""
     settings, platform = group["of"]
@@ -630,7 +687,7 @@ def todo_notes(sm, device, name=None):
     found = {}
 
     try:
-        files = [todo_file(sm, device, name)] if name else sorted((sm.SCRIPT_DIR / "State").glob(f"{sm.safe_name(device)}-linked-*.todo"))
+        files = [todo_file(sm, device, name)] if name else sorted((sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-linked-*.todo"))
     except OSError:
         files = []
 
@@ -668,10 +725,10 @@ def forget_todo(sm, device, name):
         pass
 
 
-def left_for_later(sm, device, group, why, rivals=False):
-    """A step that could not be made now. What an earlier note says (half a copy, rivals) stays in it."""
+def left_for_later(sm, device, group, why, rivals=False, came=None):
+    """A step that could not be made now. What an earlier note says (half a copy, rivals) stays in it. came: the fingerprint of a save that was fetched, not played."""
     note = todo_notes(sm, device, group["name"])
-    write_todo(sm, device, group, dict(note, stepped=False, left=why, rivals=bool(rivals or note.get("rivals"))))
+    write_todo(sm, device, group, dict(note, stepped=False, left=why, rivals=bool(rivals or note.get("rivals")), came=came or note.get("came")))
 
 
 def pending(sm, device):
@@ -779,6 +836,34 @@ def same_save(sm, one, two, exclude=()):
     return bool(a) and set(a) == set(b) and sm.folder_digest(a) == sm.folder_digest(b)
 
 
+def only_left_out(sm, game, settings, platform, nas_game):
+    """
+    16.0: a file that belongs to one program (Exclude) is not brought into the other one. So after a fetch and a step the emulator's save here was the one on the NAS except for
+    that file, which its emulator writes at every save on the other device; that was called "changed on both devices", at every play. True: nothing else differs, and that file
+    here is still the one of the last backup or fetch: nobody played. Then the NAS copy is fetched.
+    """
+    groups_here = [g for g in sm.step_groups_of(settings, platform, game) if g["exclude"]]
+
+    if not groups_here:
+        return False
+
+    save_set, exclude = sm.get_save_set(sm.newest_switch_copy(game, platform), settings, platform), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
+    here = save_set.files(game.get("Include", []), exclude) if save_set and not save_set.labelled else {}
+    there = sm.list_files(nas_game / "Current", game.get("Include", []), exclude)
+    _, fallback = sm.get_roots(settings, platform)
+    own = sm.list_files(sm.game_dir(fallback, game["Name"]) / "Current", [], []) if fallback else {}
+
+    for group in groups_here:
+        shared = [{n: p for n, p in files.items() if sm.is_wanted(n, [], group["exclude"])} for files in (here, there)]
+        mine = {n: p for n, p in here.items() if n not in shared[0]}
+
+        if shared[0] and shared[0].keys() == shared[1].keys() and sm.folder_digest(shared[0]) == sm.folder_digest(shared[1]) and (
+                not own or all(n in own and not sm.files_differ(p, own[n]) for n, p in mine.items())):
+            return True
+
+    return False
+
+
 def line_goes_on(sm, game, settings, platform, shared):
     """
     The NAS has another save of this entry than the one last in step, so it looks changed on both devices. But is it only an earlier save of the same line? Both entries of a
@@ -817,7 +902,16 @@ def chosen_for_all(sm, group, settings, platform, device):
     for name, goes in group["entries"]:
         if goes and name in by_name:
             try:
-                sm.renew_local_backup(sm.newest_switch_copy(by_name[name], platform), settings, platform, device)
+                game = sm.newest_switch_copy(by_name[name], platform)
+
+                if sm.shrunk(device, name) and sm.save_digest(game, settings, platform) != sm.get_base(device, name):
+                    sm.keep_this_save(game, settings, platform, device)      # 16.0: you have just answered that: it was asked a second time, and nothing was sent before
+                    continue
+
+                if sm.shrunk(device, name):                 # the save that is on the NAS
+                    sm.note_conflict(device, name, None)
+
+                sm.renew_local_backup(game, settings, platform, device)
             except Exception:
                 sm.log.exception("%s: its local backup could not be brought up to date", name)
 

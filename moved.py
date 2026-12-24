@@ -399,7 +399,7 @@ def was_here(sm, known, place, places, files):
 
     kept = sm.SCRIPT_DIR / "Backups" / "Keep in step"
     traces = any(e.get("from") == place["label"] for e in done.values()) or any(
-        any((kept / sm.safe_name(n)).glob("*__" + sm.safe_name(place["label"]))) for n in done)
+        any((kept / sm.safe_name(n)).glob("*__" + sm.glob_name(sm.safe_name(place["label"])))) for n in done)
     return True if traces else None if done else False
 
 
@@ -649,7 +649,7 @@ class Search:
         known = next((f for o in others if o["path"].is_dir() for f in [self.files(o["path"], [], exclude)] if f), None)
 
         if known is None:
-            kept = sorted((self.sm.SCRIPT_DIR / "Backups" / "Keep in step" / self.sm.safe_name(place["name"])).glob("*__" + self.sm.safe_name(place["label"])))
+            kept = sorted((self.sm.SCRIPT_DIR / "Backups" / "Keep in step" / self.sm.safe_name(place["name"])).glob("*__" + self.sm.glob_name(self.sm.safe_name(place["label"]))))
             known = self.files(kept[-1]) if kept else None
 
         if not known and place["entry"].get("SwitchTitle"):

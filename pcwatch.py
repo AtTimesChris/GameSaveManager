@@ -573,7 +573,7 @@ class Watcher:
         self.next_unseen, self.next_tell, self.born, self.looked, self.resting, self.later, self.telling = 0, 0, self.clock(), {}, {}, {}, None      # 15.9.35, see unseen
         self.handing = set()                                # 15.9.1: (name in the lock file, number) of the launches whose work waits here
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
-        self.rang, self.rung, self.send_now = False, 0, set()
+        self.rang, self.rung, self.send_now, self.half_looks = False, 0, set(), 0
         self.next_update, self.update_text, self.update_looked, self.update_stuck = 0, "", False, False      # 16.0, see selfupdate.py
         self.troubles, self.next_linked = {}, 0             # next_linked (16.0): see finish_steps
         self.next_games = self.clock() + QUIET_OPEN         # 16.0, see look_for_games: not in the first minutes after Windows or the Deck started
@@ -603,6 +603,7 @@ class Watcher:
         self.settings = self.config.get("Settings", {})
         self.device = sm.get_device_name(self.settings, self.platform)
         self.games, self.programs, self.friends, self.paths, self.covers, self.linked = {}, {}, {}, {}, {}, {}
+        self.named = set()                                  # 16.0: the entries whose own program is known by name, see fetch
 
         for game in self.config["Games"]:
             if self.platform in game.get("SkipOn", []):
@@ -618,6 +619,7 @@ class Watcher:
 
                 for name in sm.process_names(game):
                     self.programs.setdefault(plain(name), set()).add(game["Name"])
+                    self.named.add(game["Name"])
 
         if self.settings.get("KeepInStep", True):
             import instep
@@ -631,6 +633,7 @@ class Watcher:
                            and any(inside(c["path"], p) for c in group["copies"] for p in self.paths[n][:1])}
                 along = {n for n, goes in group["entries"] if goes and n in self.games}      # 16.0
                 members = {game} | along if game else entries       # the shared Switch entry and the recomp's own, else the entries with these folders
+                self.named |= {n for n in entries | along for c in group["copies"] if c["process"] and any(inside(c["path"], p) for p in self.paths[n][:1])}
 
                 for program in programs:
                     self.friends.setdefault(program, set()).update(programs)
@@ -644,8 +647,8 @@ class Watcher:
                 for name in members:
                     self.paths[name] = self.paths[name] + [c["path"] for c in group["copies"] if c["path"] not in self.paths[name]]
 
-        seen, holds = set().union(*self.programs.values()) if self.programs else set(), who_is_where(self.paths)       # 15.9.1
-        folders = {n: own_folders(n, self.paths[n][0], holds) for n in self.games if n not in seen}
+        holds = who_is_where(self.paths)                    # 15.9.1
+        folders = {n: own_folders(n, self.paths[n][0], holds) for n in self.games if n not in self.named}      # 16.0: it was every game of a known program, also a recomp of which only the emulator has a name
         self.nameless = {n: found for n, found in folders.items() if found}
 
     def reload(self):
@@ -673,7 +676,7 @@ class Watcher:
     def launched(self, numbers):
         """{name in the lock file} of every 'launch' that is busy now (its process number is in use)."""
         start = self.launch_file("").name[:-5]
-        return {lock.name[len(start):-5] for lock in (self.sm.SCRIPT_DIR / "State").glob(start + "*.lock") if self.holder(lock) in numbers}
+        return {lock.name[len(start):-5] for lock in (self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(start) + "*.lock") if self.holder(lock) in numbers}
 
     def owned_by_launch(self, program, launched):
         """The games of this program that 'launch' looks after itself."""
@@ -909,7 +912,7 @@ class Watcher:
     # ---- 15.9.1 (TODO 324): what 'launch' leaves here after the game (setting LaunchHandsOver, savemanager.hand_over)
     def notes_of_launch(self, ending):
         start = self.launch_file("").name[:-5]
-        return [(note.name[len(start):-len(ending)], note) for note in sorted((self.sm.SCRIPT_DIR / "State").glob(start + "*" + ending))]
+        return [(note.name[len(start):-len(ending)], note) for note in sorted((self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(start) + "*" + ending))]
 
     def handed_work(self, now, numbers):
         """
@@ -1011,6 +1014,9 @@ class Watcher:
         if self.looked_at is not None and now - self.looked_at > WOKE:
             self.awake, self.next_fetch, self.next_listen = now, 0, 0      # 15.9.36: it slept; what the PC sent meanwhile is fetched as soon as the NAS answers
 
+        if self.looked_at is not None and self.looked_at - now > MINUTE:
+            self.clock_put_back(now)
+
         names, numbers = self.running()
         started = []
         names = names if self.platform == "Windows" else as_known(names, self.programs)      # 15.9.35
@@ -1078,6 +1084,19 @@ class Watcher:
             return self.every_minute(now, numbers)
 
         return True
+
+    def clock_put_back(self, now):
+        """16.0: the clock was ahead when this started, and the network put it right: what was to be done "at" a time of that clock was not done until then, hours or days."""
+        for one in [name for name in vars(self) if name.startswith("next_")]:
+            setattr(self, one, 0)
+
+        self.awake, self.rung, self.born = now, 0, min(self.born, now)
+        self.later, self.tried = {}, {name: (digest, times, 0) for name, (digest, times, _) in self.tried.items()}
+
+        for session in [*self.open.values(), *self.closed.values()]:
+            session.update(since=min(session["since"], now - LOOK - 1), saved=min(session["saved"], now - LOOK - 1), **({"at": now} if session.get("at", 0) > now else {}))
+
+        self.log("the clock was put back")
 
     def every_minute(self, now, numbers=()):
         sm, stamp = self.sm, self.files_stamp()
@@ -1154,7 +1173,15 @@ class Watcher:
             rang, self.rang = self.rang, False
             self.rung = now if rang else self.rung
 
-            if not self.fetch():
+            answers = self.fetch()
+
+            if answers is None:                             # 16.0: a NAS that is slow at the end of every look: it was asked every ten seconds, without end
+                self.half_looks += 1
+                self.next_fetch = now + min(FETCH, MINUTE * 2 ** min(self.half_looks - 1, 9))
+            else:
+                self.half_looks = 0
+
+            if answers is False:
                 self.heard = {}                             # 16.0: whatever rings when the NAS is back counts as news
                 self.awake = now if rang else self.awake    # a save waits there: as after waking up
 
@@ -1448,7 +1475,7 @@ class Watcher:
         """
         waiting = self.launch_file("").name[:-5]
 
-        for lock in (self.sm.SCRIPT_DIR / "State").glob(waiting + "*.lock"):
+        for lock in (self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(waiting) + "*.lock"):
             pid = self.holder(lock)
 
             if pid in numbers or (pid and self.helper(pid)):
@@ -1653,7 +1680,7 @@ class Watcher:
             self.sm.plog.info("PCWATCH  could not look for new games (%s)", error)
 
     def fetch(self):
-        """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU. False: the NAS did not answer."""
+        """Nothing is open: newer saves of the other device. Only the safe ones; two changed saves go to NEEDS YOU. False: the NAS did not answer, None: not any more at the end."""
         sm = self.sm
         primary, _ = sm.get_roots(self.settings, self.platform)
 
@@ -1685,8 +1712,8 @@ class Watcher:
         anything = self.platform == "Windows"               # there a game that nobody knows can be open; the Deck fetches in gaming mode only (may_fetch)
 
         for name, game in self.games.items():
-            if name not in seen and anything:
-                continue                                    # no program name known: it may be open right now
+            if anything and (name not in seen or name not in self.named):
+                continue                                    # no program name known: it may be open right now. 16.0: also a recomp whose emulator is known
 
             try:
                 asked = time.monotonic()
@@ -1776,7 +1803,7 @@ class Watcher:
             self.reload()
 
         self.needs_you()
-        return sm.reachable(primary)                        # 16.0: gone in the middle, every record looked like "nothing there"
+        return True if sm.reachable(primary) else None      # 16.0: gone in the middle, every record looked like "nothing there"
 
     def timer_sends(self):
         """Is the timer of sendwaiting.py switched on (the Deck)?"""
@@ -2334,8 +2361,7 @@ def write_names(sm, config, platform, picks):
 
 def not_watched(watcher):
     """Games with a save on this device and no program name (Process): nobody can see them close."""
-    seen = set().union(*watcher.programs.values()) if watcher.programs else set()
-    return sorted(n for n in watcher.games if n not in seen and n not in no_games(watcher.settings) and any(p.exists() for p in watcher.paths[n]))
+    return sorted(n for n in watcher.games if n not in watcher.named and n not in no_games(watcher.settings) and any(p.exists() for p in watcher.paths[n]))
 
 
 def show_status(sm, config, platform, device):

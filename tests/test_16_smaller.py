@@ -9,7 +9,7 @@ sent: the other device then fetched it, and the 40 hours were only in Versions. 
 6     A file of the same size with only zeroes in it.
 7     A Switch game with two emulators: the other emulator keeps its big save.
 8     Silent: a new slot; screenshots, logs and autosaves that are gone; a new Exclude rule; a card (save place) that is out; a save that is only a bit smaller; a game that is new on the NAS (nothing is replaced there).
-9     Silent: the backup before was cut off; a restore of a smaller version, its undo, and a fetch of a smaller save of the other device.
+9     Silent: the backup before was cut off and the save is only a bit smaller than the whole one from before that (since 28 it is compared); a restore of a smaller version, its undo, and a fetch of a smaller save of the other device.
 10    Silent: ConflictPolicy AlwaysLocal, HoldSmallerSave false in the settings or for this game (also when it waits already), a device without a NAS.
 11    The full save comes back: the note and the pin go, and it is sent. 60 percent of the old play time is not enough.
 12    "Keep this device's save" sends it once and the next backup is an ordinary one; "use the NAS copy" puts the big one back; both take the pin off, but not one with a label of yours.
@@ -18,7 +18,21 @@ sent: the other device then fetched it, and the 40 hours were only in Versions. 
 15    A local backup folder that was emptied is filled from the NAS first: the small save is still held.
 16    The menus, the watcher's notice, the list for the other device and the notice after a game say it; RomM is left alone.
 17    Trimming the versions does not take the kept one.
-18    A power cut during the backup of the small save (at each step): it is never sent afterwards, and the big save is always there."""
+18    A power cut during the backup of the small save (at each step): it is never sent afterwards, and the big save is always there.
+19    The local backup is not always the save that is replaced on the NAS: a backup straight to the NAS (menu, watcher) went past it. It is compared again when it is sent, after a game and by Sync.
+20    So is a save that was only fetched here (no local backup to compare with) and got small on the road, and a small one that was backed up by a version that did not compare.
+21    Held on its way straight to the NAS (no version of it here): the full save that came back was never sent again, and "10 B, it was 195 KB" stayed in NEEDS YOU.
+22    A save that waits goes by itself only when it is proved to be the one from before: not a new game that has grown to the same size, nor a game started anew on a memory card.
+23    A save that is big during a mission and small after it is asked about twice; the third time it is known. A file with the time of one run says nothing while the rest of the save goes on.
+24    The new game made up another file name, or a folder where a file was: the sizes are compared all the same.
+25    A game whose only save is called autosave (or lies in a folder "backup"): that one is the save. Beside a real save it still does not count.
+26    Of Sparks of Hope only the longest play time is read: all save files gone and the list left is a loss.
+27    "Keep this device's save" was said of the save of that moment: when that one is lost afterwards it is asked; what goes on from it is sent.
+28    A power cut in the middle of a backup that also filled the save with zeroes: compared with the whole version from before, with and without a local folder.
+29    The big save was never on the NAS (played on the road): "use the NAS copy" gives an older one. The text says so, the save from before is a third answer, and it stays pinned.
+30    Without its notes this device compares: 41 hours in slot 1 do not make up for slot 2 that is missing or lower here. Further in both: sent.
+31    A copy on the NAS that was noted as damaged is no reason not to look; the full save repairs it.
+32    Every play while it waits left one more pinned copy on the NAS: now one, and none when it is over."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -123,7 +137,7 @@ def t9():
     x.sm.copy_atomic = cut
     try: x.after()
     except OSError: pass
-    x.sm.copy_atomic = real; x.put({f"s{n}": "N" * 90000 for n in range(4)}); x.after(); one = not x.note()
+    x.sm.copy_atomic = real; x.put({f"s{n}": "N" * 150000 for n in range(4)}); x.after(); one = not x.note()
     y = rig("nineb"); y.put(SMALL); y.after(); y.put(BIG); y.after(); small = next(p for p in y.home(w / "nineb" / "local").glob("Versions/*") if y.raw(p) == b(SMALL)); hush(y.sm.restore_version, y.game(), small, y.config(), "Windows"); a = y.raw(y.live) == b(SMALL), y.note()
     hush(y.sm.undo_last_restore, y.game(), y.config(), "Windows", lambda *q: True); c = y.raw(y.live) == b(BIG), y.note(); hush(y.sm.undo_last_restore, y.game(), y.config(), "Windows", lambda *q: True); y.put(SMALL + "+"); e = y.after(), y.note()
     z = rig("ninec"); z.put(BIG); z.after(); z.other(SMALL); z.all(); f = z.raw(z.live) == b(SMALL), z.note(); z.put(SMALL + "+"); h = z.after()
@@ -195,4 +209,96 @@ def t18():
         if whole: ends = step; break
     return not out and ends > 5, (ends, out[:4])
 check("18 a power cut in between", t18)
+def direct(x, tag): return hush(x.sm.backup_game, x.game(), x.config()["Settings"], "Windows", w / tag / "nas", "PC", False)[0]
+def small_text(x): return "\n".join(hush(x.sm.conflict_why, x.game(), x.config()["Settings"], "Windows", "PC", None, w / x.d.parent.name / "nas")[0:1])
+def t19():
+    x = rig("nineteen"); x.put("t" * 3000); x.after(); x.put(BIG); a = direct(x, "nineteen"); x.put(SMALL); r = x.after(); one = x.nas() == b(BIG) and x.held()
+    y = rig("nineteenb"); y.put("t" * 3000); y.after(); y.put(BIG); direct(y, "nineteenb"); y.away(True); y.put(SMALL); y.after(); y.away(False); y.sync(); y.all(); x.put("n" * 60000); x.after(); return a == "backed_up" and r[1] == "nas_changed" and one and x.held() and x.nas() == b(BIG) and y.held() and y.nas() == b(BIG), (a, r, one, y.note())
+check("19 the last backup went straight to the NAS, the local one is older", t19)
+def t20():
+    x = rig("twenty"); x.put(BIG); direct(x, "twenty"); x.other("B" * 200001); at = x.home(w / "twenty" / "nas") / "meta.json"; m = json.loads(at.read_text()); at.write_text(json.dumps(dict(m, last_backup="2026-01-01T10:00:00"))); shutil.rmtree(x.live); shutil.rmtree(x.d / "State", ignore_errors=True)
+    x.all(); got = x.raw(x.live) == b("B" * 200001) and not x.local(); x.away(True); x.put(SMALL); x.after(); x.away(False); x.sync()
+    y = rig("twentyb"); y.put(BIG); y.after(); y.away(True); real = y.sm.hold_smaller; y.sm.hold_smaller = lambda *a: ("", False, None); y.put(SMALL); time.sleep(1.2); y.after(); y.sm.hold_smaller = real; y.away(False); y.sync()      # as an older version made that backup
+    return got and x.held() and x.nas() == b("B" * 200001) and y.held() and y.nas() == b(BIG), (got, x.note(), y.note())
+check("20 only fetched here and never backed up, or backed up small by an older version: looked at when it is sent", t20)
+def t21():
+    out = []
+    for how in ("after", "sync", "all"): x = rig("one21" + how); x.put(BIG); x.after(); x.put(SMALL); direct(x, "one21" + how); a = x.held() and "kept" not in x.note(); x.put(BIG + "more"); time.sleep(1.2); x.away(True); x.after(); x.away(False); getattr(x, how)(); out.append((a, not x.note(), x.nas() == b(BIG + "more"), how))
+    return all(all(o) for o in out), out
+check("21 held on its way straight to the NAS, and the full save is back: sent again by every way", t21)
+def t22():
+    x = shrank("two22"); h = x.held(); x.put("N" * 185000); x.after(); text = small_text(x); one = x.held() and x.nas() == b(BIG) and len(x.pins()) == 1 and "for a while" in text; x.put("B" * 190000 + "N" * 12000); x.after(); two = not x.note() and x.nas() != b(BIG)
+    c = lambda *t: {"c.mcd": card(*[(f"BASLUS-0006{n}A", s) for n, s in enumerate(t)])}; y = shrank("two22b", c("ONE A", "TWO A"), c("ONE A")); g = y.held(); y.put(c("ONE A", "TWO NEW")); y.after(); three = y.held() and y.nas() == c("ONE A", "TWO A"); y.put(c("ONE A", "TWO A")); y.after()
+    return h and one and two and g and three and not y.note(), (h, one, text, two, x.note(), g, three, y.note())
+check("22 a new game that has grown to the old size, or that is on the memory card under the same name, is not the save from before", t22)
+def t23():
+    x = rig("three23"); x.put("a" * 60000); x.after(); asked = []
+    for k in range(5): x.put("M" * (150000 + k)); x.after(); x.put("b" * (60000 + k)); x.after(); asked.append(x.held()); x.settle("mine") if x.held() else None; x.after()
+    x.put("M" * 150009); x.after(); x.put(SMALL); x.after(); other = x.held()      # another loss than the one that was accepted
+    y = rig("three23b"); f = lambda s, k: {"run.json": json.dumps({"playtime": s}), "meta.sav": "m" * (100000 + k)}; y.put(f(3600, 0)); y.after(); y.put(f(60, 2)); y.after(); run = not y.note() and y.nas() == {n: d.encode() for n, d in f(60, 2).items()}; y.put({"run.json": json.dumps({"playtime": 2}), "meta.sav": "m" * 100002}); y.after(); still = y.held()
+    return asked == [True, True, False, False, False] and other and run and still, (asked, other, run, still, y.note())
+check("23 big for a while and small again: asked twice, then no more; the play time of one run is not the game's", t23)
+def t24():
+    out = {}
+    for tag, big, small in (("names", {"profile_9F3A7C.sav": BIG}, {"profile_B21D0E.sav": SMALL}), ("folder", {"save": BIG}, {"save/new.dat": SMALL})): x = shrank("four24" + tag, big, small); out[tag] = (x.held(), x.nas() == {n: d.encode() for n, d in big.items()})
+    x = shrank("four24same", {"profile_9F3A7C.sav": BIG}, {"profile_B21D0E.sav": "C" * 190000}); return all(all(o) for o in out.values()) and not x.note() and len(x.nas()) == 1, (out, x.note())
+check("24 the new game has other file names", t24)
+def t25():
+    out = [(x.held(), len(x.nas())) for x in (shrank("five25", {"autosave.sav": BIG, "options.ini": "o" * 300}, {"autosave.sav": SMALL, "options.ini": "o" * 301}), shrank("five25b", {"autosave.sav": BIG, "options.ini": "o" * 300}, {"options.ini": "o" * 301}), shrank("five25c", {"backup/save.dat": BIG}, {"backup/save.dat": SMALL}))]
+    x = shrank("five25d", {"slot1.sav": "S" * 5000, "autosave.sav": BIG}, {"slot1.sav": "S" * 5001}); return out == [(True, 2), (True, 2), (True, 1)] and not x.note(), (out, x.note())
+check("25 a game that only has an autosave", t25)
+def t26():
+    import zlib; ID = "0100317013770000"; f = lambda *names: {"user/SHK_Metadata.SAVE": b"\0\0\0\0" + zlib.compress(b"myMainQuestsCompletionRatio = 0.5, myPlayTime = { myMilliseconds = l3600000, }"), **{f"user/{n}.SAVE": n.encode() * 60000 for n in names}}
+    x = shrank("six26", f("Slot1", "Slot2", "Slot3"), f(), {"SwitchTitleID": ID}, name=f"Switch - {ID}"); y = shrank("six26b", f("Slot1", "Slot2", "Slot3"), f("Slot1", "Slot2", "Slot4"), {"SwitchTitleID": ID}, name=f"Switch - {ID}"); return x.held() and len(x.nas()) == 4 and not y.note(), (x.note(), sorted(x.nas()), y.note())
+check("26 a reader that knows only the best play time: the save files count too", t26)
+def t27():
+    x = rig("seven27"); x.put(BIG); x.after(); x.other("O" * 210000); x.put(BIG + "p"); x.before(1); mine = x.note().get("keep"); x.put(SMALL); x.after(); one = mine == "mine" and x.held() and x.nas() == b("O" * 210000) and x.raw(x.kept()) == b(BIG + "p"); x.settle("mine"); x.after(); one = one and x.nas() == b(SMALL) and not x.note()
+    y = rig("seven27b"); y.put(BIG); y.after(); y.other("O" * 210000); y.put(BIG + "p"); y.after(); y.settle("mine"); y.away(True); y.put(SMALL); y.after(); y.away(False); y.sync(); y.all(); two = y.held() and y.nas() == b("O" * 210000)
+    z = rig("seven27c"); z.put(BIG); z.after(); z.other("O" * 210000); z.put(BIG + "p"); z.after(); z.settle("mine"); z.put(BIG + "p and on"); z.after(); three = not z.note() and z.nas() == b(BIG + "p and on")
+    v = rig("seven27d"); v.put(BIG); v.after(); v.other("O" * 210000); v.put(SMALL); v.after(); v.settle("mine"); v.put(SMALL + "+"); v.after(); four = not v.note() and v.nas() == b(SMALL + "+"); return one and two and three and four, (one, two, y.note(), three, z.note(), four, v.note())
+check("27 'keep this device's save' is for the save that you chose, and what goes on from it", t27)
+def t28():
+    out = []
+    for tag, near in (("a", True), ("b", False)):
+        x = rig("eight28" + tag, near=near); go = x.after if near else lambda: direct(x, "eight28b"); x.put({f"s{n}": BIG for n in range(4)}); go(); x.put({f"s{n}": BIG + "+" for n in range(4)}); real, count = x.sm.copy_atomic, [0]
+        def cut(a, z):
+            if "Current" in Path(z).parts:
+                count[0] += 1
+                if count[0] == 2: raise OSError("cut off")
+            return real(a, z)
+        x.sm.copy_atomic = cut
+        try: go()
+        except OSError: pass
+        x.sm.copy_atomic = real; x.put({f"s{n}": b"\0" * 200001 for n in range(4)}); go(); x.sync() if near else go(); versions = [x.raw(p) for q in ("nas", "local") for p in x.home(w / ("eight28" + tag) / q).glob("Versions/*") if p.exists()]
+        out.append((x.held(), not any(v and not v.strip(b"\0") for v in x.nas().values()), {f"s{n}": BIG.encode() for n in range(4)} in versions + [x.nas()]))
+    return all(all(o) for o in out), out
+check("28 the backup was cut off, and the save is full of zeroes after it", t28)
+def t29():
+    def go(tag, pick): x = rig(tag, VersionCount=3); x.put("a" * 90000); x.after(); x.away(True); x.put(BIG); x.after(); x.put(SMALL); x.after(); x.away(False); text = small_text(x); said = x.settle(pick); return x, text, said
+    x, text, said = go("nine29", "nas"); old = x.raw(x.live) == b("a" * 90000); [(x.put("a" * 90000 + str(k)), x.after()) for k in range(5)]; kept = any(x.raw(p) == b(BIG) for p in x.home(w / "nine29" / "local").glob("Versions/*")) and not x.note() and x.nas() == b("a" * 90000 + "4")
+    y, _, said = go("nine29b", "before"); back = y.raw(y.live) == b(BIG); y.sync(); y.after(); sent = y.nas() == b(BIG) and not y.note() and not y.pins(); offered = [d[1].get("before") for d in x.said + y.said]
+    z = shrank("nine29c"); z.settle(None); none = z.said[0][1].get("before") is None and "not on the NAS" not in small_text(z)      # the save from before is the one on the NAS: two answers, as always
+    v, _, _ = go("nine29d", None); asks = []; v.sm.ask = lambda q="": asks.append(q) or "b"; out = hush(v.sm.choose_conflicts, v.config(), "Windows"); letters = "B = the save from before" in asks[0] and v.raw(v.live) == b(BIG); line = "PUT BACK " + v.sm.before_line({"before": offered[0]})
+    return "not on the NAS" in text and old and kept and back and sent and all(offered) and none and letters and len(line) <= 83, (text, old, kept, said, back, sent, y.note(), y.pins(), none, letters, len(line), line)
+check("29 the save from before was never on the NAS: said, offered as a third answer, and never trimmed", t29)
+def t30():
+    j = lambda **k: {f"{n}.json": json.dumps({"PlayTime": h * 3600, "pad": "p" * 40000}) for n, h in k.items()}; out = {}
+    for tag, here, asks in (("gone", dict(slot1=41), True), ("lower", dict(slot1=41, slot2=10), True), ("further", dict(slot1=41, slot2=30), False)):
+        x = rig("thirty" + tag); x.put(j(slot1=40, slot2=30)); x.after(); at = x.home(w / ("thirty" + tag) / "nas") / "meta.json"; m = json.loads(at.read_text()); at.write_text(json.dumps(dict(m, last_backup="2026-01-01T10:00:00"))); shutil.rmtree(x.d / "State"); shutil.rmtree(w / ("thirty" + tag) / "local"); (w / ("thirty" + tag) / "local").mkdir()
+        x.put(j(**here)); x.after(); out[tag] = (bool(x.note()) == asks, (x.nas() == {n: d.encode() for n, d in j(slot1=40, slot2=30).items()}) == asks, x.note())
+    return all(o[0] and o[1] for o in out.values()), out
+check("30 a device without its notes: further in one slot, and another one is missing or lower", t30)
+def t31():
+    x = rig("thirtyone"); x.put(BIG); x.after(); (x.d / "State" / "PC-checked.json").write_text(json.dumps({x.home(w / "thirtyone" / "nas").name: {"when": "2026-12-24T00:00:00", "bad": "s.dat"}})); x.put(SMALL); r = direct(x, "thirtyone"); one = r == "conflict" and x.held() and x.nas() == b(BIG); x.put(BIG + "+"); direct(x, "thirtyone")
+    return one and x.nas() == b(BIG + "+") and not x.note() and not x.sm.known_damaged("PC", x.home(w / "thirtyone" / "nas").name), (r, one, x.note())
+check("31 the copy on the NAS is noted as damaged", t31)
+def t32():
+    out = []
+    for n, end in enumerate(("mine", "nas", "back")):
+        x = rig(f"thirtytwo{n}"); x.put(BIG); x.after(); [(x.put(SMALL + str(k)), x.after()) for k in range(6)]; pins = lambda: len(list(x.home(w / f"thirtytwo{n}" / "nas").glob("Versions/*__ConflictCopy/PINNED.txt"))); a = pins()
+        if end == "back": x.put(BIG + "x")
+        else: x.settle(end)
+        x.after(); out.append((a, pins(), not x.note()))
+    return all(o == (1, 0, True) for o in out), out
+check("32 played on while it waits: one pinned copy on the NAS, none after the choice", t32)
 print("\n".join(res))

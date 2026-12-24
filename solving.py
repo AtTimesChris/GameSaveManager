@@ -18,7 +18,7 @@ def our_menu(words):
 
 def by_launch(sm, device, numbers):
     """Does a 'launch' run now? Its lock names a program that lives. One that cannot be read counts as yes; an old one without a number is what a power cut left."""
-    for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.safe_name(device)}-launch-*.lock"):
+    for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-launch-*.lock"):
         try:
             if int(lock.read_text(encoding="utf-8").strip()) in numbers:
                 return True
