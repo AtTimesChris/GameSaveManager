@@ -496,6 +496,85 @@ def choose(sm, settings, platform, group_name, copy_name):
             "open": f"Close this first, then choose again: {why}."}.get(what, f"Not done: {why or what}.")
 
 
+def copies_of(sm, config, platform, name, facts=False):
+    """
+    16.0, for the panel and other screens: which copies of a game are on this device, are they linked, and are they in step? name: a game of the list or a linked game
+    (StepGroups). Only reads this device: no NAS, no other device; nothing is judged here (no "older" or "newer").
+      {"name", "group": the linked game or "", "linked": bool, "offered": it could be linked (linking.py found it), "state", "why", "copies": [...], "entries": its games of the list}
+      state    same | different | ask (it waits for your choice) | later (a step is still to be made) | empty (no save) | single (one copy here) | none
+      copies   [{"name", "path", "programs", "files", "newest" (seconds, 0 = no save), "print": 12 letters of the fingerprint, "" = no save, "facts"}]
+    Two copies are in step when their prints are equal; prints are made of names and contents only, so they can be compared between devices too. facts=True: also how far each
+    save is ("Hearts 9.5, Play time 12:30 h", "" = cannot be read): that reads the save, so ask it for one game at a time.
+    """
+    settings, device = config.get("Settings", {}), sm.get_device_name(config.get("Settings", {}), platform)
+    game, on = sm.find_raw_game(config, name), settings.get("KeepInStep", True)
+    here = with_entries(sm, groups(sm, settings, platform), settings, platform) if on else []
+    group = next((g for g in here if g["name"] == name), None) or next((g for g in here if game and name in dict(g["entries"])), None)
+    group = group or next(iter(sm.step_groups_of(settings, platform, game)), None) if game or group else None
+    said = {"name": name, "group": group["name"] if group else "", "linked": bool(group), "offered": False, "state": "none", "why": "", "copies": [], "entries": []}
+    exclude = group["exclude"] if group else []
+
+    if group:
+        places, said["entries"] = group["copies"], [n for n, _ in group.get("entries") or ()]
+    else:
+        import linking
+        offer = next((o for o in linking.noted(sm, config, platform) if name == o["group"] or name in (o.get("entries") or ())), None)
+
+        if offer:
+            process = {a["copy"]: a.get("process") or [] for a in offer["adds"]}
+            places = [{"name": c["name"], "path": Path(c["path"]), "process": process.get(c["name"], [])} for c in offer["copies"]]
+            said.update(offered=True, group=offer["group"], entries=list(offer.get("entries") or ()), why=offer["doubt"] or offer["why"])
+            exclude = offer.get("exclude") or []
+        else:
+            save_set = sm.get_save_set(sm.newest_switch_copy(game, platform), settings, platform) if game else None
+            places = [{"name": label or game.get("SwitchSourceEmulator") or sm.shown_name(game), "path": path, "process": sm.process_names(game)}
+                      for label, path in (save_set.locations if save_set else ()) if path.exists()]
+            said["entries"] = [game["Name"]] if game else []
+
+    prints = []
+
+    for place in places:
+        try:
+            seen = look(sm, place, exclude)
+        except OSError:
+            seen = {"files": {}, "digest": None, "newest": 0}
+
+        far = ""
+
+        if facts and seen["digest"]:
+            try:
+                import saveread
+                files = {n or place["path"].name: p for n, p in seen["files"].items()}
+                about = {"Name": group["name"] if group else name, "SwitchTitleID": group["title"]} if group else game or {"Name": name}
+                far = saveread.short(saveread.read_game(sm, about, files), 40)
+            except Exception:                               # a save that cannot be read has no facts
+                far = ""
+
+        prints.append(seen["digest"])
+        said["copies"].append({"name": place["name"], "path": str(place["path"]), "programs": list(place["process"]), "files": len(seen["files"]) if seen["digest"] else 0,
+                               "newest": seen["newest"] if seen["digest"] else 0, "print": (seen["digest"] or "")[:12], "facts": far})
+
+    if not places:
+        return said
+
+    note = todo_notes(sm, device, group["name"]) if group else {}
+    waits = waiting(sm, device).get(group["name"]) if group else None
+
+    if waits:
+        said.update(state="ask", why=str(waits.get("why") or ""))
+    elif not group and not said["offered"]:
+        said["state"] = "single" if any(prints) else "empty"
+    elif not any(prints):
+        said["state"] = "empty"
+    elif len(set(prints)) == 1:
+        said["state"] = "same"
+    else:
+        later = note and not note.get("stepped")
+        said.update(state="later" if later else "different", why=str(note.get("left") or "") if later else said["why"])
+
+    return said
+
+
 def comparison(sm, settings, platform, group_name):
     """15.5.0: the copies of a group that waits for a choice, next to each other (lines; [] = cannot be shown)."""
     group = next((g for g in groups(sm, settings, platform) if g["name"] == group_name), None)

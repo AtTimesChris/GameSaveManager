@@ -12498,7 +12498,7 @@ def what_happened(config, platform, count=30, late=None):
 
     try:
         late = sendwaiting.here_only(sys.modules[__name__], config, platform) if late is None else late
-        where = {name: where_text(name, here, config, platform, late) for name, event in last.items() if event["what"] == "backup"}
+        where = {name: where_text(name, here, config, platform, late) for name, event in last.items() if event["what"] == "backup" and any(event is one for one in shown)}
     except Exception:
         plog.debug("where the last saves are is not known", exc_info=True)
 

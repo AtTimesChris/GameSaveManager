@@ -356,9 +356,8 @@ def here_is(platform):
     return f"this {SMALL_NAMES.get(platform, 'device')}"
 
 
-def local_config(sm, platform):
-    """Games.json with its virtual games, found without the NAS: a game of which only the NAS has a save is not in it."""
-    plain = sm.load_config()
+def local_config(sm, platform, plain):
+    """Games.json (plain) with its virtual games, found without the NAS: a game of which only the NAS has a save is not in it."""
     settings = plain.get("Settings", {})
     config = sm.expand_games(dict(plain, Settings={key: value for key, value in settings.items() if key not in ("BackupRoots", "BackupRoot")}), platform)
     config["Settings"] = settings
@@ -390,14 +389,19 @@ def line(*texts, level="", levels=()):
 class Now:
     """What several parts of a page need, each asked once."""
 
-    def __init__(self, sm, platform, config=None):
+    def __init__(self, sm, platform, plain):
         import pcwatch
         import solving
         self.sm, self.platform = sm, platform
-        self.config = config or local_config(sm, platform)
+        self.config = local_config(sm, platform, plain)
         self.settings, self.games = self.config.get("Settings", {}), self.config.get("Games", [])
         self.device = sm.get_device_name(self.settings, platform)
-        self.programs = [] if platform == "Windows" else pcwatch.proc_commands()
+
+        try:
+            self.programs = [] if platform == "Windows" else pcwatch.proc_commands()
+        except OSError:                                     # no list: that counts as something open
+            self.programs = []
+
         self.runs = solving.something_runs(sm, self.config, platform, commands=lambda: self.programs)      # "" = nothing is open
         self.holiday = sm.holiday_mode(self.settings, platform)
 
@@ -412,8 +416,9 @@ class Now:
 def watcher_row(now):
     """Does the watcher run? On the Deck from the list of programs that is there already: asking for its lock, as pcwatch.status does, could keep one from starting in that moment."""
     import pcwatch
-    script = str(now.sm.SCRIPT_DIR / "savemanager.py")
-    runs = any(script in words and "pcwatch" in words and "--auto" in words for _, words in now.programs) or pcwatch.status(now.sm, now.device)[0]
+    script = os.path.realpath(now.sm.SCRIPT_DIR / "savemanager.py")
+    ours = lambda words: "pcwatch" in words and "--auto" in words and any(word.endswith("savemanager.py") and os.path.realpath(word) == script for word in words)
+    runs = any(ours(words) for _, words in now.programs) if now.programs else pcwatch.status(now.sm, now.device)[0]
     seen = "Something is open: " + now.runs.removeprefix("something (").removesuffix(")") if now.runs.startswith("something (") else f"Open now: {now.runs}. No save is replaced until you close it" if now.runs else "No game open"
 
     if runs:
@@ -649,8 +654,8 @@ def choice_page(now, key):
                       buttons=[{"do": ["choose", key, one["id"], found["token"]], "text": one["button"], "off": one["off"]} for one in found["sides"]])
 
 
-def page_of(sm, platform, page):
-    now = Now(sm, platform)
+def page_of(sm, platform, page, plain):
+    now = Now(sm, platform, plain)
 
     if page in ("", "events", "linked"):
         return {"": overview, "events": events_page, "linked": linked_page}[page](now)
@@ -666,14 +671,19 @@ def look(sm, platform, page=""):
     ids = sm.game_ids()
     before = ids.STATE["lists"]
 
+    if not Path(sm.CONFIG_PATH).exists():
+        return {"format": 1, "error": "There are no settings here yet (Games.json)."}
+
     try:
         sm.ONLY_LOOK["on"] = True
         ids.STATE["lists"] = before or {}                   # the emulators' own lists of names are long: what was found in them before is in GameIDs.json
-        return page_of(sm, platform, page)
-    except FileNotFoundError:
-        return {"format": 1, "error": "There are no settings here yet (Games.json)."}
-    except ValueError as error:
-        return {"format": 1, "error": f"Games.json cannot be read now: {error}"}
+
+        try:
+            plain = sm.load_config()
+        except (OSError, ValueError) as error:
+            return {"format": 1, "error": f"Games.json cannot be read now: {error}"}
+
+        return page_of(sm, platform, page, plain)
     except Exception as error:
         return {"format": 1, "error": f"That did not work: {error.__class__.__name__}: {error}"}
     finally:

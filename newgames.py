@@ -572,6 +572,19 @@ def seen(sm, config, platform):
         return none
 
 
+def links_seen(sm, config, platform):
+    """What the last look found that could be linked here and still is not: {"count", "names", "text"}, as seen(). text = "1 game can be linked: A"."""
+    try:
+        import linking
+        names = [o["group"] for o in linking.noted(sm, config, platform)]
+    except Exception as error:
+        sm.plog.info("NEWGAMES what can be linked could not be shown (%s: %s)", error.__class__.__name__, error)
+        names = []
+
+    text = f"{len(names)} game{'' if len(names) == 1 else 's'} can be linked: {', '.join(names[:3])}{' ...' if len(names) > 3 else ''}" if names else ""
+    return {"count": len(names), "names": names, "text": text}
+
+
 def how_many(sm, config, platform):
     """' (2 new games found)' for a line of a menu, or ''."""
     count = seen(sm, config, platform)["count"]
