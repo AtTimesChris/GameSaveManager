@@ -166,6 +166,9 @@ def button_of(sm, config, platform, kind, entry):
     """(words, what to do by hand) for this very problem: a button that cannot work is none."""
     words, by_hand = KINDS.get(kind, ("", "Look in the log: More tools > Show the program log."))
 
+    if kind in ("session", "backup", "send", "fetch") and entry["game"] not in {game["Name"] for game in config.get("Games", [])}:      # and never a game that is only called like it
+        return "", "This game is not on this device any more, so there is nothing to do for it here."
+
     if kind == "damaged" and not entry["game"]:
         return "", "No game here uses this backup, so this device cannot put it right. Restore an older version, or look on your other device."
 
