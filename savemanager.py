@@ -7662,7 +7662,7 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py", "newdevice.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -11721,6 +11721,8 @@ def tools_items(config, platform):
                   lambda: run_module("pcwatch", config, platform, argparse.Namespace(names=True))))
     items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
+    items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
+                  lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
     return items
 
 
@@ -13819,6 +13821,7 @@ def big_menu(config, platform, keys=None):
             ("MY IDS  (Steam and others that save paths need)", "pad", lambda: cmd_ids(NS(), config, platform)),
             ("STEAM LAUNCH LINE OF A GAME", "pad", lambda: cmd_launchoption(NS(game=None), config, platform)),
             ("NAME EMULATOR FOLDERS", "pad", lambda: cmd_library(NS(), config, platform)),
+            ("THIS DEVICE  (what is set up, what is left)", "pad", lambda: run_module("newdevice", config, platform, NS(nas=None, check=True))),      # 16.0
         ]
 
     def full_menu():
@@ -17110,6 +17113,11 @@ def run():
     p_all.add_argument("--preview", action="store_true", help="only list what would be uploaded, fetched or asked; change nothing")
     p_all.set_defaults(func=cmd_syncall)
 
+    p_new = sub.add_parser("newdevice", help="a PC or Deck that was installed again or has a new disk: settings and saves back from the NAS, step by step")      # 16.0
+    p_new.add_argument("--nas", default=None, metavar="PATH", help="the folder with the backups on the NAS, when it is not found by itself")
+    p_new.add_argument("--check", action="store_true", help="only the list of what is done and what is left, nothing is changed")
+    p_new.set_defaults(func=lambda a, c, p: run_module("newdevice", c, p, a) or 0)
+
     sub.add_parser("settings", help="change settings from a menu").set_defaults(func=cmd_settings)
     sub.add_parser("library", help="name the games found in per-game emulator folders").set_defaults(func=cmd_library)
     sub.add_parser("version", help="show the version").set_defaults(func=cmd_version)
@@ -17197,9 +17205,14 @@ def run():
     except FileNotFoundError:
         start_program_log(get_device_name({}, platform), args.command or "menu")
 
-        if args.command not in ("version", "upgrade"):
+        if (args.command is None and sys.stdin is not None and sys.stdin.isatty() and not launched_by_steam()      # 16.0
+                and ask("There are no settings here yet. Is this a new or newly installed PC or Deck, to be set up from the NAS? [y/N]: ").strip().lower() == "y"):
+            args = parser.parse_args(["--os", platform, "newdevice"])
+
+        if args.command not in ("version", "upgrade", "newdevice"):
             print(f"Games.json was not found in {SCRIPT_DIR}")
             print("Put Games.json in the same folder as savemanager.py and try again.")
+            print("A PC or Deck that was installed again, or has a new disk: python savemanager.py newdevice")      # 16.0
             sys.exit(1)
 
         config = {"Settings": {}, "Games": []}
@@ -17258,7 +17271,8 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share")
+    only_look = args.command == "newdevice" and args.check      # 16.0: writes nothing on the NAS
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share") and not only_look
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
@@ -17267,7 +17281,7 @@ def run():
             if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
                 config = expand_games(load_config(), platform)
 
-    if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
+    if args.command not in ("version", "upgrade") and not only_look:      # 14.8.9: logs to the NAS when the program ends
         import atexit
         atexit.register(push_logs, config.get("Settings", {}), platform, config)
 
