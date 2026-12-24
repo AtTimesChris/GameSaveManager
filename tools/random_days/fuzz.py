@@ -325,6 +325,19 @@ def world(seed):
             return one(d, "launch (first time)", known, cut=None)
         if pick is not None: return one(d, f"launch (answer {pick})", before, cut=None)
         return one(d, "launch", before, cut=cut)
+    def with_programs(d, f):
+        """The program asks which programs are open (solving.something_runs): the made-up ones of this device, never those of this PC. An older version does not ask."""
+        watch_ = None if d.old else d.kind.mod("pcwatch")
+        if not watch_: return f()
+        real_ = watch_.running_programs, watch_.proc_commands
+        watch_.running_programs = lambda *a: (set(d.names), {1}); watch_.proc_commands = lambda *a: [(5, ["/usr/bin/gamescope-wl", "--steam"])] + [(900 + k, ["/usr/bin/" + n]) for k, n in enumerate(sorted(d.names))]
+        try: return f()
+        finally: watch_.running_programs, watch_.proc_commands = real_
+    def by_hand(d, what, f):
+        """Restore and Undo: never under an open game (2026-12-24)."""
+        there = [mine(d, n) for n in names]; is_open = bool(d.names) and not d.old; got = one(d, what + " (a game is open)" * is_open, lambda: with_programs(d, f), authorised=True)
+        if is_open and [mine(d, n) for n in names] != there: fault("REPLACED UNDER AN OPEN GAME", f"{d.name} {what}: {there} -> {[mine(d, n) for n in names]}")
+        return got
     def op_settle(d):
         pick = r.choice(("mine", "nas")); asked = []; which = next((n for n in r.sample(names, len(names)) if n in d.sm.waiting_conflicts(d.name)), None)
         if which is None: return
@@ -332,7 +345,8 @@ def world(seed):
         def f():
             def choose(g, det):
                 asked.append(1); l, n = mine(d, which), split_ids(nas_game(which) / "Current"); chosen_for(d, which, pick == "nas", l, n); return pick
-            return d.sm.settle_one(game(d, which), conf[d.name], d.plat, choose)
+            screen = None if d.old or not press else getattr(d.kind.mod("solving"), "choice_on_screen", None)      # with "press": as the screens do it (2026-12-24), which also sends it
+            return with_programs(d, lambda: screen(d.sm, game(d, which), conf[d.name], d.plat, choose)) if screen else d.sm.settle_one(game(d, which), conf[d.name], d.plat, choose)
         return one(d, f"settle {pick}{' port' * (which != name)}", f)
     def op_press(d, cut=None):
         """
@@ -407,7 +421,6 @@ def world(seed):
             pts = [p for p in pts if not any(str(i).startswith("MIX") for i in split_ids(p["path"]))]
             if not pts: return "none"
             if onelist and not d.old and r.random() < .7:       # the list of all versions and one press (gaming mode, restore --version)
-                pc = d.kind.mod("pcwatch"); pc.running_programs, pc.proc_commands = lambda: (set(), {1}), lambda *a: [(5, ["/usr/bin/gamescope-wl", "--steam"])]
                 rows = [x for x in sm.timeline(g, conf[d.name], d.plat, far=r.random() < .5, linked=False) if x["kind"] != "now" and not any(str(i).startswith("MIX") for i in split_ids(x["near"]))]
                 rows = [x for x in rows if x["kind"] == "version"] or rows
                 if rows:
@@ -428,7 +441,7 @@ def world(seed):
             try: return sm.cmd_restore(ns(game=which), conf[d.name], d.plat), want
             finally: sm.ask = lambda *a: ""
         L0 = L
-        return one(d, f"RESTORE (others too: {yes})", f, authorised=True)
+        return by_hand(d, f"RESTORE (others too: {yes})", f)
     # ---- linked copies, the watcher, the sender
     def op_pick(d):
         instep = d.kind.mod("instep")
@@ -533,7 +546,7 @@ def world(seed):
     def op_undo(d):
         L = live(d)
         def f(): return d.sm.undo_last_restore(game(d), conf[d.name], d.plat, lambda *a: True)
-        x = one(d, "UNDO", f, authorised=True); supersede(d, live(d), [L]); return x
+        x = by_hand(d, "UNDO", f); supersede(d, live(d), [L]); return x
     def op_card(d):
         l = "State"; p = live_dir(d, l).parent; q = p.with_name(p.name + ".out")
         if l in out[d.name]:

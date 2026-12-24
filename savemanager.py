@@ -10309,7 +10309,7 @@ LAST_SYNC = {"conflicts": []}
 def choose_conflicts(config, platform, names=None, choose=None):
     """
     14.8.12: goes through the saves changed on both devices (the remembered list, or `names`) one by one: use the
-    other device's save (yours goes to Versions), keep yours (sent at the next backup / Sync all), or decide later.
+    other device's save (yours goes to Versions), keep yours (sent at once, 16.0), or decide later. Through solving.choice_on_screen.
     `choose(game, details)` returns "nas" / "mine" / None; the default asks with typed letters.
     """
     settings = config.get("Settings", {})
