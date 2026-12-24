@@ -99,6 +99,6 @@ def t10():
     finally: sm.unfinished_sessions = real
     return code == 1 and "could not be looked at" in text and "0 of 3 put right, 3 left" in text and any("Point them" in q for q in asked), (text, asked)
 check("10 an error in one does not stop the others", t10)
-def t11(): asked.clear(); sm.ask = lambda q="": asked.append(q) or ""; hush(healthcheck.health, sm, sm.load_config(), P); quiet(sm); labels = [l for l, _ in sm.tools_items(sm.load_config(), P)]; return not asked and labels[-1].startswith("Put right"), (asked, labels[-1])
+def t11(): asked.clear(); sm.ask = lambda q="": asked.append(q) or ""; hush(healthcheck.health, sm, sm.load_config(), P); quiet(sm); labels = [l for l, _ in sm.tools_items(sm.load_config(), P)]; return not asked and labels[-2].startswith("Put right") and labels[-1].startswith("What happened"), (asked, labels[-2:])      # 16.0: a newer line stands after it
 check("11 the check alone never asks; More tools has the line at its end", t11)
 print("\n".join(res))

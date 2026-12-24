@@ -38,7 +38,8 @@ def t3():
 check("3 the PC is off meanwhile", t3)
 def t4():
     lab = Lab("four"); go(lab, *WAYS[1]); lab.quiet_time(900); was = lab.same("new"); files = lambda: {str(p): (p.stat().st_mtime_ns, p.stat().st_size) for p in lab.base.rglob("*") if p.is_file() and "prog" not in p.relative_to(lab.base).parts[0]}
-    before = files(); did = len(lab.pc.did), len(lab.deck.did); [(lab.pc.looks(1830, 30), lab.deck.looks(1830, 30)) for _ in range(5)]; return was and files() == before and did == (len(lab.pc.did), len(lab.deck.did)), (lab.now(), lab.pc.did[did[0]:], lab.deck.did[did[1]:], set(files()) ^ set(before))
+    lab.pc.looks(1830, 30); lab.deck.looks(1830, 30)        # the look that tells the others the newest events (State/<device>-events.jsonl): once, in problems.json
+    before = files(); did = len(lab.pc.did), len(lab.deck.did); [(lab.pc.looks(1830, 30), lab.deck.looks(1830, 30)) for _ in range(5)]; return was and files() == before and did == (len(lab.pc.did), len(lab.deck.did)), (lab.now(), lab.pc.did[did[0]:], lab.deck.did[did[1]:], {p[-60:] for p, _ in {*files().items()} ^ {*before.items()}})
 check("4 nothing goes round", t4)
 def t5():
     lab = Lab("five"); d = lab.deck; d.names.add("ryujinx"); d.play("port", "new"); d.backup(PORT); during = d.both(); d.names.clear(); d.looks(600); after = d.both(); lab.quiet_time(900); return during == ["zero", "new"] and after == ["new", "new"] and lab.same("new"), (during, after, lab.now())

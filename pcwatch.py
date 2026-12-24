@@ -337,7 +337,7 @@ class Tray:
     """15.1.2: the watcher's icon by the clock. Its own thread runs a hidden window for the icon's messages; the menu says how it
     is and stops it. The balloon of this icon also carries the notices (no PowerShell needed while it runs)."""
     ITEMS = {1: "Open Game Save Manager", 2: "Show the program log", 3: "Stop the watcher (it starts again with Windows)",
-             4: "Stop, and do not start it with Windows"}
+             4: "Stop, and do not start it with Windows", 5: "What happened (list)"}
 
     def __init__(self, sm, device, icon_file=None):
         self.sm, self.device, self.icon_file = sm, device, icon_file
@@ -349,8 +349,8 @@ class Tray:
     def choose(self, number):
         sm = self.sm
 
-        if number == 1:
-            subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py")], cwd=str(sm.SCRIPT_DIR),
+        if number in (1, 5):
+            subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py"), *(["events", "--wait"] if number == 5 else [])], cwd=str(sm.SCRIPT_DIR),
                              creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         elif number == 2:
             log = next((Path(h.baseFilename) for h in sm.plog.handlers if getattr(h, "baseFilename", None)), None)
@@ -470,7 +470,7 @@ class Tray:
         for place, (number, text) in enumerate(lines):
             u.AppendMenuW(menu, 1 if number == 0 else 0, number, text)          # MF_GRAYED for the lines that only tell something
 
-            if number == 2 or number == 0 and (place == 0 or lines[place + 1][0] != 0):
+            if number in (2, 4) or number == 0 and (place == 0 or lines[place + 1][0] != 0):
                 u.AppendMenuW(menu, 0x800, 0, None)        # MF_SEPARATOR
 
         point = self.wt.POINT()
@@ -771,7 +771,18 @@ class Watcher:
 
         if self.told.get(key) != today:
             self.told[key] = today
+            self.happened(key, text)
             self.notice("Game Save Manager", text)
+
+    def happened(self, key, text):
+        """16.0: a problem is an event too. A choice that waits is one already (note_conflict, instep.step_all), and a backup that failed mostly (otherdevices.note)."""
+        kind, _, name = key.partition(" ")
+
+        if kind == "backup":                                # the command may have been stopped before it could say so
+            why = text.removeprefix(self.called(name)).strip(" :.")
+            self.sm.note_event(self.device, "failed", name, "see the log" if why.startswith("could not be backed up") else why)
+        elif kind != "choice":
+            self.sm.note_event(self.device, "problem", name if name in self.games else "", text)
 
     def solved(self, key):
         self.reread()
@@ -1507,7 +1518,7 @@ class Watcher:
             self.needs_you()
 
         if left or code not in (0, None):
-            self.problem("sync", f"Still only on this device: {', '.join(left[:3]) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
+            self.problem("sync", f"Still only on this device: {', '.join(map(self.called, left[:3])) or 'see the log'}. Open Game Save Manager: Status, or Sync all.")
         elif len(waits) > len(asks):
             self.log(f"{len(waits) - len(asks)} waiting backup(s) sent to the NAS")
 
@@ -1616,6 +1627,9 @@ class Watcher:
                     self.next_fetch = self.clock() + AWAY   # 16.0: a bell was heard perhaps: not after half an hour
                     return True                             # 15.9.36: 60 games of it would hold up the watcher for half an hour
 
+                if not meta and "fetch " + name in self.troubles and sm.read_meta(sm.game_dir(primary, name)).get("digest"):
+                    self.solved("fetch " + name)            # 16.0: Sync all fetched it, or this device sent its own
+
                 if not meta or self.tried.get(name, ("", 0, 0))[0] == meta["digest"] and self.clock() < self.tried[name][2]:
                     continue
 
@@ -1648,6 +1662,9 @@ class Watcher:
                     self.log(f"{name}: {opened[-1]} was opened: the newer save is fetched later")
                     self.next_fetch = 0
                     return True
+
+                if text.startswith(("Fetched", "Both devices", "This device already")):
+                    self.solved("fetch " + name)            # 16.0
 
                 if text.startswith("Fetched"):
                     fetched += 1
@@ -1699,7 +1716,7 @@ class Watcher:
 
 
 # ---------------------------------------------------------------- problems that stay visible
-KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged", "profile")     # a choice that waits is in NEEDS YOU already
+KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged", "profile", "fetch", "restore", "update")     # a choice that waits is in NEEDS YOU already
 
 
 def problems_file(sm, device):

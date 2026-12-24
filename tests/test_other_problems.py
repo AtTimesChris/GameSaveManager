@@ -147,7 +147,7 @@ def t7():
     said = look(); menu = sm.menu_needs(conf(), P, {}, {}); short = sm.other_device_problems(short=True); status = hush(sm.cmd_status, argparse.Namespace(json=False), conf(), P)[1]; quiet(sm)
     tray = pcwatch.Tray(sm, "PC"); watcher = pcwatch.Watcher(sm, P, running=lambda: ({}, set()), command=lambda *a: 0, notice=lambda *a: None); watcher.other_devices(nas); tray.others = watcher.others; icon = [t for n, t in tray.menu_lines("x") if "Deck" in t]
     return len(said) == 4 and all(l.startswith("Deck: ") for l in said) and menu[0] in (" Everything OK on this device",) and sum("Deck: Alpha" in l for l in menu) == 1 and short == "Deck: 4 problems" and "Deck: Alpha was not sent" in status \
-        and len(icon) == 4 and tray.menu_lines("x")[-1][0] == 4, (said, menu, short, icon, [l for l in status.split("\n") if "Deck" in l])
+        and len(icon) == 4 and tray.menu_lines("x")[-2][0] == 4, (said, menu, short, icon, [l for l in status.split("\n") if "Deck" in l])
 check("7 the PC shows them in the menus, Status and the icon", t7)
 def t8():
     (w / "localDeck" / "Alpha" / deck.PUSH_MARKER).unlink(missing_ok=True); deck.note_conflict("Deck", "Bravo", None); pcwatch.write_problems(deck, "Deck", {}); syncall("Deck"); leave("Deck"); return listed()["problems"] == [] and look() == [] and sm.menu_needs(conf(), P, {}, {}) == [" Everything OK"], (listed(), look(), sm.menu_needs(conf(), P, {}, {}))

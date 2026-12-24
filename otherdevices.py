@@ -7,6 +7,8 @@ The list is made from files of this device only, and goes with the logs at the e
 written again only when it changed, or when it is half a day old. Nothing here ever asks, changes a save or stops anything.
 16.0  The bell: settings/<device>/last-upload.json names the last save that this device sent. The watcher of each other device reads it every minute and
 looks for newer saves when it is another one than before (pcwatch.Watcher.listen). It decides nothing: a bell that is lost costs a wait until the next half hour.
+16.0  own_problems names every problem with a key ("<kind> <game or name>"), so that a button can solve it (solving.py); the list for the NAS holds one for each game,
+as before, and the newest events (savemanager.note_event). What was read of the others is also kept in State/<device>-others.json, for programs that only look (seen).
 """
 import json, os, threading, time
 from datetime import datetime
@@ -14,6 +16,7 @@ from datetime import datetime
 AGAIN = 12 * 3600                                           # an unchanged list gets a new date after this
 FORGET = 60                                                 # days: the list of a device that nobody uses any more
 GROUPS_DEEP = 6                                             # how far above a game's folder the root of the NAS is looked for
+EVENTS = 10                                                 # 16.0: so many of this device's newest events go along
 SEEN = {"lists": []}                                        # what the background look found: [(device, data)]
 
 
@@ -39,10 +42,10 @@ def read_trouble(sm, device):
     return read_json(trouble_file(sm, device))
 
 
-def note(sm, device, kind, why, only=None):
+def note(sm, device, kind, why, only=None, went=None):
     """
     Remembers what went wrong: why = {game: reason}. The time of the first time stays. only: the games that were looked at (None = all): the
-    others keep their note. Never raises.
+    others keep their note. Never raises. went (16.0): the games of which the save is on the NAS now (None = not known): one that could not be sent is an event then.
     """
     try:
         data = read_trouble(sm, device)
@@ -57,13 +60,21 @@ def note(sm, device, kind, why, only=None):
 
         data[kind] = new
         sm.write_json_atomic(trouble_file(sm, device), data, ensure_ascii=False)
+
+        for name, entry in new.items():                     # 16.0: only what is new, or has another reason
+            if entry["why"] != (old.get(name) or {}).get("why"):
+                sm.note_event(device, "failed" if kind == "backup" else "notsent", name, entry["why"])
+
+        for name in old if kind == "send" else ():
+            if name not in new and name in (went or ()):
+                sm.note_event(device, "sent", name)
     except Exception:
         sm.plog.debug("the problems of this device were not noted", exc_info=True)
 
 
 # ---------------------------------------------------------------- this device's list
-def own_problems(sm, config, platform):
-    """[{"text", "since"}], oldest first, one for each game. Reads only this device."""
+def found_here(sm, config, platform):
+    """[{"key", "game", "text", "since"}], each key once, what counts most for a game first. Reads only this device."""
     import sendwaiting
     settings = config.get("Settings", {})
     device = sm.get_device_name(settings, platform)
@@ -72,34 +83,58 @@ def own_problems(sm, config, platform):
     trouble, synced, found = read_trouble(sm, device), sm.read_state(device), {}
     shown = lambda name: sm.shown_name(by_name.get(name) or {"Name": name})
 
-    def add(name, text, since):
-        found.setdefault(name, {"text": text, "since": str(since or "")[:19]})
+    def add(kind, name, text, since):
+        key = f"{kind} {name}"
+        found.setdefault(key, {"key": key, "game": name, "text": text, "since": str(since or "")[:19]})
 
-    for name, entry in {**sm.waiting_conflicts(device), **sm.step_waiting(device)}.items():
-        less = sm.shrunk(device, name)                      # 16.0
-        add(name, f"{shown(name)} {sm.holds_less(less)}: not sent, waits for your choice there" if less else f"{shown(name)}: two different saves, waits for your choice there", entry.get("when") if isinstance(entry, dict) else "")
+    for kind, waits in (("choice", sm.waiting_conflicts(device)), ("linked", sm.step_waiting(device))):
+        for name, entry in waits.items():
+            less = sm.shrunk(device, name) if kind == "choice" else {}      # 16.0
+            add(kind, name, f"{shown(name)} {sm.holds_less(less)}: not sent, waits for your choice there" if less else f"{shown(name)}: two different saves, waits for your choice there", entry.get("when") if isinstance(entry, dict) else "")
 
     later = {name: when for when, name, where in reversed(sm.load_recent(device)) if where == device}
 
     for name, entry in (trouble.get("backup") or {}).items():
         if str(later.get(name, "")) <= entry["when"]:       # a later backup settled it
-            add(name, f"{shown(name)} could not be backed up ({entry['why']})", entry["when"])
+            add("backup", name, f"{shown(name)} could not be backed up ({entry['why']})", entry["when"])
 
     for name, entry in (trouble.get("send") or {}).items():
         folder = sm.game_dir(fallback, name) if fallback else None
         digest = sm.read_meta(folder).get("digest") if folder else None
 
         if not digest or digest != synced.get(name) or (folder / sm.PUSH_MARKER).exists():      # else it went up since
-            add(name, f"{shown(name)} was not sent ({entry['why']})", entry["when"])
+            add("send", name, f"{shown(name)} was not sent ({entry['why']})", entry["when"])
 
     for game, lock in sm.unfinished_sessions(device, config.get("Games", [])):
-        add(game["Name"], f"{shown(game['Name'])}: its last session was not backed up", datetime.fromtimestamp(lock.stat().st_mtime).isoformat(timespec="seconds"))
+        add("session", game["Name"], f"{shown(game['Name'])}: its last session was not backed up", datetime.fromtimestamp(lock.stat().st_mtime).isoformat(timespec="seconds"))
 
     for name, (folder, _) in sendwaiting.here_only(sm, config, platform).items():
-        add(name, f"{shown(name)}: its last backup is only on that device", sm.read_meta(folder).get("last_backup"))
+        add("send", name, f"{shown(name)}: its last backup is only on that device", sm.read_meta(folder).get("last_backup"))
 
-    for key, entry in sm.watcher_problems(device).items():
-        add(key.partition(" ")[2] or key, f"watcher: {entry['text']}", entry["when"])
+    folders = {sm.safe_name(name): name for name in by_name}
+
+    for key, entry in sm.watcher_problems(device).items():      # 16.0: its keys have this form already; a damaged backup is known by its folder's name
+        name = key.partition(" ")[2]
+        found.setdefault(key, {"key": key, "game": name if name in by_name else folders.get(name, ""), "text": f"watcher: {entry['text']}", "since": str(entry["when"])[:19]})
+
+    return list(found.values())
+
+
+def own_problems(sm, config, platform):
+    """
+    16.0: every open problem of this device, oldest first: [{"key", "game", "text", "since"}]. key = "<kind> <game or name>" (split it with key.partition(" ")). Kinds: session,
+    choice, linked, backup, send, and those of the watcher: damaged, restore, fetch, instep, after, watcher, settings, update, profile. game: "" when it is about no single game;
+    for linked it is the name of the linked game (StepGroups).
+    """
+    return sorted(found_here(sm, config, platform), key=lambda e: e["since"] or "9")
+
+
+def one_for_each(problems):
+    """What the NAS gets of found_here: one problem for each game, without the key, as other versions know it."""
+    found = {}
+
+    for entry in problems:
+        found.setdefault(entry["key"].partition(" ")[2] or entry["key"], {"text": entry["text"], "since": entry["since"]})
 
     return sorted(found.values(), key=lambda e: e["since"] or "9")
 
@@ -109,11 +144,11 @@ def send_list(sm, config, platform, primary):
     try:
         settings = config.get("Settings", {})
         device = sm.safe_name(sm.get_device_name(settings, platform))
-        mine = {"problems": own_problems(sm, config, platform), "last_sync": read_trouble(sm, device).get("synced", "")}
+        mine = {"problems": one_for_each(found_here(sm, config, platform)), "last_sync": read_trouble(sm, device).get("synced", ""), "events": sm.load_events(device, EVENTS)}
         note_file = sm.SCRIPT_DIR / "State" / f"{device}-problems-sent.json"
         before = read_json(note_file)
 
-        if before.get("problems") == mine["problems"] and 0 <= time.time() - (before.get("at") or 0) < AGAIN:
+        if before.get("problems") == mine["problems"] and (before.get("events") or []) == mine["events"] and 0 <= time.time() - (before.get("at") or 0) < AGAIN:
             return False
 
         data = {"device": device, "platform": platform, "when": now_text(), **mine}
@@ -161,21 +196,54 @@ def bells(sm, settings, platform, primary, names):
 
 
 # ---------------------------------------------------------------- the other devices' lists
+def others_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-others.json"
+
+
+def usable(data):
+    return isinstance(data, dict) and isinstance(data.get("problems"), list) and (days_ago(data.get("when")) or 0) < FORGET
+
+
+def seen(sm, device):
+    """16.0: [(device, data)] of the other devices as this one last read them (read_others). One small file here, never the NAS: for a program that only looks."""
+    lists = read_json(others_file(sm, device)).get("lists")
+    return [(str(entry[0]), entry[1]) for entry in lists if isinstance(entry, list) and len(entry) == 2 and usable(entry[1])] if isinstance(lists, list) else []
+
+
+def others_events(lists):
+    """16.0: the events in these lists, each with the name of its device ("device"). An older version sends none."""
+    return [dict(event, device=device) for device, data in lists for event in (data.get("events") if isinstance(data.get("events"), list) else ())
+            if isinstance(event, dict) and all(isinstance(event.get(key), str) for key in ("when", "what"))]
+
+
+def keep_seen(sm, device, folder, found):
+    """Writes what was read into State/<device>-others.json. A NAS that went away in the middle looks like devices without a list: then the last answer stays."""
+    try:
+        if {name for name, _ in seen(sm, device)} - {name for name, _ in found}:
+            os.listdir(folder)
+
+        sm.write_json_atomic(others_file(sm, device), {"when": now_text(), "lists": [[name, data] for name, data in found]}, ensure_ascii=False)
+    except Exception:
+        sm.plog.debug("the other devices' lists were not kept", exc_info=True)
+
+
 def read_others(sm, settings, platform, primary):
-    """[(device, data)] of the other devices, from the NAS (which answers). One listing and one small file for each device."""
+    """[(device, data)] of the other devices, from the NAS (which answers). One listing and one small file for each device. 16.0: also kept for seen()."""
     me, found = sm.safe_name(sm.get_device_name(settings, platform)), []
 
     try:
-        folders = sorted(sm.nas_dir(primary, sm.NAS_SETTINGS).iterdir())
+        place = sm.nas_dir(primary, sm.NAS_SETTINGS)
+        folders = sorted(place.iterdir())
     except OSError:
         return found
 
     for folder in folders:
         data = read_json(folder / "problems.json") if folder.name != me else {}
 
-        if isinstance(data.get("problems"), list) and (days_ago(data.get("when")) or 0) < FORGET:
+        if usable(data):
             found.append((folder.name, data))
 
+    keep_seen(sm, me, place, found)
     return found
 
 

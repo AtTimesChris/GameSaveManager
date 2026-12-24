@@ -23,6 +23,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `launch` | check for a newer save, run the game, back up afterwards |
 | `launchwatch` | used by launch itself on the Deck: backs up when Steam closed it with the game |
 | `recent` | recently backed-up games |
+| `events` | what happened: backups, fetches, choices, problems, newest first (changes nothing) |
 | `share` | bring Games.json, MyIDs and title lists in step with the NAS now |
 | `status` | one screen: NAS, waiting uploads, games played elsewhere (changes nothing) |
 | `versions` | list every kept version of one game (NAS and local), newest first |
@@ -281,6 +282,17 @@ usage: savemanager.py recent [-h] [--count COUNT]
 options:
   -h, --help     show this help message and exit
   --count COUNT
+```
+
+## events
+
+```text
+usage: savemanager.py events [-h] [--count COUNT] [--json]
+
+options:
+  -h, --help     show this help message and exit
+  --count COUNT
+  --json         as one line of JSON, for the Deck's quick menu
 ```
 
 ## share

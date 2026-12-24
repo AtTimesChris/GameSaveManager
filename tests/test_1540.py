@@ -238,7 +238,7 @@ report("10b on the desktop it is not", not steamsetup.in_gaming_mode("Windows"))
 # ---------------------------------------------------------------- the last save changes and the watcher's icon
 sm.recent_file("PC").unlink(missing_ok=True)
 tray = pcwatch.Tray(sm, "PC")
-report("11a nothing known yet: the icon menu is as before", [n for n, _ in tray.menu_lines("x")] == [0, 1, 2, 3, 4])
+report("11a nothing known yet: the icon menu is as before, with one line more at its end (16.0: What happened)", [n for n, _ in tray.menu_lines("x")] == [0, 1, 2, 3, 4, 5])
 for n, (name, by, when) in enumerate((("Alpha", "PC", "2026-12-15T10:00:00"), ("Beta", "SteamDeck", "2026-12-15T11:20:00"), ("Tom & Jerry", "PC", "2026-12-14T09:00:00"), ("Old", "PC", "2026-12-01T09:00:00"))):
     sm.note_recent("PC", name, by, when)
 sm.note_recent("PC", "Beta", "PC", "2026-12-01T00:00:00")   # an older record never replaces a newer one

@@ -385,6 +385,7 @@ def step_all(sm, settings, platform, when="", preview=False, restored=(), fetche
     state, before, results = load_state(sm, device), None, []
     before = json.dumps(state, sort_keys=True)
     here = with_entries(sm, groups(sm, settings, platform), settings, platform)
+    waited = set(state.get("waiting") or {})              # 16.0
 
     if not preview:
         state["entries"] = {g["name"]: names for g in here for names in [[n for n, goes in g["entries"] if goes]] if len(names) > 1}      # 16.0: see holds
@@ -405,10 +406,14 @@ def step_all(sm, settings, platform, when="", preview=False, restored=(), fetche
             sm.log.info("In step: %s - the save of %s is now in: %s", group["name"], name,
                         ", ".join(c["name"] for c in group["copies"] if c["name"] != name))
             sm.plog.info("INSTEP   %s: %s -> the others (%s)", group["name"], name, when)
+            sm.note_event(device, "linked", group["name"], name)      # 16.0
         elif what in ("ask", "open", "failed"):
             text = {"ask": "NEEDS YOU", "open": "waits, this is open", "failed": "could not be copied"}[what]
             sm.log.warning("In step: %s - %s: %s", group["name"], text, why)
             sm.plog.info("INSTEP   %s: %s: %s (%s)", group["name"], what, why, when)
+
+            if what == "ask" and group["name"] not in waited:
+                sm.note_event(device, "conflict", group["name"])      # 16.0
 
     for name in set(state.get("waiting", {})) - {g["name"] for g in here}:
         state["waiting"].pop(name)                          # the game or a program is gone
@@ -444,6 +449,7 @@ def choose(sm, settings, platform, group_name, copy_name):
 
     if what == "copy":                                      # 16.0: chosen for all its entries: their local backups are that save now, and they are sent (finish)
         chosen_for_all(sm, group, settings, platform, device)
+        sm.note_event(device, "linked", group_name, copy_name)
 
     sm.plog.info("INSTEP   %s: chosen %s: %s %s", group_name, copy_name, what, why)
     return {"copy": f"Done: {group_name} carries on from {copy_name} everywhere. The other save is kept in Backups\\Keep in step.",

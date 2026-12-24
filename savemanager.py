@@ -2049,12 +2049,12 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
     return result
 
 
-def note_trouble(device_name, kind, why, only=None):
-    """15.9.33: what went wrong here, for the other device's menu (otherdevices.note). Never fails."""
+def note_trouble(device_name, kind, why, only=None, went=None):
+    """15.9.33: what went wrong here, for the other device's menu (otherdevices.note). Never fails. went (16.0): the games that a Sync sent, or found on the NAS."""
     try:
         sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
         import otherdevices
-        otherdevices.note(sys.modules[__name__], device_name, kind, why, only)
+        otherdevices.note(sys.modules[__name__], device_name, kind, why, only, went)
     except Exception:
         plog.debug("a problem was not noted", exc_info=True)
 
@@ -2137,6 +2137,9 @@ def note_conflict(device_name, name, why=None, **more):
 
         write_json_atomic(conflicts_file(device_name), data)
         loosen(before, data.get(name))
+
+        if why is not None and (not before or before.get("keep") == "mine"):      # 16.0: it did not wait yet
+            note_event(device_name, "conflict", name, holds_less(data[name]) if SHRUNK in why else "")
     except Exception:
         pass
 
@@ -2287,6 +2290,7 @@ def renew_before_sending(game, settings, platform, device_name):
 def keep_this_save(game, settings, platform, device_name):
     """15.8.1: keep_mine, and the local backup becomes the save you were shown: Sync sends the local backup, not the save."""
     keep_mine(device_name, game["Name"])
+    note_event(device_name, "chosen", game["Name"], by=device_name)      # 16.0
     renew_local_backup(game, settings, platform, device_name)
 
 
@@ -2508,6 +2512,7 @@ def settle_one(game, config, platform, choose):
         if str(result).startswith("Done"):
             set_base(device_name, name, meta.get("digest"))
             note_conflict(device_name, name, None)
+            note_event(device_name, "chosen", name, by=meta.get("last_device") or "another device")      # 16.0
             settle_linked(game, "nas", settings, platform, device_name)      # 16.0
 
         return result
@@ -3980,6 +3985,9 @@ def after_put(game, settings, platform, device_name, save_set, shared_meta, newe
 
     renew_local_backup(game, settings, platform, device_name, shared_meta, newer)      # 15.8.1
 
+    if by_hand:
+        note_event(device_name, "restored", game["Name"])   # 16.0
+
 
 @in_turn                                                    # 15.2.0: never at the same time as the PC watcher's backup
 def apply_restore(game, settings, platform, device_name, save_set,
@@ -5354,7 +5362,7 @@ def cmd_sync(args, config, platform):
     conflicts = []
     failed = []
     not_now = []
-    reasons = {}
+    reasons, went = {}, set()                               # went (16.0): on the NAS now
     stale = 0
     known_there = set()                                     # 15.9.1: games of which the NAS has this save or a newer one
     folders = [f for f in game_folders(fallback) if (f / "Current").exists()]
@@ -5369,6 +5377,7 @@ def cmd_sync(args, config, platform):
         for number, local_game in enumerate(folders, start=1):
             if quick and in_step_already(local_game, there, synced, sent, chosen):
                 in_step += 1
+                went.add(by_folder.get(local_game.name, {}).get("Name"))
                 bar.step(local_game.name)
                 continue
 
@@ -5390,6 +5399,9 @@ def cmd_sync(args, config, platform):
                 failed.append(local_game.name)
                 reasons[by_folder.get(local_game.name, {}).get("Name") or local_game.name] = error      # 15.9.33
                 continue
+
+            if status in ("same", "pushed"):
+                went.add(game_name)
 
             if status in ("same", "pushed") and local_game.name not in VERSIONS_FAILED:
                 sent[local_game.name] = versions_here(local_game)
@@ -5436,7 +5448,7 @@ def cmd_sync(args, config, platform):
     except Exception:
         plog.debug("sync: what waits was not noted", exc_info=True)
 
-    note_trouble(device_name, "send", {**reasons, **{name: why.partition(".")[0] for name, why in not_now if why.startswith("its last")}})      # 15.9.33: "busy" passes by itself
+    note_trouble(device_name, "send", {**reasons, **{name: why.partition(".")[0] for name, why in not_now if why.startswith("its last")}}, went=went)      # 15.9.33: "busy" passes by itself
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
 
@@ -5744,8 +5756,10 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
         log.info("Pulled %d file(s) from %s.", copied, remote_device)
         set_base(device_name, name, remote_digest)
         note_conflict(device_name, name, None)              # 14.8.20: settled
+        note_event(device_name, "fetched", name, by=remote_device or "another device")      # 16.0
 
         if chosen:
+            note_event(device_name, "chosen", name, by=remote_device or "another device")
             settle_linked(game, "nas", settings, platform, device_name)      # 16.0
 
     return True
@@ -7806,7 +7820,8 @@ def cmd_settings(args, config, platform):
 PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py", "V14-GUIDE.txt",
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
-                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py"]
+                 "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
+                 "solving.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -10113,6 +10128,7 @@ def cmd_syncall(args, config, platform):
                 (pulled if ok else failed).append(name)
 
                 if ok:
+                    note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
                     settle_linked(game, "nas", settings, platform, device_name)      # 16.0
             else:
                 keep_and_send(game, details)
@@ -11813,6 +11829,28 @@ def short_stamp(when):
         return str(when)[:16]
 
 
+def where_text(name, by, config, platform, late=None):
+    """16.0: where the newest save of this game is, as far as this device knows: 'on the NAS', 'not on the NAS yet' ... late: the answer of sendwaiting.here_only, when it is there already."""
+    settings = config.get("Settings", {})
+    device_name = get_device_name(settings, platform)
+
+    if by != device_name:
+        return "fetched from " + by
+
+    if name in waiting_conflicts(device_name):
+        return "waits for your choice (NEEDS YOU)"
+
+    if holiday_mode(settings, platform) or not get_roots(settings, platform)[0]:
+        return "only on this device"
+
+    if late is None:
+        sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+        import sendwaiting
+        late = sendwaiting.here_only(sys.modules[__name__], config, platform)
+
+    return "not on the NAS yet" if name in late else "on the NAS"
+
+
 def last_save_line(config, platform):
     """
     15.9.36 (TODO 9): "Last save: Three Houses, 23 Dec 17:01, on the NAS" for the first screen of gaming mode, where Steam shows no notices: is what I
@@ -11822,11 +11860,7 @@ def last_save_line(config, platform):
         settings = config.get("Settings", {})
         device_name = get_device_name(settings, platform)
         when, name, by = load_recent(device_name)[0]
-        sys.path.insert(0, str(SCRIPT_DIR))
-        import sendwaiting
-        there = ("fetched from " + by if by != device_name else "waits for your choice (NEEDS YOU)" if name in waiting_conflicts(device_name) else
-                 "only on this device" if holiday_mode(settings, platform) or not get_roots(settings, platform)[0] else
-                 "not on the NAS yet" if name in sendwaiting.here_only(sys.modules[__name__], config, platform) else "on the NAS")
+        there = where_text(name, by, config, platform)
         return f"Last save: {big_cut(name_shown(name, config.get('Games', [])), 34)}, {day_text(datetime.fromisoformat(when).timestamp())}, {there}."
     except Exception:
         return ""
@@ -11834,6 +11868,9 @@ def last_save_line(config, platform):
 
 def note_recent(device_name, game_name, by, when=None, rows=None):
     """15.4.0: remembers a new save (or several: rows of load_recent's kind). Never stops the caller."""
+    if rows is None:                                        # 16.0
+        note_event(device_name, "backup" if by == device_name else "fetched", game_name, by=by)
+
     try:
         known = {name: (stamp, device) for stamp, name, device in load_recent(device_name)}
 
@@ -11846,6 +11883,183 @@ def note_recent(device_name, game_name, by, when=None, rows=None):
                           ensure_ascii=False)
     except Exception:
         plog.debug("recent saves not written", exc_info=True)
+
+
+# 16.0  What happened: one list on each device, State/<device>-events.jsonl. Everything else in State says how it is NOW; a failure, a choice, a restore or a copy for a
+# linked program was only in the log. The Decky panel, the icon by the clock, gaming mode and the command "events" show this list; event_line makes every sentence of it.
+# what: backup, fetched, restored, chosen, linked, failed, notsent, sent, conflict, problem, proof, updated. Raw game names in the file; the name you know is made when it is shown.
+EVENTS_KEEP = 200
+EVENTS_LOCK = threading.Lock()
+
+
+def events_file(device_name):
+    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-events.jsonl"
+
+
+def read_events(path):
+    """[event], oldest first. A line that a power cut left half, or that is no event, is passed over."""
+    found = []
+
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return found
+
+    for line in lines:
+        try:
+            event = json.loads(line) if line.strip() else None
+        except ValueError:
+            continue
+
+        if isinstance(event, dict) and all(isinstance(event.get(key), str) for key in ("when", "what")):
+            found.append(event)
+
+    return found
+
+
+def events_turn(path):
+    """
+    The open lock file while this program writes in the list, or None. Two programs that write at the same moment wrote over each other on Windows. Held for some
+    milliseconds, waited for at most a second: then it is written all the same.
+    """
+    try:
+        file = open(path.with_suffix(".turn"), "a+b")
+    except OSError:
+        return None
+
+    for _ in range(100):
+        try:
+            save_turn.hold(file)
+            return file
+        except OSError:
+            time.sleep(0.01)
+
+    file.close()
+    return None
+
+
+def note_event(device_name, what, game="", text="", by=""):
+    """
+    Adds one line to the list of what happened. Called in the middle of backups and restores, so it never raises, asks or stops anything. The same thing (what, game, by) within
+    a minute is one event: a backup is written to the local folder and to the NAS. A problem, or something without a game, is the same only when its text is.
+    """
+    try:
+        now = datetime.now()
+        event = {"when": now.isoformat(timespec="seconds"), "what": what, "game": str(game or ""), "by": str(by or ""), "text": " ".join(str(text or "").split())[:200]}
+        same = ("what", "game", "by") + (("text",) if what == "problem" or not game else ())
+        path = events_file(device_name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        with EVENTS_LOCK:
+            turn = events_turn(path)
+
+            try:
+                known = read_events(path)
+
+                for old in reversed(known):
+                    try:
+                        if all(old.get(key, "") == event[key] for key in same) and 0 <= (now - datetime.fromisoformat(old["when"])).total_seconds() < 60:
+                            return
+                    except (ValueError, TypeError):
+                        continue
+
+                with open(path, "a", encoding="utf-8", errors="replace", newline="\n") as f:      # one write, and it starts a line of its own
+                    f.write("\n" + json.dumps(event, ensure_ascii=False))
+
+                if len(known) >= 2 * EVENTS_KEEP:
+                    write_text_atomic(path, "".join("\n" + json.dumps(e, ensure_ascii=False) for e in (known + [event])[-EVENTS_KEEP:]))
+            finally:
+                if turn:
+                    turn.close()
+    except Exception:
+        plog.debug("an event was not noted", exc_info=True)
+
+
+def load_events(device_name, count=50):
+    """What happened on this device, newest first. Reads one small file here."""
+    try:
+        return read_events(events_file(device_name))[::-1][:count]
+    except Exception:
+        return []
+
+
+def event_line(event, games=(), here=None, not_sent=()):
+    """
+    The one place that makes a sentence of an event: '23/12 17:01  Three Houses: backed up, on the NAS'. games: the entries, for the names. here: this device's name; an event of
+    another device ("device" in it) starts with that name. not_sent: the games whose last backup did not reach the NAS; or {game: where its last save is} (where_text).
+    """
+    what, name, by, text = (str(event.get(key) or "") for key in ("what", "game", "by", "text"))
+    who = by if by and by != here else "this device"
+    where = not_sent.get(name, "") if isinstance(not_sent, dict) else "not on the NAS yet" if name in not_sent else ""
+    more = f" ({text})" if text else ""
+    said = {"backup": "backed up" + (f", {where}" if where else ""),
+            "fetched": f"fetched from {who if by else 'another device'}",
+            "restored": "a save from the backups was put back",
+            "chosen": f"the save of {who} was chosen",
+            "linked": f"the save of {text or 'one program'} was copied to its linked program",
+            "failed": "could not be backed up" + more,
+            "notsent": "was not sent to the NAS" + more,
+            "sent": "sent to the NAS now",
+            "conflict": (text or "two different saves") + ", waits for your choice (NEEDS YOU)",
+            "proof": text or "a backup was tried out, it is good",
+            "updated": text or "Game Save Manager was updated"}.get(what, text or what)
+    device = event.get("device")
+    parts = [device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said]      # a problem's text names the game itself
+    return f"{short_stamp(event.get('when'))}  " + ": ".join(part for part in parts if part)
+
+
+def what_happened(config, platform, count=30):
+    """
+    The events of this device and, as far as they are known here, of the others (otherdevices.others_events), newest first, each with "device" and "line". Reads only files of this
+    device. A backup elsewhere that was fetched here is told once, and "on the NAS" stands only at the last save of a game.
+    """
+    settings, games = config.get("Settings", {}), config.get("Games", [])
+    here = get_device_name(settings, platform)
+    sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+    import otherdevices, sendwaiting
+    mine = [dict(event, device=here) for event in load_events(here, 2 * EVENTS_KEEP)]
+    fetched, last, where = {}, {}, {}
+
+    for event in reversed(mine):
+        name = event.get("game")
+
+        if event["what"] == "fetched":
+            fetched[(name, safe_name(event.get("by") or ""))] = event["when"]
+
+        if event["what"] in ("backup", "fetched"):
+            last[name] = event
+
+    others = [event for event in otherdevices.others_events(otherdevices.seen(sys.modules[__name__], here))
+              if not (event["what"] == "backup" and event["when"] <= fetched.get((event.get("game"), event["device"]), ""))]
+    shown = sorted(mine + others, key=lambda event: event["when"], reverse=True)[:max(0, count)]
+
+    try:
+        late = sendwaiting.here_only(sys.modules[__name__], config, platform)
+        where = {name: where_text(name, here, config, platform, late) for name, event in last.items() if event["what"] == "backup"}
+    except Exception:
+        plog.debug("where the last saves are is not known", exc_info=True)
+
+    return [dict(event, line=event_line(event, games, here, where if event is last.get(event.get("game")) else ())) for event in shown]
+
+
+def cmd_events(args, config, platform):
+    """16.0: what happened, newest first. --json: one line of JSON, for the Decky panel."""
+    events = what_happened(config, platform, args.count)
+
+    if getattr(args, "json", False):
+        print(json.dumps({"version": __version__, "device": get_device_name(config.get("Settings", {}), platform), "events": events}, ensure_ascii=False))
+        return 0
+
+    print("\n  What happened, newest first\n" if events else "\n  Nothing yet: this list begins with version 16.0.")
+
+    for event in events:
+        print("  " + event["line"])
+
+    if getattr(args, "wait", False):                        # from the icon by the clock: the window would be gone at once
+        ask("\nPress Enter to close...")
+
+    return 0
 
 
 def recent_saves(config, platform):
@@ -11971,7 +12185,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
@@ -12070,6 +12284,8 @@ def tools_items(config, platform):
                   lambda: run_module("pcwatch", config, platform, argparse.Namespace(names=True))))
     items.append(("Put right what can be put right here (asks about each thing)",                                             # 15.9.17
                   lambda: __import__("healthcheck").fix(sys.modules[__name__], config, platform)))
+    items.append(("What happened (backups, fetches, problems; newest first)",                                                 # 16.0
+                  lambda: cmd_events(argparse.Namespace(count=30), config, platform)))
     return items
 
 
@@ -12564,7 +12780,9 @@ def pull_now(game, config, platform, choose=None):
         note_conflict(device_name, name, None)                                              # 14.8.12
 
         if state == "conflict":
+            note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
             settle_linked(game, "nas", settings, platform, device_name)                     # 16.0
+
     return (f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it)." if ok
             else "Could not fetch it (see the log) - your save is unchanged.")
 
@@ -14078,6 +14296,11 @@ def big_menu(config, platform, keys=None):
         """15.9.33: what the other device could not do. It has to be put right there, or the next Sync all there does it."""
         pager("THE OTHER DEVICE", None, "What another device could not do. Look there, or start Sync all there.\n\n" + "\n\n".join(other_device_problems()))
 
+    def happened():
+        """16.0: the list of what happened, here and on the other devices."""
+        lines = [event["line"] for event in what_happened(config, platform, 60)]
+        pager("WHAT HAPPENED", None, "\n".join(lines) or "Nothing yet: this list begins with version 16.0.")
+
     def show_last():
         try:
             text = (SCRIPT_DIR / "Logs" / safe_name(device_name) / "Gaming-last-result.txt").read_text(encoding="utf-8")
@@ -14139,6 +14362,7 @@ def big_menu(config, platform, keys=None):
             ("FOLDERS NO GAME USES", "do", lambda: cmd_folders(NS(), config, platform)),
             ("GAMES WITH NO BACKUP FOR A YEAR", "do", lambda: cmd_idle(NS(days=365), config, platform)),
             ("PROBLEM LINES IN THE LOG", "do", lambda: cmd_log(NS(all=False, count=30), config, platform)),
+            ("WHAT HAPPENED  (saves and problems, newest first)", "open", happened),
         ]
 
     def romm_folder():
@@ -17111,7 +17335,7 @@ def cmd_share(args, config, platform):
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
 SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
-NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json")      # 16.0: notes about what was sent, and what is only kept to be quick
+NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json")      # 16.0: notes about what was sent, and what is only kept to be quick
 
 
 RULES_FILE = "rules.json"
@@ -17380,6 +17604,12 @@ def run():
     p_recent.add_argument("--count", type=int, default=15)
     p_recent.set_defaults(func=cmd_recent)
 
+    p_events = sub.add_parser("events", help="what happened: backups, fetches, choices, problems, newest first (changes nothing)")
+    p_events.add_argument("--count", type=int, default=30)
+    p_events.add_argument("--json", action="store_true", help="as one line of JSON, for the Deck's quick menu")
+    p_events.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)               # for the icon by the clock
+    p_events.set_defaults(func=cmd_events)
+
     sub.add_parser("share", help="bring Games.json, MyIDs and title lists in step with the NAS now").set_defaults(
         func=cmd_share)
     p_status = sub.add_parser("status", help="one screen: NAS, waiting uploads, games played elsewhere (changes nothing)")
@@ -17639,7 +17869,7 @@ def run():
 
     # Shared settings: Games.json, MyIDs.json ... in step with the NAS copy (never before a game launch: speed first)
     SHARED["platform"] = platform
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share")
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "events")      # events (16.0): it only looks, and at once
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()
@@ -17648,7 +17878,7 @@ def run():
             if share_settings(config.get("Settings", {}), platform, interactive=interactive, quiet=not interactive):
                 config = expand_games(load_config(), platform)
 
-    if args.command not in ("version", "upgrade"):         # 14.8.9: logs to the NAS when the program ends
+    if args.command not in ("version", "upgrade", "events"):      # 14.8.9: logs to the NAS when the program ends
         import atexit
         atexit.register(push_logs, config.get("Settings", {}), platform, config)
 
