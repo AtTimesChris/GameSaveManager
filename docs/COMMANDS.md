@@ -18,6 +18,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `panel` | the panel in the Deck's quick menu (Decky Loader): make the file to install |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `moved` | save folders that are gone because a game or launcher was moved: where are they now? (changes nothing) |
+| `newgames` | games with a save on this device that are not in your list yet: shows them, and adds the ones you choose |
 | `edit` | change one game's entry: save folder, files, conflicts, versions, program names (asks before each change) |
 | `instep` | keep emulators and recomps in step (Settings.StepGroups): do it now, choose what waits |
 | `tools` | restore, sync, launch options and other tools |
@@ -224,6 +225,17 @@ usage: savemanager.py moved [-h] [--fix]
 options:
   -h, --help  show this help message and exit
   --fix       ask about each one, then change Games.json (a copy is kept)
+```
+
+## newgames
+
+```text
+usage: savemanager.py newgames [-h] [--list] [--look]
+
+options:
+  -h, --help  show this help message and exit
+  --list      only show them, ask nothing
+  --look      used by the watcher: only remember what is found, for the menus
 ```
 
 ## edit
