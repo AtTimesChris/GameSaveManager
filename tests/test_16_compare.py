@@ -115,7 +115,7 @@ def t10():
     a, b = r.compare_cells(sm, data(*OOT)), r.compare_cells(sm, data(ONE, TWO)); text = lambda c: c["text"] if isinstance(c, dict) else c; level = lambda c: c.get("level", "") if isinstance(c, dict) else ""
     cells = lambda rows: [[(text(c), level(c)) for c in x["cells"]] for x in rows if x.get("kind") == "cells"]; many = r.compare_cells(sm, data(zelda(*[(H * n + 60, 12) for n in range(9)]), zelda(*[(H * n + 60, 12 + 4 * (n > 1)) for n in range(9)])), most=4)
     return cells(a)[0] == [("", "dim"), ("This Deck", "dim"), ("PC", "dim")] and cells(a)[1][0] == ("Saved", "dim") and cells(a)[2] == [("Slot 1: play time", "dim"), ("6:10 h", ""), ("7:45 h", "ok")] and cells(a)[3] == [("Slot 1: hearts", "dim"), ("8", ""), ("9.5", "ok")] \
-        and a[-1]["text"] == "Furthest: PC" and a[-1]["level"] == "ok" and [("Parasite Eve save 2", "dim"), ("-", ""), ("1:10 h", "ok")] in cells(b) and b[-1] == {"text": "Not the same: PC has 1 save more.", "level": "warn"} \
+        and a[-1]["text"] == "Furthest: PC" and a[-1]["level"] == "ok" and [("Parasite Eve save 2", "dim"), ("-", ""), ("1:10 h", "ok")] in cells(b) and b[-1] == {"text": "Not the same: PC has 1 save more.", "level": "warn", "small": "Only in PC: 1 save (Parasite Eve save 2: PE-02/01:10:00/DAY2 Zoo)."} \
         and {"small": "... and 3 more"} in many and len(cells(many)) == 6 and json.dumps(a + b), (a, b, many)
 check("10 the same as rows of the panel", t10)
 def t11():

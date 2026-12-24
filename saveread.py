@@ -1403,7 +1403,8 @@ def compare_cells(sm, data, most=12):
     if data["best"] is not None:
         return table + [{"text": f"{'Probably furthest' if data['probably'] else 'Furthest'}: {titles[data['best']]}", "small": f"Nothing that can be read is lower in it: {data['why']}.", "level": "ok"}]
 
-    return table + [{"text": data["verdict"], "level": "ok" if data["state"] == "same" else "warn"}]
+    alone = " ".join(only_text(titles[one["side"]], one["saves"]) for one in data["only"])
+    return table + [dict({"text": data["verdict"], "level": "ok" if data["state"] == "same" else "warn"}, **({"small": alone} if alone else {}))]
 
 
 def show(sm, copies, readings):
