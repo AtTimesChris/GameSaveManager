@@ -2107,14 +2107,20 @@ def load_conflicts(device_name):
         return {}
 
 
-def loosen(before, after=None):
-    """16.0: a hold is over (hold_smaller): the version it kept is an ordinary one again, unless it has a label of yours by now."""
+def loosen(before, after=None, known=None):
+    """
+    16.0: a hold is over (hold_smaller): the version it kept is an ordinary one again, unless it has a label of yours by now. known: the fingerprints of the save on the NAS and
+    of the one that you chose; when it is none of them (played on without the NAS, then lost), it is nowhere else and stays pinned. None = nothing was given up.
+    """
     pinned = before.get("pinned") if isinstance(before, dict) else None
 
     if pinned and pinned != (after or {}).get("pinned"):
         try:
             if (Path(pinned) / PIN_FILE).read_text(encoding="utf-8").strip() == KEPT_BIG:
-                (Path(pinned) / PIN_FILE).unlink()
+                if known is None or folder_digest({name: path for name, path in list_files(Path(pinned), [], []).items() if name != PIN_FILE}) in known:
+                    (Path(pinned) / PIN_FILE).unlink()
+                else:
+                    (Path(pinned) / PIN_FILE).write_text(ONLY_HERE, encoding="utf-8")
         except OSError:
             pass
 
@@ -2159,8 +2165,9 @@ def smaller_accepted(device_name, name, sizes, add=False):
         return False
 
 
-def note_conflict(device_name, name, why=None, **more):
-    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails. more (16.0): lost, sizes, kept, pinned (hold_smaller)."""
+def note_conflict(device_name, name, why=None, back=False, **more):
+    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails. more (16.0): lost, sizes, kept, pinned (hold_smaller).
+    back (16.0): it waits no longer because the save from before is back, or this one was sent with its versions: see loosen."""
     try:
         data = load_conflicts(device_name)
 
@@ -2186,7 +2193,7 @@ def note_conflict(device_name, name, why=None, **more):
             data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds"), **{key: value for key, value in more.items() if value is not None}}
 
         write_json_atomic(conflicts_file(device_name), data)
-        loosen(before, data.get(name))
+        loosen(before, data.get(name), None if back else {get_base(device_name, name)})
 
         if why is not None and (not before or before.get("keep") == "mine"):      # 16.0: it did not wait yet
             note_event(device_name, "conflict", name, holds_less(data[name]) if SHRUNK in why else "")
@@ -2226,7 +2233,7 @@ def keep_mine(device_name, name, chosen=None):
         data[name] = {"why": "you chose this device's save", "keep": "mine",
                       "when": datetime.now().isoformat(timespec="seconds"), **({"chosen": chosen} if chosen else {})}
         write_json_atomic(conflicts_file(device_name), data)
-        loosen(before)
+        loosen(before, None, {get_base(device_name, name), chosen})
 
         if isinstance(before, dict) and SHRUNK in str(before.get("why", "")) and before.get("sizes"):
             smaller_accepted(device_name, name, before["sizes"], add=True)
@@ -2388,7 +2395,7 @@ RESTORED_HERE = "restored here, and not chosen for the other devices yet"      #
 NEW_PLACE = "from another folder than the last backup, and not newer work on that one"      # 15.9.23
 SHRUNK = "much smaller than the last backup"                # 16.0: see hold_smaller. Never a "changed" or "both" in it
 KEPT_BIG = "The save from before one that holds much less. Kept until you choose (NEEDS YOU)."
-ONLY_HERE = "The save from before one that holds much less. You chose the older one of the NAS; this one is only here."
+ONLY_HERE = "The save from before one that holds much less. You chose another one; this one was never on the NAS."
 PLACE_CAME_BACK = "different in a place that was missing here for a while"
 ADDED_HERE = f"of a game added here, and the NAS had a save of it already; {RESTORED_HERE}"      # 16.0 (newgames.py): held everywhere as RESTORED_HERE is
 CHOSEN_BEFORE = "changed on another device after you chose this device's save"
@@ -2420,7 +2427,7 @@ def upload_settled(device_name, name, pushed, nas_game):
     entry = load_conflicts(device_name).get(name) or {}
 
     if entry and (pushed or entry.get("keep") == "mine" or any(text in str(entry.get("why", "")) for text in ("changed", NEVER_IN_STEP, SHRUNK))):
-        note_conflict(device_name, name, None)
+        note_conflict(device_name, name, None, back=True)
 
         if SHRUNK in str(entry.get("why", "")):
             loosen_copies(nas_game, device_name)            # 16.0
@@ -2600,12 +2607,6 @@ def settle_one(game, config, platform, choose):
         result = restore_version(game, folder / "Current", config, platform)
 
         if str(result).startswith("Done"):
-            if details["before"]:                           # 16.0: nowhere else: it stays pinned
-                try:
-                    (details["before"]["path"] / PIN_FILE).write_text(ONLY_HERE, encoding="utf-8")
-                except OSError as error:
-                    log.warning("%s: the version %s could not be pinned (%s)", name, details["before"]["name"], error)
-
             loosen_copies(folder, device_name)
             set_base(device_name, name, meta.get("digest"))
             note_conflict(device_name, name, None)
@@ -2816,7 +2817,7 @@ def hold_smaller(game, settings, platform, device_name, save_set, source_files, 
 
     if held and not gone and old and not (first and is_fallback):      # first: the local backup may be older than the one it was compared with
         log.info("%s: what was missing is back in this save: it waits no longer.", name)
-        note_conflict(device_name, name, None)
+        note_conflict(device_name, name, None, back=True)
 
         if primary and reachable(primary):
             loosen_copies(game_dir(primary, name), device_name)
