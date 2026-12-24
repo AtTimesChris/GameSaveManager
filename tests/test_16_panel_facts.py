@@ -82,7 +82,7 @@ def t2():
 check("2 the NAS is not asked, nothing is written", t2)
 def t3():
     l = waiting_deck("three"); l.deck.off = True; put(l.deck, "x", name=PORT); l.deck.backup(PORT); l.deck.off = False; phone(l); tell(l.pc, l.deck); d = page(l.deck); SEEN["overview"] = d
-    ask, send = row(d, "Tale: "), row(d, "not on the NAS") or row(d, "its last backup is only"); heads = [r["text"] for r in d["rows"] if r.get("kind") == "head"]; pc = [r for r in d["rows"] if "PC" in str(r.get("small"))]; keys_ = [s["key"] for s in d["switches"]]
+    ask, send = row(d, "Tale: two different saves"), row(d, ": not on the NAS yet"); heads = [r["text"] for r in d["rows"] if r.get("kind") == "head"]; pc = [r for r in d["rows"] if "PC" in str(r.get("small"))]; keys_ = [s["key"] for s in d["switches"]]
     return (ask.get("page") == "choice " + T and "Press A to compare" in ask["small"] and ask["level"] == "warn" and send.get("do", [""])[0] == "solve" and send["do"][1].startswith("send ") and heads[:3] == ["Needs you", "What happened", "Linked games"] and "Other devices" in heads and heads[-1] == "Now" and pc
             and "Phone: Metroid could not be backed up" in said(d) and "Deck: " not in said(d) and [b["do"] for b in d["buttons"]] == [["backup"], ["sync"]] and keys_[:3] == ["DeckWatchFetch", "HolidayMode", "FindNewGames"] and "DeckSelfUpdate" in keys_
             and next(s for s in d["switches"] if s["key"] == "DeckSelfUpdateAfter")["values"][0] == {"value": "At once", "text": "At once"} and page(l.deck, "events")["rows"]), (heads, d)
@@ -90,7 +90,7 @@ check("3 the overview", t3)
 def t4():
     l = waiting_deck("four"); key = "choice " + T; d = page(l.deck, key); SEEN["choice"] = d; t = table_of(d); b = everything(l); same = page(l.deck, key) == d and everything(l) == b
     words = next(x["do"] for x in d["buttons"] if "PC" in x["text"]); r = press(l.deck, *words); now = read_bytes(where(l.deck)); after = kept_saves(l); second = press(l.deck, *words); mine = press(l.deck, *d["buttons"][0]["do"])
-    return (t[0] == ["", "This Deck", "PC"] and ["Slot 1: hearts", "8", "9.5"] in t and level(d, "9.5") == "ok" and level(d, "8") != "ok" and any("play time" in x[0] and "7:45" in x[2] for x in t) and any(x[0].startswith("Slot 3") and x[1] == "-" for x in t) and d["back"] == "Back, decide later" and "is kept" in said(d)
+    return (t[0] == ["", "This Deck", "PC"] and ["Slot 1: hearts", "8", "9.5"] in t and level(d, "9.5") == "ok" and level(d, "8") != "ok" and any("play time" in x[0] and "7:45" in x[2] for x in t) and any(x[0].startswith("Slot 3") and x[1] == "-" for x in t) and d["back"] == "Back, decide later" and d["small"] == "Both devices changed this save" and "is kept" in said(d)
             and row(d, "Furthest: PC") and same and words[:3] == ["choose", key, "theirs"] and len(d["buttons"]) == 2 and r["ok"] and r["result"] == "fetched" and now == THERE and not l.deck.waits() and any(HERE.items() <= read_bytes(v).items() for v in l.base.glob("**/Versions/*")) and second["result"] in ("settled", "changed") and mine["result"] in ("settled", "changed") and kept_saves(l) == after), (t, d, same, r, second, mine)
 def kept_saves(l): return {k: v for k, v in everything(l).items() if k.endswith(".sav")}
 def read_bytes(folder): return {p.relative_to(folder).as_posix(): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}

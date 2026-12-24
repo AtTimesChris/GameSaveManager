@@ -17,7 +17,7 @@ rest was a list of things to do by hand in the right order; in the wrong order a
 12    A save folder on a drive that is not here, a local folder on such a drive, a NAS under another name: said, and nothing is made on the wrong disk.
 13    A new Deck: the same, with its service and timer.
 14    The saves are still there (only the program was lost): nothing is copied, and they count as in step.
-15    The menus: the last line of More tools and of SET UP; with the controller only the list, and it fits.
+15    The menus: the last line of More tools but one (Linked games came after it) and the last of SET UP; with the controller only the list, and it fits.
 16    The network folders of the Deck are found, also with a space in the name; a card or the own disk is none."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -177,7 +177,7 @@ def t14():
     x = world("fourteen"); x.all(W); keep = x.at / "keep"; x.live[W].rename(keep); lost(x); keep.rename(x.live[W]); live = tree(x.live[W]); code = wizard(x); base = all(x.sm[W].get_base("PC", n) for n in NAMES); return code == 0 and tree(x.live[W]) == live and base and not x.sm[W].waiting_conflicts("PC") and "3 here already" in x.said and tree(x.nas) == x.before, (code, base, x.said[-900:])
 check("14 only the program was lost", t14)
 def t15():
-    x = world("fifteen"); sm = x.sm[W]; last = sm.tools_items(x.config(W), W)[-1][0]; deck_ = sm.tools_items(x.config(W), D)[-1][0]; sm.BIG_STATE["ask"] = lambda p="": x.asked.append(p) or ""
+    x = world("fifteen"); sm = x.sm[W]; last = sm.tools_items(x.config(W), W)[-2][0]; deck_ = sm.tools_items(x.config(W), D)[-2][0]; sm.BIG_STATE["ask"] = lambda p="": x.asked.append(p) or ""
     try: code = wizard(x, {"": "y"})
     finally: sm.BIG_STATE.pop("ask")
     lines = x.said.splitlines(); source = (x.prog[W] / "savemanager.py").read_text(encoding="utf-8"); pad = [l for l in source.splitlines() if '"THIS DEVICE' in l]

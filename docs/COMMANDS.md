@@ -15,7 +15,7 @@ Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck)
 | `switchunify` | one save per Switch game for all emulators (converts old whole-folder entries) |
 | `pcwatch` | notice games that were opened outside this program, back them up when they close (PC and Deck) |
 | `sendwaiting` | send backups that never reached the NAS; on the Deck also by itself, with a timer |
-| `panel` | the panel in the Deck's quick menu (Decky Loader): make the file to install |
+| `panel` | what the Deck's quick menu shows (Decky Loader), and the file that puts it there |
 | `quiver` | Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder |
 | `moved` | save folders that are gone because a game or launcher was moved: where are they now? (changes nothing) |
 | `newgames` | games with a save on this device that are not in your list yet: shows them, and adds the ones you choose |
@@ -199,11 +199,19 @@ options:
 ## panel
 
 ```text
-usage: savemanager.py panel [-h] [--zip [FOLDER]]
+usage: savemanager.py panel [-h] [--zip [FOLDER]] [--json] [--page KEY]
+                            [--do ...] [--set KEY] [--value VALUE]
 
 options:
   -h, --help      show this help message and exit
   --zip [FOLDER]  make "Game Save Manager.zip" there (default: Downloads)
+  --json          what the panel shows, as one line of JSON (changes nothing)
+  --page KEY      this page instead of the overview: linked, events, or the
+                  key of a problem (solve --list)
+  --do ...        a button of the panel: backup, sync, instep, solve KEY,
+                  choose KEY SIDE TOKEN
+  --set KEY       a setting of the panel, with --value
+  --value VALUE   with --set: on, off or one of the values
 ```
 
 ## quiver

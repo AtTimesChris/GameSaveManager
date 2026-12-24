@@ -7,8 +7,9 @@ Written by hand, without build tools. It uses only what Decky 3.x and 4.x both h
 
 What the page starts, always without a shell, as the user deck and never as root:
     panel --json [--page=KEY]        one line of JSON in format 1; it must be quick and change nothing. Asked for when the panel opens, after each action, every
-                                     4 seconds while an action runs, else every 60 seconds
-    panel --do WORD WORD ...         an action. Its last line is one line of JSON: {"ok": true or false, "text": "2 saved, 1 waits for your choice"}
+                                     4 seconds while an action runs, else every 60 seconds. KEY: events, linked, problems, "copies GAME", or the key of a problem that
+                                     has a choice ("choice GAME", "fetch GAME", "linked GAME"): only that last kind asks the NAS, for the other save lies there
+    panel --do WORD WORD ...         an action: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN. Its last line is one line of JSON: {"ok": true or false, "text": "2 saved, 1 waits for your choice"}
     panel --set=KEY --value=VALUE    a setting: "on" or "off", or one of the values of a choice. Its last line is the same
 
 FORMAT 1 (one JSON object; only ever added to). The page passes over every key, kind of row and level that it does not know.
@@ -442,7 +443,8 @@ def problem_rows(now, problems, most=MOST_PROBLEMS):
         problems.insert(first_of, dict(waits[0], text=f"{len(waits)} saves are not on the NAS yet", more=f"{names}{' ...' if len(waits) > 3 else ''}. "))
 
     for one in problems[:most]:
-        row = {"text": one["text"], "level": "warn", "small": f"Press A to {first_small(one['button'])}" if one["button"] else one["do"]}
+        said = one["text"].replace("its last backup is only on this device", "not on the NAS yet").removesuffix(", waits for your choice")      # the line below says the rest
+        row = {"text": said, "level": "warn", "small": f"Press A to {first_small(one['button'])}" if one["button"] else one["do"]}
 
         if one["asks"] or one["button"] and one["key"].startswith("fetch "):      # a fetch can be a choice too, when both devices played: its page says which
             row["page"] = one["key"]
@@ -460,6 +462,7 @@ def event_rows(now, events, whole=False):
 
     for event in events:
         device, game, said = event["parts"]
+        said = said.removesuffix(" (NEEDS YOU)")            # that is at the top of the panel
         when = clock(event["when"]) + (f", {device}" if device else "")
         level = "warn" if whole and event["what"] in ("failed", "notsent", "conflict", "problem") else ""
         rows.append({"text": game, "small": f"{when}: {said}", "level": level} if game else {"text": said, "small": when, "level": level})
@@ -577,7 +580,7 @@ def state_rows(one):
     return [{"ask": {"text": "Two different saves on this device", "small": f"{last} Press A to compare and choose", "level": "warn", "page": f"linked {one['name']}"},
              "later": {"text": "Not in step yet", "small": f"{last} It is copied when nothing is open" + (f" (now: {one['why']})" if one["why"] and one["why"] != "not now" else ""), "level": "warn"},
              "failed": {"text": "It could not be copied", "small": f"{last} The log says why", "level": "warn"},
-             "differ": {"text": "Not the same on every device yet", "small": last}}[one["state"]]]
+             "differ": {"text": "Not the same on every device yet", "small": f"{last} Sync all fetches or sends it"}}[one["state"]]]
 
 
 def step_button(now):
@@ -718,7 +721,8 @@ def choice_page(now, key):
 
     rows = saveread.compare_cells(sm, found["compare"]) if found["compare"] else [{"small": "The two saves cannot be shown beside each other."}]
     rows.append({"small": "The save you do not choose is kept and can be put back."})
-    return now.answer(title, found["why"], rows, back="Back, decide later",
+    why = "Both devices changed this save" if found["why"].startswith("Both changed since the last sync") else found["why"]      # when, says the table
+    return now.answer(title, why, rows, back="Back, decide later",
                       buttons=[{"do": ["choose", key, one["id"], found["token"]], "text": one["button"], "off": one["off"]} for one in found["sides"]])
 
 
