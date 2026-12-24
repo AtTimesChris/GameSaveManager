@@ -2,7 +2,7 @@
 nothing real is touched): the panel opens over a running game and asks again every minute, so a look must be quick, write nothing and ask the NAS nothing; a button must never replace a save that is in use.
 1     panel --json as a real process: exactly one line of JSON, exit code 0, no file changed or made (also no log); the same without Games.json, with a damaged one, and for a page that nobody knows.
 2     Not one question to the NAS for the overview, what happened, the linked games and the copies of one game (counted), and nothing written; also with the NAS away the answer is the same.
-3     The overview: the save that waits opens its page, the one that is not on the NAS has its button, what happened here and on the PC, the other two devices as they told it, the settings.
+3     The overview: the save that waits opens its page, the one that is not on the NAS has its button, what happened here and on the PC, the other two devices as they told it, new games and games that can be linked, the settings.
 4     The choice page: hearts and play time per slot, the further ones green, a slot that only one save has; a press with its words settles it, a second press on that old screen replaces nothing.
 5     A game is open: "theirs" cannot be pressed on the page, and a press that comes anyway changes nothing. The third side ("before") is on the page and can be chosen.
 6     Linked games in step, on three devices: every program with its hearts, "in step", all green; the page is read from notes, no save is opened. After a play one device is behind: not the same, newest green.
@@ -82,8 +82,12 @@ def t2():
 check("2 the NAS is not asked, nothing is written", t2)
 def t3():
     l = waiting_deck("three"); l.deck.off = True; put(l.deck, "x", name=PORT); l.deck.backup(PORT); l.deck.off = False; phone(l); tell(l.pc, l.deck); d = page(l.deck); SEEN["overview"] = d
+    ng = mod("newgames"); real = ng.seen, ng.links_seen; ng.seen, ng.links_seen = lambda *a: {"count": 1, "text": "1 new game found: Star"}, lambda *a: {"count": 1, "text": "1 game can be linked: Beta"}
+    try: x, y = page(l.deck), page(l.deck, "linked")
+    finally: ng.seen, ng.links_seen = real
+    news = row(x, "1 new game found: Star") and row(x, "1 game can be linked: Beta") and row(y, "1 game can be linked: Beta") and not row(d, "can be linked")
     ask, send = row(d, "Tale: two different saves"), row(d, ": not on the NAS yet"); heads = [r["text"] for r in d["rows"] if r.get("kind") == "head"]; pc = [r for r in d["rows"] if "PC" in str(r.get("small"))]; keys_ = [s["key"] for s in d["switches"]]
-    return (ask.get("page") == "choice " + T and "Press A to compare" in ask["small"] and ask["level"] == "warn" and send.get("do", [""])[0] == "solve" and send["do"][1].startswith("send ") and heads[:3] == ["Needs you", "What happened", "Linked games"] and "Other devices" in heads and heads[-1] == "Now" and pc
+    return (news and ask.get("page") == "choice " + T and "Press A to compare" in ask["small"] and ask["level"] == "warn" and send.get("do", [""])[0] == "solve" and send["do"][1].startswith("send ") and heads[:3] == ["Needs you", "What happened", "Linked games"] and "Other devices" in heads and heads[-1] == "Now" and pc
             and "Phone: Metroid could not be backed up" in said(d) and "Deck: " not in said(d) and [b["do"] for b in d["buttons"]] == [["backup"], ["sync"]] and keys_[:3] == ["DeckWatchFetch", "HolidayMode", "FindNewGames"] and "DeckSelfUpdate" in keys_
             and next(s for s in d["switches"] if s["key"] == "DeckSelfUpdateAfter")["values"][0] == {"value": "At once", "text": "At once"} and page(l.deck, "events")["rows"]), (heads, d)
 check("3 the overview", t3)
