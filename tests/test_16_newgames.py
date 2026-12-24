@@ -180,7 +180,7 @@ def t13():
     def scan(p="."): opened.append(os.path.normcase(os.path.abspath(p))); return real(p)
     def no(*a, **k): asked.append(a); raise OSError("no internet here")
     os.scandir, socket.socket.connect, x.sm.reachable = scan, no, lambda *a, **k: asked.append(a) or False; config["Settings"]["BackupRoots"] = {"Windows": fwd(x.nas)}
-    try: found = hush(x.new.find, x.sm, config, "Windows")[0][0]; x.new.LIMITS["folders"] = 3; few, look = hush(x.new.find, x.sm, config, "Windows")[0]; x.new.LIMITS.update(folders=4000, seconds=0); none, late = hush(x.new.find, x.sm, config, "Windows")[0]
+    try: found = hush(x.new.find, x.sm, config, "Windows")[0][0]; x.new.LIMITS["folders"] = 3; few, look = hush(x.new.find, x.sm, config, "Windows")[0]; x.new.LIMITS.update(folders=4000, seconds=-1); none, late = hush(x.new.find, x.sm, config, "Windows")[0]
     finally: os.scandir, socket.socket.connect, x.sm.reachable = real, net, reach
     x.new.LIMITS["seconds"] = 20; roots = [os.path.normcase(str(p)) for p in (x.quiver, x.steam, x.home / "AppData/LocalLow/Team Plum/Hollow Plum", x.home / "AppData/Roaming/CloudRunner/77")]; out = [p for p in opened if not any(p == r or p.startswith(r + os.sep) for r in roots)]
     # The program itself, as the Deck: on Windows it would ask the registry for Steam and read the real one of this PC

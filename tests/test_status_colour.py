@@ -12,7 +12,8 @@ def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} 
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep; os.environ.pop("NO_COLOR", None)
 fwd = lambda p: str(p).replace("\\", "/")
 (d / "Games.json").write_text(json.dumps({"Settings": {"SharedConfig": False, "DeviceName": "PC", "BackupRoots": {"Windows": fwd(w / "nas")}, "FallbackRoots": {"Windows": fwd(w / "local")}}, "Games": [{"Name": "A", "Source": fwd(w / "a"), "VersionCont": 5}]}))
-sm = load(d, "tcol"); quiet(sm); sys.path.insert(0, str(d))
+sm = load(d, "tcol"); quiet(sm); room = shutil.disk_usage(w); sm.shutil.disk_usage = lambda *a: room      # other tests write at the same time: the free space changed between two looks
+sys.path.insert(0, str(d))
 class Screen(io.StringIO):
     def __init__(self, tty): super().__init__(); self.tty = tty
     def isatty(self): return self.tty
