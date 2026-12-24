@@ -11634,6 +11634,7 @@ def cmd_versions(args, config, platform):
     for entry, _ in entries:
         versions += [(name, dict(row, game=entry)) for name, row in collect_versions(entry, settings, platform)]
 
+    menu = getattr(args, "versions", None) is not None      # 16.0: a menu asks right after the list; the words of the command were only a line that was cut off there
     args.versions = versions                                # the numbers of this list, for the question of game menu 11
     compare_pair = getattr(args, "compare", None)
     extract = getattr(args, "extract", None)
@@ -11716,7 +11717,7 @@ def cmd_versions(args, config, platform):
             text = news.get(number) or ("the oldest one kept" if number == mine[-1][0] else "what is new in it could not be read in time")
             print("\n".join(textwrap.wrap(text, 80, initial_indent="       ", subsequent_indent="         ")[:3]))
 
-    if versions:
+    if versions and not menu:
         print("  Compare two:  versions \"<game>\" --compare 2 1     Copy one out:  versions \"<game>\" --extract 3 <empty folder>")
 
     return 0
@@ -14969,7 +14970,7 @@ def big_menu(config, platform, keys=None):
             set_flag(device_name, game, "Status", ["Playing", "Finished", "Dropped", ""][picked])
 
     def compare_versions(game):                             # 15.4.0: game menu 11
-        cmd_versions(NS(game=game["Name"]), config, platform)
+        cmd_versions(NS(game=game["Name"], versions=[]), config, platform)
         pair = ask("\nCompare two? Choose two numbers (Enter = back): ").split()
 
         if len(pair) == 2:

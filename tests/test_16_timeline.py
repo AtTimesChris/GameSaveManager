@@ -8,6 +8,7 @@ size, no device and no progress; Restore gave up reading after three copies that
 5     The furthest save is marked, also when it is there twice; "probably" when it is read by a general rule. Not one that is not whole, not while one was not read yet, and none of two different cards.
 6     Gaming mode: the list has device, how far and why; with 45 versions and long names every screen fits 88 x 30, the marks at the end of a line are never cut off.
 7     Game menu 11 with one number: that save is here, the one from before is in Versions, it waits in NEEDS YOU and the NAS has what it had. No = nothing changed. A number that is not there: nothing.
+      The same from More tools > Versions of one game. The words of the command stand under the list only when it was asked for as a command.
 8     Gaming mode: RESTORE, A, YES puts one back; the copy on the NAS is in that list too. While a game is open it is refused and nothing is changed.
 9     restore --version --yes --json as a program of its own: the last line is the RESULT; without --also-others the save waits, with it the next backup sends it and the one of the NAS goes to Versions.
 10    Refused, and the save stays as it is: a copy that is not whole, a name that is not there, part of a game's name, --json without --yes, a game that is open, and one that is started in between; also a NAS that
@@ -151,8 +152,13 @@ def t7():
         with contextlib.redirect_stdout(text): open_as(x, lambda: x.sm.game_menu(x.game(), x.conf(), x.plat))
         out[tag] = (raw(x.live)[Z] == table(3), before == content(x.live, x.nas / TALE / "Current"), sorted(x.waits()), text.getvalue(), asked)
     kept = [v for v in x.sm.game_dir(x.nas, TALE).glob("Versions/*__PreRestore") if raw(v) == {Z: table(4)}]; asks = next(q for q in out["yes"][4] if "Compare two" in q)
+    y = rig("sevenb"); played(y, 3, 2, 4); answers(y, "2", "y", ""); y.sm.choose_game = lambda games, *a: games[0]; tool = next(a for l, a in y.sm.tools_items(y.conf(), y.plat) if l.startswith("Versions of one game")); more = io.StringIO()
+    with contextlib.redirect_stdout(more): open_as(y, tool)
+    plain = io.StringIO()
+    with contextlib.redirect_stdout(plain): y.sm.cmd_versions(ns(game=TALE), y.conf(), y.plat)
+    tools = raw(y.live)[Z] == table(3) and sorted(y.waits()) == [TALE] and more.getvalue().count("Done:") == 1 and "--extract" not in more.getvalue() + out["yes"][3] and "--extract 3" in plain.getvalue()
     big = x.sm.read_question(asks, "\n".join(l for l in out["no"][3].splitlines() if "file(s)" in l or l.startswith("       "))); pad = big["many"] and [k for k, _ in big["options"]] == ["1", "2", ""] and re.search(r"Compare two\? Type two numbers", " ".join(asks.split())[-90:])      # with a controller, and what the log keeps
-    return out["no"][:3] == (False, True, []) and out["none"][:3] == (False, True, []) and "no version with that number" in out["none"][3] and out["yes"][0] and out["yes"][2] == [TALE] and x.there() == {Z: table(4)} and len(kept) == 1 and pad and "FURTHER" in out["yes"][3].upper() and out["yes"][3].count("Done:") == 1 and "how far: Play time 3:00 h" in out["yes"][3], ({k: v[:3] + (v[3][-900:-700],) for k, v in out.items()}, len(kept), big["options"])
+    return tools and out["no"][:3] == (False, True, []) and out["none"][:3] == (False, True, []) and "no version with that number" in out["none"][3] and out["yes"][0] and out["yes"][2] == [TALE] and x.there() == {Z: table(4)} and len(kept) == 1 and pad and "FURTHER" in out["yes"][3].upper() and out["yes"][3].count("Done:") == 1 and "how far: Play time 3:00 h" in out["yes"][3], (tools, more.getvalue()[-500:], {k: v[:3] + (v[3][-900:-700],) for k, v in out.items()}, len(kept), big["options"])
 check("7 game menu 11: one number puts one back", t7)
 def t8():
     x = rig("eight"); played(x, 3, 2, 4); before = content(x.live, x.nas); busy = gaming(x, "pick:RESTORE A VERSION", "pick:3:00 h", "pick:YES", *["back"] * 6, names=("talegame",)); same = before == content(x.live, x.nas)
