@@ -751,9 +751,17 @@ class Watcher:
         """The name as you know it: a Switch game that is called by its code gets its real one (the log keeps the name of its folder)."""
         return self.sm.name_shown(name, self.games.values())
 
+    def reread(self):
+        """
+        16.0: the list of problems as it is on the disk: another program may have taken one off it (NEEDS YOU: forget_problem). The watcher read it once and wrote all of
+        them back. A list that is there and cannot be read now takes nothing away.
+        """
+        self.troubles = read_problems(self.sm, self.device) or (self.troubles if problems_file(self.sm, self.device).exists() else {})
+
     def problem(self, key, text):
         """In the log each time; a notice once a day for the same thing."""
         self.log("problem: " + text, True)
+        self.reread()
 
         if key.split()[0] in KEPT:                          # gaming mode may show no notice: Status and NEEDS YOU show it
             self.troubles[key] = {"text": text, "when": datetime.now().isoformat(timespec="seconds")}
@@ -766,6 +774,8 @@ class Watcher:
             self.notice("Game Save Manager", text)
 
     def solved(self, key):
+        self.reread()
+
         if self.troubles.pop(key, None):
             write_problems(self.sm, self.device, self.troubles)
 
@@ -1133,7 +1143,7 @@ class Watcher:
             if self.platform == "Windows":
                 self.check_some(now)
 
-        self.solved("watcher")
+        self.solved("watcher")                              # 16.0: this reads the list again, so what you took off it is not told on
 
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
