@@ -8,7 +8,7 @@ kept an old save, and nothing said so. A wrong link would copy one game over ano
 3     Here in one program only: nothing is proposed and nothing is said. Ocarina on the Deck (only the recomp; the emulator there plays Switch 1 games), a game only in the emulator, a recomp not played yet,
       a folder where an emulator could make a save some day.
 4     Never linked, and it says why: a recomp of another title ID with the same name (Switch 1 and Switch 2), a recomp of the N64 game, files that are not alike, two titles with the same name.
-      Known by its name only: shown as not certain.
+      Known by its name only, or a recomp that can be made of either release: shown as not certain.
 5     Memory cards: the same disc on both = certain, also when the names differ much; another region, or a card with saves of two games: not linked, and why. A cartridge save: not certain. The whole folder
       of RetroArch is never linked.
 6     Enter, a wrong number and "no" to an uncertain one change nothing, byte for byte. Never ask again: noted, and not proposed any more. A = all certain ones in one change of Games.json (one copy
@@ -97,9 +97,9 @@ def t4():
     y = Rig("fourb"); y.ryujinx(ONE, st("emu")); y.port("Alpha Quest", [], st("port"), system="n64"); n64 = y.find()
     z = Rig("fourc"); z.ryujinx(ONE, st("emu")); z.port("Alpha Quest", [ONE], {"game.eep": "x" * 99, "b/c.bin": "y"}); files = z.find()
     v = Rig("fourd", titles={ONE: "Alpha Quest", TWO: "Alpha Quest (Switch 2)"}); v.ryujinx(ONE, st("emu"), 1); v.ryujinx(TWO, st("emu2"), 2); v.port("Alpha Quest", [], st("port"), system=""); twice = v.find()
-    u = Rig("foure"); u.ryujinx(ONE, st("emu")); u.port("Alpha Quest", [], st("port")); name = u.find(); u2 = Rig("fourf"); u2.ryujinx(ONE, st("emu")); u2.port("Alpha Quest 2", [], st("port")); part = u2.find()
+    u = Rig("foure"); u.ryujinx(ONE, st("emu")); u.port("Alpha Quest", [], st("port")); name = u.find(); u2 = Rig("fourf"); u2.ryujinx(ONE, st("emu")); u2.port("Alpha Quest 2", [], st("port")); part = u2.find(); u3 = Rig("fourg"); u3.ryujinx(ONE, st("emu")); u3.port("Alpha Quest", [ONE, TWO], st("port")); either = u3.find()
     said = lambda r, text: not r[0] and len(r[1]) == 1 and text in r[1][0]
-    return said(other, "another release") and said(n64, "for n64") and said(files, "not one name in common") and said(twice, "more than one save") and len(name[0]) == 1 and not name[0][0]["sure"] and "by its name only" in name[0][0]["doubt"] and part == ([], []), (other, n64, files, twice, name, part)
+    return said(other, "another release") and said(n64, "for n64") and said(files, "not one name in common") and said(twice, "more than one save") and len(name[0]) == 1 and not name[0][0]["sure"] and "by its name only" in name[0][0]["doubt"] and part == ([], []) and len(either[0]) == 1 and "2 releases" in either[0][0]["doubt"], (other, n64, files, twice, name, part, either)
 check("4 never two different games, and it says why", t4)
 CRASH = lambda b, code="BASCUS-9415400219970": (code, "Crash Bandicoot 2", b)
 def cards(tag, mine, theirs, name="Crash Bandicoot 2 (USA)_1.mcd", port="Crash2", ids=("SCUS-94154",), at="save/card.mcd", glob="*.mcd", label="DuckStation"):

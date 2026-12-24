@@ -10,8 +10,7 @@ alone is never certain. Not proposed at all, and it says why: another title ID (
 a card with saves of more games. A game that is here in one program only is no matter for this list.
 Your yes keeps both saves as versions first. When they differ you choose which one goes on: never by date, and never by itself.
 """
-import os, re, shutil, sys
-from datetime import datetime
+import functools, os, re, shutil
 from pathlib import Path, PurePosixPath
 
 PAGE, BIG_PAGE = 8, 5                                       # links on one screen
@@ -29,6 +28,7 @@ def text_of(value):
 
 
 # ---------------------------------------------------------------- names
+@functools.lru_cache(maxsize=4096)
 def tokens(name):
     """The words of a name that say which game it is: without 'yRecomp_', 'Recomp', 'PC' and what stands in brackets; CrashTwo = Crash Two."""
     import quiver, steamsetup
@@ -215,8 +215,8 @@ class Finder:
             ids = {str(i).upper() for i in recomp["ids"] if TITLE.fullmatch(str(i).upper())}
             new = emulated["title"].startswith("04")
 
-            if emulated["title"] in ids:
-                return "the recomp is made of this very title", "", ""
+            if emulated["title"] in ids:                    # some take more than one release, and which one it was made of is not known then
+                return "the recomp is made of this very title", f"the recomp can be made of {len(ids)} releases ({', '.join(sorted(ids))})" if len(ids) > 1 else "", ""
 
             if not by_name:
                 return "", "", ""

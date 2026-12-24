@@ -261,7 +261,7 @@ class Look:
         if not root:
             return
 
-        self.watch(root / "Ports", root)
+        self.watch(root / "Ports", root, *quiver._folders(root / "Ports"))      # a new port makes a folder in the one of its system
 
         for kind, port, name, _, _ in quiver.check(self.sm, {"Settings": self.settings, "Games": self.raw}, self.platform, root):
             place = next((p[0] for p in port["places"] if p[1]), None)

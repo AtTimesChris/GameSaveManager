@@ -8,7 +8,8 @@ on a play anywhere must reach both programs on both devices. In every check the 
 4     The recomp is open on the Deck at your yes: the link is made, its save is not touched, and when the game is closed the step follows by itself or you are asked.
       Linked on the PC and the recomp here never played: its empty folder is filled then, and not before.
 5     A power cut while the first step copies: every save of before is still there, and the next look goes on or asks.
-6     Both devices link the same new game at the same moment, each under its own Games.json: after the settings are joined there is one link with a place for each device and program."""
+6     Both devices link the same new game at the same moment, each under its own Games.json: after the settings are joined there is one link with a place for each device and program.
+7     The recomp keeps its save one folder deeper than its entry names: that folder is linked, a choice counts, and a play in each of the four programs reaches all four."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from linked_lab import *
@@ -60,4 +61,14 @@ def t6():
     joined = p.sm.merge3({}, {"StepGroups": a}, {"StepGroups": b}, [], clash)["StepGroups"]
     return len(joined) == 1 and sorted(k for c in joined[0]["Copies"] for k in c if k.startswith("Path")) == ["Path", "Path", "PathSteamDeck", "PathSteamDeck"] and not [c for c in clash if "Path" in str(c[0])], (joined, clash)
 check("6 both devices link it at the same moment", t6)
+class Deep(Lab):
+    """The recomp keeps its save one folder deeper than the folder of its entry (save/user1), as Quiver's ports do."""
+    def book(self, d): d.port = d.port / "user1"; return super().book(d)
+    def there(self, name): g = self.pc.sm.game_dir(self.nas, name); return read(g / "Current").get("user1/a.sav" if name == PORT else "a.sav", "-").split("|")[0]
+def t7():
+    lab = Deep("seven", link=False); d = lab.deck; d.play("emu", "E"); d.play("port", "R"); found, asked = link(d); lab.quiet_time(4200); still = d.both(), lab.pc.both(), list(d.waits()); hush(d.instep.choose, d.sm, d.conf()["Settings"], d.plat, "Alpha", next(c["name"] for c in found[0]["copies"] if "Recomp" not in c["name"])); lab.quiet_time(4200); one = lab.now(); out = []
+    for dev, program, where in (("deck", "alphagame", "port"), ("deck", "ryujinx", "emu"), ("pc", "alphagame", "port"), ("pc", "lichii", "emu")):
+        text = f"{dev}{where}"; getattr(lab, dev).session(program, where, text); lab.quiet_time(4200); n = lab.now(); out.append((text, set(n["PC"] + n["Deck"]) == {text} and n["waits"] == [{}, {}], n))
+    return Path(found[0]["copies"][1]["path"]).name == "user1" and still[0] == ["E", "R"] and still[2] == ["Alpha"] and one["PC"] + one["Deck"] == ["E"] * 4 and lab.kept("R") and all(o[1] for o in out), (still, one, [o for o in out if not o[1]] or out[-1])
+check("7 the recomp keeps its save some folders deeper than its entry", t7)
 finish()
