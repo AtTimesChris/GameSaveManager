@@ -4802,7 +4802,7 @@ def cmd_backup(args, config, platform):
         selected = [g for g in games if g["Name"] not in gone]
 
         if len(selected) < len(games):
-            print(f"{len(games) - len(selected)} game(s) that you put away are left out (main menu H shows them).")
+            print(f"{len(games) - len(selected)} game(s) that you put away are left out (main menu V, then H, shows them).")
 
     skip_names = {s.lower() for s in args.skip}
     final = []
@@ -4896,7 +4896,13 @@ def cmd_backup(args, config, platform):
         log.info("Failed games: %s", ", ".join(failed))
 
     if counts.get("conflict"):
-        log.info("%d game(s) have a NEWER save from another device and were NOT overwritten (see CONFLICT lines).", counts["conflict"])
+        less = sum(1 for game in final if shrunk(device_name, game["Name"]))                # 16.0: that is no save of another device
+
+        if counts["conflict"] > less:
+            log.info("%d game(s) have a NEWER save from another device and were NOT overwritten (see CONFLICT lines).", counts["conflict"] - less)
+
+        if less:
+            log.info("%d game(s) have a save here that holds much less than before: NOT sent, you choose (NEEDS YOU).", less)
 
     log.info("Log file: %s", log_file)
 
@@ -7973,7 +7979,7 @@ def add_game_menu(config, platform):
 
 SETTING_ITEMS = [
     # (title, section or None, key, kind, help)
-    ("Timed backups every N minutes (0 = off)", None, "BackupIntervalMinutes", "float", "while a game runs"),
+    ("Timed backups every N minutes (0 = off)", None, "BackupIntervalMinutes", "float", "while a game runs; default 0"),
     ("Versions to keep per game", None, "VersionCount", "int", "newest N are kept (default 100)"),
     ("Thin versions older than N days to one per day (0 = off)", None, "VersionThinAfterDays", "int", "default 30"),
     ("Seconds to wait for the NAS upload after a game", None, "NasPushSeconds", "float", "default 25"),
@@ -8018,7 +8024,9 @@ def setting_key(item):
 
 
 def cmd_settings(args, config, platform):
-    """Change common settings without editing Games.json by hand (a backup copy is made first)."""
+    """Change common settings without editing Games.json by hand (a backup copy is made first). 16.0: two pages that fit the window; every number works on both."""
+    rest = False
+
     while True:
         data, _ = read_games_json()
         settings = data.setdefault("Settings", {})
@@ -8030,23 +8038,33 @@ def cmd_settings(args, config, platform):
         numbered = list(enumerate(SETTING_ITEMS, start=1))  # 16.0: the most used first; the numbers stay the same
         first = sorted((n for n in numbered if setting_key(n[1]) in SETTINGS_FIRST), key=lambda n: SETTINGS_FIRST.index(setting_key(n[1])))
 
-        for heading, group in (("Most used", first), ("The rest", [n for n in numbered if n not in first])):
-            print(f"\n {heading}")
+        others = [n for n in numbered if n not in first]
+        value_of = lambda section, key: settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
+        print(f"\n {'The rest' if rest else 'Most used'}")
 
-            for number, (title, section, key, kind, note) in group:
-                value = settings.get(section, {}).get(platform, "-") if section else settings.get(key, "(default)")
-                print(f" {number:>2}  {title}\n       now: {value}    ({note})")
+        for number, (title, section, key, kind, note) in others if rest else first:
+            print(f" {number:>2}  {title}: {value_of(section, key)}" if rest else f" {number:>2}  {title}\n       now: {value_of(section, key)}    ({note})")
 
-        print("\n  0  Back")
-        pick = ask("\nChange which one? ").strip()
+        print("" if rest else f"\n  R  The rest   ({len(others)} settings)")
+        print("  0  Back")
+        pick = ask("\nChange which one? ").strip().lower()
+
+        if pick == "r":
+            rest = True
+            continue
 
         if pick in ("0", ""):
-            return 0
+            if not rest:
+                return 0
+
+            rest = False
+            continue
 
         if not (pick.isdigit() and 1 <= int(pick) <= len(SETTING_ITEMS)):
             continue
 
         title, section, key, kind, note = SETTING_ITEMS[int(pick) - 1]
+        print(f"\n{title}\n   now: {value_of(section, key)}    ({note})\n")
 
         if isinstance(kind, tuple):
             for number, option in enumerate(kind, start=1):
@@ -10216,6 +10234,8 @@ def syncall_preview(args, config, platform, primary, fallback):
                    and not in_step_already(f, there, synced, sent, chosen)]      # 15.9.8: as Sync all itself; the others several at a time
         waiting = [f.name for f, waits_ in zip(folders, at_once(lambda f: local_backup_waiting(f, game_dir(primary, f.name)), folders, settings)) if waits_]
 
+    held = {safe_name(game["Name"]): game["Name"] for game in games if linked_hold(device_name, game["Name"])}      # 16.0: neither sent nor fetched before the choice
+    waiting = [name for name in waiting if name not in held]
     upload, fetch, ask_you, same, busy, failed = [], [], [], 0, [], []
     quick = analyze_many(games, settings, platform, device_name, primary, "Looking at every game (nothing is changed)")
 
@@ -10240,7 +10260,7 @@ def syncall_preview(args, config, platform, primary, fallback):
             elif state == "busy":
                 busy.append(name)
             elif state == "linked":                         # 16.0
-                ask_you.append(f"{name}  ({details['why']})")
+                held[safe_name(name)] = name
             elif state == "pull":
                 fetch.append(f"{name}  (from {details.get('device', 'another device')})")
             elif state == "conflict":
@@ -10263,6 +10283,7 @@ def syncall_preview(args, config, platform, primary, fallback):
                          ("Would be uploaded (this device's save is newer)", upload),
                          ("Would be fetched (the other device's save is newer; yours is kept in Versions first)", fetch),
                          ("Changed on both devices", ask_you),
+                         ("Two different saves on this device: not sent and not fetched before you choose (NEEDS YOU)", sorted(held.values())),
                          ("Skipped for now (an upload is in progress)", busy),
                          ("Could not be checked", failed)):
         if items:
@@ -10276,7 +10297,7 @@ def syncall_preview(args, config, platform, primary, fallback):
 
     print(f"  Already the same on both sides: {same}")
 
-    if not (waiting or upload or fetch or ask_you):
+    if not (waiting or upload or fetch or ask_you or held):
         print("  Nothing to do.")
 
     return 0
@@ -11738,7 +11759,9 @@ def status_screen(args, config, platform, facts):
         if len(items) > 20:
             print(f"     ... and {len(items) - 20} more")
 
-    show("Local backups waiting to upload", waiting, "No local backups waiting to upload.")
+    held = {safe_name(game["Name"]) for game in config.get("Games", []) if linked_hold(device_name, game["Name"])} if waiting else set()      # 16.0: Sync does not send these
+    show("Local backups waiting to upload", [f"{name}  (first choose between its two saves here: NEEDS YOU)" if name in held else name for name in waiting],
+         "No local backups waiting to upload.")
 
     if nas_ok:
         show("Being played on another device now", playing, "No game is being played on another device.", None)
@@ -11754,7 +11777,7 @@ def status_screen(args, config, platform, facts):
         if newer:
             print(f"  A newer program ({newer[0]}) is on the NAS: use Upgrade to install it.")
 
-    if waiting and nas_ok and not holiday_mode(settings, platform):
+    if set(waiting) - held and nas_ok and not holiday_mode(settings, platform):
         print("  Tip: run 'sync' (or Sync all) to upload the waiting backups now.")
 
     try:                                                    # 14.7.1: likely typing mistakes in Games.json
@@ -12730,7 +12753,7 @@ def tools_items(config, platform):
                       lambda: run_module("deckpanel", config, platform, argparse.Namespace(zip=""))))
 
     items.append(("New games found on this device (one yes adds them)", lambda: find_new_games(config, platform)))          # 16.0
-    items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
+    items.append(("Set up this device: what is done, what is left (a new PC or Deck)",                      # 16.0
                   lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
 
     def versions_of_one():
@@ -13749,7 +13772,7 @@ def big_summary(text, result=None):
 
         if line and line not in seen and any(word in line for word in BIG_SUMMARY_WORDS):
             seen.add(line)
-            lines.append(line[:110])
+            lines.append(line if len(line) <= 160 else line[:156].rsplit(" ", 1)[0] + " ...")      # 16.0: two lines on the screen, and never cut in a word
 
     problems = [l for l in lines if any(w in l for w in ("WARNING", "ERROR", "FAILED", "CONFLICT", "FAIL ", "not reachable"))]
     rest = [l for l in lines if l not in problems]
@@ -14852,9 +14875,13 @@ def big_menu(config, platform, keys=None):
         return "Installed." if result == 0 else "Not installed (see above)."
 
     def whats_new():
-        text = (SCRIPT_DIR / "CHANGES.txt").read_text(encoding="utf-8", errors="replace")
-        print("\n".join(text.splitlines()[:80]))
-        return f"The changes in {__version__} and before: Down reads them."
+        """16.0: the text itself, at once: a summary of it was a few lines without their beginning."""
+        try:
+            text = "\n".join((SCRIPT_DIR / "CHANGES.txt").read_text(encoding="utf-8", errors="replace").splitlines()[:80])
+        except OSError:
+            text = "CHANGES.txt is not there."
+
+        pager("WHAT'S NEW", None, text)
 
     def healthcheck_run(name):
         sys.path.insert(0, str(SCRIPT_DIR))
@@ -14940,7 +14967,7 @@ def big_menu(config, platform, keys=None):
         return [
             update_item,
             ("LAST RESULT  (read it again)", "open", show_last),
-            ("WHAT'S NEW", "do", whats_new),
+            ("WHAT'S NEW", "open", whats_new),
             ("SHARE SETTINGS NOW", "do", lambda: cmd_share(NS(), config, platform)),
             ("SUPPORT BUNDLE  (a zip to ask for help)", "do", lambda: cmd_bundle(NS(), config, platform)),
         ]
@@ -16309,7 +16336,7 @@ def put_game_away(game, config, back=False):
     config["Settings"]["PutAway"] = away
     plog.info("AWAY     %s: %s", name, "taken back" if back else "put away")
     return (f"{name} is back in the lists, Backup all and Sync all." if back else
-            f"{name} is put away on every device: not in the lists, Backup all and Sync all any more. Its save and all backups stay. H, Hidden, shows it.")
+            f"{name} is put away on every device: not in the lists, Backup all and Sync all any more. Its save and all backups stay. It is in the list of hidden games: main menu V, then H.")
 
 
 MENU_NEEDS = set()                                          # 15.2.0 (TODO 202): names that need a choice, set by the main menu
@@ -16514,9 +16541,9 @@ GAME_HELP = {                                               # 15.9.26 (TODO 293)
     3: "Restore: choose an older version, of any device. Your save now is kept first; 9 brings it back.",
     4: "Details: the save folder, the program names, when it was backed up, play time.",
     5: "Pin: puts the game at the top of the main menu. The save is not touched.",
-    6: "Favourites: the list under F in the main menu.",
+    6: "Favourites: stands under Favourites in the main menu. V, then F, shows all of them.",
     7: "Hide: leaves it out of the lists. It is still backed up.",
-    8: "Category: the group it is shown under in C, Categories.",
+    8: "Category: the group it is shown under in Categories (main menu V, then C).",
     9: "Undo the last restore / pull: the save from before a restore or a fetch on this device comes back.",
     10: "Pin a version: that one is never deleted when old versions are cleared away.",
     11: "List versions: every kept save with its date and device; compare two of them.",

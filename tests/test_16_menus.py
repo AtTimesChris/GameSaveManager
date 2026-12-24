@@ -10,7 +10,11 @@ What and why (made-up games in a temporary folder; the actions are stand-ins tha
 8     What came with 16.0 stands under a heading that fits and is found by the words one would type: timeline, solve, linked games, new games, what happened, new device.
 9     Versions of one game: asks which game, then the same list as line 11 of the game menu.
 10    With the controller (FULL MENU): the two pages and More tools are lines to choose, B on V goes back to the main menu, B on a heading to the first page of More tools.
-11    With one pinned, two favourite and five recent games both pages of the main menu fit a window of 120 x 30, and no line is longer than 110, also with a choice that waits and new games."""
+11    With one pinned, two favourite and five recent games both pages of the main menu fit a window of 120 x 30, and no line is longer than 110, also with a choice that waits and new games.
+12    Texts that were wrong or cut. A save that is held because it got much smaller is not called "a NEWER save from another device" after a backup, and one of each kind is counted as what it is.
+13    The page after an action never cuts a line in the middle of a word (it did at 110 characters: "choose first (NEE"), and with ten long lines it still fits the Deck's window.
+14    A linked game whose two saves here differ is not sent by Sync: Status says so behind its name and gives no tip to run sync, the preview of Sync all has it under a line of its own.
+15    The lines of 16.0 in More tools fit gaming mode's window whole; the set-up list names Steam setup where it really is; WHAT'S NEW shows the text from its beginning."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -161,4 +165,40 @@ def t11():
     sizes = [(len(x.splitlines()), max(map(len, x.splitlines()))) for x in s[:2]]
     return "Recent" in s[0] and "Favourites\n" in s[0] and all(tall <= 28 for tall, _ in sizes) and all(wide <= 110 for _, wide in sizes), (sizes, s[0])
 check("11 both pages fit the window", t11)
+def t12():
+    out = {}
+    for name, less in (("small", ["Game 1"]), ("other", []), ("both", ["Game 2"])):
+        keep = sm.backup_game, sm.shrunk; sm.backup_game = lambda game, *a, **k: "conflict" if name == "both" or game["Name"] == "Game 1" else "unchanged"; sm.shrunk = lambda device, game: {"why": "x"} if game in less else {}
+        try: hush(sm.cmd_backup, argparse.Namespace(game="Game 1" if name != "both" else None, skip=GAMES[2:], platform=None, dry_run=False, force_nas=False), conf(), W)
+        finally: sm.backup_game, sm.shrunk = keep
+        text = max((d / "Logs").rglob("Backup-*.log"), key=lambda p: p.stat().st_mtime_ns).read_text(encoding="utf-8"); text = text[text.rindex("SUMMARY"):]; out[name] = [int(m.group(1)) if m else 0 for m in (re.search(r"(\d+) game\(s\) have a NEWER save from another", text), re.search(r"(\d+) game\(s\) have a save here that holds much less", text))]
+    return out == {"small": [0, 1], "other": [1, 0], "both": [1, 1]}, out
+check("12 a save that got much smaller is called that after a backup", t12)
+def t13():
+    long = [f"WARNING: Game {n}: the save folders of Another Long Name of a Game on this device hold two different saves: choose first (NEEDS YOU). Not sent to the NAS now, saved in the local folder, {'and more words ' * 4}" for n in range(12)]; short = "CONFLICT: Game 1 waits"
+    got = sm.big_summary("\n".join([short] + long), 0); seen, real = [], (sm.big_screen_size, sm.big_paint); sm.big_screen_size, sm.big_paint = lambda: (sm.GAMING_COLS, sm.GAMING_ROWS), seen.append
+    try: hush(sm.big_pager, "RESULT", sm.big_summary("\n".join(l.replace("WARNING", "Finished") for l in long), 0), "text", lambda: "back")
+    finally: sm.big_screen_size, sm.big_paint = real
+    rows = sm.big_plain(seen[0]).rstrip("\n").splitlines(); cut = [l for l in got if l.startswith("WARNING")]
+    return short in got and cut and all(l.endswith(" ...") and any(full.startswith(l[:-3]) for full in long) and len(l) > 110 for l in cut) and len(rows) <= sm.GAMING_ROWS - 1 and any("needs your choice" in r or "without problems" in r for r in rows), (got, len(rows), rows[-4:])
+check("13 the result page: no line cut in a word, and it still fits", t13)
+def t14():
+    save(w / "menus" / "Game 7" / "s.dat", "gone on " * 9, 100); config = conf(); game = next(g for g in config["Games"] if g["Name"] == "Game 7"); s = config["Settings"]; hush(sm.backup_game, game, s, W, w / "menus" / "nas", "PC", False); save(w / "menus" / "Game 7" / "s.dat", "further " * 19, 50); hush(sm.backup_game, game, s, W, w / "menus" / "local", "PC", False, True)
+    out = []
+    for why in ("", "the save folders of Game 7 on this device hold two different saves: choose first (NEEDS YOU)"):
+        real, sm.linked_hold = sm.linked_hold, lambda device, name, why=why: why if name == "Game 7" else ""
+        try: status = hush(sm.cmd_status, argparse.Namespace(fix=False), conf(), W)[1]; ahead = hush(sm.cmd_syncall, argparse.Namespace(only="Game 7", skip="", yes=True, preview=True), conf(), W)[1]
+        finally: sm.linked_hold = real
+        out.append((status, ahead))
+    (free, sent), (held, not_sent) = out
+    return "     - Game 7\n" in free and "Tip: run 'sync'" in free and "would be sent to the NAS (1)" in sent and "     - Game 7  (first choose between its two saves here: NEEDS YOU)\n" in held and "Tip: run 'sync'" not in held and "would be sent" not in not_sent and "Two different saves on this device: not sent and not fetched before you choose (NEEDS YOU) (1):\n     - Game 7\n" in not_sent and "Nothing to do" not in not_sent, out
+check("14 a linked game that waits for a choice is not said to be sent", t14)
+def t15():
+    room = sm.GAMING_COLS - 10; labels = [l for plat in (W, D) for l, _ in sm.tools_items(conf(plat), plat)]; new = [l for l in labels if l.startswith(("What happened", "New games found", "Set up this device", "Versions of one game", "Panel for"))]
+    import newdevice; steam = newdevice.step_steam(argparse.Namespace(sm=sm, platform=W, config=conf())) if not steamsetup.current_profile_files(steamsetup.shortcut_files(sm, W)) else ("later", "main menu V, then O, Steam setup", None)
+    (d / "CHANGES.txt").write_text("16.0  first line\n\nNEW     something\n", encoding="utf-8"); pages_, real = [], sm.big_pager; sm.big_pager = lambda title, summary, text, key: pages_.append((title, summary, text))
+    try: hush(lambda: sm.big_menu(conf(), W, keys=["pick:MORE  >", "pick:PROGRAM", "pick:WHAT'S NEW", "back", "back", "back"]))
+    finally: sm.big_pager = real
+    return len(new) == 9 and all(len(l) <= room for l in new) and "main menu V, then O, Steam setup" in steam[1] and "O" in sm.MENU_HELP["o"].upper() and pages_ == [("WHAT'S NEW", None, "16.0  first line\n\nNEW     something")], (new, [len(l) for l in new], steam, pages_)
+check("15 the new lines fit, Steam setup is where the list says, WHAT'S NEW from its beginning", t15)
 print("\n".join(res))

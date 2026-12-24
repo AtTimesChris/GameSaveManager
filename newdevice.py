@@ -570,7 +570,7 @@ def step_sender(at):
 
 def step_steam(at):
     import steamsetup
-    later = "add your non-Steam games to Steam first, then: More tools, or steamsetup"
+    later = "add your non-Steam games to Steam first, then: main menu V, then O, Steam setup"
 
     try:
         files = steamsetup.current_profile_files(steamsetup.shortcut_files(at.sm, at.platform))

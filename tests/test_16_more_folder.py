@@ -5,8 +5,9 @@ What and why (made-up games in a temporary folder, screens drawn in memory as th
 3     NEEDS YOU, THE OTHER DEVICE and UPDATE TO stay on the first screen, and all of it still fits with every one of them there.
 4     SETTINGS and RARELY NEEDED together hold every setting of that device exactly once, on Windows and on the Deck, also one that is new and in no list.
 5     Every screen fits with four more settings, nothing to scroll; a setting in RARELY NEEDED can be changed there.
-6     The normal settings menu: the most used first, but each with its own number, 1 to n each once, and number k still changes SETTING_ITEMS[k - 1].
-7     The same list in gaming mode's FULL MENU: every setting a line, the headings no line of their own, B = Back."""
+6     The normal settings menu: the most used on the first page, R shows the rest (all of them on one page were 70 lines: the most used had scrolled away), each with its own number, 1 to n each once. Number k
+      changes SETTING_ITEMS[k - 1] on both pages, 0 goes back one page. Each page fits a window of 30 lines.
+7     The same pages in gaming mode's FULL MENU: every setting a line, the headings no line of their own, B = Back."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -69,14 +70,14 @@ def shown(*answers):
     try: return hush(sm.cmd_settings, argparse.Namespace(), sm.load_config(), "Windows")[1]
     finally: sm.ask = real
 def t6():
-    text = with_new(1, shown); n = len(sm.SETTING_ITEMS) + 1; rows = re.findall(r"^ {1,2}(\d+)  (.+)$", text, re.M); rows = [(int(a), b) for a, b in rows if a != "0"]; most, rest = text.index("\n Most used\n"), text.index("\n The rest\n")
-    keys = [i[2] or i[1] for i in sm.SETTING_ITEMS]; top = [a for a, b in rows if text.index(f"  {b}\n") < rest]
-    right = sorted(a for a, _ in rows) == list(range(1, n + 1)) and all(b == (sm.SETTING_ITEMS + NEW)[a - 1][0] for a, b in rows) and most < rest and [keys[a - 1] for a in top] == list(sm.SETTINGS_FIRST) and len(top) == 10
-    shown(str(keys.index("PlayingWarning") + 1), "no", str(keys.index("KeepLogDays") + 1), "90"); now = json.loads((d / "Games.json").read_text())["Settings"]
-    return right and set(sm.SETTINGS_FIRST) | set(sm.SETTINGS_RARE) <= set(keys) and not set(sm.SETTINGS_FIRST) & set(sm.SETTINGS_RARE) and (now.get("PlayingWarning"), now.get("KeepLogDays")) == (False, 90), (top, rows, now)
+    text = with_new(1, lambda: shown("r")); n = len(sm.SETTING_ITEMS) + 1; rest = text.index("\n The rest\n"); parts = [text[:rest], text[rest:text.index("\n Most used\n", rest)]]; first, others = [[(int(a), b) for a, b in re.findall(r"^ {1,2}(\d+)  (.+)$", part, re.M) if a != "0"] for part in parts]
+    keys = [i[2] or i[1] for i in sm.SETTING_ITEMS]; top = [a for a, _ in first]; rows = first + [(a, b.rsplit(": ", 1)[0]) for a, b in others]; tall = [len(part.splitlines()) + 1 for part in re.split(r"\n=+\n Settings", text)[1:3]]
+    right = sorted(a for a, _ in rows) == list(range(1, n + 1)) and all(b == (sm.SETTING_ITEMS + NEW)[a - 1][0] for a, b in rows) and [keys[a - 1] for a in top] == list(sm.SETTINGS_FIRST) and len(top) == 10 and max(tall) <= 29 and "\n  R  The rest   (" in parts[0]
+    shown(str(keys.index("PlayingWarning") + 1), "no", str(keys.index("KeepLogDays") + 1), "90"); shown("r", str(keys.index("KeepLogDays") + 1), "80", str(keys.index("VersionCount") + 1), "60"); now = json.loads((d / "Games.json").read_text())["Settings"]
+    return right and set(sm.SETTINGS_FIRST) | set(sm.SETTINGS_RARE) <= set(keys) and not set(sm.SETTINGS_FIRST) & set(sm.SETTINGS_RARE) and (now.get("PlayingWarning"), now.get("KeepLogDays"), now.get("VersionCount")) == (False, 80, 60), (top, tall, rows, now)
 check("6 the normal settings menu: the most used first, each with its own number", t6)
 def t7():
-    q = sm.read_question("Change which one?", shown()); keys = [k for k, _ in q["options"]]
-    return sorted(map(int, keys)) == list(range(len(sm.SETTING_ITEMS) + 1)) and q["back"] == "0" and not [l for l in q["lines"] if l.strip()] and all("now: " in what for k, what in q["options"] if k != "0"), (keys, q["back"], q["lines"])
+    text = shown("r"); rest = text.index("\n====", text.index("\n Most used\n")); one, two = [sm.read_question("Change which one?", part) for part in (text[:rest], text[rest:text.index("\n====", text.index("\n The rest\n"))])]; keys = [[k for k, _ in q["options"]] for q in (one, two)]
+    return sorted(int(k) for k in keys[0] + keys[1] if k not in ("r", "0")) == list(range(1, len(sm.SETTING_ITEMS) + 1)) and "r" in keys[0] and "0" in keys[0] and "0" in keys[1] and one["back"] == two["back"] == "0" and not [l for q in (one, two) for l in q["lines"] if l.strip()] and all("now: " in what for k, what in one["options"] if k not in ("r", "0")), (keys, one["lines"], two["lines"])
 check("7 the same list as lines for the controller", t7)
 print("\n".join(res))

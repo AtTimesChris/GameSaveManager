@@ -530,7 +530,7 @@ def ask_waiting(sm, settings, platform):
     """Goes through the games that need a choice (typed numbers)."""
     for name, entry in sorted(waiting(sm, sm.get_device_name(settings, platform)).items()):
         copies = list(entry.get("copies") or {})
-        print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
+        print("\n" + "\n".join(sm.why_lines(f"{name}: {reason(sm, sm.get_device_name(settings, platform), name, entry)}")).lstrip())
         print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
 
         for number, copy in enumerate(copies, start=1):
