@@ -559,7 +559,7 @@ def linked_rows(one):
     copies, same = one["copies"], one["state"] in ("same", "single")
     labels = list(dict.fromkeys(label for c in copies for label, value in c["facts"] if len(str(value)) <= 10))[:2]
     rows = [head(one["shown"])]
-    rows += [line("Program", *labels, "" if same else "Saved", level="dim")]
+    rows += [line("Program", *labels, "" if same else "Saved", level="dim")] if labels or not same else []
     page = {"page": f"copies {one['name']}"}
 
     for number, c in enumerate(copies):
