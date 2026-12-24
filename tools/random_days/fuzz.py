@@ -372,6 +372,7 @@ def world(seed):
             def command(*words):
                 if words[0] in ("verify", "newgames"): return 0
                 if switch: conf[d.name]["Games"] = [d.sm.newest_switch_copy(dict(d.whole), d.plat)]
+                if "--finish" in words: d.kind.mod("instep").finish(d.sm, conf[d.name], d.plat, played=(), step="--only-the-save" not in words); return 0      # 2026-12-24
                 if words[0] == "instep": d.sm.step_now(conf[d.name]["Settings"], d.plat, "watcher"); return 0
                 if words[0] == "backup": return d.sm.cmd_backup(ns(game=words[-1], skip=[], platform=None, force_nas=False, dry_run=False, only_the_save="--only-the-save" in words), conf[d.name], d.plat)
                 if words[0] == "sync": return d.sm.cmd_sync(ns(), conf[d.name], d.plat)

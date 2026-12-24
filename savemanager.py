@@ -2337,7 +2337,7 @@ def renew_before_sending(game, settings, platform, device_name):
 
     if here == base or chosen or fetched:
         log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
-        renew_local_backup(newest, settings, platform, device_name, look=fetched and here != base and not chosen)
+        renew_local_backup(newest, settings, platform, device_name, look=here != base)      # 16.0: chosen: is it the save you chose, or one that lost everything since (hold_smaller)?
 
 
 def keep_this_save(game, settings, platform, device_name):
@@ -10277,10 +10277,10 @@ def choose_conflicts(config, platform, names=None, choose=None):
                                              (f"N: from {details.get('device')}", "M: mine, this device"))
                                + why_lines(conflict_why(game, settings, platform, device_name, details))) + "\n")        # 15.9.1
         third = before_line(details)                        # 16.0
-        print(f"  B = {third}\n" if third else "", end="")
+        print(f"  S = {third}\n" if third else "", end="")
         pick = ask(f"  N = use the save from {details.get('device')} (yours goes to Versions)   M = keep mine   "
-                   f"{'B = the save from before   ' if third else ''}Enter = later: ").strip().lower()
-        return {"n": "nas", "m": "mine", "b": "before" if third else None}.get(pick)
+                   f"{'S = the save from before   ' if third else ''}Enter = later: ").strip().lower()
+        return {"n": "nas", "m": "mine", "s": "before" if third else None}.get(pick)
 
     if not names:
         print("No save is waiting for your choice.")
@@ -16528,10 +16528,10 @@ def game_menu(game, config, platform):
                                                      (f"N: from {details.get('device')}", "M: mine, this device"))
                                        + why_lines(conflict_why(g, settings, platform, device_name, details))) + "\n")       # 15.9.1
                 third = before_line(details)                # 16.0
-                print(f"B = {third}\n" if third else "", end="")
+                print(f"S = {third}\n" if third else "", end="")
                 answer = ask(f"{'This save holds much less than before' if shrunk(device_name, g['Name']) else 'Both devices changed this save'}.  N = use the one from {details.get('device')} (yours goes to Versions)   "
-                             f"M = keep mine   {'B = the save from before   ' if third else ''}Enter = decide later: ").strip().lower()
-                return {"n": "nas", "m": "mine", "b": "before" if third else None}.get(answer)
+                             f"M = keep mine   {'S = the save from before   ' if third else ''}Enter = decide later: ").strip().lower()
+                return {"n": "nas", "m": "mine", "s": "before" if third else None}.get(answer)
 
             print("\n" + pull_now(game, config, platform, ask_side))
             ask("\nPress Enter to continue...")

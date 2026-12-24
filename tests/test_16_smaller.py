@@ -254,6 +254,7 @@ check("26 a reader that knows only the best play time: the save files count too"
 def t27():
     x = rig("seven27"); x.put(BIG); x.after(); x.other("O" * 210000); x.put(BIG + "p"); x.before(1); mine = x.note().get("keep"); x.put(SMALL); x.after(); one = mine == "mine" and x.held() and x.nas() == b("O" * 210000) and x.raw(x.kept()) == b(BIG + "p"); x.settle("mine"); x.after(); one = one and x.nas() == b(SMALL) and not x.note()
     y = rig("seven27b"); y.put(BIG); y.after(); y.other("O" * 210000); y.put(BIG + "p"); y.after(); y.settle("mine"); y.away(True); y.put(SMALL); y.after(); y.away(False); y.sync(); y.all(); two = y.held() and y.nas() == b("O" * 210000)
+    u = rig("seven27e"); u.put(BIG); u.after(); u.other("O" * 210000); u.put(BIG + "p"); u.before(1); u.put(SMALL); u.all(); two = two and u.held() and u.nas() == b("O" * 210000)      # Sync all makes the local backup again first (random days, world 91000)
     z = rig("seven27c"); z.put(BIG); z.after(); z.other("O" * 210000); z.put(BIG + "p"); z.after(); z.settle("mine"); z.put(BIG + "p and on"); z.after(); three = not z.note() and z.nas() == b(BIG + "p and on")
     v = rig("seven27d"); v.put(BIG); v.after(); v.other("O" * 210000); v.put(SMALL); v.after(); v.settle("mine"); v.put(SMALL + "+"); v.after(); four = not v.note() and v.nas() == b(SMALL + "+"); return one and two and three and four, (one, two, y.note(), three, z.note(), four, v.note())
 check("27 'keep this device's save' is for the save that you chose, and what goes on from it", t27)
@@ -278,7 +279,7 @@ def t29():
     x, text, said = go("nine29", "nas"); old = x.raw(x.live) == b("a" * 90000); [(x.put("a" * 90000 + str(k)), x.after()) for k in range(5)]; kept = any(x.raw(p) == b(BIG) for p in x.home(w / "nine29" / "local").glob("Versions/*")) and not x.note() and x.nas() == b("a" * 90000 + "4")
     y, _, said = go("nine29b", "before"); back = y.raw(y.live) == b(BIG); y.sync(); y.after(); sent = y.nas() == b(BIG) and not y.note() and not y.pins(); offered = [d[1].get("before") for d in x.said + y.said]
     z = shrank("nine29c"); z.settle(None); none = z.said[0][1].get("before") is None and "not on the NAS" not in small_text(z)      # the save from before is the one on the NAS: two answers, as always
-    v, _, _ = go("nine29d", None); asks = []; v.sm.ask = lambda q="": asks.append(q) or "b"; out = hush(v.sm.choose_conflicts, v.config(), "Windows"); letters = "B = the save from before" in asks[0] and v.raw(v.live) == b(BIG); line = "PUT BACK " + v.sm.before_line({"before": offered[0]})
+    v, _, _ = go("nine29d", None); asks = []; v.sm.ask = lambda q="": asks.append(q) or "s"; out = hush(v.sm.choose_conflicts, v.config(), "Windows"); letters = "S = the save from before" in asks[0] and v.raw(v.live) == b(BIG); line = "PUT BACK " + v.sm.before_line({"before": offered[0]})
     return "not on the NAS" in text and old and kept and back and sent and all(offered) and none and letters and len(line) <= 83, (text, old, kept, said, back, sent, y.note(), y.pins(), none, letters, len(line), line)
 check("29 the save from before was never on the NAS: said, offered as a third answer, and never trimmed", t29)
 def t30():
