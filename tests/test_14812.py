@@ -63,13 +63,13 @@ big_keys = ["pick:MORE  >", "pick:PROGRAM", "back", "back", "back"]
 code, out = capture(sm.big_menu, conf(), "Windows", keys=big_keys)
 report("5a gaming mode: NEEDS YOU note and up-to-date line", "NEEDS YOU: 1" in out and "PROGRAM IS UP TO DATE" in out, out[:700])
 
-# settle it: keep this device's save -> forgotten; then a normal backup sends it
+# settle it: keep this device's save -> forgotten and sent at once (16.0; it waited for the next backup, so "keep" was remembered here and the backup said "backed_up")
 code, out = capture(sm.choose_conflicts, conf(), "Windows", None, lambda g, det: "mine")
-report("6a keep mine: no longer waiting, remembered as chosen", "Zelda" not in sm.waiting_conflicts("Deck")
-       and sm.load_conflicts("Deck")["Zelda"].get("keep") == "mine", out[-300:])
+report("6a keep mine: no longer waiting, and sent at once", "Zelda" not in sm.waiting_conflicts("Deck") and "It is on the NAS now" in out
+       and (folder / "Current" / "slot00").is_file() and (folder / "Current" / "slot00").read_text() == "deck", out[-300:])
 result = sm.backup_game(game, st, "Windows", nas, "Deck", False)
-report("6b the next backup replaces the shared copy (folder became a file), PC copy in Versions, settled",
-       result == "backed_up" and (folder / "Current" / "slot00").is_file() and (folder / "Current" / "slot00").read_text() == "deck"
+report("6b the shared copy is replaced (folder became a file), PC copy in Versions, settled; the next backup has nothing to do",
+       result == "unchanged" and (folder / "Current" / "slot00").is_file() and (folder / "Current" / "slot00").read_text() == "deck"
        and any((v / "slot00" / "file00").is_file() for v in (folder / "Versions").iterdir()) and "Zelda" not in sm.load_conflicts("Deck"), result)
 # the other way round on the PC: use the shared copy -> restore puts a file where its folder was
 pc_src = Path(work) / "saves" / "ZeldaPC"; (pc_src / "slot00").mkdir(parents=True); (pc_src / "slot00" / "file00").write_text("pc")
@@ -87,6 +87,7 @@ shutil.rmtree(folder / "Current"); (folder / "Current").mkdir()
 (folder / "Current" / "slot00").write_text("deck")
 sm.write_json_atomic(folder / "meta.json", {"game": "Zelda", "last_device": "Deck", "last_backup": "2026-12-06T17:09:11",
                                             "digest": "x"})
+sm.set_base("Deck", "Zelda", "x")                                   # 16.0: this device sent that one itself, as the record says
 (src / "slot00").write_text("deck newer")
 result = sm.backup_game(game, st, "Windows", nas, "Deck", False)
 report("7 a good backup forgets it", result == "backed_up" and "Zelda" not in sm.load_conflicts("Deck"), result)

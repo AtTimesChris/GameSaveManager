@@ -38,6 +38,7 @@ PowerShell cheat sheet used in the comments below:
 """
 
 import argparse    # reads the command line (like param() in PowerShell)
+import contextlib  # 16.0: work that must be undone at its end, whatever happens
 import difflib     # built-in fuzzy matching (replaces your Levenshtein code)
 import fnmatch     # wildcard matching like *sav*
 import glob        # finds files by a pattern
@@ -4548,7 +4549,10 @@ def undo_last_restore(game, config, platform, confirm=None):
         print("Nothing changed.")
         return 1
 
-    copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
+    solving = own_part("solving")
+
+    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+        copied = print(why) if why else apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True)
 
     if copied is None:
         return 1
@@ -4667,19 +4671,25 @@ def cmd_restore(args, config, platform):
         print(f"WARNING: {older} file(s) in your game save are NEWER than the backup you picked.")
 
     remove_extra = False
+    solving = own_part("solving")
 
-    if removes:
-        answer = ask(f"Also delete the {len(removes)} file(s) from the game save that are not in that backup? [y/N]: ")
-        remove_extra = answer.strip().lower() == "y"
+    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+        if why:
+            print(f"\n{why}")
+            return 1
 
-    print("\nClose the game before restoring.")
+        if removes:
+            answer = ask(f"Also delete the {len(removes)} file(s) from the game save that are not in that backup? [y/N]: ")
+            remove_extra = answer.strip().lower() == "y"
 
-    if ask("Type YES to restore: ").strip() != "YES":
-        print("Cancelled.")
-        return 1
+        print("\nClose the game before restoring.")
 
-    copied = apply_restore(game, settings, platform, device_name, save_set,
-                           restore_files, dest_files, changes, remove_extra, by_hand=True, seen=seen)
+        if ask("Type YES to restore: ").strip() != "YES":
+            print("Cancelled.")
+            return 1
+
+        copied = apply_restore(game, settings, platform, device_name, save_set,
+                               restore_files, dest_files, changes, remove_extra, by_hand=True, seen=seen)
 
     if copied is None:
         return 1
@@ -10325,7 +10335,8 @@ def choose_conflicts(config, platform, names=None, choose=None):
             note_conflict(device_name, name, None)          # the game is not on this device any more
             continue
 
-        print(f"\n{shown_name(game)}: {settle_one(game, config, platform, choose or ask_letters)}")
+        solving = own_part("solving")                       # 16.0: never under an open game, and a save that is kept is sent at once
+        print(f"\n{shown_name(game)}: {solving.choice_on_screen(sys.modules[__name__], game, config, platform, choose or ask_letters, solving.typed(sys.modules[__name__]))}")
 
     return 0      # 14.8.12: the games the last Sync all left for you to choose
 
@@ -10394,6 +10405,18 @@ def cmd_syncall(args, config, platform):
 
         log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
                  " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
+
+    def take_theirs(game, details):
+        name = game["Name"]
+
+        if not do_pull(game, settings, platform, device_name, details):
+            return False
+
+        log.info("[%d/%d] %s: NAS save used (yours kept in Versions)", number, len(games), name)
+        pulled.append(name)
+        note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
+        settle_linked(game, "nas", settings, platform, device_name)      # 16.0
+        return True
 
     NEWER_THAN_FETCHED.clear()
 
@@ -10529,7 +10552,16 @@ def cmd_syncall(args, config, platform):
                                        [f"Use the NAS save ({details['device']})", "Keep this device's save", "Skip for now"])
 
                 if choice == 0:
-                    use_remote = True
+                    solving = own_part("solving")
+
+                    with solving.replacing(sys.modules[__name__], config, platform, game, solving.typed(sys.modules[__name__])) as why:      # 16.0: not while the game is open
+                        ok = not why and take_theirs(game, details)
+
+                    if not ok:
+                        log.warning("[%d/%d] %s: %s", number, len(games), name, why or "could not fetch")
+                        (conflicts if why else failed).append(name)
+
+                    continue
                 elif choice == 1:
                     keep_and_send(game, details)
                     continue
@@ -10541,13 +10573,9 @@ def cmd_syncall(args, config, platform):
                 continue
 
             if use_remote:
-                ok = do_pull(game, settings, platform, device_name, details)
-                log.info("[%d/%d] %s: %s", number, len(games), name, "NAS save used (yours kept in Versions)" if ok else "could not fetch")
-                (pulled if ok else failed).append(name)
-
-                if ok:
-                    note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
-                    settle_linked(game, "nas", settings, platform, device_name)      # 16.0
+                if not take_theirs(game, details):
+                    log.info("[%d/%d] %s: could not fetch", number, len(games), name)
+                    failed.append(name)
             else:
                 keep_and_send(game, details)
 
@@ -11389,6 +11417,14 @@ def outcome(ok, result, text):
 
 
 def restore_one(row, config, platform, sure=None, others=None):
+    """put_row_back; when you sit there (others None), something unknown that is open on the PC is asked about instead of refused (solving.really_closed)."""
+    solving = own_part("solving")
+
+    with solving.really_closed(sys.modules[__name__], config, platform, row["game"], solving.typed(sys.modules[__name__])) if others is None else contextlib.nullcontext():
+        return put_row_back(row, config, platform, sure, others)
+
+
+def put_row_back(row, config, platform, sure=None, others=None):
     """
     16.0: puts one row of timeline in the place of the save here, by the one way there is (restore_version): the save that is here goes into Versions first, and Undo brings it back.
     Not while the game is open: looked at before, and again right before the files are replaced. sure(lines of the comparison) asks for the yes, None = you said it already.
@@ -14704,7 +14740,7 @@ def big_menu(config, platform, keys=None):
                 game = next((g for g in config["Games"] if g["Name"] == name), None)
 
                 if game is not None:
-                    done(name, lambda g=game: settle_one(g, config, platform, pick_side))
+                    done(name, lambda g=game: choose_here(g))
 
         if BIG_STATE.pop("restart", False):                 # 14.8.12: a new version was installed
             print("\n   Starting the new version ...")
@@ -14742,10 +14778,17 @@ def big_menu(config, platform, keys=None):
             lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [why]        # the head says which side is which: it stays
 
         picked = big_choose("MUCH SMALLER THAN BEFORE" if shrunk(device_name, game["Name"]) else "CHANGED ON BOTH DEVICES", [f"USE THE SAVE FROM {str(details.get('device')).upper()}  (mine goes to Versions)",
-                                                         "KEEP THIS DEVICE'S SAVE  (it is sent at the next sync)", "DECIDE LATER"]
+                                                         "KEEP THIS DEVICE'S SAVE  (it is sent to the NAS now)", "DECIDE LATER"]
                             + ([f"PUT BACK {before_line(details)}"] if details.get("before") else []),      # 16.0
                             next_key, lines or conflict_text(game, details, device_name))
         return {0: "nas", 1: "mine", 3: "before"}.get(picked)
+
+    def closed_question(text):
+        return big_choose("IS THE GAME CLOSED?", ["NO, CHANGE NOTHING", "YES, IT IS CLOSED"], next_key, text) == 1
+
+    def choose_here(game, get=None):
+        """16.0: a choice between two saves: never under an open game, and a save that is kept is sent at once."""
+        return own_part("solving").choice_on_screen(sys.modules[__name__], game, config, platform, pick_side, closed_question, get)
 
     def pick_version(game, title, kinds=("version",)):
         """One save of a game: a row of timeline (16.0: of every device, with how far it is), or None."""
@@ -14841,7 +14884,7 @@ def big_menu(config, platform, keys=None):
             on = lambda key: "REMOVE FROM" if game_flag(state, game, key) else "ADD TO"
             items = [
                 ("BACK UP NOW", "do", lambda: cmd_backup(NS(**dict(blank, game=game["Name"])), config, platform)),
-                ("GET THE OTHER DEVICE'S SAVE", "do", lambda: pull_now(game, config, platform, pick_side)),
+                ("GET THE OTHER DEVICE'S SAVE", "do", lambda: choose_here(game, pull_now)),
                 ("RESTORE A VERSION", "open", lambda: restore_screen(game)),
                 ("UNDO THE LAST RESTORE", "pad", lambda: undo_last_restore(game, config, platform)),
             ]
@@ -15038,9 +15081,9 @@ def big_menu(config, platform, keys=None):
         waiting = waiting_conflicts(device_name)
         by_name = {g["Name"]: g for g in config["Games"]}
         items = [(f"BACK UP {shown_name(game).upper()}  (its last session was not saved)", "do",
-                  (lambda g=game, l=lock: "Result: %s, NAS: %s" % back_up_unfinished(g, l, config, platform)))
-                 for game, lock in unfinished_sessions(device_name, config["Games"])]
-        items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: settle_one(g, config, platform, pick_side)))
+                  (lambda g=game: own_part("solving").solve(sys.modules[__name__], config, platform, f"session {g['Name']}")["text"]))      # 16.0: as the button of the panel
+                 for game, _ in unfinished_sessions(device_name, config["Games"])]
+        items += [(f"CHOOSE: {name}", "do", (lambda g=by_name[name]: choose_here(g)))
                   for name in sorted(waiting) if name in by_name]
         items += [(f"CHOOSE: {name}  (emulator or recomp)", "do", (lambda n=name, e=entry: pick_step(n, e)))      # 15.0.0
                   for name, entry in sorted(step_waiting(device_name).items())]
@@ -15069,12 +15112,15 @@ def big_menu(config, platform, keys=None):
 
     def pick_step(name, entry):
         import instep
-        copies = list(entry.get("copies") or {})
-        lines = instep.comparison(sys.modules[__name__], settings, platform, name)
-        lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                    # 15.9.1
-        picked = big_choose(name_shown(name, config["Games"]).upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
-        return ("Left for later." if picked is None or picked >= len(copies)
-                else instep.choose(sys.modules[__name__], settings, platform, name, copies[picked]))
+
+        def pick():
+            copies = list(entry.get("copies") or {})
+            lines = instep.comparison(sys.modules[__name__], settings, platform, name)
+            lines = (lines if len(lines) <= 12 else lines[:2] + lines[-10:]) + [step_why(name, entry)]                # 15.9.1
+            picked = big_choose(name_shown(name, config["Games"]).upper(), [f"USE THE SAVE OF {c.upper()}  (the other one is kept)" for c in copies] + ["LATER"], next_key, lines)
+            return None if picked is None or picked >= len(copies) else copies[picked]
+
+        return own_part("solving").copies_on_screen(sys.modules[__name__], config, platform, name, pick, closed_question)      # 16.0: not while one of its programs is open
 
     def both_changed():
         primary, _ = get_roots(settings, platform)
@@ -15100,7 +15146,7 @@ def big_menu(config, platform, keys=None):
                 return
 
             game = both[picked]
-            done(game["Name"], lambda: settle_one(game, config, platform, pick_side))
+            done(game["Name"], lambda: choose_here(game))
 
     # ---------------------------------------------------------------- settings
     def save_setting(key, value, label):
@@ -17007,7 +17053,8 @@ def game_menu(game, config, platform):
                              f"M = keep mine   {'S = the save from before   ' if third else ''}Enter = decide later: ").strip().lower()
                 return {"n": "nas", "m": "mine", "s": "before" if third else None}.get(answer)
 
-            print("\n" + pull_now(game, config, platform, ask_side))
+            solving = own_part("solving")
+            print("\n" + solving.choice_on_screen(sys.modules[__name__], game, config, platform, ask_side, solving.typed(sys.modules[__name__]), pull_now))      # 16.0
             ask("\nPress Enter to continue...")
         elif choice == "16":
             print("\n" + put_game_away(game, config, back=game["Name"] in put_away(settings, platform)))

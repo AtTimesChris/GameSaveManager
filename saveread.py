@@ -1612,7 +1612,17 @@ def one_game(sm, game, config, platform, roots, look):
             print("Nothing was changed.")
             return 0
 
-    result = use_copy(sm, game, chosen, config, platform)
+    if chosen is here:
+        result = use_copy(sm, game, chosen, config, platform)
+    else:
+        import solving
+
+        with solving.replacing(sm, config, platform, game, solving.typed(sm)) as why:      # 16.0: not while the game is open
+            result = why or use_copy(sm, game, chosen, config, platform)
+
+            if chosen["use"][0] == "step" and str(result).startswith("Done"):
+                sm.finish_linked(config, platform)          # 16.0: its entries go to the NAS at once, as after a choice in NEEDS YOU
+
     print(result)
     sm.plog.info("FURTHEST %s: chose %s: %s", game["Name"], chosen["label"], result)
 

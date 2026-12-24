@@ -48,6 +48,8 @@ for dev, plat in (("Deck", "SteamDeck"), ("PC", "Windows")):
         for n in NAMES + MORE + SWITCH] + [{"Name": n, "Locations": [{"Type": "Save", "Source": fwd(w / "savePC" / n / "A"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "A")},
         {"Type": "State", "Source": fwd(w / "savePC" / n / "B"), "SourceSteamDeck": fwd(w / "saveDeck" / n / "B")}]} for n in ["Two places", "Two again"] + [f"Card {i}" for i in range(1, 9)]]}))
     sm = load(d, "t1590" + dev); quiet(sm); sm.make_stamp = stamp; sm.make_windows_shortcut = lambda *a: None; c = sm.load_config(); D[dev] = (sm, plat, c, c["Settings"], {g["Name"]: g for g in c["Games"]})
+# 16.0: Restore, Undo and a choice ask first whether a game is open (solving.something_runs). This Deck's list of programs is made up: only Steam's own screen runs
+sys.path.insert(0, str(w / "Deck")); import pcwatch; steam_only = lambda proc="/proc": [(5, ["/usr/bin/gamescope-wl", "--steam"])]; pcwatch.proc_commands = steam_only
 def hush(f, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out): r = f(*a, **k)
@@ -208,7 +210,7 @@ def thirteen():
     return free and mine and still and "backup" not in deck.TURNS, (free, mine, still)
 check("13 checks that take too long give their turn back when the game starts, and do not take a later one away", thirteen)
 # ---------------------------------------------------------------- 317: what the sender says
-sys.modules["savemanager"] = deck; sys.path.insert(0, str(w / "Deck")); [sys.modules.pop(m, None) for m in ("sendwaiting", "pcwatch", "instep")]; import sendwaiting, pcwatch
+sys.modules["savemanager"] = deck; sys.path.insert(0, str(w / "Deck")); [sys.modules.pop(m, None) for m in ("sendwaiting", "pcwatch", "instep")]; import sendwaiting, pcwatch; pcwatch.proc_commands = steam_only
 def two_saves(g, never=False):                              # both devices changed it; the Deck's backup is only on the Deck
     save("PC", g, {"s": "start"}); played("PC", g); save("Deck", g, {"s": "start"})
     if not never: syncall("Deck")

@@ -666,22 +666,26 @@ def reason(sm, device, name, entry):
 
 def ask_waiting(sm, settings, platform, names=None):
     """Goes through the games that need a choice (typed numbers). names (16.0): only these."""
+    import solving
+    config = {"Settings": settings, "Games": sm.known_games(settings, platform)}
+
     for name, entry in sorted(waiting(sm, sm.get_device_name(settings, platform)).items()):
         if names is not None and name not in names:
             continue
 
-        copies = list(entry.get("copies") or {})
-        print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
-        print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
+        def pick():
+            copies = list(entry.get("copies") or {})
+            print(f"\n{name}: " + "\n".join(sm.why_lines(reason(sm, sm.get_device_name(settings, platform), name, entry))).strip())
+            print("\n".join([""] + comparison(sm, settings, platform, name) + [""]))
 
-        for number, copy in enumerate(copies, start=1):
-            info = entry["copies"][copy]
-            print(f"  {number}  the save of {copy}   (newest file {info['newest'].replace('T', ' ')}, {info['files']} file(s))")
+            for number, copy in enumerate(copies, start=1):
+                info = entry["copies"][copy]
+                print(f"  {number}  the save of {copy}   (newest file {info['newest'].replace('T', ' ')}, {info['files']} file(s))")
 
-        pick = sm.ask("  Which one goes to the others? (Enter = later): ").strip()
+            answer = sm.ask("  Which one goes to the others? (Enter = later): ").strip()
+            return copies[int(answer) - 1] if answer.isdigit() and 1 <= int(answer) <= len(copies) else None
 
-        if pick.isdigit() and 1 <= int(pick) <= len(copies):
-            print("  " + choose(sm, settings, platform, name, copies[int(pick) - 1]))
+        print("  " + solving.copies_on_screen(sm, config, platform, name, pick, solving.typed(sm)))      # 16.0: not while one of its programs is open
 
 
 def run(sm, config, platform, args):

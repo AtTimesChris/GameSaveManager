@@ -1641,6 +1641,7 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     15.9.10 (TODO 19): the watcher runs this once a day while no game is open: the backups on the NAS that were not looked at for the longest time are
     read whole and compared with their records, within these limits. So each one is looked at every few weeks, and a damaged one is known before it is
     needed. Only reads; what is wrong is noted and said. Returns 2 when something is wrong, else 0.
+    One that is noted as not right is read again first, in every run and besides the limits (16.0: it came last, so a copy that was right again was told as damaged for days).
     16.0 (setting ProveRestores): one that is right and was not tried for a month is also put back in a test folder (prove). opened: "is a game open?"; then it stops.
     """
     settings = config.get("Settings", {})
@@ -1655,13 +1656,15 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     used = {sm.game_dir(primary, g["Name"]).name: g for g in config.get("Games", [])}      # 15.9.13: an old backup that no game uses cannot be made right
     folders = [f for f in sm.game_folders(primary) if f.name in used]
     notes = {name: entry for name, entry in notes.items() if name in {f.name for f in folders}}
-    until, done, read = time.time() + seconds, 0, 0
+    until, done, read, found = time.time() + seconds, 0, 0, []      # found: not right in this very run
     trying, tried, opened = settings.get("ProveRestores", True) and platform == "Windows", 0, opened or a_game_is_open(sm, config, platform)
     places = [path for g in config.get("Games", []) for _, path in sm.save_locations(g, settings, platform)] if trying else []
     sm._HASH_CACHE.clear()                                  # really read them: a fingerprint is remembered by size and date
 
-    for folder in sorted(folders, key=lambda f: str(notes.get(f.name, {}).get("when") or "")):
-        if done >= games or time.time() > until or read > size:
+    for folder in sorted(folders, key=lambda f: (not notes.get(f.name, {}).get("bad"), str(notes.get(f.name, {}).get("when") or ""))):
+        noted, begun = bool(notes.get(folder.name, {}).get("bad")), time.time()
+
+        if not noted and (done >= games or time.time() > until or read > size):
             break
 
         started = opened()                                  # 16.0
@@ -1682,8 +1685,12 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
             whole = sum(p.stat().st_size for p in sm.list_files(folder / "Current", [], []).values())
             read += whole
 
+        if noted:                                           # 16.0: the others get their turn all the same, also when a damaged one is large
+            games, size, until = games + (wrong is not None), size + (whole if wrong is not None else 0), until + time.time() - begun
+
         # 15.9.13: at once, or a run that is stopped begins with the same ones. 16.0: only this entry
-        note_checked(sm, device, folder.name, when=datetime.now().isoformat(timespec="seconds"), **({} if wrong is None else {"bad": wrong}))
+        note_checked(sm, device, folder.name, when=datetime.now().isoformat(timespec="seconds"),
+                     **({} if wrong is None else {"bad": wrong, "found": datetime.now().isoformat() if wrong else ""}))      # found (16.0): the watcher tells only what was found just now
 
         if wrong == "" and trying and tried_long_ago(notes.get(folder.name, {})):
             state, why = prove(sm, folder, used[folder.name], opened, places)
@@ -1696,6 +1703,7 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
                 print(f"  {folder.name}: a test restore did not give the same files: {why}")
 
         if wrong:
+            found.append(folder.name)
             print(f"  {folder.name}: {wrong}")
             sm.plog.warning("CHECKED  %s: %s", folder.name, wrong)
 
@@ -1703,10 +1711,11 @@ def verify_some(sm, config, platform, games=20, seconds=90, size=200 * 1024 * 10
     notes = {name: entry for name, entry in read_checked(sm, device).items() if name in names}      # a game that is gone leaves them
     sm.write_json_atomic(checked_file(sm, device), notes, ensure_ascii=False)
     once_a_month(sm, device, settings) if trying else None
-    bad = [name for name, entry in notes.items() if entry.get("bad")]
-    print(f"{done} backup(s) on the NAS were read and compared with their records{f', {tried} of them put back in a test folder and compared' if tried else ''}. {'All of them are right.' if not bad else 'Not right: ' + ', '.join(bad[:8])}")
-    sm.plog.info("CHECKED  %d backup(s) on the NAS, %d not right", done, len(bad))
-    return 2 if bad else 0
+    unseen = [name for name, entry in notes.items() if entry.get("bad") and name not in found]
+    print(f"{done} backup(s) on the NAS were read and compared with their records{f', {tried} of them put back in a test folder and compared' if tried else ''}.{' Not right: ' + ', '.join(found[:8]) if found else ' All of them are right.' if done else ''}"
+          + (f" Not right at an earlier look, and not looked at now: {', '.join(unseen[:8])}." if unseen else ""))
+    sm.plog.info("CHECKED  %d backup(s) on the NAS, %d not right", done, len(found))
+    return 2 if found else 0
 
 
 def verify(sm, config, platform):

@@ -1677,6 +1677,7 @@ class Watcher:
         if self.open or not primary or self.sm.holiday_mode(self.settings, self.platform) or not self.sm.reachable(primary):
             return
 
+        before = healthcheck.read_checked(self.sm, self.device)
         self.command("verify", "--some")
         profiles = [k for k in self.troubles if k.startswith("profile ")]
 
@@ -1687,9 +1688,13 @@ class Watcher:
             for key in set(profiles) - still:
                 self.solved(key)
 
-        bad = {name: entry["bad"] for name, entry in healthcheck.read_checked(self.sm, self.device).items() if entry.get("bad")}
+        after = healthcheck.read_checked(self.sm, self.device)
+        bad = {name: entry["bad"] for name, entry in after.items() if entry.get("bad")}
 
         for name, wrong in bad.items():
+            if after[name].get("found") == before.get(name, {}).get("found"):
+                continue                                    # 16.0: a note of another day, and nobody could look at that copy now (a game was opened): it is no news
+
             self.problem("damaged " + name, f"The backup of {self.called(name)} on the NAS is damaged: {wrong}. Sync all puts it right when this device still has that save; else restore an older version.")
 
         for key in [k for k in self.troubles if k.startswith("damaged ") and k[8:] not in bad]:
