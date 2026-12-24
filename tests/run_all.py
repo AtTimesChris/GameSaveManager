@@ -11,11 +11,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # 16.0: the longest first, in the order of the times that a run prints at its end, so that none of them runs on alone when the others are done
-SLOW = ("test_16_linked_cuts", "test_safe_upgrade", "test_16_self_update_cuts", "test_16_linked_more", "test_16_self_update_real", "test_16_self_update", "test_16_linked_found", "test_1510_more", "test_16_smaller", "test_16_newdevice", "test_16_timeline",
-        "test_16_linked", "test_16_choose", "test_16_linking_chain", "test_16_linking", "test_1590", "test_deck_first", "test_16_bell", "test_1594", "test_16_newgames", "test_deck_fetch", "test_16_events", "test_other_problems", "test_16_solve",
-        "test_safe_upgrade_back", "test_changed_layout", "test_1481", "test_safe_upgrade_cuts", "test_16_proof", "test_16_joined", "test_1591", "test_locked_files", "test_new_place",
-        "test_16_no_memory", "test_1581", "test_16_known_here", "test_same_moment", "test_fixes", "test_deck_more", "test_1592", "test_1595", "test_fewer_questions",
-        "test_deck_upgrade", "test_1593", "test_put_away")
+SLOW = ("test_16_self_update_cuts", "test_16_linked_cuts", "test_safe_upgrade", "test_1510_more", "test_16_self_update_real", "test_16_linked_more",
+        "test_16_smaller", "test_16_choose", "test_16_linked_found", "test_deck_first", "test_16_newdevice", "test_1594", "test_16_self_update",
+        "test_16_bell", "test_16_linked", "test_1590", "test_16_linking_chain", "test_other_problems", "test_16_timeline", "test_16_panel_facts",
+        "test_16_solve", "test_1481", "test_deck_fetch", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_changed_layout",
+        "test_locked_files", "test_16_old_screens", "test_new_place", "test_16_playtime", "test_1591", "test_16_newgames", "test_16_linking",
+        "test_16_joined", "test_16_events", "test_16_proof", "test_fixes", "test_same_moment", "test_1581", "test_deck_more", "test_1592",
+        "test_fewer_questions", "test_16_no_memory", "test_1595", "test_linked_copies", "test_1570", "test_1593", "test_put_away", "test_1520",
+        "test_half_way", "test_16_known_here", "test_share_moment", "test_deck_upgrade", "test_verify_some", "test_nas_gone", "test_16_panel",
+        "test_1593b")
 options = argparse.ArgumentParser(description="Runs the tests on a temporary copy of the program.")
 options.add_argument("program", nargs="?", help="the program folder (default: the folder above this one)")
 options.add_argument("--only", metavar="WORD,WORD", help="only the test files whose name holds one of these words")
