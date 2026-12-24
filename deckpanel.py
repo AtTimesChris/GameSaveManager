@@ -35,7 +35,8 @@ FORMAT 1 (one JSON object; only ever added to). The page passes over every key, 
             {"key": "DeckSelfUpdate", "text": "Update this Deck by itself", "value": "off",
              "values": [{"value": "off", "text": "Off"}, {"value": "0", "text": "At once"}, {"value": "1", "text": "After 1 day"}, ...]}
 """
-import json, os, sys, zipfile
+import argparse, contextlib, io, json, os, sys, textwrap, zipfile
+from datetime import datetime
 from pathlib import Path
 
 NAME = "Game Save Manager"                                  # Decky takes the name of the zip as the name of the plugin when it looks for an older copy
@@ -343,6 +344,544 @@ export default () => {
 '''
 
 
+# ---------------------------------------------------------------- what the page shows: how it is now, from files of this device
+# The panel opens over a running game and asks again every minute, so an answer writes nothing (sm.ONLY_LOOK), is quick, and asks the NAS nothing. One page is an exception, the two saves
+# of a choice: the other one lies on the NAS. The Deck shows it only after you pressed A on that game.
+SMALL_NAMES = {"Windows": "PC", "SteamDeck": "Deck"}
+OVERVIEW_EVENTS, ALL_EVENTS = 4, 30
+STAMP = "%d/%m %H:%M"
+
+
+def here_is(platform):
+    return f"this {SMALL_NAMES.get(platform, 'device')}"
+
+
+def local_config(sm, platform):
+    """Games.json with its virtual games, found without the NAS: a game of which only the NAS has a save is not in it."""
+    plain = sm.load_config()
+    settings = plain.get("Settings", {})
+    config = sm.expand_games(dict(plain, Settings={key: value for key, value in settings.items() if key not in ("BackupRoots", "BackupRoot")}), platform)
+    config["Settings"] = settings
+    return config
+
+
+def clock(when):
+    """'18:28' of today, else '23/12 18:28'."""
+    try:
+        moment = when if isinstance(when, datetime) else datetime.fromtimestamp(when) if isinstance(when, (int, float)) else datetime.fromisoformat(str(when))
+        return moment.strftime("%H:%M" if moment.date() == datetime.now().date() else STAMP)
+    except (ValueError, OSError, OverflowError):
+        return str(when)[:16]
+
+
+def first_small(text):
+    return text[:1].lower() + text[1:]
+
+
+def head(text):
+    return {"kind": "head", "text": text}
+
+
+def line(*texts, level="", levels=()):
+    """A line of a table; levels: one for each cell."""
+    return {"kind": "cells", "cells": [{"text": text, "level": levels[n] if n < len(levels) else level} for n, text in enumerate(texts)]}
+
+
+class Now:
+    """What several parts of a page need, each asked once."""
+
+    def __init__(self, sm, platform, config=None):
+        import pcwatch
+        import solving
+        self.sm, self.platform = sm, platform
+        self.config = config or local_config(sm, platform)
+        self.settings, self.games = self.config.get("Settings", {}), self.config.get("Games", [])
+        self.device = sm.get_device_name(self.settings, platform)
+        self.programs = [] if platform == "Windows" else pcwatch.proc_commands()
+        self.runs = solving.something_runs(sm, self.config, platform, commands=lambda: self.programs)      # "" = nothing is open
+        self.holiday = sm.holiday_mode(self.settings, platform)
+
+    def name(self, game):
+        return self.sm.name_shown(game, self.games)
+
+    def answer(self, title, small, rows, **more):
+        return {"format": 1, "version": self.sm.__version__, "device": self.device, "title": title, "small": small, "open": [self.runs] if self.runs else [], "rows": rows,
+                "buttons": [], "switches": [], **more}
+
+
+def watcher_row(now):
+    """Does the watcher run? On the Deck from the list of programs that is there already: asking for its lock, as pcwatch.status does, could keep one from starting in that moment."""
+    import pcwatch
+    script = str(now.sm.SCRIPT_DIR / "savemanager.py")
+    runs = any(script in words and "pcwatch" in words and "--auto" in words for _, words in now.programs) or pcwatch.status(now.sm, now.device)[0]
+    seen = "Something is open: " + now.runs.removeprefix("something (").removesuffix(")") if now.runs.startswith("something (") else f"Open now: {now.runs}. No save is replaced until you close it" if now.runs else "No game open"
+
+    if runs:
+        return {"text": "Watcher is running", "small": seen, "level": "ok"}
+
+    off = now.platform != "Windows" and not pcwatch.service_on()
+    return {"text": "Watcher is switched off" if off else "Watcher is not running", "small": f"{'More tools > Deck watcher switches it on' if off else 'Your saves are backed up only by launch, or by hand'}. {seen}", "level": "warn"}
+
+
+def problem_rows(now, problems):
+    rows = []
+
+    for one in problems:
+        row = {"text": one["text"], "level": "warn", "small": f"Press A to {first_small(one['button'])}" if one["button"] else one["do"]}
+
+        if one["asks"] or one["button"] and one["key"].startswith("fetch "):      # a fetch can be a choice too, when both devices played: its page says which
+            row["page"] = one["key"]
+            row["small"] = "Press A to compare and choose" if one["asks"] else "Press A to look at it"
+        elif one["button"]:
+            row["do"] = ["solve", one["key"]]
+
+        rows.append(row)
+
+    return rows
+
+
+def event_rows(now, events, whole=False):
+    rows = []
+
+    for event in events:
+        device, game, said = event["parts"]
+        when = clock(event["when"]) + (f", {device}" if device else "")
+        level = "warn" if whole and event["what"] in ("failed", "notsent", "conflict", "problem") else ""
+        rows.append({"text": game, "small": f"{when}: {said}", "level": level} if game else {"text": said, "small": when, "level": level})
+
+    return rows
+
+
+def device_rows(now, lists):
+    """The other devices, however many there are, as they last said it themselves."""
+    import otherdevices
+    rows = []
+
+    for device, data in lists:
+        problems, heard = otherdevices.lines([(device, data)]), f"As {device} told it, {clock(data.get('when'))}"
+        rows += [{"text": text, "level": "warn"} for text in problems] + [{"small": f"{heard}. Solve it there"}] if problems else [{"text": f"{device}: no problems", "small": heard, "level": "ok"}]
+
+    return rows
+
+
+# ---------------------------------------------------------------- the linked games
+def linked_games(now):
+    """
+    Every linked game (Settings.StepGroups) with its copies here and, as far as they told it, on the other devices: ([{"name", "shown", "state", "why", "copies": [{"program", "device",
+    "here", "print", "newest", "facts"}], "last": the numbers of the copies that were saved last}], {folders of one emulator: [how many games, those that are not in step]}).
+    state: ask | later | failed (this device's own, instep.STATES) | same | differ (between devices) | single (there is only one copy).
+    """
+    import instep
+    import otherdevices
+    sm, found, sets = now.sm, {}, {}
+
+    if not now.settings.get("KeepInStep", True):
+        return [], {}
+
+    groups = [group for group in now.settings.get("StepGroups") or [] if isinstance(group, dict) and group.get("Name") and not group.get("Off")]
+    names, mine = [str(group["Name"]) for group in groups], instep.read_linked(sm, now.device)
+    copy = lambda one, device, here, facts: {"program": str(one.get("name") or "?"), "device": device, "here": here, "print": str(one.get("print") or ""),
+                                             "newest": one.get("newest") if isinstance(one.get("newest"), (int, float)) else 0, "facts": [f for f in facts if isinstance(f, list) and len(f) == 2] if isinstance(facts, list) else []}
+
+    for name, one in mine["games"].items():
+        copies = [copy(c, now.device, True, mine["facts"].get(c.get("print"), [])) for c in one.get("copies") or ()]
+
+        if one.get("set"):
+            if one["set"] in names:
+                known = sets.setdefault(one["set"], [0, []])
+                known[0] += 1
+                known[1] += [{"name": name, "shown": name, "state": one["state"], "why": one.get("why", ""), "copies": copies}] if one["state"] in ("ask", "later", "failed") else []
+        elif name in names:
+            found[name] = {"name": name, "shown": now.name(name), "state": one["state"], "why": one.get("why", ""), "copies": copies}
+
+    for device, data in otherdevices.seen(sm, now.device):
+        for name, copies in (data["linked"].items() if isinstance(data.get("linked"), dict) else ()):
+            if name in names and isinstance(copies, list):
+                one = found.setdefault(name, {"name": name, "shown": now.name(name), "state": "same", "why": "", "copies": []})
+                one["copies"] += [copy(c, device, False, c.get("facts")) for c in copies if isinstance(c, dict)]
+
+    games = [found[name] for name in dict.fromkeys(names) if name in found and any(c["print"] for c in found[name]["copies"])]
+
+    for one in games:
+        one["copies"] = [c for c in one["copies"] if c["print"]]
+        prints, newest = {c["print"] for c in one["copies"]}, max(one["copies"], key=lambda c: c["newest"])
+        one["last"] = [n for n, c in enumerate(one["copies"]) if c["print"] == newest["print"]]
+
+        if one["state"] not in ("ask", "later", "failed"):
+            one["state"] = "single" if len(one["copies"]) == 1 else "same" if len(prints) == 1 else "differ"
+
+        facts = {c["print"]: c["facts"] for c in one["copies"] if c["facts"]}      # the same save has the same facts, whoever read it
+
+        for c in one["copies"]:
+            c["facts"] = c["facts"] or facts.get(c["print"], [])
+
+    return games, sets
+
+
+def linked_row(games, sets):
+    """The one line of the overview; None: there are no linked games."""
+    every = games + [one for _, some in sets.values() for one in some]
+    many = lambda state: sum(one["state"] == state for one in every)
+    ask, later, failed, differ = (many(state) for state in ("ask", "later", "failed", "differ"))
+
+    if not games and not sets:
+        return None
+
+    said = [f"{ask} need{'s' if ask == 1 else ''} your choice"] * bool(ask) + [f"{later} wait{'s' if later == 1 else ''} until a program is closed"] * bool(later) + [f"{failed} could not be copied"] * bool(failed)
+    said += [f"{differ} not the same on every device yet"] * bool(differ)
+    return {"text": f"Linked games: {', '.join(said)}" if said else "All linked programs are in step", "small": "Press A to see them", "level": "warn" if ask or later or failed else "" if differ else "ok", "page": "linked"}
+
+
+def linked_rows(one):
+    """One game as a table: its programs on every device, how far each save is, which are the same, and which was saved last."""
+    copies, same = one["copies"], one["state"] in ("same", "single")
+    labels = list(dict.fromkeys(label for c in copies for label, value in c["facts"] if len(str(value)) <= 10))[:2]
+    rows = [head(one["shown"])]
+    rows += [line("Program", *labels, "" if same else "Saved", level="dim")]
+
+    for number, c in enumerate(copies):
+        facts, last = {label: str(value) for label, value in c["facts"]}, number in one["last"]
+        state = ("the only copy" if one["state"] == "single" else "in step") if same else clock(c["newest"]) if c["newest"] else "?"
+        rows.append(line(f"{c['program']} ({c['device']})", *[facts.get(label, "-") for label in labels], state, levels=("",) * (1 + len(labels)) + ("dim" if one["state"] == "single" else "ok" if last else "warn",)))
+
+    if not same:
+        newest = copies[one["last"][0]] if one["last"] else copies[0]
+        last = f"Saved last: {newest['program']} ({newest['device']}), {clock(newest['newest'])}."
+        rows.append({"ask": {"text": "Two different saves on this device", "small": f"{last} Press A to compare and choose", "level": "warn", "page": f"linked {one['name']}"},
+                     "later": {"text": "Not in step yet", "small": f"{last} It is copied when nothing is open" + (f" (now: {one['why']})" if one["why"] and one["why"] != "not now" else ""), "level": "warn"},
+                     "failed": {"text": "It could not be copied", "small": f"{last} The log says why", "level": "warn"},
+                     "differ": {"text": "Not the same on every device yet", "small": last}}[one["state"]])
+
+    return rows
+
+
+def linked_page(now):
+    import otherdevices
+    games, sets = linked_games(now)
+    order = {"ask": 0, "failed": 1, "later": 2, "differ": 3, "same": 4, "single": 5}
+    rows = [row for one in sorted(games, key=lambda one: order[one["state"]]) for row in linked_rows(one)]
+
+    if sets:
+        rows.append(head("Every game of an emulator"))
+
+    for name, (number, wrong) in sorted(sets.items()):
+        rows.append({"text": f"{name}: {number - len(wrong)} of {number} games in step" if wrong else f"{name}: {number} game{'' if number == 1 else 's'} in step", "level": "warn" if wrong else "ok"})
+        rows += [{"text": one["shown"], "small": "Press A to compare and choose" if one["state"] == "ask" else one["why"], "level": "warn", **({"page": f"linked {one['name']}"} if one["state"] == "ask" else {})} for one in wrong]
+
+    told = [f"{device} told it {clock(data.get('when'))}" for device, data in otherdevices.seen(now.sm, now.device) if data.get("linked")]
+    rows += [{"small": f"This device: as it was at the last look. {'. '.join(told)}." if told else "As it was at the last look."}] if rows else []
+    here = any(sum(c["here"] for c in one["copies"]) > 1 for one in games) or bool(sets)
+    small = "One save, shared by an emulator and a recomp" if rows else "Keep in step is switched off (setting KeepInStep)." if not now.settings.get("KeepInStep", True) else "No linked games are known yet."
+    return now.answer("Linked games", small, rows, buttons=[{"do": ["instep"], "text": "Bring in step now", "off": f"{now.runs} is open: close it first" if now.runs and now.platform != "Windows" else ""}] if here else [])
+
+
+# ---------------------------------------------------------------- the pages
+def switches(now):
+    """The settings of the panel: [{"key", "text", "on"} or {"key", "text", "value", "values"}]."""
+    get, found = now.settings.get, []
+
+    if now.platform != "Windows":
+        found.append({"key": "DeckWatchFetch", "text": "Fetch newer saves by itself", "on": get("DeckWatchFetch", True) is not False})
+
+    found.append({"key": "HolidayMode", "text": f"Holiday mode on {here_is(now.platform)} (no NAS)", "on": now.holiday})
+    found.append({"key": "FindNewGames", "text": "Look for new games now and then", "on": get("FindNewGames", True) is not False})
+
+    if now.platform != "Windows":
+        import selfupdate
+
+        for one in selfupdate.controls(now.settings):
+            found.append({"key": one["key"], "text": one["text"], "value": one["value"], "values": [{"value": choice, "text": choice} for choice in one["choices"]]} if "choices" in one else one)
+
+    return found
+
+
+def overview(now):
+    import newgames
+    import otherdevices
+    import sendwaiting
+    import solving
+    sm, settings = now.sm, now.settings
+    late = sendwaiting.here_only(sm, now.config, now.platform)
+    problems, lists = solving.problems_here(sm, now.config, now.platform, late), otherdevices.seen(sm, now.device)
+    rows = [head("Needs you"), *problem_rows(now, problems)] if problems else []
+    events = sm.what_happened(now.config, now.platform, OVERVIEW_EVENTS + 1, late)
+    rows += [head("What happened"), *event_rows(now, events[:OVERVIEW_EVENTS])] if events else []
+    rows += [{"small": "Press A for the whole list", "page": "events"}] if len(events) > OVERVIEW_EVENTS else []
+    linked = linked_row(*linked_games(now))
+    rows += [head("Linked games"), linked] if linked else []
+    rows += [head("Other devices"), *device_rows(now, lists)] if lists else []
+    new = newgames.seen(sm, now.config, now.platform)
+    rows += [head("New games"), {"text": new["text"], "small": "Open Game Save Manager to look at them: ADD A GAME"}] if new["count"] else []
+    rows += [head("Now"), watcher_row(now)]
+    rows += [{"text": "Holiday mode is on", "small": f"Backups stay on {here_is(now.platform)}, nothing is fetched", "level": "warn"}] if now.holiday else []
+    update = otherdevices.read_json(sm.SCRIPT_DIR / "State" / f"{sm.safe_name(now.device)}-pcwatch.json").get("update")
+    rows += [{"text": "A new version", "small": str(update)}] if update else []
+    synced = otherdevices.read_trouble(sm, now.device).get("synced")
+    rows += [{"small": f"Last sync without a problem: {clock(synced)}"}] if synced else []
+    buttons = [{"do": ["backup"], "text": "Back up now"}, {"do": ["sync"], "text": "Sync all", "off": "Holiday mode is on: the NAS is not used" if now.holiday else ""}]
+    return now.answer(NAME, f"{now.device}, version {sm.__version__}", rows, buttons=buttons, switches=switches(now))
+
+
+def events_page(now):
+    events = now.sm.what_happened(now.config, now.platform, ALL_EVENTS)
+    return now.answer("What happened", "Newest first", event_rows(now, events, whole=True) or [{"small": "Nothing yet: this list begins with version 16.0."}])
+
+
+def choice_page(now, key):
+    """The two saves (or the copies of a linked game) beside each other, and a button for each. The token in the button stands for exactly these saves."""
+    import saveread
+    import solving
+    sm, kind, name = now.sm, *key.partition(" ")[::2]
+
+    if kind != "linked" and not any(game["Name"] == name for game in now.games):      # on the NAS only: it is found there
+        now.config = sm.expand_games(sm.load_config(), now.platform)
+
+    found = solving.look(sm, now.config, now.platform, key)
+    title = found["name"] or now.name(name)
+
+    if found["state"] != "choose":
+        fetch = [{"do": ["solve", key], "text": "Fetch it now", "off": f"{now.runs} is open: close it first" if now.runs else ""}] if kind == "fetch" and found["state"] == "other" else []
+        return now.answer(title, "", [{"text": "Another device has a newer save", "small": "The save that is here now is kept in Versions"}] if fetch else [{"text": found["why"]}], buttons=fetch)
+
+    rows = saveread.compare_cells(sm, found["compare"]) if found["compare"] else [{"small": "The two saves cannot be shown beside each other."}]
+    rows.append({"small": "The save you do not choose is kept and can be put back."})
+    return now.answer(title, found["why"], rows, back="Back, decide later",
+                      buttons=[{"do": ["choose", key, one["id"], found["token"]], "text": one["button"], "off": one["off"]} for one in found["sides"]])
+
+
+def page_of(sm, platform, page):
+    now = Now(sm, platform)
+
+    if page in ("", "events", "linked"):
+        return {"": overview, "events": events_page, "linked": linked_page}[page](now)
+
+    if page.partition(" ")[0] in ("choice", "linked", "fetch") and page.partition(" ")[2]:
+        return choice_page(now, page)
+
+    return {"format": 1, "error": "This page is not known here. Game Save Manager on this Deck may be older than the panel."}
+
+
+def look(sm, platform, page=""):
+    """The answer for one page. Whatever goes wrong is said in it."""
+    ids = sm.game_ids()
+    before = ids.STATE["lists"]
+
+    try:
+        sm.ONLY_LOOK["on"] = True
+        ids.STATE["lists"] = before or {}                   # the emulators' own lists of names are long: what was found in them before is in GameIDs.json
+        return page_of(sm, platform, page)
+    except FileNotFoundError:
+        return {"format": 1, "error": "There are no settings here yet (Games.json)."}
+    except ValueError as error:
+        return {"format": 1, "error": f"Games.json cannot be read now: {error}"}
+    except Exception as error:
+        return {"format": 1, "error": f"That did not work: {error.__class__.__name__}: {error}"}
+    finally:
+        sm.ONLY_LOOK["on"], ids.STATE["lists"] = False, before
+
+
+def show(sm, platform, page=""):
+    """panel --json: one line of JSON, only ASCII: whatever the pipe can carry. What the work prints is kept back."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        found = json.dumps(look(sm, platform, page))
+
+    print(found, flush=True)
+    return 0
+
+
+def as_text(data, width=84):
+    """A page for a window or gaming mode (88 x 30): the same lines, without the buttons."""
+    text, table = [], []
+    wrap = lambda words, first, next_: textwrap.wrap(words, width, initial_indent=first, subsequent_indent=next_)
+
+    def end_table():
+        if table:
+            wide = [max(len(row[n]) if n < len(row) else 0 for row in table) for n in range(max(map(len, table)))]
+            text.extend(("    " + "   ".join(cell[:34].ljust(min(size, 34)) for cell, size in zip(row, wide))).rstrip()[:width] for row in table)
+            table.clear()
+
+    for row in [{"text": data["title"], "small": data["small"]}] + data["rows"] if not data.get("error") else [{"text": data["error"]}]:
+        if row.get("kind") == "cells":
+            table.append([cell["text"] if isinstance(cell, dict) else cell for cell in row["cells"]])
+            continue
+
+        end_table()
+        small = str(row.get("small") or "")
+        small = small.partition("Press A")[0] + ("Choose in NEEDS YOU, or with X in the menu." if row.get("page", "").partition(" ")[2] else "") if "Press A" in small else small
+        text += ["", *wrap(row["text"], "  ", "  ")] if row.get("kind") == "head" else wrap(str(row.get("text") or ""), "  ", "    ") + wrap(small, "    " if row.get("text") else "  ", "    ")
+
+    end_table()
+    return text
+
+
+# ---------------------------------------------------------------- the buttons
+def saved_text(sm, config, done):
+    """'2 saved and on the NAS, 1 waits for your choice'. done: {what became of it: [games]}"""
+    names = lambda some: ", ".join(sm.name_shown(name, config["Games"]) for name in some[:3]) + (" ..." if len(some) > 3 else "")
+    said = [f"{len(done['sent'])} saved and on the NAS"] * bool(done["sent"]) + [f"{len(done['here'])} saved, not on the NAS yet"] * bool(done["here"])
+    said += [f"{len(done['asks'])} saved, but it waits for your choice ({names(done['asks'])})"] * bool(done["asks"])
+    said += [f"{len(done['failed'])} could not be backed up ({names(done['failed'])}): the log says why"] * bool(done["failed"])
+    return ", ".join(said) + "." if said else "Nothing to do: no save changed since its last backup."
+
+
+def back_up_now(sm, config, platform):
+    """Every game whose save changed since its last backup, as the watcher does it. While something is open no other emulator's copy and no linked program is written."""
+    import pcwatch
+    import solving
+    watcher = pcwatch.Watcher(sm, platform)
+    _, fallback = sm.get_roots(watcher.settings, platform)
+    done = {"sent": [], "here": [], "asks": [], "failed": []}
+
+    with solving.watch_games(sm, config, platform):
+        if platform != "Windows" and pcwatch.desktop_mode(pcwatch.proc_commands()):      # there a game can be open that nobody knows
+            sm.ONLY_THE_SAVE["on"] = True
+
+        for name in watcher.games:
+            try:
+                newest = watcher.newest(name)
+
+                if not newest or not watcher.not_backed_up(name, newest, fallback):      # also what a linked game's backup did a moment ago
+                    continue
+
+                good = solving.back_up(sm, watcher.config, platform, name)
+            except Exception:
+                sm.plog.exception("PANEL    %s could not be backed up", name)
+                good = False
+
+            waits = name in sm.waiting_conflicts(watcher.device) or sm.linked_hold(watcher.device, name)
+            done["asks" if waits else "failed" if not good else "sent" if solving.on_the_nas(sm, watcher.config, platform, name) else "here"].append(name)
+
+    never = sum(1 for name in watcher.games if not sm.get_base(watcher.device, name) and not (fallback and sm.read_meta(sm.game_dir(fallback, name))) and watcher.newest(name))
+    text = saved_text(sm, watcher.config, done) + (f" {never} game{' was' if never == 1 else 's were'} never backed up here: More tools > Backup all games." if never else "")
+    return solving.told(not done["failed"], "failed" if done["failed"] else "done", text, bool(done["sent"]) and not done["here"] and not done["asks"])
+
+
+def sync_all(sm, config, platform):
+    """Sync all, without questions. While something is open, or on the desktop where nobody can tell, only the sending half: nothing here may be replaced then."""
+    import pcwatch
+    import solving
+    _, why = solving.nas_or_why(sm, config.get("Settings", {}), platform)
+
+    if why:
+        return why
+
+    runs = solving.something_runs(sm, config, platform)
+    desk = platform != "Windows" and not runs and pcwatch.desktop_mode(pcwatch.proc_commands())
+    sm.LAST_SYNC.update(conflicts=[], short="", held=0, sent=0)
+
+    with solving.watch_games(sm, config, platform) as opened:
+        if runs or desk:
+            sm.ONLY_THE_SAVE["on"] = True
+            sm.GAME_OPENED["ask"] = lambda: runs or "the desktop, where an open game cannot be seen"
+            code = sm.cmd_sync(argparse.Namespace(), config, platform)
+        else:
+            code = sm.cmd_syncall(argparse.Namespace(yes=True, only="", skip="", preview=False), config, platform)
+
+    if runs or desk:
+        sent = sm.LAST_SYNC["sent"]
+        text = (f"{sent} sent to the NAS. " if sent else "Nothing waited to be sent. ") + (f"{runs} is open, so nothing was fetched: that comes when you close it." if runs else
+                                                                                          "Nothing was fetched: on the desktop it cannot be seen whether a game is open.")
+    else:
+        text = sm.LAST_SYNC["short"].removeprefix("In short: ").replace("NEED YOUR CHOICE", "waiting for your choice")
+        text = text[:1].upper() + text[1:] + (f" {sm.LAST_SYNC['held']} wait for the choice of their linked game." if sm.LAST_SYNC["held"] else "")
+        text += f" {next(filter(None, opened))} was opened meanwhile: what is left follows when you close it." if any(opened) else ""
+
+    return solving.told(not code, "failed" if code else "done", text.strip() + (" Not everything worked: the log says why." if code else ""))
+
+
+def bring_in_step(sm, config, platform):
+    import solving
+    return solving.work_instep(sm, config, platform, {}, None)
+
+
+def do(sm, config, platform, words):
+    """panel --do: one button. The two of the overview and "instep" wait for another Game Save Manager that is busy, for some seconds; solve and choose do that themselves."""
+    import solving
+    word, rest = (words or [""])[0], words[1:]
+
+    if word == "solve" and len(rest) == 1:
+        return solving.solve(sm, config, platform, rest[0])
+
+    if word == "choose" and len(rest) == 3:
+        return solving.choose(sm, config, platform, *rest)
+
+    work = {"backup": back_up_now, "sync": sync_all, "instep": bring_in_step}.get(word) if not rest else None
+
+    if not work:
+        return solving.told(False, "failed", "This button is not known here. Nothing was changed.")
+
+    with sm.save_turn("backup", solving.WAIT, say=False) as mine:
+        return work(sm, config, platform) if mine else solving.told(False, "busy", solving.BUSY)
+
+
+def set_switch(sm, platform, key, value):
+    """panel --set KEY --value VALUE: (done, what to say). Only what the panel shows can be set."""
+    import selfupdate
+    deck = platform != "Windows"
+
+    if deck and key in (selfupdate.SWITCH, selfupdate.AFTER):
+        return selfupdate.set_control(sm, key, value)
+
+    said = {"DeckWatchFetch": ("Newer saves are fetched while no game is open.", "Newer saves are not fetched by themselves any more: Sync all does it."),
+            "HolidayMode": (f"Holiday mode is on: backups stay on {here_is(platform)}.", "Holiday mode is off: what waits goes to the NAS, or press Sync all."),
+            "FindNewGames": ("New games are looked for now and then.", "New games are not looked for any more.")}
+
+    if key not in said or key == "DeckWatchFetch" and not deck or value not in ("on", "off"):
+        return False, f"Not changed: {key} cannot be {value!r} here."
+
+    on = value == "on"
+
+    def change(data):
+        settings = data.setdefault("Settings", {})
+
+        if key == "HolidayMode" and isinstance(settings.get(key), dict):      # each kind of device has its own there
+            settings[key][platform] = on
+        else:
+            settings[key] = on
+
+    try:
+        sm.edit_games_json(change)
+    except (OSError, ValueError) as error:
+        return False, f"Not changed: Games.json could not be written ({error})."
+
+    sm.plog.info("PANEL    %s switched %s", key, value)
+    return True, said[key][0 if on else 1]
+
+
+def first(sm, platform, args):
+    """
+    savemanager.py calls this before it loads anything. --json: answers and ends. --do and --set: comes back when Games.json can be read, for they go on as an ordinary command (with the
+    log, and with what a power cut left half done put right first); else the answer says why not.
+    """
+    if args.json:
+        code = show(sm, platform, args.page)
+        os._exit(code)                                      # at once: a question that still hangs at the NAS holds up nothing
+
+    try:
+        sm.load_config()
+    except Exception as error:
+        print(json.dumps({"ok": False, "result": "failed", "sent": False, "text": f"Nothing was done: Games.json cannot be read ({error})."}), flush=True)
+        os._exit(1)
+
+
+def act(sm, config, platform, args):
+    """--do and --set: whatever the work prints, the last line is the answer."""
+    try:
+        if args.set:
+            good, text = set_switch(sm, platform, args.set, str(args.value or "").strip())
+            result = {"ok": good, "result": "done" if good else "failed", "sent": False, "text": text}
+        else:
+            sm.plog.info("PANEL    pressed: %s", " ".join(args.do))
+            result = do(sm, config, platform, args.do)
+    except Exception as error:
+        sm.plog.exception("PANEL    stopped with an error")
+        result = {"ok": False, "result": "failed", "sent": False, "text": f"That stopped with an error: {error}. The log says more."}
+
+    print("\n" + json.dumps(result), flush=True)
+    return 0 if result["ok"] else 1
+
+
+# ---------------------------------------------------------------- the file for Decky
 def plugin_files(sm):
     """{name in the zip: text}. where.json says where the program is, so the page never has to search for it."""
     where = {"python": sys.executable, "program": str(Path(sm.SCRIPT_DIR) / "savemanager.py")}
@@ -388,9 +927,12 @@ def make_zip(sm, folder=None):
 
 
 def run(sm, config, platform, args):
-    if getattr(args, "zip", None) is None:
-        print("The panel for the Deck's quick menu. On the Deck: python3 savemanager.py panel --zip   makes the file that Decky installs.")
-        return 1
+    if getattr(args, "do", None) is not None or getattr(args, "set", None):
+        return act(sm, config, platform, args)
+
+    if getattr(args, "zip", None) is None:                  # as text: More tools, gaming mode, or the command without --json
+        print("\n" + "\n".join(as_text(look(sm, platform, getattr(args, "page", "")))))
+        return 0
 
     if platform == "Windows":
         print("Make this file on the Deck: it holds the place of the program there. Nothing was made.")

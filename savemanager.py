@@ -314,9 +314,12 @@ def in_turn(work):
     return waits
 
 
+ONLY_LOOK = {"on": False}                                   # 16.0: the Deck's panel asks over a running game: nothing is written, not even a note, and nothing slow is looked for
+
+
 def load_config():
     try:
-        repair_pasted_paths()          # 14.7.2
+        ONLY_LOOK["on"] or repair_pasted_paths()          # 14.7.2
     except Exception:
         pass
 
@@ -3439,11 +3442,14 @@ def switch_names():
     try:
         data = json.loads(cache.read_text(encoding="utf-8"))
 
-        if time.time() - float(data.get("made", 0)) < 86400:
+        if time.time() - float(data.get("made", 0)) < 86400 or ONLY_LOOK["on"]:
             _SWITCH_NAMES = data.get("names", {})
             return _SWITCH_NAMES
     except (OSError, ValueError):
         pass
+
+    if ONLY_LOOK["on"]:
+        return {}
 
     names, updates, started = {}, {}, time.time()
 
@@ -5686,6 +5692,7 @@ def cmd_sync(args, config, platform):
     except Exception:
         plog.debug("sync: what waits was not noted", exc_info=True)
 
+    LAST_SYNC["sent"] = pushed                              # 16.0
     note_trouble(device_name, "send", {**reasons, **{name: why.partition(".")[0] for name, why in not_now if why.startswith("its last")}}, went=went)      # 15.9.33: "busy" passes by itself
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
@@ -8353,6 +8360,19 @@ def finish_linked(config, platform, played=None, step=True):
         return []
 
 
+def note_linked_facts(config, platform):
+    """16.0: how far the copies of the linked games are, for the page that shows them (instep.note_facts): a few at a time. Never raises."""
+    try:
+        settings = config.get("Settings", {})
+
+        if settings.get("StepGroups") and settings.get("KeepInStep", True):
+            sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+            import instep
+            instep.note_facts(sys.modules[__name__], settings, platform)
+    except Exception:
+        plog.debug("the facts of the linked games were not noted", exc_info=True)
+
+
 def linked_after_game(game, config, platform, device_name, force_nas=False):
     """16.0: a game was played and backed up: its other entries follow, also one that was only backed up here the last time (the NAS was away), or not at all. Never raises."""
     finish_linked(config, platform, {game["Name"]})
@@ -10282,7 +10302,7 @@ def syncall_preview(args, config, platform, primary, fallback):
     return 0
 
 
-LAST_SYNC = {"conflicts": []}
+LAST_SYNC = {"conflicts": [], "short": "", "held": 0, "sent": 0}      # 16.0: short: what Sync all did in one line; held: wait for the choice of a linked game; sent: by Sync
 
 
 def choose_conflicts(config, platform, names=None, choose=None):
@@ -10552,7 +10572,9 @@ def cmd_syncall(args, config, platform):
     log.info("")
     log.info("=" * 45)
     log.info("Sync all finished")
-    log.info("  %s", syncall_in_short(uploaded + sorted(sent), pulled, later + [n for n in kept if n not in sent], conflicts, failed))              # 15.7.0
+    LAST_SYNC["short"] = syncall_in_short(uploaded + sorted(sent), pulled, later + [n for n in kept if n not in sent], conflicts, failed)
+    LAST_SYNC["held"] = len(held)
+    log.info("  %s", LAST_SYNC["short"])                    # 15.7.0
     log.info("  Already up to date : %d", results["uptodate"])
     log.info("  Uploaded (newer here / not on the NAS yet): %d", len(uploaded))
 
@@ -10909,6 +10931,9 @@ def push_logs(settings, platform, config=None):
     config (15.9.33): this device's list of open problems goes along (otherdevices.py).
     """
     try:
+        if config:
+            note_linked_facts(config, platform)             # 16.0: also without the NAS
+
         if holiday_mode(settings, platform):
             return 0
 
@@ -12421,6 +12446,11 @@ def event_line(event, games=(), here=None, not_sent=()):
     The one place that makes a sentence of an event: '23/12 17:01  Three Houses: backed up, on the NAS'. games: the entries, for the names. here: this device's name; an event of
     another device ("device" in it) starts with that name. not_sent: the games whose last backup did not reach the NAS; or {game: where its last save is} (where_text).
     """
+    return f"{short_stamp(event.get('when'))}  " + ": ".join(part for part in event_parts(event, games, here, not_sent) if part)
+
+
+def event_parts(event, games=(), here=None, not_sent=()):
+    """16.0: event_line in three parts, for a screen with a line for each: (the other device or "", the game or "", what happened)."""
     what, name, by, text = (str(event.get(key) or "") for key in ("what", "game", "by", "text"))
     who = by if by and by != here else "this device"
     where = not_sent.get(name, "") if isinstance(not_sent, dict) else "not on the NAS yet" if name in not_sent else ""
@@ -12438,14 +12468,13 @@ def event_line(event, games=(), here=None, not_sent=()):
             "updated": text or "Game Save Manager was updated",
             "added": "added to your games"}.get(what, text or what)
     device = event.get("device")
-    parts = [device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said]      # a problem's text names the game itself
-    return f"{short_stamp(event.get('when'))}  " + ": ".join(part for part in parts if part)
+    return device if device and device != here else "", name_shown(name, games) if name and what != "problem" else "", said      # a problem's text names the game itself
 
 
-def what_happened(config, platform, count=30):
+def what_happened(config, platform, count=30, late=None):
     """
-    The events of this device and, as far as they are known here, of the others (otherdevices.others_events), newest first, each with "device" and "line". Reads only files of this
-    device. A backup elsewhere that was fetched here is told once, and "on the NAS" stands only at the last save of a game.
+    The events of this device and, as far as they are known here, of the others (otherdevices.others_events), newest first, each with "device", "line" and "parts" (event_parts).
+    Reads only files of this device. A backup elsewhere that was fetched here is told once, and "on the NAS" stands only at the last save of a game. late: as in where_text.
     """
     settings, games = config.get("Settings", {}), config.get("Games", [])
     here = get_device_name(settings, platform)
@@ -12468,12 +12497,13 @@ def what_happened(config, platform, count=30):
     shown = sorted(mine + others, key=lambda event: event["when"], reverse=True)[:max(0, count)]
 
     try:
-        late = sendwaiting.here_only(sys.modules[__name__], config, platform)
+        late = sendwaiting.here_only(sys.modules[__name__], config, platform) if late is None else late
         where = {name: where_text(name, here, config, platform, late) for name, event in last.items() if event["what"] == "backup"}
     except Exception:
         plog.debug("where the last saves are is not known", exc_info=True)
 
-    return [dict(event, line=event_line(event, games, here, where if event is last.get(event.get("game")) else ())) for event in shown]
+    at = lambda event: where if event is last.get(event.get("game")) else ()
+    return [dict(event, line=event_line(event, games, here, at(event)), parts=list(event_parts(event, games, here, at(event)))) for event in shown]
 
 
 def cmd_events(args, config, platform):
@@ -12618,7 +12648,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened", "Linked games")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
@@ -12727,6 +12757,8 @@ def tools_items(config, platform):
     items.append(("New games found on this device (one yes adds them)", lambda: find_new_games(config, platform)))          # 16.0
     items.append(("Set up this device (a new or newly installed PC or Deck): what is done, what is left",                      # 16.0
                   lambda: run_module("newdevice", config, platform, argparse.Namespace(nas=None, check=False))))
+    items.append(("Linked games: which programs have a copy, are they in step (changes nothing)",                              # 16.0
+                  lambda: run_module("deckpanel", config, platform, argparse.Namespace(page="linked"))))
     return items
 
 
@@ -14846,6 +14878,7 @@ def big_menu(config, platform, keys=None):
             ("GAMES WITH NO BACKUP FOR A YEAR", "do", lambda: cmd_idle(NS(days=365), config, platform)),
             ("PROBLEM LINES IN THE LOG", "do", lambda: cmd_log(NS(all=False, count=30), config, platform)),
             ("WHAT HAPPENED  (saves and problems, newest first)", "open", happened),
+            ("LINKED GAMES  (which programs, are they in step)", "do", lambda: run_module("deckpanel", config, platform, NS(page="linked"))),      # 16.0
         ]
 
     def romm_folder():
@@ -15361,7 +15394,7 @@ def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix
         key = str(ryu)
         before = book.get(key) if isinstance(book.get(key), dict) else ryujinx_detect(ryu, own_list=False)
 
-        if book.get(key) == now:
+        if book.get(key) == now or ONLY_LOOK["on"]:
             return
 
         book[key] = now
@@ -17836,7 +17869,7 @@ def cmd_share(args, config, platform):
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
 SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
-NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json", "-newgames.json")      # 16.0: notes about what was sent, and what is only kept to be quick
+NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json", "-newgames.json", "-linked.json")      # 16.0: notes about what was sent, and what is only kept to be quick
 
 
 RULES_FILE = "rules.json"
@@ -18068,8 +18101,13 @@ def run():
     p_sw.add_argument("--auto", action="store_true", help="how the timer starts it: ends at once when nothing waits")
     p_sw.set_defaults(func=lambda a, c, p: run_module("sendwaiting", c, p, a) or 0)
 
-    p_panel = sub.add_parser("panel", help="the panel in the Deck's quick menu (Decky Loader): make the file to install")
+    p_panel = sub.add_parser("panel", help="what the Deck's quick menu shows (Decky Loader), and the file that puts it there")
     p_panel.add_argument("--zip", nargs="?", const="", metavar="FOLDER", help="make \"Game Save Manager.zip\" there (default: Downloads)")
+    p_panel.add_argument("--json", action="store_true", help="what the panel shows, as one line of JSON (changes nothing)")
+    p_panel.add_argument("--page", default="", metavar="KEY", help="this page instead of the overview: linked, events, or the key of a problem (solve --list)")
+    p_panel.add_argument("--do", nargs=argparse.REMAINDER, metavar="WORD", help="a button of the panel: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN")
+    p_panel.add_argument("--set", metavar="KEY", help="a setting of the panel, with --value")
+    p_panel.add_argument("--value", metavar="VALUE", help="with --set: on, off or one of the values")
     p_panel.set_defaults(func=lambda a, c, p: run_module("deckpanel", c, p, a) or 0)
 
     p_qv = sub.add_parser("quiver", help="Quiver Launcher's recomps and ports against Games.json: missing, no program, moved save folder")
@@ -18319,6 +18357,11 @@ def run():
         print("The version from before the update is back: starting again.")
         sys.exit(75)                                        # pcwatch.AGAIN_CODE; that file is of the version that has just gone
 
+    if args.command == "panel" and (args.json or args.do is not None or args.set):      # 16.0: how it is now: only this device's files: no log, no NAS, no shared settings
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import deckpanel
+        deckpanel.first(sys.modules[__name__], platform, args)      # ends the program, but for an action when Games.json can be read
+
     if args.command == "sendwaiting" and args.auto:         # 15.8.0: every 15 minutes: no log, no NAS, no settings when nothing waits
         try:
             sys.path.insert(0, str(SCRIPT_DIR))
@@ -18374,7 +18417,7 @@ def run():
     tidy_step = timed("Program files, old backups and logs")
     tidy_step.__enter__()
 
-    if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "choose", "solve"):     # never slow down a game start / never touch an upgrade
+    if args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "choose", "solve", "panel"):     # never slow down a game start / never touch an upgrade
         try:
             back = restore_missing_program_files()          # 14.8.2
 
@@ -18410,7 +18453,7 @@ def run():
     only_look = (args.command == "events" or args.command == "newdevice" and args.check      # 16.0: at once, and nothing is written on the NAS
                  or args.command == "newgames" and args.look
                  or args.command == "choose" and args.json and not args.side or args.command == "solve" and (args.list or not args.key))
-    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "choose", "solve") and not only_look
+    share_now = args.command not in ("launch", "launchgroup", "launchwatch", "upgrade", "share", "choose", "solve", "panel") and not only_look
 
     if share_now:
         interactive = args.command in (None, "tools", "settings", "addgame") and not launched_by_steam()

@@ -8,7 +8,7 @@ written again only when it changed, or when it is half a day old. Nothing here e
 16.0  The bell: settings/<device>/last-upload.json names the last save that this device sent. The watcher of each other device reads it every minute and
 looks for newer saves when it is another one than before (pcwatch.Watcher.listen). It decides nothing: a bell that is lost costs a wait until the next half hour.
 16.0  own_problems names every problem with a key ("<kind> <game or name>"), so that a button can solve it (solving.py); the list for the NAS holds one for each game,
-as before, and the newest events (savemanager.note_event). What was read of the others is also kept in State/<device>-others.json, for programs that only look (seen).
+as before, the newest events (savemanager.note_event) and the copies of the linked games (instep.linked_to_tell). What was read of the others is also kept in State/<device>-others.json, for programs that only look (seen).
 """
 import json, os, threading, time
 from datetime import datetime
@@ -73,7 +73,7 @@ def note(sm, device, kind, why, only=None, went=None):
 
 
 # ---------------------------------------------------------------- this device's list
-def found_here(sm, config, platform):
+def found_here(sm, config, platform, late=None):
     """[{"key", "game", "text", "since"}], each key once, what counts most for a game first. Reads only this device."""
     import sendwaiting
     settings = config.get("Settings", {})
@@ -108,7 +108,7 @@ def found_here(sm, config, platform):
     for game, lock in sm.unfinished_sessions(device, config.get("Games", [])):
         add("session", game["Name"], f"{shown(game['Name'])}: its last session was not backed up", datetime.fromtimestamp(lock.stat().st_mtime).isoformat(timespec="seconds"))
 
-    for name, (folder, _) in sendwaiting.here_only(sm, config, platform).items():
+    for name, (folder, _) in (sendwaiting.here_only(sm, config, platform) if late is None else late).items():
         add("send", name, f"{shown(name)}: its last backup is only on that device", sm.read_meta(folder).get("last_backup"))
 
     folders = {sm.safe_name(name): name for name in by_name}
@@ -120,13 +120,13 @@ def found_here(sm, config, platform):
     return list(found.values())
 
 
-def own_problems(sm, config, platform):
+def own_problems(sm, config, platform, late=None):
     """
     16.0: every open problem of this device, oldest first: [{"key", "game", "text", "since"}]. key = "<kind> <game or name>" (split it with key.partition(" ")). Kinds: session,
     choice, linked, backup, send, and those of the watcher: damaged, restore, fetch, instep, after, watcher, settings, update, profile. game: "" when it is about no single game;
     for linked it is the name of the linked game (StepGroups).
     """
-    return sorted(found_here(sm, config, platform), key=lambda e: e["since"] or "9")
+    return sorted(found_here(sm, config, platform, late), key=lambda e: e["since"] or "9")
 
 
 def one_for_each(problems):
@@ -139,16 +139,25 @@ def one_for_each(problems):
     return sorted(found.values(), key=lambda e: e["since"] or "9")
 
 
+def linked_here(sm, settings, device):
+    """16.0: {linked game: [{"name", "print", "newest", "facts"}]}: which programs have a copy here and which save it is (instep.note_linked)."""
+    if not settings.get("StepGroups") or not settings.get("KeepInStep", True):
+        return {}
+
+    import instep
+    return instep.linked_to_tell(sm, device)
+
+
 def send_list(sm, config, platform, primary):
     """Writes this device's list to the NAS (which answers) when it is another one than last time. Returns True when it was written. Never raises."""
     try:
         settings = config.get("Settings", {})
         device = sm.safe_name(sm.get_device_name(settings, platform))
-        mine = {"problems": one_for_each(found_here(sm, config, platform)), "last_sync": read_trouble(sm, device).get("synced", ""), "events": sm.load_events(device, EVENTS)}
+        mine = {"problems": one_for_each(found_here(sm, config, platform)), "last_sync": read_trouble(sm, device).get("synced", ""), "events": sm.load_events(device, EVENTS), "linked": linked_here(sm, settings, device)}
         note_file = sm.SCRIPT_DIR / "State" / f"{device}-problems-sent.json"
         before = read_json(note_file)
 
-        if before.get("problems") == mine["problems"] and (before.get("events") or []) == mine["events"] and 0 <= time.time() - (before.get("at") or 0) < AGAIN:
+        if before.get("problems") == mine["problems"] and (before.get("events") or []) == mine["events"] and (before.get("linked") or {}) == mine["linked"] and 0 <= time.time() - (before.get("at") or 0) < AGAIN:
             return False
 
         data = {"device": device, "platform": platform, "when": now_text(), **mine}

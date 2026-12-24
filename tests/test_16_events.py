@@ -102,7 +102,7 @@ def t8():
     write(deck, "x"); deck.backup("Tale"); tick(); a = sent(), sent(); [(tick(), deck.sm.note_event("Deck", "backup", f"G{n}", by="Deck")) for n in range(15)]; b = sent(), sent(); data = json.loads(place.read_text(encoding="utf-8")); lists = od.read_others(pc.sm, pc.conf()["Settings"], pc.plat, l.nas)
     events = [e for e in told(pc) if e["device"] == "Deck"]; first = events[0]["line"]; place.write_text(json.dumps({k: v for k, v in data.items() if k != "events"})); old = od.read_others(pc.sm, pc.conf()["Settings"], pc.plat, l.nas); none = told(pc)
     odd = [od.others_events([("Deck", {"events": x})]) for x in (None, "x", [1, {"when": 1}], {})]
-    return a == (True, False) and b == (True, False) and len(data["events"]) == 10 and data["events"][0]["game"] == "G14" and all(set(p) == {"text", "since"} for p in data["problems"]) and {"when", "problems", "last_sync", "device", "platform", "events"} == set(data) \
+    return a == (True, False) and b == (True, False) and len(data["events"]) == 10 and data["events"][0]["game"] == "G14" and all(set(p) == {"text", "since"} for p in data["problems"]) and {"when", "problems", "last_sync", "device", "platform", "events", "linked"} == set(data) \
         and "Deck: G14: backed up" in first and len(events) == 10 and len(lists) == len(old) == 1 and none == [] and odd == [[]] * 4, (a, b, first, len(events), len(old), none, odd, sorted(data))
 check("8 the other device's events", t8)
 def t9():

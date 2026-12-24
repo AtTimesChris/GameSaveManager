@@ -184,15 +184,15 @@ def button_of(sm, config, platform, kind, entry):
     return words, by_hand
 
 
-def problems_here(sm, config, platform):
+def problems_here(sm, config, platform, late=None):
     """
     Every open problem of this device, oldest first, from this device's files only: [{"key", "game", "name" (as it is shown), "text", "since", "button": the words on it, "asks":
-    it needs a choice, "do": what to do by hand when button is ""}].
+    it needs a choice, "do": what to do by hand when button is ""}]. late: the answer of sendwaiting.here_only, when it is there already.
     """
     import otherdevices
     found = []
 
-    for entry in otherdevices.own_problems(sm, config, platform):
+    for entry in otherdevices.own_problems(sm, config, platform, late):
         kind, _, name = entry["key"].partition(" ")
         words, by_hand = button_of(sm, config, platform, kind, entry)
         found.append(dict(entry, text=text_here(entry), name=sm.name_shown(entry["game"] or name, config.get("Games", [])), button=words, asks=kind in ASKS, do=by_hand))

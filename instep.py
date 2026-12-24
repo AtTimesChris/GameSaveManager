@@ -74,7 +74,7 @@ def groups(sm, settings, platform):
             skip = {str(s).lower() for s in group.get("Skip") or []}
             names = sorted({d.name for c in copies for d in c["path"].iterdir() if d.is_dir() and d.name.lower() not in skip})
             found += [{"name": f"{group['Name']} - {name}", "title": "", "exclude": group.get("Exclude") or [],
-                       "copies": [dict(c, path=c["path"] / name) for c in copies]} for name in names] if len(copies) > 1 else []
+                       "copies": [dict(c, path=c["path"] / name) for c in copies], "set": str(group["Name"])} for name in names] if len(copies) > 1 else []
             continue
 
         copies = [c for c in copies if c["path"].exists() or c["path"].parent.is_dir()]      # that program is not here
@@ -291,7 +291,7 @@ def step_group(sm, group, state, forced=None, preview=False, restored=None, devi
     if any(sm.is_half_copy(c["path"], half) for c in group["copies"]):      # 15.9.33: half of a save is no newer work: the emulators are made whole first
         return "nothing", None, ""
 
-    seen = {c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}
+    seen = group["seen"] = {c["name"]: look(sm, c, group["exclude"]) for c in group["copies"]}      # "seen": for note_linked
     entry = state.setdefault("groups", {}).setdefault(group["name"], {})
     waiting = state.setdefault("waiting", {})
     note = todo_notes(sm, device, group["name"]) if device else {}
@@ -460,6 +460,9 @@ def step_all(sm, settings, platform, when="", preview=False, restored=(), fetche
     if not preview and json.dumps(state, sort_keys=True) != before:
         save_state(sm, device, state)
 
+    if not preview:
+        note_linked(sm, settings, platform, results)
+
     return results
 
 
@@ -482,6 +485,7 @@ def choose(sm, settings, platform, group_name, copy_name):
         state = load_state(sm, device)
         what, name, why = step_group(sm, group, state, forced=copy_name, device=device)
         save_state(sm, device, state)
+        note_linked(sm, settings, platform, [(group, what, name, why)], whole=False)
 
     if what == "copy":                                      # 16.0: chosen for all its entries: their local backups are that save now, and they are sent (finish)
         chosen_for_all(sm, group, settings, platform, device)
@@ -1068,3 +1072,120 @@ def settle_with(sm, game, side, settings, platform, device):
                     sm.renew_local_backup(other, settings, platform, device)
         except Exception:
             sm.log.exception("%s: your choice could not be used for this one as well", name)
+
+
+# ---------------------------------------------------------------- 16.0: how the linked games are now, for a page that only shows it
+# State/<device>-linked.json: {"games": {name: {"state", "why", "title", "copies": [{"name", "print", "newest"}], "set"}}, "facts": {print: [[label, value], ...]}}. A step reads every
+# copy anyway, so it writes down what it saw; the page (deckpanel.linked_games) then opens no save. print = 12 letters of the fingerprint: made of names and contents only, so it can be
+# compared between devices, and the same print has the same facts. The other devices get the list with this device's problems (otherdevices.send_list).
+# state: same | ask (waits for your choice) | later (a step is still to be made, why = what is open) | failed | empty (no save) | single (one of its programs is here).
+STATES = {"same": "same", "copy": "same", "ask": "ask", "open": "later", "failed": "failed", "nothing": "empty"}
+FACTS_AT_ONCE = 4                                           # saves to read at the end of one command
+
+
+def linked_file(sm, device):
+    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-linked.json"
+
+
+def read_linked(sm, device):
+    try:
+        data = json.loads(linked_file(sm, device).read_text(encoding="utf-8"))
+        return {key: data[key] if isinstance(data.get(key), dict) else {} for key in ("games", "facts")}
+    except (OSError, ValueError, AttributeError):
+        return {"games": {}, "facts": {}}
+
+
+def write_linked(sm, device, before, games, facts):
+    used = {copy["print"] for one in games.values() for copy in one.get("copies") or ()}
+    now = {"games": games, "facts": {one: found for one, found in facts.items() if one in used}}
+
+    if now != before:
+        linked_file(sm, device).parent.mkdir(parents=True, exist_ok=True)
+        sm.write_json_atomic(linked_file(sm, device), now, ensure_ascii=False)
+
+
+def note_linked(sm, settings, platform, results, whole=True):
+    """results: of step_all, or of one group (whole=False). Never raises: it is only for a screen."""
+    try:
+        device = sm.get_device_name(settings, platform)
+        before = read_linked(sm, device)
+        games = {name: one for name, one in before["games"].items() if one.get("state") == "single" or not whole}
+
+        for group, what, winner, why in results:
+            name, seen = group["name"], group.get("seen")
+
+            if seen is None:                                # it was not looked at now (half a copy): as it was
+                games.update({name: before["games"][name]} if name in before["games"] else {})
+                continue
+
+            copies = [seen[winner] if what == "copy" else seen[c["name"]] for c in group["copies"]]
+            one = {"state": STATES[what], **({"why": str(why)} if what in ("open", "ask", "failed") else {}), **({"set": group["set"]} if group.get("set") else {"title": group["title"]})}
+
+            if one["state"] != "same" or not group.get("set"):      # forty folders of an emulator in step: one line on the page
+                one["copies"] = [{"name": c["name"], "print": (s["digest"] or "")[:12], "newest": int(s["newest"]) if s["digest"] else 0} for c, s in zip(group["copies"], copies)]
+
+            games[name] = one
+
+        write_linked(sm, device, before, games, before["facts"])
+    except Exception:
+        sm.plog.debug("how the linked games are was not noted", exc_info=True)
+
+
+def only_here(sm, settings, platform):
+    """The linked games of which one program only is on this device, in the form of groups()."""
+    suffix, here, found = "" if platform == "Windows" else platform, {g["name"] for g in groups(sm, settings, platform)}, []
+
+    for group in settings.get("StepGroups") or []:
+        if isinstance(group, dict) and group.get("Name") and not group.get("Off") and not group.get("PerFolder") and group["Name"] not in here:
+            copies = [{"name": str(c.get("Name") or "copy"), "path": Path(sm.expand_path(c["Path" + suffix], settings, platform))} for c in group.get("Copies") or [] if c.get("Path" + suffix)]
+            copies = [c for c in copies if c["path"].exists()]
+            found += [{"name": str(group["Name"]), "title": str(group.get("SwitchTitle") or "").upper(), "exclude": group.get("Exclude") or [], "copies": copies}] if len(copies) == 1 else []
+
+    return found
+
+
+def note_facts(sm, settings, platform, most=FACTS_AT_ONCE):
+    """How far the noted copies are (hearts, play time), as saveread reads it: only a save that is new in the list, a few at a time. And the games with one program here, which no step sees."""
+    device = sm.get_device_name(settings, platform)
+    before = read_linked(sm, device)
+    games, facts = {name: one for name, one in before["games"].items() if one.get("state") != "single"}, dict(before["facts"])
+    alone = only_here(sm, settings, platform)
+
+    for group in alone:
+        copy = group["copies"][0]
+        known = ((before["games"].get(group["name"]) or {}).get("copies") or [{}])[0]
+
+        if not known.get("print") or known.get("name") != copy["name"] or known.get("newest") != int(sm.newest_time(copy["path"])):
+            seen = look(sm, copy, group["exclude"])
+            known = {"name": copy["name"], "print": (seen["digest"] or "")[:12], "newest": int(seen["newest"]) if seen["digest"] else 0}
+
+        if known["print"]:
+            games[group["name"]] = {"state": "single", "title": group["title"], "copies": [known]}
+
+    wanted = [(name, copy) for name, one in games.items() if not one.get("set") for copy in one.get("copies") or () if copy["print"] and copy["print"] not in facts]
+    places = {(g["name"], c["name"]): (g, c) for g in groups(sm, settings, platform) + alone for c in g["copies"]} if wanted else {}
+
+    for name, copy in wanted[:most]:
+        group, place = places.get((name, copy["name"]), (None, None))
+        seen = look(sm, place, group["exclude"]) if group else {"digest": None}
+
+        if (seen["digest"] or "")[:12] == copy["print"]:     # else it was played since: the next step tells
+            try:
+                import saveread
+                files = {n or place["path"].name: path for n, path in seen["files"].items()}
+                found = saveread.read_game(sm, {"Name": name, "SwitchTitleID": group["title"]}, files) or {}
+                facts[copy["print"]] = [[fact["label"].split(" [")[0], str(fact["shown"])[:40]] for fact in found.get("facts", [])[:3]]
+            except Exception:                               # it cannot be read: not tried again
+                facts[copy["print"]] = []
+
+    now = read_linked(sm, device)                           # a step of another program may have written it meanwhile: its games count
+    games = {**{name: one for name, one in now["games"].items() if one.get("state") != "single"}, **{name: one for name, one in games.items() if one["state"] == "single" and
+             (now["games"].get(name) or {}).get("state") in (None, "single")}}
+    write_linked(sm, device, now, games, {**now["facts"], **facts})
+
+
+def linked_to_tell(sm, device):
+    """For the other devices: the games with their copies, each with its facts. Not the many folders of one emulator, and no path."""
+    data = read_linked(sm, device)
+    return {name: [dict(copy, facts=data["facts"].get(copy["print"], [])) for copy in one.get("copies") or () if copy["print"]]
+            for name, one in data["games"].items() if not one.get("set") and any(copy["print"] for copy in one.get("copies") or ())}
