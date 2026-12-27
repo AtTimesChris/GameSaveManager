@@ -45,7 +45,7 @@ def press_of(item, busy):
     return ("do", todo, say(item.get("text")) or todo[0]) if todo and not busy else None
 
 
-def lines_of(data, page="", busy="", said=None):
+def lines_of(data, page="", busy="", said=None, work=None):
     """
     A page as a list of things to draw, from top to bottom: {"type": title | small | note | button | head | row | table | switch | choice, ...}; "press" = what a click does
     (None: nothing), "off" = it is grey. data None: the first look is still on its way.
@@ -55,6 +55,7 @@ def lines_of(data, page="", busy="", said=None):
     made += [{"type": "small", "text": say(has.get("small"))}] * bool(say(has.get("small")))
     made += [{"type": "note", "text": "Looking ...", "level": "dim"}] * (data is None)
     made += [{"type": "note", "text": f"Busy: {busy} ...", "level": "warn"}] * bool(busy)
+    made += [{"type": "bar", "text": say(work.get("text")), "part": max(0, min(100, int(work["part"]))) if isinstance(work.get("part"), (int, float)) else 0}] if busy and isinstance(work, dict) else []      # 16.2
     made += [{"type": "note", "text": say(said.get("text")), "level": "ok" if said.get("ok") else "warn"}] if isinstance(said, dict) and say(said.get("text")) else []
     made += [{"type": "note", "text": say(has["error"]) or "It did not work.", "level": "fail"}] if has.get("error") else []
     buttons = []
@@ -138,6 +139,28 @@ class Work:
         self.program, self.found, self.busy, self.turn = Path(program), queue.Queue(), "", 0
         self.looks, self.lock, self.look_seconds = set(), threading.Lock(), look_seconds
         self.start = start or self.start_program
+        self.far, self.others = None, ""                    # 16.2: how far the work is; the words of one that this window did not start
+
+    def read_far(self):
+        """Reads the small file of the program that works (deckpanel.told_how_far). True: the work of another window has just ended."""
+        try:
+            path = self.program.parent / "State" / "panel-work.json"
+            found = json.loads(path.read_text(encoding="utf-8")) if abs(time.time() - path.stat().st_mtime) < 60 else None
+        except (OSError, ValueError):
+            found = None
+
+        self.far = found if isinstance(found, dict) and say(found.get("what")) else None
+        before, self.others = self.others, say(self.far["what"]) if self.far and not self.busy else ""
+        return bool(before and not self.others and not self.busy)
+
+    def last_words(self):
+        """What the action of another window said at its end."""
+        try:
+            answer = last_json((self.program.parent / "State" / "panel-last-run.txt").read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            return None
+
+        return {"ok": answer.get("ok") is True, "text": say(answer.get("text"))} if say(answer.get("text")) else None
 
     def start_program(self, words, out):
         import pcwatch
@@ -179,7 +202,7 @@ class Work:
     def act(self, words, text):
         """False: something works already. The first press wins, also when two come at the same moment."""
         with self.lock:
-            if self.busy:
+            if self.busy or self.others:
                 return False
 
             self.busy, self.turn = text or words[0], self.turn + 1
@@ -218,6 +241,7 @@ class Panel:
         from tkinter import font
         self.tk, self.root, self.work, self.opened, self.area = tkinter, root, work, opened or (lambda: None), area
         self.pages, self.seen, self.said, self.drawn, self.press_at, self.next_look = [], {}, None, None, [], 0
+        self.next_bar, self.bar_parts = 0, None
         self.scale = root.winfo_fpixels("1i") / 96
         self.fonts = {name: font.Font(root=root, family="Segoe UI", size=-self.px(size), weight=weight) for name, size, weight in
                       (("title", 21, "bold"), ("text", 16, "normal"), ("small", 13, "normal"))}
@@ -244,7 +268,7 @@ class Panel:
     # ---- what happens
     def look(self):
         """A page that came as the answer of an action ("then") is not asked for again."""
-        self.next_look = time.monotonic() + (WORKING if self.work.busy else RESTING)
+        self.next_look = time.monotonic() + (WORKING if self.work.busy or self.work.others else RESTING)
 
         if not self.page.startswith("then "):
             self.work.look(self.page)
@@ -263,6 +287,13 @@ class Panel:
             pass
         except Exception as error:                          # an answer that nobody thought of must not stop the window
             self.said = {"ok": False, "text": f"This page could not be shown: {error}"}
+
+        if time.monotonic() >= self.next_bar:               # 16.2
+            self.next_bar = time.monotonic() + 0.5
+
+            if self.work.read_far():                        # begun before this window was opened (again), and over now
+                self.said = self.work.last_words()
+                self.look()
 
         if time.monotonic() >= self.next_look:
             self.look()
@@ -326,9 +357,12 @@ class Panel:
     # ---- how it looks
     def draw(self):
         """Only when something changed: it would lose the place and the focus."""
-        made = lines_of(self.seen.get(self.page), self.page, self.work.busy, self.said)
+        made = lines_of(self.seen.get(self.page), self.page, self.work.busy or self.work.others, self.said, self.work.far)
+        bar = next((one for one in made if one["type"] == "bar"), None)
+        made = [{"type": "bar"} if one is bar else one for one in made]      # 16.2: the bar moves by itself: drawing all of it anew twice a second would flicker
 
         if (self.page, made) == self.drawn:
+            self.move_bar(bar)
             return
 
         same = self.drawn is not None and self.drawn[0] == self.page
@@ -344,6 +378,7 @@ class Panel:
             getattr(self, f"draw_{one['type']}")(one)
 
         self.space(14)
+        self.move_bar(bar)
         self.fit(place)
 
         if at is not None and self.press_at:
@@ -477,6 +512,20 @@ class Panel:
 
     def draw_note(self, one):
         self.label(self.body, one["text"], "small", COLOUR.get(one["level"], TEXT)).pack(fill="x", padx=self.px(18), pady=self.px(4))
+
+    def draw_bar(self, one):
+        words = self.label(self.body, "", "small", GREY)
+        words.pack(fill="x", padx=self.px(18))
+        back = self.tk.Frame(self.body, bg=OFF, height=self.px(6))
+        back.pack(fill="x", padx=self.px(18), pady=(self.px(4), self.px(8)))
+        front = self.tk.Frame(back, bg=ON, height=self.px(6))
+        self.bar_parts = (words, front)
+
+    def move_bar(self, bar):
+        if bar:
+            words, front = self.bar_parts
+            words.configure(text=(f"{bar['part']}%  " if bar["part"] else "") + bar["text"])
+            front.place(x=0, y=0, relheight=1, relwidth=bar["part"] / 100) if bar["part"] else front.place_forget()
 
     def draw_head(self, one):
         self.label(self.body, one["text"], "small", GREY).pack(fill="x", padx=self.px(18), pady=(self.px(16), self.px(4)))

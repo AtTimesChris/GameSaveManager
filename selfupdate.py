@@ -76,7 +76,8 @@ def set_control(sm, key, value):
         settings = data.setdefault("Settings", {})
         was["same"] = settings.get(key) == new
         settings[key] = new
-        was["text"] = f"New versions by itself: {'on, ' + (after(settings) if wait_seconds(settings) else 'at once') + ' after the PC' if is_on(settings) else 'off'}."
+        was["text"] = (f"New versions by itself: {'on, ' + (after(settings) if wait_seconds(settings) else 'at once') + ' after the PC' if is_on(settings) else 'off'}."
+                       + (" It looks within a few minutes, while nothing is open, then every half hour." if is_on(settings) else ""))
         return not was["same"]
 
     try:
@@ -125,7 +126,9 @@ def at_work(sm, config, platform, commands, mine):
         return found
 
     # that one leaves our own menu out, also Steam's line around it: here it counts
-    ours = [number for number, words in commands if number not in mine and (any("savemanager.py" in w.lower() for w in words) or solving.our_menu(words))]
+    # 16.2: a look of the panel, and the watcher itself, change no save and hold nothing open (a backup that it makes is a program of its own)
+    looks = lambda words: "panel" in words and "--json" in words or "pcwatch" in words and "--auto" in words
+    ours = [number for number, words in commands if number not in mine and not looks(words) and (any("savemanager.py" in w.lower() for w in words) or solving.our_menu(words))]
     return "another window of Game Save Manager" if ours else None
 
 
@@ -206,9 +209,21 @@ def look(watcher, now):
     if watcher.update_stuck:
         return False
 
+    chosen = (is_on(watcher.settings), after(watcher.settings))
+
+    if chosen != watcher.update_chosen:                     # 16.2: "At once" did nothing for up to half an hour
+        watcher.next_update = 0 if watcher.update_chosen is not None and chosen[0] else watcher.next_update
+        watcher.update_chosen = chosen
+
     if not is_on(watcher.settings):
         watcher.update_text = ""
         watcher.solved("update")
+
+        if now >= watcher.awake + FIRST and not now < watcher.next_update <= now + PAUSE and not watcher.now_open():      # 16.2: only looked, for the button in the panel
+            watcher.next_update = now + ROUND
+            found = on_nas(sm, watcher.config, watcher.platform)
+            watcher.newer = found[0] if found else ""
+
         return False
 
     if now < watcher.awake + FIRST or now < watcher.next_update <= now + PAUSE:      # further away than that: the clock was put back
@@ -219,6 +234,8 @@ def look(watcher, now):
 
     watcher.next_update = now + ROUND
     found = on_nas(sm, watcher.config, watcher.platform)
+
+    watcher.newer = found[0] if found else ""
 
     if not found:
         watcher.update_text = ""
@@ -334,6 +351,8 @@ class Update:
         folder = Path(tempfile.mkdtemp(prefix="gsm-upgrade-"))
 
         try:
+            sm.tell_work(f"Trying {version} in a test folder", 25)      # 16.2: for the button in the panel
+
             for name in dict.fromkeys([*sm.PROGRAM_FILES, *names, *sm.REPLACE_FILES, *sm.MERGE_FILES, "Games.json", "MyIDs.json"]):
                 source = new_dir / name if name in names and (new_dir / name).is_file() else sm.SCRIPT_DIR / name
 
@@ -378,6 +397,7 @@ class Update:
             raise sm.NotNow(f"{found} is open")
 
         sm.write_upgrade_note("trial", version=version, kept=kept.name, starts=0)
+        sm.tell_work(f"Putting the files of {version} in place", 65)
 
     def end(self):
         """The files are in place, or the old ones are. When it was cut off in between, the note stays for mend_own_update."""
@@ -395,6 +415,7 @@ class Update:
     def counts(self, kept, version):
         """0 = it starts in its place too; else the version from before it is back."""
         sm = self.sm
+        sm.tell_work(f"Starting {version} once", 80)
         problem, _ = starts(sm, sm.SCRIPT_DIR, self.platform, version)      # it did a moment ago in the copy, so a slow start is only slow
 
         if not problem:
@@ -407,3 +428,46 @@ class Update:
 
         sm.write_upgrade_note("trial")
         return STARTS_NOT
+
+
+# ---------------------------------------------------------------- 16.2: the button in the panel of the Deck
+def by_button(sm, config, platform):
+    """
+    "Install 16.3 now": the same way as by itself (tried in a copy first, back again when it does not start), without the wait of the setting. Nothing while a game or our own menu is
+    open. The turn of the backups is not held here: `upgrade --auto` takes it right before a file is replaced.
+    """
+    import pcwatch
+    import solving
+    _, why = solving.nas_or_why(sm, config.get("Settings", {}), platform)
+
+    if why:
+        return why
+
+    sm.tell_work("Looking on the NAS for a new version", 5)
+    found = sm.newer_on_nas(config, platform)
+
+    if not found:
+        return solving.told(True, "newest", f"There is nothing newer on the NAS: {sm.__version__} is the newest version.")
+
+    version, package = found
+    runs = at_work(sm, config, platform, pcwatch.proc_commands, {os.getpid()})
+
+    if runs:
+        return solving.told(False, "open", f"{version} was not installed: {runs} is open. Close it first, then press again.")
+
+    sm.plog.info("UPGRADE  %s: pressed in the panel", version)
+    sm.tell_work(f"Reading the package of {version}", 12)
+
+    try:
+        code = subprocess.run([sys.executable, str(sm.SCRIPT_DIR / "savemanager.py"), "upgrade", "--auto", str(package)], cwd=str(sm.SCRIPT_DIR), stdin=subprocess.DEVNULL,
+                              timeout=1800, creationflags=sm.NO_WINDOW, env=dict(os.environ, GSM_PANEL_WORK=sm.WORK["what"] or "Update")).returncode
+    except subprocess.TimeoutExpired:
+        code = FAILED
+
+    if code == 0 and sm.read_version(sm.SCRIPT_DIR / "savemanager.py") == version:
+        return solving.told(True, "installed", f"Version {version} is installed. The watcher starts again with it by itself; open this panel again to see it.")
+
+    return solving.told(False, "failed", {NOT_NOW: f"{version} was not installed now: something was opened or is being backed up. Nothing was changed, press again in a moment.",
+                                          STARTS_NOT: f"{version} does not work on this Deck, so {sm.__version__} stays. The log says why.",
+                                          STUCK: f"{version} does not start here and {sm.__version__} could not be put back yet. The watcher tries it again; the menu (U) can do it too."}.get(
+                                              code, f"{version} could not be installed. Nothing was changed; the log says why, and U in the menu tries it too."))

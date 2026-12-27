@@ -48,7 +48,7 @@ def t2():
     try:
         for key in ("", "linked", "events", "problems"):
             one, other = (hush(dp.look, d.sm, p, key) for p in ("Windows", "SteamDeck")); same = lambda t: json.loads(dp.clicked(json.dumps(t)).replace("this Deck", "this PC").replace("This Deck", "This PC"))
-            a, b = ([{k: v for k, v in r.items()} for r in same(x.get("rows"))] for x in (one, other)); heads = [[r["text"] for r in x if r.get("kind") == "head"] for x in (a, b)]; texts = [sorted({k for r in x for k in r}) for x in (a, b)]
+            a, b = ([{k: v for k, v in r.items()} for r in same(x.get("rows")) if r.get("do") != ["update"]] for x in (one, other)); other["buttons"] = [x for x in other["buttons"] if x["do"][0] not in ("syncsleep", "update")];  heads = [[r["text"] for r in x if r.get("kind") == "head"] for x in (a, b)]; texts = [sorted({k for r in x for k in r}) for x in (a, b)]
             if one.get("error") or other.get("error") or heads[0] != heads[1] or len(a) != len(b) or texts[0] != texts[1] or [x["text"] for x in one["buttons"]] != [x["text"] for x in other["buttons"]] or "Press A" in json.dumps(one) or "Click" in json.dumps(other): bad.append((key, a, b))
         s = [[x["key"] for x in hush(dp.look, d.sm, p, "")["switches"]] for p in ("Windows", "SteamDeck")]
     finally: d.sm.get_device_name, dp.programs_now, mod("solving").something_runs, dp.watcher_row = real, now, runs, seen
@@ -105,7 +105,8 @@ def t8():
     try: import tkinter; root = tkinter.Tk()
     except Exception as error: return True, f"skipped: no screen here ({error})"
     class Still:
-        busy = ""
+        busy = others = ""; far = None
+        def read_far(self): return False
         def __init__(self): self.found, self.did, self.looks = queue.Queue(), [], []
         def look(self, p): self.looks.append(p)
         def act(self, words, text): self.did.append(words); return True

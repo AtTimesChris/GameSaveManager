@@ -983,7 +983,10 @@ def sure_by_name(sm, api, data, game, rom, roms):
     if not words or words != name:
         return "the names are not exactly the same"
 
-    if sum(plain(one.get("name")) == name for one in roms) != 1:
+    if is_part(rom):                                       # 16.2: RomM: a game is one file or one folder; loose parts of a packed one are games of their own there
+        return "RomM has it only in loose parts (.part1.rar ...): put them in one folder there"
+
+    if sum(plain(one.get("name")) == name for one in roms if not is_part(one)) != 1:
         return "RomM has more than one ROM of that name"
 
     if any(link.get("rom_id") == rom["id"] for link in data["links"].values()):
@@ -1028,7 +1031,7 @@ def sure_links(sm, api, data, games, settings, platform):
     for rom in (all_roms(api, slugs) if slugs else []):
         by_platform.setdefault(rom.get("platform_slug"), []).append(rom)
 
-    linked, maybe = [], 0
+    linked, maybe, unsure = [], 0, []
 
     for game, payload in todo:
         roms = [r for slug in own(game) for r in by_platform.get(slug, [])]
@@ -1044,10 +1047,16 @@ def sure_links(sm, api, data, games, settings, platform):
             linked.append(game["Name"])
         else:
             maybe += 1
+            unsure.append(known_name(sm, game) or game["Name"])
             sm.plog.info("ROMM     not linked by itself: %s -> %s (%s)", known_name(sm, game) or game["Name"], rom.get("name"), why)
 
     if linked:
         save(sm, data)
+
+    try:                                                    # 16.2: the panels say that something waits here; it stood only in the log
+        sm.write_json_atomic(sm.SCRIPT_DIR / "State" / "romm-maybe.json", {"games": unsure}, ensure_ascii=False)
+    except Exception:
+        pass
 
     return linked, maybe
 

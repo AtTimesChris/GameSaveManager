@@ -35,13 +35,16 @@ FORMAT 1 (one JSON object; only ever added to). The page passes over every key, 
             with "values" it is a choice of several values instead of on / off (added):
             {"key": "DeckSelfUpdate", "text": "Update this Deck by itself", "value": "off",
              "values": [{"value": "off", "text": "Off"}, {"value": "0", "text": "At once"}, {"value": "1", "text": "After 1 day"}, ...]}
+16.2, added: "progress": {"what": "Sync all", "text": "Checking for newer saves: 152 of 339", "part": 34} in any page while an action runs, whoever started it. The page asks main.py for it
+every second (progress), pcpanel.py reads the file itself (sm.work_file). An answer with "sleep": true lets the Deck sleep. PLUGIN is the number of the file that Decky has (panel --json --plugin=2).
 16.1: pcpanel.py draws the same pages in a window on the PC: whoever adds a line, button or switch here adds it for both. The answer of an action may hold "then": a page in this form
 that is shown next (only on the PC: "is the game closed?").
 """
-import argparse, contextlib, io, json, os, re, sys, textwrap, zipfile
+import argparse, contextlib, io, json, os, re, sys, textwrap, threading, time, zipfile
 from datetime import datetime
 from pathlib import Path
 
+PLUGIN = 2                                                  # as in MAIN_PY: raise both when the file for Decky must be installed once more
 NAME = "Game Save Manager"                                  # Decky takes the name of the zip as the name of the plugin when it looks for an older copy
 FOLDER = "game-save-manager"                                # the one folder in the zip
 AUTHOR = "Game Save Manager"
@@ -53,12 +56,13 @@ MAIN_PY = r'''"""
 Game Save Manager in Decky's quick menu: the half that starts the program. Made by `savemanager.py panel --zip`; the source is deckpanel.py there.
 It takes only short texts from the page, never uses a shell and never runs as root.
 """
-import asyncio, json, os
+import asyncio, json, os, time
 from pathlib import Path
 
 import decky
 
 HERE = Path(__file__).resolve().parent
+PLUGIN = 2                                                  # this file's own number: the program sees with it whether a newer file should be installed
 LOOK_SECONDS = 20                                           # a look that takes longer is stopped: it only reads
 WORK_SECONDS = 1800                                         # after this the buttons work again; the work itself is never stopped
 
@@ -125,7 +129,7 @@ class Plugin:
 
     async def _look(self, page):
         try:
-            child = await self._start(["--json"] + ([f"--page={page}"] if page else []), asyncio.subprocess.PIPE, asyncio.subprocess.DEVNULL)
+            child = await self._start(["--json", f"--plugin={PLUGIN}"] + ([f"--page={page}"] if page else []), asyncio.subprocess.PIPE, asyncio.subprocess.DEVNULL)
 
             try:
                 out, _ = await asyncio.wait_for(child.communicate(), LOOK_SECONDS)
@@ -140,6 +144,35 @@ class Plugin:
         finally:
             if self.looks.get(page) is asyncio.current_task():
                 del self.looks[page]
+
+    def _small(self, name, seconds):
+        """A small file of the program's State folder, {} when it is not there or older than that."""
+        try:
+            path = Path(json.loads((HERE / "where.json").read_text(encoding="utf-8"))["program"]).parent / "State" / name
+
+            if abs(time.time() - path.stat().st_mtime) > seconds:
+                return {}
+
+            found = json.loads(path.read_text(encoding="utf-8"))
+            return found if isinstance(found, dict) else {}
+        except (OSError, ValueError, KeyError):
+            return {}
+
+    async def progress(self):
+        """How far the work is: {"what", "text", "part": percent}, or {}. Only a file is read, so the page may ask every second."""
+        return self._small("panel-work.json", 60)
+
+    async def _main(self):
+        """What the watcher has to say in a few words ("is on the NAS. The Deck can sleep now."), each once, also while the quick menu is closed."""
+        seen = self._small("panel-notice.json", 1e12).get("id")
+
+        while True:
+            await asyncio.sleep(3)
+            new = self._small("panel-notice.json", 120)
+
+            if new.get("id") and new["id"] != seen:
+                seen = new["id"]
+                await decky.emit("notice", {"ok": new.get("ok") is not False, "text": str(new.get("text") or "")[:300]})
 
     async def press(self, words, text=""):
         if not short_texts(words):
@@ -182,7 +215,7 @@ class Plugin:
             self.looks.clear()                              # a look that began before the end tells the old state: the next one asks anew
 
         text = said.get("text") or said.get("error")
-        await decky.emit("done", {"ok": bool(said.get("ok")) and not said.get("error"), "text": str(text or "Done")})
+        await decky.emit("done", {"ok": bool(said.get("ok")) and not said.get("error"), "text": str(text or "Done"), **({"sleep": True} if said.get("sleep") is True else {})})
 '''
 
 INDEX_JS = r'''// Game Save Manager in Decky's quick menu: the page. Made by `savemanager.py panel --zip`; the source and the description of format 1 are in deckpanel.py there.
@@ -190,10 +223,10 @@ const NAME = "Game Save Manager";
 const init = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
 if (!init) throw new Error("Decky's plugin interface was not found");
 const api = init.connect(1, NAME);
-const look = api.callable("look"), press = api.callable("press"), flip = api.callable("flip");
+const look = api.callable("look"), press = api.callable("press"), flip = api.callable("flip"), progress = api.callable("progress");
 const R = window.SP_REACT, h = R.createElement;
 const COLOUR = { ok: "#8bc34a", warn: "#ffc82c", fail: "#ff6b6b", dim: "#9aa4ad" };
-const WORKING = 4000, RESTING = 60000;                     // milliseconds between two looks
+const WORKING = 4000, RESTING = 60000, BAR = 1000;         // milliseconds between two looks, and between two looks at the bar
 
 // Whatever Python sends, the page gets text and lists: a number is shown, anything else that is no text is left out
 const say = (v) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -212,6 +245,7 @@ function Panel() {
   const [seen, setSeen] = R.useState({});                  // the last answer for each page
   const [said, setSaid] = R.useState(null);                // the end of the last action
   const [work, setWork] = R.useState("");                  // what runs now
+  const [far, setFar] = R.useState(null);                  // how far it is: { what, text, part }
   const [count, setCount] = R.useState(0);
   const sending = R.useRef(false);
   const page = pages.length ? pages[pages.length - 1] : "";
@@ -230,14 +264,30 @@ function Panel() {
       try { next = await look(page); } catch (error) { next = { error: String(error) }; }
       if (!on) return;
       if (!next || typeof next !== "object" || Array.isArray(next)) next = { error: "Game Save Manager gave no answer." };
-      setWork(say(next.busy));
+      const runs = next.progress && typeof next.progress === "object" ? next.progress : null;
+      setWork(say(next.busy) || (runs ? say(runs.what) : ""));      // also what the watcher's window or another program began
+      setFar(runs);
       // The overview keeps its lines when one look fails. A page does not: its buttons may belong to a choice that is settled
       setSeen((old) => ({ ...old, [page]: next.error && !page && old[page] ? { ...old[page], error: next.error } : next }));
-      timer = setTimeout(go, next.busy ? WORKING : RESTING);
+      timer = setTimeout(go, next.busy || runs ? WORKING : RESTING);
     };
     go();
     return () => { on = false; clearTimeout(timer); };
   }, [page, count]);
+
+  R.useEffect(() => {                                      // the bar: only while something works
+    if (!work) { setFar(null); return undefined; }
+    let on = true, timer;
+    const go = async () => {
+      let next = null;
+      try { next = await progress(); } catch (error) { /* an older half of this plugin: no bar */ }
+      if (!on) return;
+      if (next && typeof next === "object" && say(next.what)) setFar(next);
+      timer = setTimeout(go, BAR);
+    };
+    timer = setTimeout(go, BAR);
+    return () => { on = false; clearTimeout(timer); };
+  }, [work]);
 
   const act = async (text, send) => {
     if (sending.current) return;
@@ -265,6 +315,13 @@ function Panel() {
 
   const line = (key, child) => h(part("PanelSectionRow"), { key }, child);
   const note = (key, text, level) => line(key, h("div", { style: { ...colour(level), fontSize: "13px", overflowWrap: "anywhere" } }, text));
+  const bar = () => {
+    const part = far && typeof far.part === "number" ? Math.max(0, Math.min(100, Math.round(far.part))) : 0;
+    if (!far || (!part && !say(far.text))) return null;
+    return line("bar", h("div", null,
+      h("div", { style: { ...colour("dim"), fontSize: "13px", overflowWrap: "anywhere" } }, (part ? part + "%  " : "") + say(far.text)),
+      h("div", { style: { height: "6px", marginTop: "4px", borderRadius: "3px", background: "#3d4954" } }, h("div", { style: { height: "6px", borderRadius: "3px", width: part + "%", background: "#1a9fff" } }))));
+  };
   const heading = (text) => line("title", h("div", { style: { fontSize: "18px", fontWeight: 600, overflowWrap: "anywhere" } }, text));
   const button = (key, text, run, off, small) => line(key, h(part("ButtonItem"), { layout: "below", disabled: !!off, description: small || undefined, onClick: run }, text));
 
@@ -319,6 +376,7 @@ function Panel() {
       say(has.small) ? note("small", say(has.small), "dim") : null,
       !data ? note("wait", "Looking ...", "dim") : null,
       work ? note("work", "Busy: " + work, "warn") : null,
+      work ? bar() : null,
       said && say(said.text) ? note("said", say(said.text), said.ok ? "ok" : "warn") : null,
       has.error ? note("error", say(has.error) || "It did not work.", "fail") : null,
       page ? null : buttons, drawn[0]),
@@ -331,17 +389,26 @@ function Panel() {
   return h(part("Focusable"), { onCancelButton: (e) => { if (e && e.stopPropagation) e.stopPropagation(); back(); } }, body);
 }
 
+// "Sync all, then sleep": Steam's own call for the power button. Five seconds, so that the words can be read
+function sleepNow() {
+  const system = window.SteamClient && window.SteamClient.System;
+  if (!system || typeof system.SuspendPC !== "function") { api.toaster.toast({ title: NAME, body: "Finished. Press the power button: this Steam cannot be asked to sleep." }); return; }
+  setTimeout(() => { try { system.SuspendPC(); } catch (error) { api.toaster.toast({ title: NAME, body: "Finished, but Steam did not go to sleep: press the power button." }); } }, 5000);
+}
+
 export default () => {
   const done = api.addEventListener("done", (result) => {
     const r = result && typeof result === "object" ? result : { ok: true, text: say(result) };
     if (heard) heard(r);
-    api.toaster.toast({ title: NAME, body: say(r.text) || "Done" });
+    api.toaster.toast({ title: NAME, body: (say(r.text) || "Done") + (r.sleep === true ? " Going to sleep now." : "") });
+    if (r.sleep === true) sleepNow();
   });
+  const notice = api.addEventListener("notice", (n) => { if (n && say(n.text)) api.toaster.toast({ title: NAME, body: say(n.text) }); });
   return {
     name: NAME,
     content: h(Panel),
     icon: h("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", fill: "currentColor" }, h("path", { d: "M4 3h13l4 4v14H3V4zm3 2v5h9V5zm5 8a3 3 0 100 6 3 3 0 000-6z" })),
-    onDismount() { api.removeEventListener("done", done); },
+    onDismount() { api.removeEventListener("done", done); api.removeEventListener("notice", notice); },
   };
 };
 '''
@@ -394,6 +461,16 @@ def line(*texts, level="", levels=()):
     return {"kind": "cells", "cells": [{"text": text, "level": levels[n] if n < len(levels) else level} for n, text in enumerate(texts)]}
 
 
+def work_now(sm):
+    """16.2: what an action of a panel does right now: {"what", "text", "part"}, {} = nothing. Its file is touched every few seconds: an old one is what a power cut left."""
+    try:
+        path = sm.work_file()
+        found = json.loads(path.read_text(encoding="utf-8")) if abs(time.time() - path.stat().st_mtime) < 60 else {}
+        return found if isinstance(found, dict) and found.get("what") else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def programs_now(platform):
     """The command lines of what runs on the Deck; [] on the PC, and when there is no list (which counts as something open)."""
     import pcwatch
@@ -407,8 +484,9 @@ def programs_now(platform):
 class Now:
     """What several parts of a page need, each asked once."""
 
-    def __init__(self, sm, platform, plain):
+    def __init__(self, sm, platform, plain, plugin=PLUGIN):
         import solving
+        self.plugin = plugin                                # 16.2: the number of the file that Decky has; 0 = the one of 16.0
         self.sm, self.platform = sm, platform
         self.config = local_config(sm, platform, plain)
         self.settings, self.games = self.config.get("Settings", {}), self.config.get("Games", [])
@@ -691,6 +769,7 @@ def switches(now):
 
     if now.platform != "Windows":
         found.append({"key": "DeckWatchFetch", "text": "Fetch newer saves by itself", "on": get("DeckWatchFetch", True) is not False})
+        found += [{"key": "DeckNotices", "text": "Say when a save is on the NAS", "small": "After a game: the Deck can sleep then", "on": get("DeckNotices", True) is not False}] * (now.plugin >= 2)
 
     found.append({"key": "HolidayMode", "text": f"Holiday mode on {here_is(now.platform)} (no NAS)", "on": now.holiday})
     found.append({"key": "FindNewGames", "text": "Look for new games now and then", "on": get("FindNewGames", True) is not False})
@@ -724,13 +803,22 @@ def overview(now):
     new = newgames.seen(sm, now.config, now.platform)
     new = [{"text": new["text"], "small": "Open Game Save Manager to look at them: ADD A GAME"}] * bool(new["count"]) + links_row(now)
     rows += [head("New games"), *new] if new else []
+    maybe = otherdevices.read_json(sm.SCRIPT_DIR / "State" / "romm-maybe.json").get("games") or []      # 16.2: it stood only in the log
+    rows += [head("RomM"), {"text": f"{len(maybe)} game{'' if len(maybe) == 1 else 's'} could be linked, but it is not certain", "small": f"{', '.join(map(str, maybe[:3]))}{' ...' if len(maybe) > 3 else ''}. More tools > RomM asks you"}] if maybe else []
     rows += [head("Now"), watcher_row(now)]
     rows += [{"text": "Holiday mode is on", "small": f"Backups stay on {here_is(now.platform)}, nothing is fetched", "level": "warn"}] if now.holiday else []
-    update = otherdevices.read_json(sm.SCRIPT_DIR / "State" / f"{sm.safe_name(now.device)}-pcwatch.json").get("update")
+    watcher = otherdevices.read_json(sm.SCRIPT_DIR / "State" / f"{sm.safe_name(now.device)}-pcwatch.json")
+    update, newer, deck = watcher.get("update"), str(watcher.get("newer") or ""), now.platform != "Windows"
+    newer = newer if newer and sm.version_key(newer) > sm.version_key(sm.__version__) else ""
     rows += [{"text": "A new version", "small": str(update)}] if update else []
+    rows += [{"text": f"Version {sm.__version__}", "small": "Press A to look for a new one", "do": ["update"]}] if deck and not newer and not now.holiday else []
+    rows += [{"text": "A newer file for this panel is ready", "small": "With a bar that shows how far it is, and Sync all, then sleep. Open Game Save Manager, More tools, Panel for the Deck's quick menu; then install it in Decky once more",
+              "level": "warn"}] if deck and now.plugin < PLUGIN else []
     synced = otherdevices.read_trouble(sm, now.device).get("synced")
     rows += [{"small": f"Last sync without a problem: {clock(synced)}"}] if synced else []
     buttons = [{"do": ["backup"], "text": "Back up now"}, {"do": ["sync"], "text": "Sync all", "off": "Holiday mode is on: the NAS is not used" if now.holiday else ""}]
+    buttons += [{"do": ["syncsleep"], "text": "Sync all, then sleep", "off": buttons[1]["off"]}] if deck and now.plugin >= 2 else []      # 16.2
+    buttons += [{"do": ["update"], "text": f"Install version {newer} now", "off": f"{now.runs} is open: close it first" if now.runs else ""}] if deck and newer else []
     return now.answer(NAME, f"{now.device}, version {sm.__version__}", rows, buttons=buttons, switches=switches(now))
 
 
@@ -770,8 +858,8 @@ def choice_page(now, key):
 PAGES = {"": overview, "events": events_page, "linked": linked_page, "problems": problems_page}
 
 
-def page_of(sm, platform, page, plain):
-    now = Now(sm, platform, plain)
+def page_of(sm, platform, page, plain, plugin=PLUGIN):
+    now = Now(sm, platform, plain, plugin)
 
     if page in PAGES:
         return PAGES[page](now)
@@ -785,7 +873,7 @@ def page_of(sm, platform, page, plain):
     return {"format": 1, "error": "This page is not known here. Game Save Manager on this Deck may be older than the panel."}
 
 
-def look(sm, platform, page=""):
+def look(sm, platform, page="", plugin=PLUGIN):
     """The answer for one page. Whatever goes wrong is said in it."""
     ids = sm.game_ids()
     before = ids.STATE["lists"]
@@ -802,17 +890,18 @@ def look(sm, platform, page=""):
         except (OSError, ValueError) as error:
             return {"format": 1, "error": f"Games.json cannot be read now: {error}"}
 
-        return page_of(sm, platform, page, plain)
+        work = work_now(sm)
+        return {**page_of(sm, platform, page, plain, plugin), **({"progress": work} if work else {})}
     except Exception as error:
         return {"format": 1, "error": f"That did not work: {error.__class__.__name__}: {error}"}
     finally:
         sm.ONLY_LOOK["on"], ids.STATE["lists"] = False, before
 
 
-def show(sm, platform, page=""):
+def show(sm, platform, page="", plugin=PLUGIN):
     """panel --json: one line of JSON, only ASCII: whatever the pipe can carry. What the work prints is kept back."""
     with contextlib.redirect_stdout(io.StringIO()):
-        found = json.dumps(look(sm, platform, page))
+        found = json.dumps(look(sm, platform, page, plugin))
 
     print(found, flush=True)
     return 0
@@ -866,7 +955,9 @@ def back_up_now(sm, config, platform):
         if platform != "Windows" and pcwatch.desktop_mode(programs_now(platform)):      # there a game can be open that nobody knows
             sm.ONLY_THE_SAVE["on"] = True
 
-        for name in watcher.games:
+        for number, name in enumerate(watcher.games, start=1):
+            sm.tell_count("Looking at your games", number, len(watcher.games))      # 16.2
+
             try:
                 newest = watcher.newest(name)
 
@@ -927,6 +1018,45 @@ def bring_in_step(sm, config, platform):
     return solving.work_instep(sm, config, platform, {}, None)
 
 
+def sync_then_sleep(sm, config, platform):
+    """16.2: the page in Decky puts the Deck to sleep when this is over ("sleep"), also when something did not work: it was put down, and what is left waits in the list."""
+    return dict(sync_all(sm, config, platform), sleep=True)
+
+
+# 16.2: the words of a button while it works, and how the bar is shared out: {how the label of sm.Progress begins: (from, to) in percent}
+SYNC_STAGES = {"Sending local backups": (2, 20), "Checking for newer saves": (20, 50), "Uploading and fetching": (50, 87)}
+WORKS = {"backup": ("Back up now", {"Looking at your games": (2, 98)}), "sync": ("Sync all", SYNC_STAGES), "syncsleep": ("Sync all, then sleep", SYNC_STAGES), "update": ("Update", {}), "instep": ("Bring in step now", {})}
+
+
+@contextlib.contextmanager
+def told_how_far(sm, word):
+    """Around an action: its file is there from the beginning to the end, and touched every five seconds, for a step can take minutes."""
+    what, stages = WORKS.get(word, ("One moment", {}))
+    sm.WORK.update(what=what, part=0, stages=stages, told=0.0)
+    sm.tell_work("Starting", 1 if stages else 0)
+    over = threading.Event()
+
+    def alive():
+        while not over.wait(5):
+            try:
+                os.utime(sm.work_file())
+            except OSError:
+                pass
+
+    threading.Thread(target=alive, daemon=True).start()
+
+    try:
+        yield
+    finally:
+        over.set()
+        sm.WORK.update(what="", part=0, stages={})
+
+        try:
+            sm.work_file().unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 CLOSED = "closed"                                           # 16.1: the last word of a button that you press after "is it closed?"
 
 
@@ -985,7 +1115,11 @@ def do(sm, config, platform, words):
     if word == "choose" and len(rest) == 3:
         return solving.choose(sm, config, platform, *rest)
 
-    work = {"backup": back_up_now, "sync": sync_all, "instep": bring_in_step}.get(word) if not rest else None
+    if word == "update" and not rest and platform != "Windows":      # 16.2: it takes the turn itself, in a program of its own
+        import selfupdate
+        return selfupdate.by_button(sm, config, platform)
+
+    work = {"backup": back_up_now, "sync": sync_all, "instep": bring_in_step, **({"syncsleep": sync_then_sleep} if platform != "Windows" else {})}.get(word) if not rest else None
 
     if not work:
         return solving.told(False, "failed", "This button is not known here. Nothing was changed.")
@@ -1005,9 +1139,10 @@ def set_switch(sm, platform, key, value):
     said = {"DeckWatchFetch": ("Newer saves are fetched while no game is open.", "Newer saves are not fetched by themselves any more: Sync all does it."),
             "HolidayMode": (f"Holiday mode is on: backups stay on {here_is(platform)}.", "Holiday mode is off: what waits goes to the NAS, or press Sync all."),
             "FindNewGames": ("New games are looked for now and then.", "New games are not looked for any more."),
+            "DeckNotices": ("After a game a message says when its save is on the NAS.", "No message after a game any more."),
             "ProveRestores": ("Every backup is tried out once a month, in a test folder.", "Backups are not tried out any more.")}
 
-    if key not in said or key == "DeckWatchFetch" and not deck or key == "ProveRestores" and deck or value not in ("on", "off"):
+    if key not in said or key in ("DeckWatchFetch", "DeckNotices") and not deck or key == "ProveRestores" and deck or value not in ("on", "off"):
         return False, f"Not changed: {key} cannot be {value!r} here."
 
     on = value == "on"
@@ -1035,7 +1170,7 @@ def first(sm, platform, args):
     log, and with what a power cut left half done put right first); else the answer says why not.
     """
     if args.json:
-        code = show(sm, platform, args.page)
+        code = show(sm, platform, args.page, args.plugin)
         os._exit(code)                                      # at once: a question that still hangs at the NAS holds up nothing
 
     try:
@@ -1053,7 +1188,14 @@ def act(sm, config, platform, args):
             result = {"ok": good, "result": "done" if good else "failed", "sent": False, "text": text}
         else:
             sm.plog.info("PANEL    pressed: %s", " ".join(args.do))
-            result = do(sm, config, platform, args.do)
+            runs = work_now(sm)                             # 16.2: pressed in another window, or before this one was opened again
+
+            if runs:
+                import solving
+                result = solving.told(False, "busy", f"Still busy: {runs['what']}. Nothing new was started.")
+            else:
+                with told_how_far(sm, (args.do or [""])[0]):
+                    result = do(sm, config, platform, args.do)
     except Exception as error:
         sm.plog.exception("PANEL    stopped with an error")
         result = {"ok": False, "result": "failed", "sent": False, "text": f"That stopped with an error: {error}. The log says more."}

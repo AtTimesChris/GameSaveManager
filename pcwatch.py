@@ -635,6 +635,7 @@ class Watcher:
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
         self.rang, self.rung, self.send_now, self.half_looks = False, 0, set(), 0
         self.next_update, self.update_text, self.update_looked, self.update_stuck = 0, "", False, False      # 16.0, see selfupdate.py
+        self.update_chosen, self.newer = None, ""           # 16.2: the settings at the last look; the newest version on the NAS, "" = this one
         self.troubles, self.next_linked = {}, 0             # next_linked (16.0): see finish_steps
         self.next_games = self.clock() + QUIET_OPEN         # 16.0, see look_for_games: not in the first minutes after Windows or the Deck started
         self.load()
@@ -874,9 +875,23 @@ class Watcher:
 
         self.waiting = waiting
 
+    def tell_panel(self, text, ok=True):
+        """16.2: a short message in gaming mode, through the page in the quick menu (main.py there looks at this file). Only a word more: nothing depends on it."""
+        if self.platform == "Windows" or self.settings.get("DeckNotices", True) is False:
+            return
+
+        try:
+            self.sm.write_json_atomic(self.sm.SCRIPT_DIR / "State" / "panel-notice.json", {"id": f"{time.time():.3f}", "ok": ok, "text": text}, ensure_ascii=False)
+        except Exception:
+            pass
+
     def save(self, program, games, step, *words):
         """Returns the games that are backed up now."""
-        good = set()
+        good, names = set(), ", ".join(map(self.called, list(games)[:3]))
+        closed = bool(names) and program not in self.open   # 16.2: not while it is still played
+
+        if closed:
+            self.tell_panel(f"Saving {names}. Please wait a moment before you let the Deck sleep.")
 
         if step:
             if self.command("instep", "--yes") not in (0, None):
@@ -900,6 +915,19 @@ class Watcher:
 
         self.needs_you()
         self.not_there_yet(good)
+
+        if closed:
+            waits = [n for n in good if n in self.sm.waiting_conflicts(self.device)]
+
+            try:
+                import solving
+                late = not all(solving.on_the_nas(self.sm, self.config, self.platform, n) for n in good)
+            except Exception:
+                late = True
+
+            self.tell_panel(f"{names} could not be backed up. Look at the panel." if len(good) < len(set(games)) else f"{names}: saved, but it waits for your choice." if waits else
+                            f"{names} is saved on this Deck. It goes to the NAS later, also after sleeping." if late else f"{names} is on the NAS. The Deck can sleep now.", len(good) == len(set(games)) and not waits)
+
         return good
 
     def not_there_yet(self, names):
@@ -1273,7 +1301,7 @@ class Watcher:
         try:
             sm.write_json_atomic(self.file("json"), {"pid": os.getpid(), "version": sm.__version__, "last": self.last, "history": self.history,
                                                      "takes": ["launch"],             # 15.9.1: takes_launches
-                                                     "update": self.update_text,      # 16.0: a new version that waits, for the panel
+                                                     "update": self.update_text, "newer": self.newer,      # 16.0: a new version that waits, for the panel
                                                      "problems": [f"{t['text']}" for t in self.troubles.values()],
                                                      "beat": datetime.now().isoformat(timespec="seconds"), "open": sorted(self.open)})
         except OSError:

@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.1
+# Session Handoff — Game Save Manager 16.2
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -73,6 +73,23 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-27, night: 16.2, the user's wishes after the test of 16.1
+**What was done**
+- The start script: tried here with an input that stays open: the old one waits for ever, the new one ends (check 1 of `tests/test_16_2_progress.py` runs it on Linux). What was started from the window is looked for afterwards and asked to end.
+- Bars in both panels, the PC's window goes on after it was opened again, `syncsleep`, `update`, messages after a game (`panel-notice.json`), a new file for Decky (`PLUGIN = 2`; the old one goes on working and says that a new one is ready).
+- RomM's documentation (folder structure, 5.5): a game is one file or one folder. Loose parts are games of their own there, so they are passed over when the whole file is there too, and never linked alone.
+
+**Decisions made**
+- The user: all four, a new file for Decky is fine. Holding back the power button was not built: nothing documented says how Steam's gaming mode treats a lock of systemd, and a Deck that stays awake in a bag is worse than a save that is
+  sent after waking up. Instead: a button and messages.
+
+**Open threads**
+- Not tried on a real Deck: the script under Steam, the bar in Decky, `SteamClient.System.SuspendPC` (in Decky's own list of types), the update button.
+- "An error on the gaming mode screen, about the display": still waits for a picture (Steam + R1).
+
+**Errors**
+- None in user data.
 
 ### 2026-12-27, 17:40: the user's first test of 16.1 (causes only, no code yet)
 **What was done**

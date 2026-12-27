@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.1
+# CLAUDE.md — Game Save Manager 16.2
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -185,6 +185,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   adds it for both (parity check 2 in `tests/test_16_1_pc_panel.py`). `lines_of` = what is drawn, tested without a window. A game without a program name is asked about on the PC (`is_it_closed`, "then").
 - A marker of an upload that this device left behind (`left_behind`: "failed" or its program is gone) is no "busy" (16.1); who catches an error of an upload calls `give_up_upload`. Reasons for the user go through
   `otherdevices.plain_why`, names through `said_name` / `named_ids`. The end of gaming mode is `leave_now` (os._exit); what must happen at the end is an `atexit`.
+- How far an action of a panel is (16.2): `told_how_far` / `WORKS` in `deckpanel.py`, `tell_work` / `tell_count` in `savemanager.py`, one file `State/panel-work.json` that is there only while it works (older than a
+  minute = nothing). A new long action gets its stages in `WORKS`. The page in Decky has a number of its own (`PLUGIN`, also in `MAIN_PY`): raise both when its file must be installed once more.
+- `GameSaveManager.sh` is what Steam starts on the Deck: nothing in it may wait. `selfupdate.by_button` = the update button. RomM: a game is one file or one folder; loose `.partN.rar` files are games of their own there (`is_part`).
 - Menus (16.0): `MENU_FIRST` = the first screen, `other_letters` = V; `tools_menu(short=True)` only from T; `TOOLS_FIRST` by how a line begins; a new tool goes at the end and needs a heading in `TOOLS_SECTIONS`.
 - A test that restores or chooses as the Deck on Windows gives `pcwatch.proc_commands` a made-up list. `GSM_ONLY=3,7` runs single checks of the 16.0 files; random days: also `bells`, `shrinks`, `forget`, `twins`, `apart`, `late`, `press`, `onelist`.
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.

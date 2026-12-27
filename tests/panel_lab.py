@@ -46,13 +46,14 @@ const DFL = {
 };
 window.SP_REACT = React; window.DFL = DFL;
 window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = { connect: (version, name) => ({
-  callable: (what) => async (...a) => { calls.push([what, ...a]); if (state.broken) throw state.broken; if (what === "look") { const v = state.answers[a[0]]; return v && typeof v === "object" ? { ...v, busy: state.busy } : v; } return state.reply; },
+  callable: (what) => async (...a) => { calls.push([what, ...a]); if (state.broken) throw state.broken; if (what === "progress") { calls.pop(); return state.far || {}; } if (what === "look") { const v = state.answers[a[0]]; return v && typeof v === "object" ? { ...v, busy: state.busy } : v; } return state.reply; },
   addEventListener: (e, f) => { heardBy[e] = f; return f; }, removeEventListener: (e, f) => { if (heardBy[e] === f) delete heardBy[e]; }, toaster: { toast: (t) => toasts.push(t) } }) };
 const redraw = () => { parts.length = 0; draw(); };
 const shown = () => host.innerText.replace(/\s+/g, " "), find = (kind, text) => { redraw(); const has = (n) => (typeof n === "string" ? n : Array.isArray(n) ? n.map(has).join(" ") : n && n.el ? has(n.props.children) : ""); return parts.find((q) => q.kind === kind && (has(q.p.label) + " " + has(q.p.children)).includes(text)); };
 const click = async (kind, text) => { const q = find(kind, text); if (!q) throw new Error("not on the page: " + text); if (q.p.disabled) return false; const f = q.p.onClick || q.p.onActivate; if (f) { f({}); if (q.p.onActivate && q.p.onClick) q.p.onActivate({}); } await settle(); return !!f; };
 const colourOf = (text) => { const all = [...host.querySelectorAll("*")].filter((e) => e.textContent === text); const e = all[all.length - 1]; return e ? getComputedStyle(e).color : "none"; };
-const alive = () => timers.filter((t) => !t.off && !t.done), fire = async () => { const t = alive()[0]; t.done = true; t.f(); await settle(); };
+const alive = () => timers.filter((t) => !t.off && !t.done && t.ms !== 1000),      // 1000: only the bar (16.2, test_16_2_progress.py)
+  fire = async () => { const t = alive()[0]; t.done = true; t.f(); await settle(); };
 '''
 STYLE = """body{margin:0;background:#0e141b;color:#dcdedf;font:15px/1.4 'Segoe UI',sans-serif}#host{padding:0 16px 16px;box-sizing:border-box;width:WIDEpx}.decky{padding:12px 16px;font-size:16px;font-weight:600;color:#fff}
 .heading{color:#9aa4ad;font-size:13px;margin:16px 0 4px}.small{color:#9aa4ad;font-size:13px}.field{padding:8px 0}.under{border-bottom:1px solid #222b34}.button{background:#23303d;color:#fff;border-radius:4px;padding:10px;margin:7px 0;text-align:center}.off{opacity:.5}

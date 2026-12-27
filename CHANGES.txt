@@ -1,5 +1,17 @@
 GAME SAVE MANAGER - CHANGES
 
+16.2
+  Deck: install the file for Decky once more (More tools, "Panel for the Deck's quick menu"; then Decky, Developer, Install Plugin from ZIP File). It takes the place of the old one.
+  FIXED   Deck: the blank screen after closing until "Abort game". The start script waited for Enter in a window that nobody could see. Started by Steam it ends with the program now.
+          The first closing after this update can still show it, because the old script is running then. The log says whether anything else was left (LEFT).
+  NEW     Both panels show how far Sync all and Back up now are: a bar, the percent and "152 of 339". The window on the PC can be closed and opened again: it goes on showing it.
+  NEW     Deck, in the quick menu: "Install version ... now", with each step. It tries the new version first and goes back when it does not start; not while a game is open.
+  NEW     Deck, in the quick menu: "Sync all, then sleep": the Deck goes to sleep by itself when it is finished.
+  NEW     Deck: after a game a short message says that its save is being sent, and then that it is on the NAS and the Deck can sleep. Switch: "Say when a save is on the NAS".
+  FIXED   "Install new versions by itself, at once" did nothing for up to half an hour after it was switched on. It looks within a few minutes, and says so.
+  FIXED   RomM: a game that is there as a whole and also in loose parts (.part1.rar) is linked by itself, to the whole one. Only loose parts are never linked: put them in one folder in RomM.
+  BETTER  The panels say when games could be linked with RomM but it is not certain. It stood only in the log.
+
 16.1
   NEW     The panel on the PC: a left click on the icon by the clock opens a small window with the same page as in the Deck's quick menu: what needs you, what happened, linked games,
           Back up now, Sync all, two saves side by side. The right click shows the menu as before. Also: More tools, Panel in a window. Everything works with the keyboard too, and closing

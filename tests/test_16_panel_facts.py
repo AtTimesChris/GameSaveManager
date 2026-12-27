@@ -88,7 +88,7 @@ def t3():
     news = row(x, "1 new game found: Star") and row(x, "1 game can be linked: Beta") and row(x, "1 game can be linked: Beta")["page"] == "linked" and row(y, "Beta").get("page") == "copies Beta" and not row(d, "can be linked")
     ask, send = row(d, "Tale: two different saves"), row(d, ": not on the NAS yet"); heads = [r["text"] for r in d["rows"] if r.get("kind") == "head"]; pc = [r for r in d["rows"] if "PC" in str(r.get("small"))]; keys_ = [s["key"] for s in d["switches"]]
     return (news and ask.get("page") == "choice " + T and "Press A to compare" in ask["small"] and ask["level"] == "warn" and send.get("do", [""])[0] == "solve" and send["do"][1].startswith("send ") and heads[:3] == ["Needs you", "What happened", "Linked games"] and "Other devices" in heads and heads[-1] == "Now" and pc
-            and "Phone: Metroid could not be backed up" in said(d) and "Deck: " not in said(d) and [b["do"] for b in d["buttons"]] == [["backup"], ["sync"]] and keys_[:3] == ["DeckWatchFetch", "HolidayMode", "FindNewGames"] and "DeckSelfUpdate" in keys_
+            and "Phone: Metroid could not be backed up" in said(d) and "Deck: " not in said(d) and [b["do"] for b in d["buttons"]] == [["backup"], ["sync"], ["syncsleep"]] and keys_[:4] == ["DeckWatchFetch", "DeckNotices", "HolidayMode", "FindNewGames"] and "DeckSelfUpdate" in keys_
             and next(s for s in d["switches"] if s["key"] == "DeckSelfUpdateAfter")["values"][0] == {"value": "At once", "text": "At once"} and page(l.deck, "events")["rows"]), (heads, d)
 check("3 the overview", t3)
 def t4():

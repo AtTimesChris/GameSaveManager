@@ -105,7 +105,7 @@ def t4():
     try: answer = asyncio.run(x.plugin.look()); page = asyncio.run(x.plugin.look("choice Tale; & 'two'"))
     finally: [os.environ.pop(k) for k in bad]
     a, b = x.starts(); env = a["env"]
-    return (answer == {"format": 1, "rows": [], "busy": ""} == page and a["words"] == ["panel", "--json"] and b["words"] == ["panel", "--json", "--page=choice Tale; & 'two'"] and not set(bad) & set(env) and env["XDG_RUNTIME_DIR"] == "/run/user/1000"
+    return (answer == {"format": 1, "rows": [], "busy": ""} == page and a["words"] == ["panel", "--json", "--plugin=2"] and b["words"] == ["panel", "--json", "--plugin=2", "--page=choice Tale; & 'two'"] and not set(bad) & set(env) and env["XDG_RUNTIME_DIR"] == "/run/user/1000"
             and env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/1000/bus" and env.get("PATH") and Path(a["cwd"]) == x.at), (answer, a["words"], b["words"], sorted(set(bad) & set(env)), a["cwd"])
 check("4 a look: the right words, a clean environment", t4)
 def t5():

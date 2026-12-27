@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.1"
+__version__ = "16.2"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -295,6 +295,39 @@ def let_go(name):
 
     if held:
         held[1].close()
+
+
+# ---- 16.2: how far an action of a panel is. One small file that the window on the PC and the page on the Deck read while it is there; nothing depends on it ----
+WORK = {"what": "", "part": 0, "stages": {}, "told": 0.0}      # what: the button; stages: {how the label of a Progress begins: (from, to) in percent}
+
+
+def work_file():
+    return SCRIPT_DIR / "State" / "panel-work.json"
+
+
+def tell_work(text, part=None):
+    """The words under the bar and the percent, which never goes back. Also from a program that an action started (GSM_PANEL_WORK holds the words of the button)."""
+    what = WORK["what"] or os.environ.get("GSM_PANEL_WORK", "")
+
+    if not what:
+        return
+
+    WORK["part"] = max(WORK["part"], min(100, int(part))) if part is not None else WORK["part"]
+    WORK["told"] = time.time()
+
+    try:
+        write_json_atomic(work_file(), {"what": what, "text": str(text)[:200], "part": WORK["part"]}, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def tell_count(label, count, total):
+    """Each step of a Progress whose label is a stage of this action; at most twice a second."""
+    if WORK["what"] and total and (time.time() - WORK["told"] >= 0.5 or count >= total):
+        stage = next((WORK["stages"][start] for start in WORK["stages"] if label.startswith(start)), None)
+
+        if stage:
+            tell_work(f"{label}: {min(count, total)} of {total}", stage[0] + (stage[1] - stage[0]) * min(count, total) / total)
 
 
 def in_turn(work):
@@ -1035,6 +1068,7 @@ class Progress:
         target = self._outer_target()
         target.count += 1
         target.detail = str(detail)
+        tell_count(self.label, target.count, target.total)      # 16.2: the panels
 
     def set(self, count=None, detail=None, total=None):
         target = self._outer_target()
@@ -10782,6 +10816,7 @@ def cmd_syncall(args, config, platform):
         note_conflict(device_name, name, None)
 
     LAST_SYNC["conflicts"] = list(conflicts)
+    tell_work("Settings and RomM", 88)                      # 16.2
     romm_auto_sync(settings, platform, config.get("Games", []), "after Sync all")      # 14.8.6: off unless RommAutoSync is on
     return 1 if failed else 0
 
@@ -10846,7 +10881,7 @@ KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
     "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "ProveRestores", "DeckSelfUpdate", "DeckSelfUpdateAfter", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads",
-    "FindNewGames", "NotProposed"]
+    "FindNewGames", "NotProposed", "DeckNotices"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -17853,6 +17888,30 @@ def window_until_left(command, env, wait=5.0):
             return
 
 
+def close_what_is_left(token):
+    """
+    16.2, after the window of gaming mode is gone: a program that was started from it keeps Steam waiting ("Abort game"). It is known by the mark that every program of that window
+    inherited. Its name goes to the log and it is asked to end; Steam itself never. Returns the names.
+    """
+    found = []
+
+    for folder in Path("/proc").glob("[0-9]*"):
+        try:
+            if int(folder.name) == os.getpid() or f"SAVEMANAGER_LEFT={token}".encode() not in (folder / "environ").read_bytes().split(b"\0"):
+                continue
+
+            words = [word.decode("utf-8", "replace") for word in (folder / "cmdline").read_bytes().split(b"\0") if word]
+            name = Path(words[0]).name if words else "?"
+            found.append(name)
+
+            if not name.lower().startswith("steam"):
+                os.kill(int(folder.name), 15)
+        except (OSError, ValueError):
+            continue
+
+    return found
+
+
 def relaunch_in_terminal(argv, settings=None):
     """Started with no keyboard window (a Steam shortcut, a desktop icon)? Reopen inside Konsole."""
     if sys.platform.startswith("win") or os.environ.get("SAVEMANAGER_TERM"):
@@ -17893,6 +17952,9 @@ def relaunch_in_terminal(argv, settings=None):
                 break
 
             points = again
+
+        left = close_what_is_left(env["SAVEMANAGER_LEFT"])      # 16.2
+        plog.info("LEFT     the window is gone%s", f"; still running from it: {', '.join(left)} (asked to end)" if left else ", nothing of it is left")
     except OSError:
         return False
 
@@ -18623,7 +18685,7 @@ def cmd_share(args, config, platform):
 NAS_SETTINGS = "_GameSaveManager settings"        # on the NAS: a copy of each device's own settings files
 SETTINGS_FILES = ["Games.json", "MyIDs.json", "SwitchTitles.json", "Categories.json", "EmulatorTitles.json", "GameIDs.json"]
 KEEP_SETTINGS_DAYS = 14
-NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json", "-newgames.json", "-linked.json")      # 16.0: notes about what was sent, and what is only kept to be quick
+NOT_IN_SETTINGS_COPY = ("-settings-sent.json", "-logs-sent.json", "-progress.json", "-others.json", "-newgames.json", "-linked.json", "panel-work.json", "panel-notice.json", "panel-last-run.txt")      # 16.0: notes about what was sent, and what is only kept to be quick
 
 
 RULES_FILE = "rules.json"
@@ -18863,6 +18925,7 @@ def run():
     p_panel.add_argument("--zip", nargs="?", const="", metavar="FOLDER", help="make \"Game Save Manager.zip\" there (default: Downloads)")
     p_panel.add_argument("--window", action="store_true", help="the panel in a window by the clock (Windows): the same as a click on the watcher's icon")
     p_panel.add_argument("--json", action="store_true", help="what the panel shows, as one line of JSON (changes nothing)")
+    p_panel.add_argument("--plugin", type=int, default=0, help=argparse.SUPPRESS)      # 16.2: the number of the file that Decky has
     p_panel.add_argument("--page", default="", metavar="KEY", help="this page instead of the overview: linked, events, or the key of a problem (solve --list)")
     p_panel.add_argument("--do", nargs=argparse.REMAINDER, metavar="WORD", help="a button of the panel: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN")
     p_panel.add_argument("--set", metavar="KEY", help="a setting of the panel, with --value")
