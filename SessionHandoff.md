@@ -74,6 +74,23 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 ## Journal
 
+### 2026-12-27, 17:40: the user's first test of 16.1 (causes only, no code yet)
+**What was done**
+- Logs read. The menu on the Deck ends within 0.1 s (`LEFT`), and no line says that the window stayed. What is left around it: `GameSaveManager.sh` (TESTING 13.3 tells the user to add that file to Steam) ends with `read -p "Press Enter to
+  close..."`. Tried here: with an open pipe as input it waits for ever, with no input it goes on. Very likely the blank screen; not proven, because the Deck's shortcut was not seen and the script is as old as V14.
+- Own update "At once": the watcher looks every half hour (`ROUND`), the user waited a minute. No fault, but nothing says so.
+- RomM: Sonic Superstars and Crash Tag Team Racing were linked and sent. Sonic Frontiers, Fortune's Weave and Mario Kart World were not: RomM lists each part of a split .rar as a ROM of the same name (`is_part`), so "the only one" failed.
+- The Deck's timer has no `WakeSystem`: it cannot wake the Deck.
+
+**Decisions made**
+- None yet: 16.2 was proposed to the user (script, progress in the panels, an update button in the Decky panel, RomM parts).
+
+**Open threads**
+- "An error on the gaming mode screen, about the display": in no log; a picture is needed (Steam + R1).
+
+**Errors**
+- The user was told that five RomM games would link by themselves; it was two.
+
 ### 2026-12-27, evening: the user's test of 16.0, its repairs, and the panel on the PC (16.1)
 **What was done**
 - Read the logs of both devices for each thing the user saw. Causes: "Access denied" = 15.9.36 did not try a refused rename again (16.0 does). The recomp of Ocarina stayed in NEEDS YOU because the failed backup of 14:41 left its marker on the

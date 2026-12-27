@@ -503,7 +503,8 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zt.4** PC: Back up now and Sync all, also with a game open → *With a game open it only sends.* %%t 13zt.4%%
 - [ ] **13zt.5** PC: Close the window during Sync all; then What happened → *It was finished all the same.* %%t 13zt.5%%
 - [ ] **13zt.6** PC: Everything once with the keyboard only: arrows, Enter, Esc → *Nothing needs the mouse.* %%t 13zt.6%%
-- [ ] **13zt.7** Deck: Install 16.1, close with B, start it again, close it again. (The first closing still runs the old version.) → *From the second closing on "Closing Game Save Manager ...", then the library, without "Abort game".* %%t 13zt.7%%
+- [x] - ❌ **13zt.7** Deck: Install 16.1, close with B, start it again, close it again. (The first closing still runs the old version.) → *From the second closing on "Closing Game Save Manager ...", then the library, without "Abort game".* %%t 13zt.7%%
+    - Installed 16.1, closed three times: still a blank screen until Abort game
 - [ ] **13zt.8** PC: When something went wrong: main menu, X → *Each problem has a number that puts it right.* %%t 13zt.8%%
 
 ### 13zr. 15.9.36: the Deck fetches by itself
