@@ -205,7 +205,7 @@ check("14 gaming mode says it and shows it", t14)
 def t15():
     import subprocess
     f = sm.nas_dir(nas, sm.NAS_SETTINGS) / "PC" / "problems.json"; f.unlink(missing_ok=True); (w / "PC" / "State" / "PC-problems-sent.json").unlink(missing_ok=True); sm.note_conflict("PC", "Bravo", "both devices changed it")
-    p = subprocess.run([sys.executable, "-B", str(w / "PC" / "savemanager.py"), "status"], cwd=w / "PC", capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=90, encoding="utf-8", errors="replace"); sm.note_conflict("PC", "Bravo", None)
+    p = subprocess.run([sys.executable, "-B", str(w / "PC" / "savemanager.py"), "--os", P, "status"], cwd=w / "PC", capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=90, encoding="utf-8", errors="replace"); sm.note_conflict("PC", "Bravo", None)
     return p.returncode == 0 and f.is_file() and "Bravo" in f.read_text(encoding="utf-8"), (p.returncode, f.is_file(), p.stderr[-300:])
 check("15 a real command sends the list", t15)
 now = time.time(); DAY = 86400; both = lambda t: (word(emu("PC", "One") / t), word(emu("PC", "Two") / t))

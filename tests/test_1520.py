@@ -15,8 +15,9 @@ for folder in (nas, a, b, c, w / "local"): folder.mkdir(parents=True)
 for folder in (a, b, c): (folder / "save").write_text("start " * 9)
 d = w / "Deck"; shutil.copytree(progdir, d)
 here = "Windows" if sys.platform.startswith("win") else "Linux"; s = "" if here == "Windows" else "Linux"
+# the copies have program names: without one, 16.0 writes no copy on a Linux desktop (instep.open_programs; test_16_linking 11), and GitHub's Linux is one
 st = {"BackupRoots": {here: fwd(nas)}, "FallbackRoots": {here: fwd(w / "local")}, "DeviceNames": {here: "Deck"}, "SharedConfig": False, "WaitAfterGameExitSeconds": 0, "ShowProgressWindow": False,
-      "StepGroups": [{"Name": "Linked", "Copies": [{"Name": "One", "Path" + s: fwd(b)}, {"Name": "Two", "Path" + s: fwd(w / "saves" / "b2")}]}]}
+      "StepGroups": [{"Name": "Linked", "Copies": [{"Name": "One", "Path" + s: fwd(b), "Process": "gsmprogramone"}, {"Name": "Two", "Path" + s: fwd(w / "saves" / "b2"), "Process": "gsmprogramtwo"}]}]}
 (d / "Games.json").write_text(json.dumps({"Settings": st, "Games": [{"Name": n, "Source" + s: fwd(p), "Platform": k, "Process": "gsmtestgroup"} for n, p, k in (("Ape", a, "Retro"), ("Bee", b, "Retro"), ("Cat", c, "Other"))]}, indent=4))
 sm = load(d, "t1520"); quiet(sm)
 for p in (sm.SCRIPT_DIR, nas, a, b, c): assert os.path.abspath(p).lower().startswith(str(w).lower())
