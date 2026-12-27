@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.2
+# Session Handoff — Game Save Manager 16.3
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -73,6 +73,21 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-27, night: 16.3, while you play
+**What was done**
+- The five wishes of the user ("Build all five"): `tests/test_16_3_play.py` says what each check is for. The plugin's file was split: a small part that stays, and the half and the page that the program gives (`panel --code`). Decky's own
+  loader evaluates code in the same place for older plugins, so the page may be made with `new Function`; when that is refused, the page in the file is used.
+
+**Decisions made**
+- 15 minutes, 30 days, 1 GB for each game: Claude's numbers, named to the user before; VersionDays is a setting. The Deck by itself still installs only while nothing is open.
+- The window on the PC does not close by itself: the user did not answer that question, so it stays as planned.
+
+**Open threads**
+- Not tried on a real Deck: the page that renews itself. It shows only at the version after this one.
+
+**Errors**
+- Found while building: a save that the game wrote during a backup was not backed up at the closing (the time of the end was noted, not of the beginning). Older than 16.3, repaired (check 4).
 
 ### 2026-12-27, 19:00: the user's test of 16.2 (results and causes, no code yet)
 **What was done**

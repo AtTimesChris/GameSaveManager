@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+16.3
+  Deck: install the file for Decky once more (More tools, "Panel for the Deck's quick menu"). It is the last time: from then on the page renews itself with each new version of the program.
+  FIXED   Sync all in the panel took minutes while a game was open: it looked at every backup on the NAS one by one. It takes seconds now; nothing is replaced under an open game, as before.
+  NEW     A game that saves all the time is backed up while you play, at the latest every 15 minutes (until now only when its save had rested for five minutes, or when you closed it).
+  FIXED   A game with a launcher (Longshot) was backed up twice each time. A backup during play that failed is tried again, also when the game closes.
+  NEW     Longer history: besides the newest versions (VersionCount) one version of each of the last 30 days stays. One evening of play pushed out everything older. At most 1 GB for each
+          game. Setting: "Besides these, one version of each of the last N days" (VersionDays, 0 = off).
+  NEW     A new version can be installed while a game is open, on the PC and with the button on the Deck. A backup that runs is waited for. The watcher changes to it after the game.
+          By itself (setting) the Deck still installs only while nothing is open.
+
 16.2
   Deck: install the file for Decky once more (More tools, "Panel for the Deck's quick menu"; then Decky, Developer, Install Plugin from ZIP File). It takes the place of the old one.
   FIXED   Deck: the blank screen after closing until "Abort game". The start script waited for Enter in a window that nobody could see. Started by Steam it ends with the program now.

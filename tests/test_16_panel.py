@@ -52,8 +52,8 @@ import deckpanel
 out = w / "made"; out.mkdir()
 def t1():
     made = deckpanel.make_zip(sm, out); again = deckpanel.make_zip(sm, out); z = zipfile.ZipFile(made); names = z.namelist(); read = lambda n: z.read(f"{deckpanel.FOLDER}/{n}").decode()
-    plugin, package, where = (json.loads(read(n)) for n in ("plugin.json", "package.json", "where.json")); compile(read("main.py"), "main.py", "exec"); text = read("main.py") + read("dist/index.js"); z.close()
-    return (made == again == out / f"{plugin['name']}.zip" and sorted(names) == sorted(f"{deckpanel.FOLDER}/{n}" for n in ("plugin.json", "package.json", "main.py", "dist/index.js", "where.json")) and plugin["flags"] == []
+    plugin, package, where = (json.loads(read(n)) for n in ("plugin.json", "package.json", "where.json")); compile(read("main.py"), "main.py", "exec"); compile(read("back.py"), "back.py", "exec"); text = read("main.py") + read("back.py") + read("dist/index.js"); z.close()
+    return (made == again == out / f"{plugin['name']}.zip" and sorted(names) == sorted(f"{deckpanel.FOLDER}/{n}" for n in ("plugin.json", "package.json", "main.py", "back.py", "dist/index.js", "where.json")) and plugin["flags"] == []
             and plugin["author"] and plugin["api_version"] == 1 and package["type"] == "module" and package["version"] == sm.__version__ and where == {"python": sys.executable, "program": str(d / "savemanager.py")}
             and [p.name for p in out.iterdir()] == [made.name] and "\r" not in text), (names, plugin, package, where)
 check("1 the zip is as Decky wants it", t1)
@@ -85,7 +85,7 @@ def backend(tag, say='{"format": 1, "rows": []}', wait=0, uid=1000):
     told = []
     async def emit(event, *a): told.append((event, *a))
     sys.modules["decky"] = types.SimpleNamespace(DECKY_PLUGIN_LOG_DIR=str(at / "logs"), emit=emit); os.getuid = lambda: 1000; os.geteuid = lambda: uid
-    space = {"__file__": str(at / "plugin" / "main.py"), "__name__": "_"}; exec(compile((at / "plugin" / "main.py").read_text(encoding="utf-8"), "main.py", "exec"), space)
+    space = {"__file__": str(at / "plugin" / "back.py"), "__name__": "_"}; exec(compile((at / "plugin" / "back.py").read_text(encoding="utf-8"), "back.py", "exec"), space)      # 16.3: the half that works; main.py loads it (test_16_3_play.py)
     x = argparse.Namespace(at=at, told=told, space=space, plugin=space["Plugin"](), plan=lambda **k: (at / "plan.json").write_text(json.dumps(k)))
     x.plan(say=say, wait=wait); x.starts = lambda: [json.loads(line) for line in (at / "starts.jsonl").read_text().splitlines()] if (at / "starts.jsonl").exists() else []
     return x

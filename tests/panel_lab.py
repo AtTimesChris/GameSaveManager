@@ -46,7 +46,8 @@ const DFL = {
 };
 window.SP_REACT = React; window.DFL = DFL;
 window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = { connect: (version, name) => ({
-  callable: (what) => async (...a) => { calls.push([what, ...a]); if (state.broken) throw state.broken; if (what === "progress") { calls.pop(); return state.far || {}; } if (what === "look") { const v = state.answers[a[0]]; return v && typeof v === "object" ? { ...v, busy: state.busy } : v; } return state.reply; },
+  callable: (first) => async (...a) => { let what = first; if (what === "code") { state.asked = (state.asked || 0) + 1; return state.code ? state.code(a[0]) : { stamp: "", page: "" }; } if (what === "call") what = a.shift();      // 16.3: the small part passes everything on
+  calls.push([what, ...a]); if (state.broken) throw state.broken; if (what === "progress") { calls.pop(); return state.far || {}; } if (what === "look") { const v = state.answers[a[0]]; return v && typeof v === "object" ? { ...v, busy: state.busy } : v; } return state.reply; },
   addEventListener: (e, f) => { heardBy[e] = f; return f; }, removeEventListener: (e, f) => { if (heardBy[e] === f) delete heardBy[e]; }, toaster: { toast: (t) => toasts.push(t) } }) };
 const redraw = () => { parts.length = 0; draw(); };
 const shown = () => host.innerText.replace(/\s+/g, " "), find = (kind, text) => { redraw(); const has = (n) => (typeof n === "string" ? n : Array.isArray(n) ? n.map(has).join(" ") : n && n.el ? has(n.props.children) : ""); return parts.find((q) => q.kind === kind && (has(q.p.label) + " " + has(q.p.children)).includes(text)); };

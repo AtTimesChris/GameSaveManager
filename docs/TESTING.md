@@ -13,7 +13,8 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 
 ## What to test now, in this order (2026-12-27, after 16.1)
 
-0. **16.2 first:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
+0. **16.3 first:** 13zv.1 (Deck), 13zv.2 and 13zv.3 (PC).
+0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
 1. **PC:** start the program, Y (Sync all). The three old problems (DuckStation, Ocarina recomp, Sonic 4 ep2) go away.
@@ -517,6 +518,14 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zu.5** Deck: Close a game with a new save and wait → *Two short messages: it is being saved, then: on the NAS, the Deck can sleep.* %%t 13zu.5%%
 - [x] **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
 - [ ] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
+
+### 13zv. 16.3: while you play
+
+- [ ] **13zv.1** Deck: Install 16.3, then the file for Decky once more → *The panel works, and it says nothing about a newer file.* %%t 13zv.1%%
+- [ ] **13zv.2** PC: Play a game, then Sync all in the panel → *It is finished in well under a minute and says that the game is open.* %%t 13zv.2%%
+- [ ] **13zv.3** PC: Play longer than 15 minutes, saving now and then; then More tools > Versions of one game → *There are versions from while you played.* %%t 13zv.3%%
+- [ ] **13zv.4** PC: After a few days: Versions of one game, of a game that you play every day → *The newest ones, and one of each earlier day.* %%t 13zv.4%%
+- [ ] **13zv.5** Deck: At the next version: Install version ... now, with a game open → *It is installed, the game goes on, and the panel shows the new version.* %%t 13zv.5%%
 
 ### 13zr. 15.9.36: the Deck fetches by itself
 

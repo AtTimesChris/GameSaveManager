@@ -96,7 +96,7 @@ def t8():
     for name, text in dp.plugin_files(argparse.Namespace(SCRIPT_DIR=at, __version__="16.2")).items(): p = at / "plugin" / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text, encoding="utf-8")
     told = []; before = sys.modules.get("decky")
     async def emit(event, *a): told.append((event, *a))
-    sys.modules["decky"] = types.SimpleNamespace(DECKY_PLUGIN_LOG_DIR=str(at / "logs"), emit=emit); space = {"__file__": str(at / "plugin" / "main.py"), "__name__": "_"}; exec(compile((at / "plugin" / "main.py").read_text(encoding="utf-8"), "main.py", "exec"), space); x = space["Plugin"](); f = at / "State" / "panel-work.json"; n = at / "State" / "panel-notice.json"
+    sys.modules["decky"] = types.SimpleNamespace(DECKY_PLUGIN_LOG_DIR=str(at / "logs"), emit=emit); space = {"__file__": str(at / "plugin" / "back.py"), "__name__": "_", "LOADER": dp.PLUGIN}; exec(compile((at / "plugin" / "back.py").read_text(encoding="utf-8"), "back.py", "exec"), space); x = space["Plugin"](); f = at / "State" / "panel-work.json"; n = at / "State" / "panel-notice.json"
     none = asyncio.run(x.progress()); f.write_text('{"what": "Sync all", "part": 7}'); now = asyncio.run(x.progress()); os.utime(f, (time.time() - 100,) * 2); old = asyncio.run(x.progress()); n.write_text('{"id": "1", "text": "old"}'); real = asyncio.sleep
     async def loop():
         async def quick(s): await real(0.01)
@@ -114,7 +114,7 @@ def t10():
     l = L("ten"); d = l.deck; sm = d.sm; c = d.conf(); so = mod("solving"); keep = sm.newer_on_nas, su.at_work, su.subprocess.run, sm.read_version, so.nas_or_why; runs, got = [], []; so.nas_or_why = lambda *a: ("x", None); code = [0]
     su.subprocess.run = lambda words_, **k: runs.append((words_, k["env"].get("GSM_PANEL_WORK"))) or argparse.Namespace(returncode=code[0]); sm.WORK["what"] = "Update"
     try:
-        sm.newer_on_nas = lambda *a: None; got.append(su.by_button(sm, c, d.plat)); sm.newer_on_nas = lambda *a: ("99.1", Path("/nas/p.zip")); su.at_work = lambda *a: "retroarch"; got.append(su.by_button(sm, c, d.plat)); none = len(runs); su.at_work = lambda *a: None; sm.read_version = lambda p: "99.1"; got.append(su.by_button(sm, c, d.plat))
+        sm.newer_on_nas = lambda *a: None; got.append(su.by_button(sm, c, d.plat)); sm.newer_on_nas = lambda *a: ("99.1", Path("/nas/p.zip")); su.at_work = lambda *a, **k: "retroarch"; got.append(su.by_button(sm, c, d.plat)); none = len(runs); su.at_work = lambda *a, **k: None; sm.read_version = lambda p: "99.1"; got.append(su.by_button(sm, c, d.plat))
         for one in (su.STARTS_NOT, su.NOT_NOW, su.STUCK, 1, 77): code[0] = one; got.append(su.by_button(sm, c, d.plat))
     finally: sm.newer_on_nas, su.at_work, su.subprocess.run, sm.read_version, so.nas_or_why = keep; sm.WORK["what"] = ""
     lines = lambda *more: [(1, ["python3", "/x/savemanager.py", *more])]; busy = [su.at_work(sm, c, "SteamDeck", lambda m=m: lines(*m), set()) for m in (("panel", "--json", "--plugin=2"), ("pcwatch", "--auto"), ("syncall",), ("panel", "--do", "sync"))]; pc = dp.do(sm, c, "Windows", ["update"])

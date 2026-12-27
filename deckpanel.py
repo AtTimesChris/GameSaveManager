@@ -44,7 +44,7 @@ import argparse, contextlib, io, json, os, re, sys, textwrap, threading, time, z
 from datetime import datetime
 from pathlib import Path
 
-PLUGIN = 2                                                  # as in MAIN_PY: raise both when the file for Decky must be installed once more
+PLUGIN = 3                                                  # as LOADER in MAIN_PY: raise both only when that small part must be installed once more; everything else comes with the program (16.3)
 NAME = "Game Save Manager"                                  # Decky takes the name of the zip as the name of the plugin when it looks for an older copy
 FOLDER = "game-save-manager"                                # the one folder in the zip
 AUTHOR = "Game Save Manager"
@@ -52,8 +52,8 @@ AUTHOR = "Game Save Manager"
 PLUGIN_JSON = {"name": NAME, "author": AUTHOR, "flags": [], "api_version": 1,      # no flag "root": main.py runs as the user deck
                "publish": {"tags": [], "description": "Your game saves at a glance", "image": ""}}
 
-MAIN_PY = r'''"""
-Game Save Manager in Decky's quick menu: the half that starts the program. Made by `savemanager.py panel --zip`; the source is deckpanel.py there.
+BACK_PY = r'''"""
+Game Save Manager in Decky's quick menu: the half that starts the program. The source is deckpanel.py (BACK_PY); main.py loads it from the program that is installed now.
 It takes only short texts from the page, never uses a shell and never runs as root.
 """
 import asyncio, json, os, time
@@ -62,7 +62,7 @@ from pathlib import Path
 import decky
 
 HERE = Path(__file__).resolve().parent
-PLUGIN = 2                                                  # this file's own number: the program sees with it whether a newer file should be installed
+PLUGIN = globals().get("LOADER", 2)                         # the number of the file that Decky has (main.py gives it): the program sees whether a newer one should be installed
 LOOK_SECONDS = 20                                           # a look that takes longer is stopped: it only reads
 WORK_SECONDS = 1800                                         # after this the buttons work again; the work itself is never stopped
 
@@ -218,11 +218,108 @@ class Plugin:
         await decky.emit("done", {"ok": bool(said.get("ok")) and not said.get("error"), "text": str(text or "Done"), **({"sleep": True} if said.get("sleep") is True else {})})
 '''
 
-INDEX_JS = r'''// Game Save Manager in Decky's quick menu: the page. Made by `savemanager.py panel --zip`; the source and the description of format 1 are in deckpanel.py there.
+MAIN_PY = r'''"""
+Game Save Manager in Decky's quick menu: the small part that stays (16.3). It asks the program for the rest (`panel --code`: back.py and the page), so a new version of the
+program brings its own page and nothing has to be installed in Decky again. When the program gives none that works, the copies beside this file are used.
+Never as root, never a shell. What it loads lies in the same folder as the program that it starts anyway.
+"""
+import asyncio, json, os, subprocess
+from pathlib import Path
+
+import decky
+
+HERE = Path(__file__).resolve().parent
+LOADER = 3                                                  # raised only when this small part itself must be installed again
+CODE_SECONDS = 20
+
+
+def program():
+    return Path(json.loads((HERE / "where.json").read_text(encoding="utf-8"))["program"])
+
+
+def stamp_of():
+    """Changes with every new version: the date and size of the file with the page."""
+    try:
+        stat = (program().parent / "deckpanel.py").stat()
+        return f"{stat.st_mtime_ns} {stat.st_size}"
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def made(source):
+    """The class from this text, made as from a file beside this one. An error here means: not this one."""
+    space = {"__name__": "game_save_manager_back", "__file__": str(HERE / "back.py"), "LOADER": LOADER}
+    exec(compile(source, "back.py", "exec"), space)
+    one = space["Plugin"]()
+    return one, space
+
+
+class Plugin:
+    def __init__(self):
+        self.inner, space = made((HERE / "back.py").read_text(encoding="utf-8"))
+        self.clean = space["clean_env"]
+        self.page, self.stamp, self.job, self.turn = "", None, None, asyncio.Lock()
+
+    def _ask(self):
+        """(back, page) of the program that is installed now, or None. Runs beside the loop."""
+        where = json.loads((HERE / "where.json").read_text(encoding="utf-8"))
+        python = where["python"] if Path(where["python"]).is_file() else "python3"
+        run = subprocess.run([python, where["program"], "panel", "--code"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=CODE_SECONDS,
+                             env=self.clean(), cwd=str(Path(where["program"]).parent))
+
+        for line in reversed(run.stdout.decode("utf-8", "replace").splitlines()):
+            if line.startswith("{"):
+                found = json.loads(line)
+                return (found["back"], found["page"]) if isinstance(found.get("back"), str) and isinstance(found.get("page"), str) else None
+
+        return None
+
+    async def code(self, have=""):
+        """The page asks this each time it opens. {"stamp", "page"}: page only when it has another one. Looks at one date, unless a new version came; never while an action runs."""
+        if os.geteuid() == 0:
+            return {"stamp": "", "page": ""}
+
+        async with self.turn:
+            now = stamp_of()
+
+            if now and now != self.stamp and not self.inner.busy:
+                try:
+                    found = await asyncio.get_running_loop().run_in_executor(None, self._ask)
+                    inner, _ = made(found[0]) if found else (None, None)
+
+                    if inner:
+                        self.inner, self.page = inner, found[1]
+                        self._listen()
+                except Exception as error:                  # an older or damaged program: what is here goes on working
+                    decky.logger.warning(f"The program's own page is not used: {error}")
+
+                self.stamp = now                            # also when it failed: not again before the program changes
+
+        mark = self.stamp if self.page else ""
+        return {"stamp": mark, "page": self.page if mark and mark != have else ""}
+
+    async def call(self, name, *args):
+        """Everything else goes to the half that the program brought."""
+        work = getattr(self.inner, name, None) if isinstance(name, str) and name.isidentifier() and not name.startswith("_") else None
+        return await work(*args) if callable(work) else {"error": "This page is newer than the program behind it. Close the quick menu and open it again."}
+
+    def _listen(self):
+        if self.job:
+            self.job.cancel()
+
+        self.job = asyncio.get_running_loop().create_task(self.inner._main()) if hasattr(self.inner, "_main") else None
+
+    async def _main(self):
+        self._listen()
+        await self.code()
+
+    async def _unload(self):
+        if self.job:
+            self.job.cancel()
+'''
+
+PAGE_JS = r'''// Game Save Manager in Decky's quick menu: the page, the inside of a function (api) that the small part (index.js) calls. The description of format 1 is in deckpanel.py.
 const NAME = "Game Save Manager";
-const init = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
-if (!init) throw new Error("Decky's plugin interface was not found");
-const api = init.connect(1, NAME);
 const look = api.callable("look"), press = api.callable("press"), flip = api.callable("flip"), progress = api.callable("progress");
 const R = window.SP_REACT, h = R.createElement;
 const COLOUR = { ok: "#8bc34a", warn: "#ffc82c", fail: "#ff6b6b", dim: "#9aa4ad" };
@@ -396,22 +493,64 @@ function sleepNow() {
   setTimeout(() => { try { system.SuspendPC(); } catch (error) { api.toaster.toast({ title: NAME, body: "Finished, but Steam did not go to sleep: press the power button." }); } }, 5000);
 }
 
-export default () => {
-  const done = api.addEventListener("done", (result) => {
+return {
+  Panel,
+  done(result) {
     const r = result && typeof result === "object" ? result : { ok: true, text: say(result) };
     if (heard) heard(r);
     api.toaster.toast({ title: NAME, body: (say(r.text) || "Done") + (r.sleep === true ? " Going to sleep now." : "") });
     if (r.sleep === true) sleepNow();
-  });
-  const notice = api.addEventListener("notice", (n) => { if (n && say(n.text)) api.toaster.toast({ title: NAME, body: say(n.text) }); });
-  return {
-    name: NAME,
-    content: h(Panel),
-    icon: h("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", fill: "currentColor" }, h("path", { d: "M4 3h13l4 4v14H3V4zm3 2v5h9V5zm5 8a3 3 0 100 6 3 3 0 000-6z" })),
-    onDismount() { api.removeEventListener("done", done); api.removeEventListener("notice", notice); },
-  };
+  },
+  notice(n) { if (n && say(n.text)) api.toaster.toast({ title: NAME, body: say(n.text) }); },
 };
 '''
+
+INDEX_JS = r'''// Game Save Manager in Decky's quick menu: the small part that stays (16.3). Made by `savemanager.py panel --zip`; the source is deckpanel.py there.
+const NAME = "Game Save Manager";
+const init = window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit;
+if (!init) throw new Error("Decky's plugin interface was not found");
+const decky = init.connect(1, NAME);
+const R = window.SP_REACT, h = R.createElement;
+const code = decky.callable("code"), call = decky.callable("call");
+const api = { callable: (name) => (...args) => call(name, ...args), toaster: decky.toaster };
+
+// The page that came with this file: used until the program has given its own, and when that one does not work
+const bundled = (api) => {
+/*PAGE*/
+};
+const works = (page) => page && typeof page.Panel === "function" && typeof page.done === "function";
+let current = bundled(api), stamp = "", number = 0;
+
+// Asked each time the quick menu opens. The answer is the page of the version that is installed now, or nothing when it is the one that is here already
+async function renew() {
+  try {
+    const found = await code(stamp);
+    if (!found || typeof found.page !== "string" || !found.page) return false;
+    stamp = String(found.stamp);                           // also when it fails: the same one is not tried again
+    const page = new Function("api", found.page)(api);
+    if (!works(page)) return false;
+    current = page; number += 1;
+    return true;
+  } catch (error) { console.error(NAME, error); return false; }
+}
+
+function Shell() {
+  const [, setCount] = R.useState(0);
+  R.useEffect(() => { let on = true; renew().then((other) => { if (on && other) setCount((n) => n + 1); }); return () => { on = false; }; }, []);
+  return h(current.Panel, { key: "page" + number });
+}
+
+export default () => {
+  const done = decky.addEventListener("done", (result) => current.done(result));
+  const notice = decky.addEventListener("notice", (words) => { if (current.notice) current.notice(words); });
+  return {
+    name: NAME,
+    content: h(Shell),
+    icon: h("svg", { viewBox: "0 0 24 24", width: "1em", height: "1em", fill: "currentColor" }, h("path", { d: "M4 3h13l4 4v14H3V4zm3 2v5h9V5zm5 8a3 3 0 100 6 3 3 0 000-6z" })),
+    onDismount() { decky.removeEventListener("done", done); decky.removeEventListener("notice", notice); },
+  };
+};
+'''.replace("/*PAGE*/", PAGE_JS)
 
 
 # ---------------------------------------------------------------- what the page shows: how it is now, from files of this device
@@ -812,13 +951,13 @@ def overview(now):
     newer = newer if newer and sm.version_key(newer) > sm.version_key(sm.__version__) else ""
     rows += [{"text": "A new version", "small": str(update)}] if update else []
     rows += [{"text": f"Version {sm.__version__}", "small": "Press A to look for a new one", "do": ["update"]}] if deck and not newer and not now.holiday else []
-    rows += [{"text": "A newer file for this panel is ready", "small": "With a bar that shows how far it is, and Sync all, then sleep. Open Game Save Manager, More tools, Panel for the Deck's quick menu; then install it in Decky once more",
+    rows += [{"text": "A newer file for this panel is ready", "small": "The last one to install: from then on this page renews itself with the program. Open Game Save Manager, More tools, Panel for the Deck's quick menu; then install it in Decky once more",
               "level": "warn"}] if deck and now.plugin < PLUGIN else []
     synced = otherdevices.read_trouble(sm, now.device).get("synced")
     rows += [{"small": f"Last sync without a problem: {clock(synced)}"}] if synced else []
     buttons = [{"do": ["backup"], "text": "Back up now"}, {"do": ["sync"], "text": "Sync all", "off": "Holiday mode is on: the NAS is not used" if now.holiday else ""}]
     buttons += [{"do": ["syncsleep"], "text": "Sync all, then sleep", "off": buttons[1]["off"]}] if deck and now.plugin >= 2 else []      # 16.2
-    buttons += [{"do": ["update"], "text": f"Install version {newer} now", "off": f"{now.runs} is open: close it first" if now.runs else ""}] if deck and newer else []
+    buttons += [{"do": ["update"], "text": f"Install version {newer} now"}] if deck and newer else []
     return now.answer(NAME, f"{now.device}, version {sm.__version__}", rows, buttons=buttons, switches=switches(now))
 
 
@@ -994,7 +1133,8 @@ def sync_all(sm, config, platform):
         if runs or desk:
             sm.ONLY_THE_SAVE["on"] = True
             sm.GAME_OPENED["ask"] = lambda: runs or "the desktop, where an open game cannot be seen"
-            code = sm.cmd_sync(argparse.Namespace(), config, platform)
+            sm.WORK["stages"] = {"Sending local backups": (2, 98)}      # 16.3: the only half
+            code = sm.cmd_sync(argparse.Namespace(quick=True, alone=True), config, platform)      # it looked at each of 332 folders on the NAS: 163 instead of 8 seconds
         else:
             code = sm.cmd_syncall(argparse.Namespace(yes=True, only="", skip="", preview=False), config, platform)
 
@@ -1169,6 +1309,10 @@ def first(sm, platform, args):
     savemanager.py calls this before it loads anything. --json: answers and ends. --do and --set: comes back when Games.json can be read, for they go on as an ordinary command (with the
     log, and with what a power cut left half done put right first); else the answer says why not.
     """
+    if args.code:                                           # 16.3: for the small part in Decky: its other half and the page, of this version
+        print(json.dumps({"version": sm.__version__, "back": BACK_PY, "page": PAGE_JS}), flush=True)
+        os._exit(0)
+
     if args.json:
         code = show(sm, platform, args.page, args.plugin)
         os._exit(code)                                      # at once: a question that still hangs at the NAS holds up nothing
@@ -1210,7 +1354,7 @@ def plugin_files(sm):
     where = {"python": sys.executable, "program": str(Path(sm.SCRIPT_DIR) / "savemanager.py")}
     package = {"name": FOLDER, "version": sm.__version__, "type": "module"}      # "module": else Decky reads index.js in its old way
     as_text = lambda data: json.dumps(data, indent=2) + "\n"
-    return {"plugin.json": as_text(PLUGIN_JSON), "package.json": as_text(package), "main.py": MAIN_PY, "dist/index.js": INDEX_JS, "where.json": as_text(where)}
+    return {"plugin.json": as_text(PLUGIN_JSON), "package.json": as_text(package), "main.py": MAIN_PY, "back.py": BACK_PY, "dist/index.js": INDEX_JS, "where.json": as_text(where)}
 
 
 def is_ours(path):
@@ -1273,5 +1417,5 @@ def run(sm, config, platform, args):
           "  1. Press the ... button, choose Decky (the plug), then its cog.\n"
           "  2. General: switch Developer mode on.\n"
           f"  3. Developer: Install Plugin from ZIP File, Browse, choose \"{made.name}\", Install.\n"
-          "A new file is only needed when this program moves to another folder, or when CHANGES says so.")
+          "A new file is only needed when this program moves to another folder: the page itself comes with each new version of the program.")
     return 0

@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.2"
+__version__ = "16.3"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1732,9 +1732,45 @@ def is_not_whole(folder):
     return Path(folder).name.endswith("__" + HALF_VERSION)
 
 
-def trim_versions(versions, keep, thin_after_days=0):
+DAILY_BYTES = 1024 ** 3                                     # 16.3: the versions of earlier days together may take this much for one game
+
+
+def one_a_day(old, newest, days):
     """
-    Keeps the newest 'keep' versions. Versions older than 'thin_after_days' days are thinned to the
+    16.3: which of the versions beyond the newest N stay: the newest whole one of each of the last `days` days. Fifteen versions were one evening of play, and the save of last week was
+    gone. Not for a day that has one among the newest N, and only as many as fit in DAILY_BYTES (a whole emulator can be large; one of them is measured, not all).
+    """
+    since, seen, kept = time.time() - days * 86400, {datetime.fromtimestamp(version_time(p)).date() for p in newest}, []
+
+    for folder in old if days > 0 else ():
+        moment = version_time(folder)
+        day = datetime.fromtimestamp(moment).date()
+
+        if moment >= since and day not in seen and not is_safety_snapshot(folder) and not is_not_whole(folder):
+            seen.add(day)
+            kept.append(folder)
+
+    if kept:
+        try:
+            size = sum(path.stat().st_size for path in kept[0].rglob("*") if path.is_file())
+            kept = kept[:DAILY_BYTES // max(size, 1)]
+        except OSError:
+            pass                                            # not known: nothing is removed for that
+
+    return kept
+
+
+def version_days(game, settings):
+    """The setting VersionDays, of the game or for all: one version of each of the last N days besides the newest ones (0 = off)."""
+    try:
+        return max(0, int((game or {}).get("VersionDays", settings.get("VersionDays", 30))))
+    except (TypeError, ValueError):
+        return 30
+
+
+def trim_versions(versions, keep, thin_after_days=0, days=0):
+    """
+    Keeps the newest 'keep' versions, and since 16.3 one of each of the last 'days' days before them (one_a_day). Versions older than 'thin_after_days' days are thinned to the
     newest one per calendar day (0 = no thinning), so history stays long without piling up.
     Pinned versions (PINNED.txt inside) are never deleted and do not count towards 'keep';
     Pre-restore / Unify safety snapshots are kept by thinning (only 'keep' can remove them).
@@ -1742,7 +1778,9 @@ def trim_versions(versions, keep, thin_after_days=0):
     folders = [p for p in versions.iterdir() if p.is_dir() and not p.name.endswith(".partial") and not is_pinned(p)]
     folders.sort(key=version_time, reverse=True)
 
-    for old in folders[keep:]:
+    daily = one_a_day(folders[keep:], folders[:keep], days)
+
+    for old in [folder for folder in folders[keep:] if folder not in daily]:
         shutil.rmtree(old)
         log.info("Removed old version: %s", old.name)
 
@@ -3346,7 +3384,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # 4. Trim old versions.
     if trim:
         trim_versions(versions, int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT)),
-                      int(settings.get("VersionThinAfterDays", 30)))
+                      int(settings.get("VersionThinAfterDays", 30)), version_days(game, settings))
 
     log.info("Backup complete - files updated")
     return "backed_up"
@@ -5252,7 +5290,7 @@ def in_step_already(local_game, there, synced, sent, chosen):
                 and not (local_game / PUSH_MARKER).exists())
 
 
-def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
+def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT, days=30):
     """
     Copies version folders the NAS does not have yet (newest first), each one whole or not at
     all (copied under a .partial name, then renamed). Lower priority than the save itself.
@@ -5307,7 +5345,7 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT):
 
     if copied or len(there) > keep:                         # 15.9.7: nothing came and there are not too many: nothing to trim
         try:
-            trim_versions(nas_versions, keep)
+            trim_versions(nas_versions, keep, days=days)
         except OSError as error:
             log.warning("Could not trim the old versions on the NAS (%s).", error)
 
@@ -5830,7 +5868,7 @@ def cmd_sync(args, config, platform):
     for game_name in conflicts:
         log.warning("CONFLICT - both changed, left alone: %s  (choose in NEEDS YOU, or use Restore and pick the one you want)", said_name(game_name, config.get("Games", [])))
 
-    if not quick:                                           # 16.0: Sync all does it at its own end
+    if not quick or getattr(args, "alone", False):          # 16.0: Sync all does it at its own end. alone (16.3): the panel, while a game is open: only this half, but as quick
         finish_linked(config, platform, ())
 
     if failed:
@@ -6735,7 +6773,7 @@ def post_game_backup(game, settings, platform, device_name, force_nas=False):
         keep = int(game.get("VersionCount") or settings.get("VersionCount", DEFAULT_VERSION_COUNT))
         v_budget = float(settings.get("NasVersionSeconds", 10))
         done, _ = run_with_timeout(
-            lambda: push_versions(game_dir(fallback, name), game_dir(primary, name), keep), v_budget)
+            lambda: push_versions(game_dir(fallback, name), game_dir(primary, name), keep, version_days(game, settings)), v_budget)
 
         if not done:
             log.info("Older versions are still copying to the NAS - they will finish later. The latest save is already there.")
@@ -7213,6 +7251,7 @@ def launch_owned(game, command, cwd, args, settings, platform, device_name, log_
     linked = [p for group in step_groups_of(settings, platform, game) for c in group["copies"] for p in c["process"]] if platform == "Windows" else []
     linked = [p for p in dict.fromkeys(linked) if not process_running_any([p])]
     start_launch_watcher(name, command, device_name)        # 14.8.17: Steam's Exit game ends this program too
+    threading.Thread(target=load_parts, daemon=True).start()      # 16.3: beside the game, so that nothing waits for it
     play_started, clocks = datetime.now(), play_clocks()    # 14.7.6: play time
 
     try:
@@ -7534,6 +7573,7 @@ def launchgroup_owned(args, config, platform, games, command, cwd, device_name, 
         threading.Thread(target=loop, daemon=True).start()
 
     start_launch_watcher(group_lock_name(args.group), command, device_name, group=args.group)       # 15.2.0
+    threading.Thread(target=load_parts, daemon=True).start()      # 16.3
     exit_code = subprocess.run(command, cwd=cwd).returncode
     stop.set()
     closed = datetime.now()
@@ -8131,6 +8171,7 @@ SETTING_ITEMS = [
     ("Deck: install a new version from the NAS by itself", None, "DeckSelfUpdate", "bool", "default off; while nothing is open, and only while the Deck's watcher is on"),      # 16.0
     ("Deck: how long a new version must be out before that", None, "DeckSelfUpdateAfter", ("At once", "1 day", "3 days", "7 days"), "default 1 day; counted from when the PC runs it"),
     ("Look for new games now and then (the watcher)", None, "FindNewGames", "bool", "default on; it only proposes them"),      # 16.0
+    ("Besides these, one version of each of the last N days (0 = off)", None, "VersionDays", "int", "default 30; at most 1 GB for each game"),      # 16.3
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
@@ -9424,7 +9465,7 @@ def cmd_upgrade(args, config, platform):
         return 1
 
     # 15.9.34: everything is made ready first, then the package and the old version are kept, and only then a program file is touched
-    turn = save_turn("upgrade", 0 if own else 60)
+    turn, backups = save_turn("upgrade", 0 if own else 60), save_turn("backup", 60)
 
     if not turn.__enter__():
         print("Another window is installing a version right now. Nothing was changed.")
@@ -9469,6 +9510,8 @@ def cmd_upgrade(args, config, platform):
 
         if own:
             own.begin(new_version, backup)                  # 16.0: raises NotNow when something is open by now
+        elif not backups.__enter__():                       # 16.3: a game may be open, a backup may not run: it loads its parts while it works
+            raise OSError("a backup or sync is running right now: try again in a moment")
 
         installing = True
         write_text_atomic(halfway_note(), backup.name)
@@ -9495,6 +9538,7 @@ def cmd_upgrade(args, config, platform):
         if own:
             own.end()
 
+        backups.__exit__()
         turn.__exit__()
 
     if own:
@@ -11349,6 +11393,19 @@ def version_changes(game, versions, settings, seconds=None):
 
 
 # ---- 16.0: one list of all versions of a game, with how far each one is
+def load_parts():
+    """
+    16.3: every part of this program, now. The watcher and a launch live as long as a game; when a new version is installed meanwhile, a part that they load only later would be
+    the new one's, and does not fit to this one.
+    """
+    for name in PROGRAM_FILES:
+        if name.endswith(".py") and name not in ("savemanager.py", "artwork.py"):
+            try:
+                own_part(name[:-3])
+            except Exception:
+                plog.debug("%s could not be loaded ahead", name, exc_info=True)
+
+
 def own_part(name):
     """A program file of ours beside this one, wherever Python was started."""
     import importlib
@@ -14302,7 +14359,7 @@ def letter_groups(games, most=18):
 
 
 SETTING_STEPS = {"BackupIntervalMinutes": [0, 5, 10, 15, 30, 60], "VersionCount": [10, 25, 50, 100, 200],
-                 "VersionThinAfterDays": [0, 14, 30, 60, 90], "NasPushSeconds": [10, 25, 40, 60],
+                 "VersionThinAfterDays": [0, 14, 30, 60, 90], "VersionDays": [0, 7, 14, 30, 60, 90], "NasPushSeconds": [10, 25, 40, 60],
                  "SlowNasSeconds": [10, 20, 40, 60], "NasReachableSeconds": [3, 5, 8, 15],
                  "WaitAfterGameExitSeconds": [0, 5, 10, 20], "StaleBackupDays": [7, 14, 30, 60],
                  "ProgressAfterSeconds": [1, 2, 5, 10], "KeepLogDays": [0, 31, 90, 180, 365],
@@ -18925,6 +18982,7 @@ def run():
     p_panel.add_argument("--zip", nargs="?", const="", metavar="FOLDER", help="make \"Game Save Manager.zip\" there (default: Downloads)")
     p_panel.add_argument("--window", action="store_true", help="the panel in a window by the clock (Windows): the same as a click on the watcher's icon")
     p_panel.add_argument("--json", action="store_true", help="what the panel shows, as one line of JSON (changes nothing)")
+    p_panel.add_argument("--code", action="store_true", help=argparse.SUPPRESS)      # 16.3: the page itself, for Decky
     p_panel.add_argument("--plugin", type=int, default=0, help=argparse.SUPPRESS)      # 16.2: the number of the file that Decky has
     p_panel.add_argument("--page", default="", metavar="KEY", help="this page instead of the overview: linked, events, or the key of a problem (solve --list)")
     p_panel.add_argument("--do", nargs=argparse.REMAINDER, metavar="WORD", help="a button of the panel: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN")
@@ -19186,7 +19244,7 @@ def run():
         import pcpanel
         sys.exit(pcpanel.main(sys.modules[__name__], platform))
 
-    if args.command == "panel" and (args.json or args.do is not None or args.set):      # 16.0: how it is now: only this device's files: no log, no NAS, no shared settings
+    if args.command == "panel" and (args.json or args.code or args.do is not None or args.set):      # 16.0: how it is now: only this device's files: no log, no NAS, no shared settings
         sys.path.insert(0, str(SCRIPT_DIR))
         import deckpanel
         deckpanel.first(sys.modules[__name__], platform, args)      # ends the program, but for an action when Games.json can be read

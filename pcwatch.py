@@ -25,6 +25,7 @@ from pathlib import Path
 LOOK = 5                    # seconds between two looks
 MINUTE = 60                 # settings, version, open programs whose save is quiet
 QUIET = 10                  # a save that changed less than this many seconds ago is still being written
+OPEN_MOST = 900             # 16.3: the program is still open and its save never rests: at the latest after this long
 QUIET_OPEN = 300            # the program is still open: back up when its save rested this long
 STILL_WRITING = 600         # a save that still looks fresh this long after its program closed has a wrong date: go on
 WOKE = 60                   # 15.9.36: this long without a look: the Deck slept
@@ -635,6 +636,7 @@ class Watcher:
         self.heard, self.bell_names, self.listening, self.next_listen = None, None, None, 0      # 16.0, see listen
         self.rang, self.rung, self.send_now, self.half_looks = False, 0, set(), 0
         self.next_update, self.update_text, self.update_looked, self.update_stuck = 0, "", False, False      # 16.0, see selfupdate.py
+        self.kept_open = {}                                 # 16.3: game -> the time of its save that was backed up while its program was open
         self.update_chosen, self.newer = None, ""           # 16.2: the settings at the last look; the newest version on the NAS, "" = this one
         self.troubles, self.next_linked = {}, 0             # next_linked (16.0): see finish_steps
         self.next_games = self.clock() + QUIET_OPEN         # 16.0, see look_for_games: not in the first minutes after Windows or the Deck started
@@ -1212,13 +1214,20 @@ class Watcher:
         for program, session in self.open.items():          # e.g. Lichii's window stays open after the game
             if not self.busy():
                 done, busy, _ = self.launches(session, numbers) if session["ours"] else (set(), set(), {})
-                ready = [n for n in self.changed(program, max(session["since"], session["saved"]))
-                         if n not in done | busy and now - self.newest(n) > QUIET_OPEN]
+                last = max(session["since"], session["saved"])
+                new = [n for n in self.changed(program, last) if n not in done | busy]
+                left = [n for n in new if self.kept_open.get(n) != self.newest(n)]      # 16.3: a launcher and its game are both watched: each save was backed up twice
+                long = now - last >= OPEN_MOST              # 16.3: a game that saves all the time never rested, so it was backed up only when you closed it
+                ready = [n for n in left if now - self.newest(n) > QUIET_OPEN or long and now - self.newest(n) > QUIET]
 
-                if ready:
-                    self.log(f"{program} is still open, its save has rested: {', '.join(ready)}")
-                    self.save(program, ready, False)
+                if new and not left:
                     session["saved"] = now
+                elif ready and now >= session.get("again", 0):
+                    self.log(f"{program} is still open, its save {'has rested' if not long else 'goes on changing'}: {', '.join(ready)}")
+                    before = {n: self.newest(n) for n in ready}
+                    good = self.save(program, ready, False)
+                    self.kept_open.update({n: before[n] for n in good})
+                    session.update({"saved": now} if good >= set(left) else {} if good >= set(ready) else {"again": now + QUIET_OPEN})      # one that failed is not called saved
 
         try:
             self.learn()
@@ -2652,6 +2661,8 @@ def run(sm, config, platform, args):
 
     if not auto:
         print(f"The {'PC' if windows else 'Deck'} watcher runs in this window. Open and close a game, then read the PCWATCH lines in the program log.\nCtrl+C ends it.")
+
+    sm.load_parts()                                         # 16.3: a version that is installed while a game is open must not mix with this one
 
     while True:
         try:

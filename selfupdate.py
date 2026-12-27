@@ -105,10 +105,14 @@ def status_lines(sm, settings, device):
 
 
 # ---------------------------------------------------------------- may it be installed?
-def at_work(sm, config, platform, commands, mine):
+PRESSED = "GSM_PANEL_WORK"                                  # in the environment of `upgrade --auto` when somebody pressed the button (by_button)
+
+
+def at_work(sm, config, platform, commands, mine, playing=False):
     """
     What is open that must end first (None = nothing): a game or emulator (solving.something_runs), or another program of the save manager: a menu, a launch, its
     helper, a sync. mine: the process numbers that do not count. A list that is empty or cannot be read counts as something.
+    playing (16.3): you pressed the button yourself: a game may be open, and the launch that waits for it (it has all its parts loaded: sm.load_parts); a menu or a sync may not.
     """
     import solving
 
@@ -120,14 +124,14 @@ def at_work(sm, config, platform, commands, mine):
     if not commands:
         return "something (no list of programs)"
 
-    found = solving.something_runs(sm, config, platform, commands=lambda: commands)
+    found = "" if playing else solving.something_runs(sm, config, platform, commands=lambda: commands)
 
     if found:
         return found
 
     # that one leaves our own menu out, also Steam's line around it: here it counts
     # 16.2: a look of the panel, and the watcher itself, change no save and hold nothing open (a backup that it makes is a program of its own)
-    looks = lambda words: "panel" in words and "--json" in words or "pcwatch" in words and "--auto" in words
+    looks = lambda words: "panel" in words and "--json" in words or "pcwatch" in words and "--auto" in words or playing and bool(set(words) & {"launch", "launchgroup", "launchwatch"})
     ours = [number for number, words in commands if number not in mine and not looks(words) and (any("savemanager.py" in w.lower() for w in words) or solving.our_menu(words))]
     return "another window of Game Save Manager" if ours else None
 
@@ -391,7 +395,7 @@ class Update:
             raise sm.NotNow("a backup or sync is running")
 
         import pcwatch
-        found = at_work(sm, self.config, self.platform, pcwatch.proc_commands, {os.getpid(), os.getppid()})      # the watcher started this one
+        found = at_work(sm, self.config, self.platform, pcwatch.proc_commands, {os.getpid(), os.getppid()}, bool(os.environ.get(PRESSED)))      # the watcher started this one, or the button
 
         if found:
             raise sm.NotNow(f"{found} is open")
@@ -433,8 +437,8 @@ class Update:
 # ---------------------------------------------------------------- 16.2: the button in the panel of the Deck
 def by_button(sm, config, platform):
     """
-    "Install 16.3 now": the same way as by itself (tried in a copy first, back again when it does not start), without the wait of the setting. Nothing while a game or our own menu is
-    open. The turn of the backups is not held here: `upgrade --auto` takes it right before a file is replaced.
+    "Install 16.4 now": the same way as by itself (tried in a copy first, back again when it does not start), without the wait of the setting. Nothing while our own menu is
+    open; a game may be (16.3). The turn of the backups is not held here: `upgrade --auto` takes it right before a file is replaced.
     """
     import pcwatch
     import solving
@@ -450,7 +454,8 @@ def by_button(sm, config, platform):
         return solving.told(True, "newest", f"There is nothing newer on the NAS: {sm.__version__} is the newest version.")
 
     version, package = found
-    runs = at_work(sm, config, platform, pcwatch.proc_commands, {os.getpid()})
+    runs = at_work(sm, config, platform, pcwatch.proc_commands, {os.getpid()}, playing=True)
+    game = "" if runs else solving.something_runs(sm, config, platform)      # only for the words at the end
 
     if runs:
         return solving.told(False, "open", f"{version} was not installed: {runs} is open. Close it first, then press again.")
@@ -460,12 +465,12 @@ def by_button(sm, config, platform):
 
     try:
         code = subprocess.run([sys.executable, str(sm.SCRIPT_DIR / "savemanager.py"), "upgrade", "--auto", str(package)], cwd=str(sm.SCRIPT_DIR), stdin=subprocess.DEVNULL,
-                              timeout=1800, creationflags=sm.NO_WINDOW, env=dict(os.environ, GSM_PANEL_WORK=sm.WORK["what"] or "Update")).returncode
+                              timeout=1800, creationflags=sm.NO_WINDOW, env={**os.environ, PRESSED: sm.WORK["what"] or "Update"}).returncode
     except subprocess.TimeoutExpired:
         code = FAILED
 
     if code == 0 and sm.read_version(sm.SCRIPT_DIR / "savemanager.py") == version:
-        return solving.told(True, "installed", f"Version {version} is installed. The watcher starts again with it by itself; open this panel again to see it.")
+        return solving.told(True, "installed", f"Version {version} is installed. The watcher changes to it {'after the game' if game else 'by itself'}; open this panel again to see it.")
 
     return solving.told(False, "failed", {NOT_NOW: f"{version} was not installed now: something was opened or is being backed up. Nothing was changed, press again in a moment.",
                                           STARTS_NOT: f"{version} does not work on this Deck, so {sm.__version__} stays. The log says why.",

@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.2
+# CLAUDE.md — Game Save Manager 16.3
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -186,7 +186,12 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - A marker of an upload that this device left behind (`left_behind`: "failed" or its program is gone) is no "busy" (16.1); who catches an error of an upload calls `give_up_upload`. Reasons for the user go through
   `otherdevices.plain_why`, names through `said_name` / `named_ids`. The end of gaming mode is `leave_now` (os._exit); what must happen at the end is an `atexit`.
 - How far an action of a panel is (16.2): `told_how_far` / `WORKS` in `deckpanel.py`, `tell_work` / `tell_count` in `savemanager.py`, one file `State/panel-work.json` that is there only while it works (older than a
-  minute = nothing). A new long action gets its stages in `WORKS`. The page in Decky has a number of its own (`PLUGIN`, also in `MAIN_PY`): raise both when its file must be installed once more.
+  minute = nothing). A new long action gets its stages in `WORKS`. Since 16.3 the file in Decky is only a small part (`MAIN_PY`, `INDEX_JS`)
+  that takes `BACK_PY` and `PAGE_JS` from the installed program (`panel --code`): change those two freely; raise `PLUGIN` and `LOADER` only when the small part itself changes.
+- Backups during play (16.3): `every_minute` takes a save that rested (`QUIET_OPEN`) or at the latest after `OPEN_MOST`; `kept_open` = which save of a game was taken (two programs of one game). `session["saved"]` is the time
+  from before the backup. Versions: `trim_versions(days=)` / `one_a_day`; whoever trims passes `version_days`.
+- Installing while a game is open (16.3): the watcher and a launch load every part at their start (`load_parts`), so a new program file must be importable without doing anything. An Upgrade takes the turn "backup". Our own
+  release rule: a game may be open, a backup may not run.
 - `GameSaveManager.sh` is what Steam starts on the Deck: nothing in it may wait. `selfupdate.by_button` = the update button. RomM: a game is one file or one folder; loose `.partN.rar` files are games of their own there (`is_part`).
 - Menus (16.0): `MENU_FIRST` = the first screen, `other_letters` = V; `tools_menu(short=True)` only from T; `TOOLS_FIRST` by how a line begins; a new tool goes at the end and needs a heading in `TOOLS_SECTIONS`.
 - A test that restores or chooses as the Deck on Windows gives `pcwatch.proc_commands` a made-up list. `GSM_ONLY=3,7` runs single checks of the 16.0 files; random days: also `bells`, `shrinks`, `forget`, `twins`, `apart`, `late`, `press`, `onelist`.
