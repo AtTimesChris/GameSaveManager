@@ -85,6 +85,10 @@
 "13y.1": {"result": "pass", "by": "log", "when": "2026-12-27 11:13", "version": "15.9.36"},
 "13zg.1": {"result": "pass", "by": "log", "when": "2026-12-27 14:43", "version": "15.9.36"},
 "13zs.10": {"result": "pass", "by": "user", "when": "2026-12-27 16:39", "version": "16.0", "note": "Installed decky plugin and showing correctly"},
-"13zt.7": {"result": "fail", "by": "user", "when": "2026-12-27 17:40", "version": "16.1", "note": "Installed 16.1, closed three times: still a blank screen until Abort game"},
-"13zp.1": {"result": "partly", "by": "user", "when": "2026-12-27 16:39", "version": "16.0", "note": "Installed and started with 16.0; the screen stayed blank after closing until Abort game"}
+"13zt.7": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "With 16.2 it closes as intended"},
+"13zu.1": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Installed 16.2, closed, working as intended"},
+"13zu.2": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Installed the new decky file, worked"},
+"13zu.4": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Closed during Sync all and reopened: it worked"},
+"13zu.6": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Nothing needed changing, then the screen slept as intended"},
+"13zp.1": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Upgraded to 16.2, closed, working"}
 }

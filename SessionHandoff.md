@@ -74,6 +74,25 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 ## Journal
 
+### 2026-12-27, 19:00: the user's test of 16.2 (results and causes, no code yet)
+**What was done**
+- Deck: closing works, the new Decky file works, Sync all then sleep works. The `LEFT` lines name what stayed at every closing: `catatonit` (what podman leaves running; probably the terminal's look for containers). It was started from our window and kept
+  Steam waiting; 16.2 ends it. The start script's Enter was a second reason that fits; which of the two it was cannot be told apart.
+- Sync all in the panel took 163 s with a game open (53 s without): `deckpanel.sync_all` calls `cmd_sync` without `quick`, which looks at all 332 folders one by one.
+- Saves are backed up during play: 18:01 and 18:21 (`Watcher`, a save that rested for five minutes). A game that saves more often than that never rests. Both longshot programs are watched, so each backup ran twice.
+- `VersionCount` 15 counts the backups of one evening as well: Ocarina's oldest version is of the day before.
+- RomM was not touched while the game was open (the sending half only), so Mario Kart World and Fortune's Weave are not linked yet.
+
+**Decisions made**
+- None yet: 16.3 was proposed to the user.
+
+**Open threads**
+- Installing while a game is open: Upgrade does not refuse it, only our own release rule does. The watcher changes to the new version after the game.
+- "An error on the gaming mode screen, about the display": still waits for a picture.
+
+**Errors**
+- None.
+
 ### 2026-12-27, night: 16.2, the user's wishes after the test of 16.1
 **What was done**
 - The start script: tried here with an input that stays open: the old one waits for ever, the new one ends (check 1 of `tests/test_16_2_progress.py` runs it on Linux). What was started from the window is looked for afterwards and asked to end.

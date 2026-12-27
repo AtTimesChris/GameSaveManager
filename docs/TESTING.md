@@ -504,18 +504,18 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zt.4** PC: Back up now and Sync all, also with a game open → *With a game open it only sends.* %%t 13zt.4%%
 - [ ] **13zt.5** PC: Close the window during Sync all; then What happened → *It was finished all the same.* %%t 13zt.5%%
 - [ ] **13zt.6** PC: Everything once with the keyboard only: arrows, Enter, Esc → *Nothing needs the mouse.* %%t 13zt.6%%
-- [x] - ❌ **13zt.7** Deck: Install 16.1, close with B, start it again, close it again. (The first closing still runs the old version.) → *From the second closing on "Closing Game Save Manager ...", then the library, without "Abort game".* %%t 13zt.7%%
+- [x] **13zt.7** Deck: Install 16.1, close with B, start it again, close it again. (The first closing still runs the old version.) → *From the second closing on "Closing Game Save Manager ...", then the library, without "Abort game".* %%t 13zt.7%%
     - Installed 16.1, closed three times: still a blank screen until Abort game
 - [ ] **13zt.8** PC: When something went wrong: main menu, X → *Each problem has a number that puts it right.* %%t 13zt.8%%
 
 ### 13zu. 16.2: what the test of 16.1 found
 
-- [ ] **13zu.1** Deck: Install 16.2 (UPDATE), close, start again, close again → *From the second closing on: back in the library without "Abort game".* %%t 13zu.1%%
-- [ ] **13zu.2** Deck: More tools > Panel for the Deck's quick menu, then install that file in Decky once more → *The panel works, and the line about a newer file is gone.* %%t 13zu.2%%
+- [x] **13zu.1** Deck: Install 16.2 (UPDATE), close, start again, close again → *From the second closing on: back in the library without "Abort game".* %%t 13zu.1%%
+- [x] **13zu.2** Deck: More tools > Panel for the Deck's quick menu, then install that file in Decky once more → *The panel works, and the line about a newer file is gone.* %%t 13zu.2%%
 - [ ] **13zu.3** PC and Deck: Panel: Sync all → *A bar with a percent and "... of ..."; at the end what was done.* %%t 13zu.3%%
-- [ ] **13zu.4** PC: Panel: Sync all, close the window, click the icon again → *The same Sync all goes on with its bar; no second one begins.* %%t 13zu.4%%
+- [x] **13zu.4** PC: Panel: Sync all, close the window, click the icon again → *The same Sync all goes on with its bar; no second one begins.* %%t 13zu.4%%
 - [ ] **13zu.5** Deck: Close a game with a new save and wait → *Two short messages: it is being saved, then: on the NAS, the Deck can sleep.* %%t 13zu.5%%
-- [ ] **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
+- [x] **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
 - [ ] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
 
 ### 13zr. 15.9.36: the Deck fetches by itself
@@ -531,7 +531,7 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 
 ### 13zp. 15.9.34: the safer Upgrade
 
-- [~] ~ **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%
+- [x] **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%
     - Installed and started with 16.0; the screen stayed blank after closing until Abort game
 
 ### 13zo. 15.9.33: the other device's problems, a shorter list of names
