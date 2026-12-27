@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.0"
+__version__ = "16.1"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2056,6 +2056,10 @@ def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_
         result = backup_one_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback, quiet, ahead=ahead)
     except Exception as error:
         note_trouble(device_name, "backup", {} if dry_run else {game["Name"]: error}, {game["Name"]})      # 15.9.33: the other device shows it
+
+        if not dry_run and not is_fallback:
+            give_up_upload(game_dir(backup_root, game["Name"]) / PUSH_MARKER, device_name)      # 16.1
+
         raise
 
     if not dry_run and result in ("backed_up", "unchanged"):
@@ -2347,8 +2351,20 @@ def renew_before_sending(game, settings, platform, device_name):
     fetched = shared.get("digest") == base and shared.get("last_device") != device_name
 
     if here == base or chosen or fetched:
-        log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
-        renew_local_backup(newest, settings, platform, device_name, look=here != base)      # 16.0: chosen: is it the save you chose, or one that lost everything since (hold_smaller)?
+        plog.info("RENEWED  %s: the local backup was not the save that is here now", name)
+        before = log.level
+
+        if here == base:                                    # 16.1: the NAS has this save already: one line, not every file again as if it were sent a second time
+            log.info("    the NAS has this save already; the second backup, on this device, is brought up to date")
+            REFRESHED.append(name)
+            log.setLevel(logging.WARNING)
+        else:
+            log.info("%s: the local backup is not the save that is here now - made again before anything is sent.", name)
+
+        try:
+            renew_local_backup(newest, settings, platform, device_name, look=here != base)      # 16.0: chosen: is it the save you chose, or one that lost everything since (hold_smaller)?
+        finally:
+            log.setLevel(before)
 
 
 def keep_this_save(game, settings, platform, device_name):
@@ -2922,7 +2938,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     if not quiet:
         log.info("")
         log.info("=" * 45)
-        log.info(name)
+        log.info("%s", said_name(name, [game]))
         log.info("=" * 45)
 
     if not save_set:
@@ -3515,6 +3531,17 @@ def shown_name(game):
 def name_shown(name, games=()):
     """15.9.36 (TODO 361): shown_name for a name alone, as the lists of waiting saves hold it. games: the entries (a PS2 or GameCube code needs its entry)."""
     return shown_name(next((g for g in games if g.get("Name") == name), None) or {"Name": name, "SwitchTitleID": name[9:] if re.fullmatch(r"Switch - 0[14]00[0-9A-F]{12}", name) else ""})
+
+
+def said_name(name, games=()):
+    """16.1: 'Zelda Ocarina of Time (Switch 2)  [Switch - 0400486024DEC000]' where Sync all and a backup name a game: the name you know first, then its folder's."""
+    shown = name_shown(name, games)
+    return name if shown == name else f"{shown}  [{name}]"
+
+
+def named_ids(text, games=()):
+    """16.1: a sentence in which Switch games are called by their number, with their names instead (the watcher's icon and its status; the log keeps the numbers)."""
+    return re.sub(r"Switch - 0[14]00[0-9A-F]{12}", lambda found: name_shown(found.group(0), games), str(text))
 
 
 def find_games(games, query):
@@ -5068,6 +5095,27 @@ def being_uploaded(nas_game, device_name):
         return False
 
 
+def left_behind(marker, device_name):
+    """
+    16.1: is this the marker of an upload of THIS device that ended without finishing (it failed, or its program is gone)? It counted as "busy" for two hours: Sync all passed
+    the game over without a word, and the save that you had just played stayed here. A marker without a number (of an older version) or of a program that runs is no leftover.
+    """
+    try:
+        note = json.loads(Path(marker).read_text(encoding="utf-8"))
+        return note.get("device") == device_name and (bool(note.get("failed")) or "pid" in note and not pid_alive(note["pid"]))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def give_up_upload(marker, device_name):
+    """16.1: a backup stopped with an error: its marker stays (Current may hold two saves), but this device knows that nothing works there any more."""
+    try:
+        if own_marker(Path(marker).parent, device_name):
+            Path(marker).write_text(json.dumps({"device": device_name, "started": datetime.now().isoformat(timespec="seconds"), "failed": True}), encoding="utf-8")
+    except OSError:
+        pass                                                # the NAS is gone: then its program's number says it later
+
+
 def claim_upload(nas_game, device_name, known):
     """
     15.9.22: the marker of an upload, made so that only one device can have it: both looked, saw no marker, and began at the same moment; a version of two
@@ -5371,6 +5419,13 @@ def damage_repaired(device_name, folder_name):
         write_json_atomic(SCRIPT_DIR / "State" / f"{safe_name(device_name)}-checked.json", notes, ensure_ascii=False)
         log.info("%s: the damaged backup on the NAS was made right again.", folder_name)
 
+        try:                                                # 16.1: its line in NEEDS YOU stayed until the next daily check
+            sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
+            import pcwatch
+            pcwatch.forget_problem(sys.modules[__name__], device_name, f"damaged {folder_name}")
+        except Exception:
+            plog.debug("the note of a damaged backup was not taken away", exc_info=True)
+
 
 def repair_damaged(local_game, nas_game, device_name):
     """15.9.12: a damaged shared copy gets the files of its record back, when this device's own backup is that very save. What is there goes to Versions."""
@@ -5453,7 +5508,7 @@ def mark_busy(nas_game, device_name):
     marker = nas_game / PUSH_MARKER
 
     with open(marker, "w", encoding="utf-8") as f:
-        json.dump({"device": device_name, "started": datetime.now().isoformat(timespec="seconds")}, f)
+        json.dump({"device": device_name, "started": datetime.now().isoformat(timespec="seconds"), "pid": os.getpid()}, f)
 
     return marker
 
@@ -5628,7 +5683,8 @@ def cmd_sync(args, config, platform):
     log.info("        with NAS backups   (%s)", primary)
     log.info("(Your original game save folders are not touched by sync.)")
     log.info("")
-    pushed = 0
+    pushed, pushed_names = 0, []
+    REFRESHED.clear()                                       # 16.1
     nas_newer = []
     conflicts = []
     failed = []
@@ -5652,7 +5708,8 @@ def cmd_sync(args, config, platform):
                 bar.step(local_game.name)
                 continue
 
-            log.info("[%d/%d] %s", number, len(folders), local_game.name)
+            called = said_name(by_folder.get(local_game.name, {}).get("Name") or local_game.name, config.get("Games", []))      # 16.1
+            log.info("[%d/%d] %s", number, len(folders), called)
             bar.step(local_game.name)
 
             if by_folder.get(local_game.name, {}).get("Name") in later:      # 16.0: fetched under its other name a moment ago; the other device is sending this one
@@ -5666,7 +5723,8 @@ def cmd_sync(args, config, platform):
 
                 status, game_name = sync_game_folder(local_game, primary, device_name, by_folder.get(local_game.name), settings)
             except Exception as error:
-                log.exception("FAILED: %s (the other games are still being synced)", local_game.name)
+                give_up_upload(game_dir(primary, local_game.name) / PUSH_MARKER, device_name)      # 16.1
+                log.exception("FAILED: %s (the other games are still being synced)", called)
                 failed.append(local_game.name)
                 reasons[by_folder.get(local_game.name, {}).get("Name") or local_game.name] = error      # 15.9.33
                 continue
@@ -5684,6 +5742,7 @@ def cmd_sync(args, config, platform):
             if status == "pushed":
                 log.info("    local backup copied to the NAS")
                 pushed += 1
+                pushed_names.append(game_name)
             elif status == "nas_newer":
                 nas_newer.append(game_name)
             elif status == "stale_local":
@@ -5720,6 +5779,7 @@ def cmd_sync(args, config, platform):
         plog.debug("sync: what waits was not noted", exc_info=True)
 
     LAST_SYNC["sent"] = pushed                              # 16.0
+    LAST_SYNC["names"] = pushed_names                       # 16.1
     note_trouble(device_name, "send", {**reasons, **{name: why.partition(".")[0] for name, why in not_now if why.startswith("its last")}}, went=went)      # 15.9.33: "busy" passes by itself
     log.info("")
     log.info("Sync finished: %d game(s) pushed to the NAS", pushed)
@@ -5728,13 +5788,13 @@ def cmd_sync(args, config, platform):
         log.info("%d old local backup(s) were OLDER than the NAS copies and were left alone.", stale)
 
     for game_name in nas_newer:
-        log.info("NAS already has a newer save (will be pulled when you launch / restore): %s", game_name)
+        log.info("NAS already has a newer save (will be pulled when you launch / restore): %s", said_name(game_name, config.get("Games", [])))
 
     for game_name, why in not_now:                          # 15.9.0
-        log.warning("Not sent now: %s (%s)", game_name, why)
+        log.warning("Not sent now: %s (%s)", said_name(game_name, config.get("Games", [])), why)
 
     for game_name in conflicts:
-        log.warning("CONFLICT - both changed, left alone: %s  (choose in NEEDS YOU, or use Restore and pick the one you want)", game_name)
+        log.warning("CONFLICT - both changed, left alone: %s  (choose in NEEDS YOU, or use Restore and pick the one you want)", said_name(game_name, config.get("Games", [])))
 
     if not quick:                                           # 16.0: Sync all does it at its own end
         finish_linked(config, platform, ())
@@ -8153,7 +8213,7 @@ PROGRAM_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py
                  "categories.py", "switchunify.py",
                  "NasMount.sh", "NasAutoMount.sh", "GameSaveManager.sh", "GameSaveManager.bat",
                  "CHANGES.txt", "romm.py", "artwork.py", "instep.py", "pcwatch.py", "quiver.py", "moved.py", "editgame.py", "gameids.py", "saveread.py", "memcards.py", "sendwaiting.py", "otherdevices.py",
-                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py", "linking.py"]
+                 "solving.py", "deckpanel.py", "newgames.py", "newdevice.py", "selfupdate.py", "playtime.py", "linking.py", "pcpanel.py"]
 REQUIRED_FILES = ["savemanager.py", "findsaves.py", "gameinfo.py", "steamsetup.py", "healthcheck.py",
                   "categories.py", "switchunify.py", "gameids.py"]     # Upgrade warns when a package is missing one of these
 MERGE_FILES = ["Categories.json", "SwitchTitles.json", "EmulatorTitles.json"]     # new entries added, yours kept
@@ -9489,7 +9549,7 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
     if "Current" not in there:
         return "nocloud", {}
 
-    if PUSH_MARKER in there and age_there(game_folder / PUSH_MARKER) < 7200:
+    if PUSH_MARKER in there and age_there(game_folder / PUSH_MARKER) < 7200 and not left_behind(game_folder / PUSH_MARKER, device_name):
         return "busy", {}
 
     include = game.get("Include", [])
@@ -10351,7 +10411,8 @@ def syncall_preview(args, config, platform, primary, fallback):
     return 0
 
 
-LAST_SYNC = {"conflicts": [], "short": "", "held": 0, "sent": 0}      # 16.0: short: what Sync all did in one line; held: wait for the choice of a linked game; sent: by Sync
+REFRESHED = []                                              # 16.1: games whose second backup, on this device, was only brought up to date by the last Sync
+LAST_SYNC = {"conflicts": [], "short": "", "held": 0, "sent": 0, "names": []}      # 16.0: short: what Sync all did in one line; held: wait for the choice of a linked game; sent: by Sync
 
 
 def choose_conflicts(config, platform, names=None, choose=None):
@@ -10411,6 +10472,8 @@ def cmd_syncall(args, config, platform):
         return 1
 
     warn_low_space(settings, platform)                      # 14.7.2
+    LAST_SYNC["names"] = []                                 # 16.1
+    REFRESHED.clear()
 
     if getattr(args, "preview", False):                     # 14.7.5: say what would happen, do nothing
         return syncall_preview(args, config, platform, primary, fallback)
@@ -10435,7 +10498,9 @@ def cmd_syncall(args, config, platform):
     log.info("")
     log.info("Step 2: checking %d game(s) for a newer save from another device ...", len(games))
     interactive = not getattr(args, "yes", False) and not launched_by_steam()
-    results = {"uptodate": 0, "nolocal": 0, "busy": 0}
+    results, busy = {"uptodate": 0, "nolocal": 0, "busy": 0}, []
+    called = lambda name: said_name(name, config.get("Games", []))      # 16.1
+    some = lambda names: ", ".join(map(called, names))
     uploaded = []
     later, behind = [], []                                 # 14.8.20
     further = {}                                            # 15.9.1
@@ -10455,7 +10520,7 @@ def cmd_syncall(args, config, platform):
         if send_kept(game, settings, platform, device_name):
             sent.add(name)
 
-        log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), name,
+        log.info("[%d/%d] %s: this device's save is kept%s", number, len(games), called(name),
                  " and sent; the one that was on the NAS is in Versions" if name in sent else ", still to be sent")
 
     def take_theirs(game, details):
@@ -10471,6 +10536,7 @@ def cmd_syncall(args, config, platform):
         return True
 
     NEWER_THAN_FETCHED.clear()
+    first_step = [name for name in LAST_SYNC["names"] if name]      # 16.1: what the first step sent was missing in the summary
 
     # 14.7.6: every game is checked first, several at a time. A game that needs anything done is then checked again
     # on its own right before it is done, exactly as before, so nothing is ever decided on an old answer.
@@ -10490,13 +10556,13 @@ def cmd_syncall(args, config, platform):
                 if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
                     state, details = analyze_for_pull(game, settings, platform, device_name, primary)
             except Exception:
-                log.exception("FAILED: %s", name)
+                log.exception("FAILED: %s", called(name))
                 failed.append(name)
                 continue
 
             if state == "linked":                           # 16.0
                 held[name] = details["why"]
-                log.warning("[%d/%d] %s: %s", number, len(games), name, details["why"])
+                log.warning("[%d/%d] %s: %s", number, len(games), called(name), details["why"])
                 continue
 
             if state == "conflict" and name in linked_pending(device_name):      # 16.0: its other entry was fetched in this very run: looked at again at the end
@@ -10516,22 +10582,29 @@ def cmd_syncall(args, config, platform):
 
                     if nas_status in ("stale_local", "nas_changed") or result == "conflict":      # 14.8.20: refused
                         log.warning("[%d/%d] %s: NOT uploaded, the shared copy was left alone (%s) - needs your choice",
-                                    number, len(games), name, nas_status)
+                                    number, len(games), called(name), nas_status)
                         conflicts.append(name)
                     elif nas_status.startswith("pending") or nas_status in ("busy", "unfinished", "needs_sync", "linked"):      # 15.9.0: was "uploaded"
-                        log.warning("[%d/%d] %s: saved here, still to be uploaded (%s)", number, len(games), name, nas_status)
+                        log.warning("[%d/%d] %s: saved here, still to be uploaded (%s)", number, len(games), called(name), nas_status)
                         later.append(name)
+                    elif nas_status == "same" and result == "unchanged":      # 16.1: it was called "uploaded" at every Sync all (an old record on the NAS), and nothing was sent
+                        log.info("[%d/%d] %s: the backup is up to date, nothing was sent", number, len(games), called(name))
+                        results["uptodate"] += 1
                     else:
-                        log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), name, nas_status)
+                        log.info("[%d/%d] %s: this device's save is newer - uploaded (%s)", number, len(games), called(name), nas_status)
                         uploaded.append(name)
                 except Exception:
-                    log.exception("FAILED to upload %s", name)
+                    log.exception("FAILED to upload %s", called(name))
                     failed.append(name)
 
                 continue
 
             if state in ("uptodate", "busy"):
                 results[state] += 1
+
+                if state == "busy":                         # 16.1: nobody was told that this game was passed over
+                    busy.append(name)
+                    log.warning("[%d/%d] %s: not looked at, an upload of this game is still marked as running on the NAS", number, len(games), called(name))
 
                 if state == "uptodate" and game.get("SwitchCopies"):      # 15.9.14: after "keep mine" another emulator kept its old save
                     try:
@@ -10556,7 +10629,7 @@ def cmd_syncall(args, config, platform):
 
             if state == "pull":
                 ok = do_pull(game, settings, platform, device_name, details)
-                log.info("[%d/%d] %s: %s", number, len(games), name, f"newer save fetched from {details['device']}" if ok else "could not fetch")
+                log.info("[%d/%d] %s: %s", number, len(games), called(name), f"newer save fetched from {details['device']}" if ok else "could not fetch")
                 (pulled if ok else failed).append(name)
                 continue
 
@@ -10566,7 +10639,7 @@ def cmd_syncall(args, config, platform):
 
             if details.get("further"):                      # 15.9.1: never in step here, and the one on the NAS is further
                 further[name] = details["further"]
-                log.warning("[%d/%d] %s: %s", number, len(games), name, details["further"])
+                log.warning("[%d/%d] %s: %s", number, len(games), called(name), details["further"])
 
             policy = conflict_policy(game, settings)
 
@@ -10580,7 +10653,7 @@ def cmd_syncall(args, config, platform):
             if policy == "Furthest" and by_itself:          # 15.9.0
                 side, said = furthest_side(game, details["local_files"], details["remote_files"], details["game_folder"],
                                            details["device"], details.get("behind"), was_read)
-                log.info("[%d/%d] %s: %s", number, len(games), name, said)
+                log.info("[%d/%d] %s: %s", number, len(games), called(name), said)
                 said = f"\n{said}"
 
             if policy == "AutoNewest" and by_itself:
@@ -10610,7 +10683,7 @@ def cmd_syncall(args, config, platform):
                         ok = not why and take_theirs(game, details)
 
                     if not ok:
-                        log.warning("[%d/%d] %s: %s", number, len(games), name, why or "could not fetch")
+                        log.warning("[%d/%d] %s: %s", number, len(games), called(name), why or "could not fetch")
                         (conflicts if why else failed).append(name)
 
                     continue
@@ -10639,6 +10712,7 @@ def cmd_syncall(args, config, platform):
     log.info("")
     log.info("=" * 45)
     log.info("Sync all finished")
+    uploaded = [name for name in first_step if name not in uploaded and name not in sent] + uploaded      # 16.1
     LAST_SYNC["short"] = syncall_in_short(uploaded + sorted(sent), pulled, later + [n for n in kept if n not in sent], conflicts, failed)
     LAST_SYNC["held"] = len(held)
     log.info("  %s", LAST_SYNC["short"])                    # 15.7.0
@@ -10646,15 +10720,21 @@ def cmd_syncall(args, config, platform):
     log.info("  Uploaded (newer here / not on the NAS yet): %d", len(uploaded))
 
     for name in uploaded[:12]:
-        log.info("      ^ %s", name)
+        log.info("      ^ %s", called(name))
+
+    if REFRESHED:                                           # 16.1
+        log.info("  Second backup on this device brought up to date (the NAS had these saves already): %d (%s)", len(REFRESHED), some(REFRESHED[:5]))
+
+    if busy:
+        log.warning("  Not looked at, an upload is still marked as running on the NAS (run Sync all again in a while): %d (%s)", len(busy), some(busy[:5]))
 
     if later:
-        log.warning("  Saved here, uploaded later: %d (%s)", len(later), ", ".join(later[:5]))
+        log.warning("  Saved here, uploaded later: %d (%s)", len(later), some(later[:5]))
 
     log.info("  Fetched newer saves: %d", len(pulled))
 
     for name in pulled:
-        log.info("      + %s", name)
+        log.info("      + %s", called(name))
 
     newer_here = [name for name in pulled if name in NEWER_THAN_FETCHED]
 
@@ -10662,20 +10742,20 @@ def cmd_syncall(args, config, platform):
         log.warning("  A linked program here had newer work than the save that was fetched: %s. It goes up at the next Sync all.", ", ".join(newer_here))
 
     if kept:
-        log.info("  Kept this device's save in a conflict: %d (%s)", len(kept), ", ".join(kept[:5]))
+        log.info("  Kept this device's save in a conflict: %d (%s)", len(kept), some(kept[:5]))
 
         if len(sent) < len(kept):
-            log.warning("  Of these still to be sent: %s", ", ".join([n for n in kept if n not in sent][:5]))
+            log.warning("  Of these still to be sent: %s", some([n for n in kept if n not in sent][:5]))
 
     if held:                                                # 16.0
-        log.warning("  Not sent and not fetched, the same game waits for a choice first (NEEDS YOU): %s", ", ".join(held))
+        log.warning("  Not sent and not fetched, the same game waits for a choice first (NEEDS YOU): %s", some(held))
 
     if conflicts:
-        log.warning("  NEEDS YOUR DECISION (two different saves): %s", "; ".join(conflicts))
+        log.warning("  NEEDS YOUR DECISION (two different saves): %s", "; ".join(map(called, conflicts)))
         log.warning("  Run  syncall  without --yes, or use Restore (menu E) for each.")
 
     if failed:
-        log.warning("  Problems: %s", ", ".join(failed))
+        log.warning("  Problems: %s", some(failed))
 
     backup_settings_to_nas(settings, platform)
 
@@ -12952,6 +13032,10 @@ def event_parts(event, games=(), here=None, not_sent=()):
     what, name, by, text = (str(event.get(key) or "") for key in ("what", "game", "by", "text"))
     who = by if by and by != here else "this device"
     where = not_sent.get(name, "") if isinstance(not_sent, dict) else "not on the NAS yet" if name in not_sent else ""
+
+    if what in ("failed", "notsent") and text:              # 16.1: the error of Windows with its paths stays in the log
+        text = own_part("otherdevices").plain_why(text)
+
     more = f" ({text})" if text else ""
     said = {"backup": "backed up" + (f", {where}" if where else ""),
             "fetched": f"fetched from {who if by else 'another device'}",
@@ -13147,7 +13231,7 @@ def run_module(module_name, config, platform, args):
         return 1
 
 
-TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened", "Linked games")),
+TOOLS_SECTIONS = (("Every day", ("Backup all", "Backup one", "Status", "Sync all", "Sync local", "Share settings", "Keep emulators", "PC watcher", "Send waiting", "Deck watcher", "What happened", "Linked games", "Panel in a window")),
                   ("Restore and history", ("Restore", "Recently", "List games", "Furthest", "Versions of")),
                   ("RomM", ("RomM",)),
                   ("Checks and space", ("Check the NAS", "Mend the NAS", "Put right", "Space used", "Support bundle")),
@@ -13271,6 +13355,10 @@ def tools_items(config, platform):
             look_at_versions(game, config, platform)
 
     items.append(("Versions of one game: how far each one is, compare two, put one back", versions_of_one))                            # 16.0
+
+    if platform == "Windows":
+        items.append(("Panel in a window by the clock (also: a click on the watcher's icon)", lambda: print("\n" + own_part("pcpanel").start(sys.modules[__name__])[1])))      # 16.1
+
     return items
 
 
@@ -17276,7 +17364,7 @@ MENU_HELP = {                                               # 15.2.0 (TODO 166):
     "y": "Sync all: sends the saves that waited for the NAS, then fetches every save another device made later. Asks only when both changed.",
     "b": "Backup all now: every game on this device, to the NAS (or the local folder when the NAS is away or slow).",
     "e": "Restore a game: choose a game and a version (any device's); your save now is kept first, so it can be undone.",
-    "x": "Choose: games whose save changed in two places (two devices, or two linked programs). You pick the one to keep.",
+    "x": "What needs you: two different saves to choose from, and everything that went wrong, with a button for each.",
     "s": "Search: type part of a game's name.", "a": "All games on this device, by name; type part of a name to jump.",
     "c": "Categories: games by genre or platform.", "r": "Recent backups: what was backed up last, and by which device.",
     "p": "Pinned games (pin one in its game menu).", "f": "Favourites.", "h": "Hidden games (left out of the lists), and the ones you put away.",
@@ -17362,7 +17450,7 @@ def menu_needs(config, platform, choices, problems):
     parts = [count(choices, "save to choose (X)", "saves to choose (X)"),
              count(waiting, "backup not on the NAS yet (Y)", "backups not on the NAS yet (Y)"),
              count(unsaved, "last session not backed up", "last sessions not backed up"),
-             count(problems, "watcher problem", "watcher problems"),
+             count(problems, "watcher problem (X)", "watcher problems (X)"),
              (1, f"version {newer} is installed: start the program again" if installed else f"version {newer} is on the NAS (U installs it)") if newer else (0, "")]
     total = sum(number for number, _ in parts)
 
@@ -17373,8 +17461,9 @@ def menu_needs(config, platform, choices, problems):
 
     lines = [f" NEEDS YOU: {total} thing{'' if total == 1 else 's'} - " + ", ".join(text for number, text in parts if number)]
     less = [name for name in choices if shrunk(device_name, name)]      # 16.0
-    lines += [f"   - {what}: {some_names(names)}" for what, names in (("Two different saves", [name for name in choices if name not in less]), ("Much smaller than before, not sent", less), ("Only on this device", waiting), ("Not backed up after playing", unsaved)) if names]
-    return lines + [f"   - The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})" for entry in problems.values()] + others
+    lines += [f"   - {what}: {some_names([name_shown(name, config.get('Games', [])) for name in names])}" for what, names in (("Two different saves", [name for name in choices if name not in less]), ("Much smaller than before, not sent", less), ("Only on this device", waiting), ("Not backed up after playing", unsaved)) if names]
+    lines += [f"   - The watcher could not do this: {entry['text']}  ({short_stamp(entry['when'])})" for entry in problems.values()]
+    return lines + (["   Press X: it shows each one, with a button that puts it right."] if problems else []) + others      # 16.1
 
 
 def other_device_problems(short=False):
@@ -17584,13 +17673,18 @@ def service_menu(config, platform):
             cmd_syncall(argparse.Namespace(only="", skip="", yes=False), config, platform)
             ask("\nPress Enter to continue...")
         elif choice == "x":                                 # 14.8.12
-            if waiting_conflicts(device_name) or not step_waiting(device_name):
+            others = own_part("solving").with_a_number(sys.modules[__name__], config, platform)      # 16.1
+
+            if waiting_conflicts(device_name) or not step_waiting(device_name) and not others:
                 choose_conflicts(config, platform)
 
             if step_waiting(device_name):                   # 15.0.0
                 run_module("instep", config, platform, argparse.Namespace(preview=False, yes=False))
 
-            ask("\nPress Enter to continue...")
+            if others:
+                own_part("solving").one_by_one(sys.modules[__name__], config, platform)
+            else:
+                ask("\nPress Enter to continue...")
         elif choice == "i" and platform != "Windows":
             cmd_desktopicon(argparse.Namespace(), config, platform)
             ask("\nPress Enter to continue...")
@@ -17686,6 +17780,79 @@ def gaming_screen_check(settings):
         return False
 
 
+LEAVE_SECONDS = 25                                          # 16.1: the most that the end of the program may take after its last line in the log (the NAS)
+
+
+def left_file():
+    return SCRIPT_DIR / "State" / "gaming-left.txt"
+
+
+def leave_now(code):
+    """
+    16.1, the end of the menu in gaming mode: after closing it the user saw a blank screen until "Abort game", because something still held the program after its last line
+    in the log. So: what is to be done at the end is done here (atexit), at most LEAVE_SECONDS long, then the program goes at once, as after a launch.
+    """
+    import atexit
+    code = code if isinstance(code, int) else 0
+
+    def end():
+        for step in (lambda: left_file().write_text(os.environ.get("SAVEMANAGER_LEFT", ""), encoding="utf-8"), logging.shutdown, sys.stdout.flush):
+            try:
+                step()
+            except Exception:
+                pass
+
+        os._exit(code)
+
+    def too_long():
+        plog.warning("LEFT     the end took more than %d s: closed all the same (does the NAS answer?)", LEAVE_SECONDS)
+        end()
+
+    guard, started = threading.Timer(LEAVE_SECONDS, too_long), time.time()
+    guard.daemon = True
+    guard.start()
+
+    try:
+        atexit._run_exitfuncs()
+    except Exception:
+        pass
+
+    plog.info("LEFT     the menu is closed (%.1f s after its end)", time.time() - started)
+    end()
+
+
+def window_until_left(command, env, wait=5.0):
+    """16.1: the Konsole window, until it is closed. When the menu in it said goodbye (leave_now) and the window still stands after some seconds, it is closed from here."""
+    left_file().unlink(missing_ok=True)
+    window, since = subprocess.Popen(command, env=env), None
+
+    while True:
+        try:
+            window.wait(timeout=0.5)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+        try:
+            gone = left_file().read_text(encoding="utf-8") == env["SAVEMANAGER_LEFT"]
+        except OSError:
+            gone = False
+
+        since = (since or time.time()) if gone else None
+
+        if since and time.time() - since > wait:
+            plog.warning("LEFT     the window did not close by itself after the menu had ended: closed now")
+            window.terminate()
+
+            try:
+                window.wait(timeout=wait)
+            except subprocess.TimeoutExpired:
+                window.kill()
+                window.wait()
+
+            return
+
+
 def relaunch_in_terminal(argv, settings=None):
     """Started with no keyboard window (a Steam shortcut, a desktop icon)? Reopen inside Konsole."""
     if sys.platform.startswith("win") or os.environ.get("SAVEMANAGER_TERM"):
@@ -17699,7 +17866,7 @@ def relaunch_in_terminal(argv, settings=None):
     if not terminal:
         return False
 
-    env = dict(os.environ, SAVEMANAGER_TERM="1")
+    env = dict(os.environ, SAVEMANAGER_TERM="1", SAVEMANAGER_LEFT=f"{os.getpid()}-{int(time.time())}")
     command = ["-e", sys.executable, str(Path(__file__).resolve())] + list(argv)
 
     try:
@@ -17719,7 +17886,7 @@ def relaunch_in_terminal(argv, settings=None):
             if measured.get("again"):
                 write_json_atomic(gaming_screen_file(), dict(measured, again=0))
 
-            subprocess.run([terminal, "--nofork", "--fullscreen", "-p", f"Font=Monospace,{points}"] + command, env=env)
+            window_until_left([terminal, "--nofork", "--fullscreen", "-p", f"Font=Monospace,{points}"] + command, env)
             again = int(read_gaming_screen().get("again") or 0)
 
             if not again:
@@ -18694,6 +18861,7 @@ def run():
 
     p_panel = sub.add_parser("panel", help="what the Deck's quick menu shows (Decky Loader), and the file that puts it there")
     p_panel.add_argument("--zip", nargs="?", const="", metavar="FOLDER", help="make \"Game Save Manager.zip\" there (default: Downloads)")
+    p_panel.add_argument("--window", action="store_true", help="the panel in a window by the clock (Windows): the same as a click on the watcher's icon")
     p_panel.add_argument("--json", action="store_true", help="what the panel shows, as one line of JSON (changes nothing)")
     p_panel.add_argument("--page", default="", metavar="KEY", help="this page instead of the overview: linked, events, or the key of a problem (solve --list)")
     p_panel.add_argument("--do", nargs=argparse.REMAINDER, metavar="WORD", help="a button of the panel: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN")
@@ -18950,6 +19118,11 @@ def run():
         print("The version from before the update is back: starting again.")
         sys.exit(75)                                        # pcwatch.AGAIN_CODE; that file is of the version that has just gone
 
+    if args.command == "panel" and args.window:             # 16.1: the window itself loads nothing: each look and each action is a program of its own
+        sys.path.insert(0, str(SCRIPT_DIR))
+        import pcpanel
+        sys.exit(pcpanel.main(sys.modules[__name__], platform))
+
     if args.command == "panel" and (args.json or args.do is not None or args.set):      # 16.0: how it is now: only this device's files: no log, no NAS, no shared settings
         sys.path.insert(0, str(SCRIPT_DIR))
         import deckpanel
@@ -19102,8 +19275,18 @@ def run():
 
             code = service_menu(config, platform)
 
+        gaming = gaming_mode() and not sys.platform.startswith("win")
+
+        if gaming:
+            big_clear()
+            print("\n\n   Closing Game Save Manager ...", flush=True)      # 16.1: the screen was empty while the NAS got its last notes
+
         share_on_exit(platform)
         plog.info("END      menu  code %s  after %.0f s", code, time.time() - started)
+
+        if gaming:
+            leave_now(code)
+
         sys.exit(code)
 
     if args.timing:
@@ -19116,6 +19299,9 @@ def run():
 
     if args.command != "launchwatch":
         plog.info("END      %s  code %s  after %.1f s", args.command, code, time.time() - started)
+
+    if args.command == "bigmenu" and gaming_mode() and not sys.platform.startswith("win"):
+        leave_now(code)                                     # 16.1: the menu after an update: it is started again as this command
 
     if args.command in ("launch", "launchgroup"):
         # Leave at once (even if a network thread is still stuck) so Steam never waits on us.

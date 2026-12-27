@@ -125,7 +125,7 @@ def t11():
     try: tray.choose(5); tray.choose(1)
     finally: pcwatch.subprocess.Popen = real
     items = [(n, t) for n, t in tray.menu_lines("x") if n]; asked = []; pc.sm.ask = lambda *a: asked.append(a) or ""; out(pc.sm.cmd_events, ns(count=5, json=False, wait=True), pc.conf(), pc.plat); once = len(asked); out(pc.sm.cmd_events, ns(count=5, json=False), pc.conf(), pc.plat)
-    return [n for n, _ in items] == [1, 2, 3, 4, 5] and items[4][1] == "What happened (list)" and items[0][1] == "Open Game Save Manager" and items[3][1].startswith("Stop, and") and did[0][0][-2:] == ["events", "--wait"] and did[1][0][-1].endswith("savemanager.py") and once == 1 and len(asked) == 1 and not tray.stop, (items, did, once)
+    return [n for n, _ in items] == [1, 2, 3, 4, 5, 6] and items[4][1] == "What happened (list)" and items[0][1] == "Open Game Save Manager" and items[3][1].startswith("Stop, and") and did[0][0][-2:] == ["events", "--wait"] and did[1][0][-1].endswith("savemanager.py") and once == 1 and len(asked) == 1 and not tray.stop, (items, did, once)
 check("11 the icon by the clock", t11)
 def t12():
     l = lab("twelve"); sizes = []

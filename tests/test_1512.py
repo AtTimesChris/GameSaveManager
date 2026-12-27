@@ -25,8 +25,8 @@ link = w / "Startup" / "watcher.lnk"; link.parent.mkdir(); link.write_text("x")
 pcwatch.startup_link = lambda: link                         # never the real Startup folder
 tray = pcwatch.Tray(sm, "PC")
 lines = tray.menu_lines("11:23 lichii: Zelda backed up")
-report("2 the menu: a status line first, then open, log, stop, stop for good, what happened (16.0)", lines[0][0] == 0 and "lichii" in lines[0][1]
-       and [n for n, _ in lines[1:]] == [1, 2, 3, 4, 5] and "Stop" in lines[3][1], lines)
+report("2 the menu: a status line first, then open, log, stop, stop for good, what happened (16.0), the panel (16.1)", lines[0][0] == 0 and "lichii" in lines[0][1]
+       and [n for n, _ in lines[1:]] == [1, 2, 3, 4, 5, 6] and "Stop" in lines[3][1], lines)
 tray.choose(3); report("3 stop: the watcher ends, it still starts with Windows", tray.stop is True and link.exists())
 tray = pcwatch.Tray(sm, "PC"); tray.choose(4); report("4 stop for good: ends and the Startup shortcut is gone", tray.stop is True and not link.exists())
 notes = []; pcwatch.show_notice = lambda a, b: notes.append(b)

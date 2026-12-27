@@ -410,7 +410,8 @@ def settle_same(sm, config, platform, key, name):
 def choose_side(sm, config, platform, key, name, side, token):
     settings = config.get("Settings", {})
     device = sm.get_device_name(settings, platform)
-    found, game, _, _, _ = look_closer(sm, config, platform, key)
+    found, game, details, _, _ = look_closer(sm, config, platform, key)
+    before = sm.folder_digest(details["local_files"]) if details.get("local_files") else ""
 
     if found["state"] == "same":
         with watch_games(sm, config, platform, game):
@@ -458,6 +459,13 @@ def choose_side(sm, config, platform, key, name, side, token):
 
     if any(opened):
         return is_open(next(filter(None, opened)))
+
+    if side != "mine":                                      # 16.1: put in place, and then the NAS went away before that was noted: it said "Nothing was changed"
+        save_set = sm.get_save_set(game, settings, platform)
+        files = save_set.files(game.get("Include", []), list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))) if save_set else {}
+
+        if files and sm.folder_digest(files) != before:
+            return told(True, "fetched", "The save you chose is on this device now, and the one you had is in Versions. The NAS did not answer at the end, so the game still stands in the list: look again when it answers.")
 
     now = look_closer(sm, config, platform, key)[0]         # did the other device send another save in that moment?
     return told(False, "failed", text) if now["token"] == token else told(False, "changed", OTHER_SAVE) if now["state"] == "choose" else not_now(now)
@@ -893,6 +901,49 @@ def work_settings(sm, config, platform, entry, ask):
 
 WORK = {"session": work_session, "backup": work_backup, "after": work_after, "send": work_send, "damaged": work_damaged, "fetch": work_fetch, "instep": work_instep,
         "watcher": work_watcher, "settings": work_settings}
+
+
+# ---------------------------------------------------------------- 16.1: X in the menu: every other open problem, with a number
+def with_a_number(sm, config, platform):
+    """The open problems that are no choice between saves (X shows those itself)."""
+    return [one for one in problems_here(sm, config, platform) if not one["asks"]]
+
+
+def one_by_one(sm, config, platform):
+    """The list again after each one, until there is nothing left or you press Enter. A number does what the button in the panel does."""
+    while True:
+        found = with_a_number(sm, config, platform)
+
+        if not found:
+            print("\nNothing else needs you.")
+            sm.ask("\nPress Enter to continue...")
+            return
+
+        print("\nThis did not work by itself:\n")
+
+        for number, one in enumerate(found, start=1):
+            print(f" {number}  {one['button'] or 'Take it off this list'}: {one['text']}" + (f"\n      {one['do']}" if one["do"] and not one["button"] else ""))
+
+        pick = sm.ask("\nNumber = do it now   Enter = back: ").strip()
+
+        if not (pick.isdigit() and 1 <= int(pick) <= len(found)):
+            return
+
+        one = found[int(pick) - 1]
+
+        if one["button"]:
+            print("\n" + solve(sm, config, platform, one["key"], question(sm))["text"])
+            continue
+
+        import pcwatch
+        device = sm.get_device_name(config.get("Settings", {}), platform)
+
+        if one["key"] not in pcwatch.read_problems(sm, device):
+            print("\nThis one goes by itself when its cause is gone.")
+            return
+
+        pcwatch.forget_problem(sm, device, one["key"])
+        print("\nTaken off the list. Nothing else was changed.")
 
 
 # ---------------------------------------------------------------- the commands

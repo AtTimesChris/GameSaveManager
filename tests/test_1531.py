@@ -67,6 +67,7 @@ class FakeApi:
         if path == "/api/roms":
             every = {1: sw, 2: gc, 3: ps2, 4: psx}[query["platform_ids"]]
             return {"items": every}
+        if path == "/api/saves": return [{"id": 1}]      # 16.1: a match by name alone is linked only when RomM has no save of it
         raise AssertionError(path)
 data = {"links": {}, "base": {}}
 saved = []

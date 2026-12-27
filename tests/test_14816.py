@@ -85,19 +85,19 @@ finally:
     os.environ.clear(); os.environ.update(env); sm.time.sleep = pause; sm.big_screen_size = real_size
 report("4b too big: asks to reopen at 10; then it fits and stays", first is True and kept["again"] == 10 and second is False and after["again"] == 0, (kept, after))
 calls = []
-real = (sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.subprocess.run, sm.sys.stdin)
+real = (sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.window_until_left, sm.sys.stdin)
 class NoTty:
     def isatty(self): return False
-def konsole(cmd, **k):
+def konsole(cmd, env):
     font = next(c for c in cmd if str(c).startswith("Font=")); calls.append(font)
     sm.write_json_atomic(sm.gaming_screen_file(), {"points": 10, "rows": 45, "cols": 160, "again": 15 if len(calls) == 1 else 0})
 try:
     sm.gaming_screen_file().unlink()
     sm.sys.platform = "linux"; sm.shutil.which = lambda n: "/usr/bin/konsole"; sm.gaming_mode = lambda: True
-    sm.subprocess.run = konsole; sm.sys.stdin = NoTty(); os.environ.pop("SAVEMANAGER_TERM", None)
+    sm.window_until_left = konsole; sm.sys.stdin = NoTty(); os.environ.pop("SAVEMANAGER_TERM", None)
     started = sm.relaunch_in_terminal([], {})
 finally:
-    sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.subprocess.run, sm.sys.stdin = real
+    sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.window_until_left, sm.sys.stdin = real
 report("4c the window is opened again once with the better size", started and calls == ["Font=Monospace,10", "Font=Monospace,15"], calls)
 
 # 5 features and settings

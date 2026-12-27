@@ -27,7 +27,7 @@ from deck_lab import *
 # (file, function): why this one needs no flag
 OWN = {("savemanager.py", "prompt_choice"): "a question on the Deck",
        ("savemanager.py", "notify"): "Linux", ("savemanager.py", "start_launch_watcher"): "Linux", ("savemanager.py", "__init__"): "the progress window itself", ("savemanager.py", "cmd_launch"): "the game",
-       ("savemanager.py", "launch_owned"): "the game", ("savemanager.py", "cmd_launchgroup"): "the game", ("savemanager.py", "launchgroup_owned"): "the game", ("savemanager.py", "open_terminal"): "the Deck's terminal",
+       ("savemanager.py", "launch_owned"): "the game", ("savemanager.py", "window_until_left"): "Konsole, on the Deck", ("savemanager.py", "cmd_launchgroup"): "the game", ("savemanager.py", "launchgroup_owned"): "the game", ("savemanager.py", "open_terminal"): "the Deck's terminal",
        ("findsaves.py", "copy_to_clipboard"): "Linux", ("sendwaiting.py", "systemctl"): "Linux", ("steamsetup.py", "close_steam"): "Steam itself", ("steamsetup.py", "start_steam"): "Steam itself"}
 def t1():
     listed = [n for n in (progdir / "savemanager.py").read_text(encoding="utf-8").split("PROGRAM_FILES = [", 1)[1].split("]", 1)[0].replace('"', "").replace("\n", " ").replace(" ", "").split(",") if n.endswith(".py")]

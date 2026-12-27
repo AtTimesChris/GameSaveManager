@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.0
+# CLAUDE.md — Game Save Manager 16.1
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -156,7 +156,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   yes. Python 3.14 answers no to `exists()` / `is_dir()` when a NAS is gone: decide about a NAS folder as `folder_there` does.
 - `healthcheck.look_into` lists every NAS folder once for all checks; what waits for the NAS is decided by `sendwaiting` alone (`waiting`, `not_synced`; `here_only` for the menu).
 - RomM: Sync all links by itself only certain matches (`romm.sure_links`: a Switch title ID, also in RomM's file name; a GameCube code,
-  which RomM may keep as hex; a PS2 / PS1 disc code); name matches wait for `romm link --all` or `romm update` (More tools).
+  which RomM may keep as hex; a PS2 / PS1 disc code), and since 16.1 a name when nothing can go wrong (`sure_by_name`: whole name, one ROM, not taken, no save of it in RomM); other name matches wait for `romm link --all` or `romm update` (More tools).
 - Gaming mode runs the normal menus too (FULL MENU, MORE TOOLS, SET UP; 15.4.0): every question must go through `ask()` (a module that
   asks itself needs a hook like `findsaves.ASK`). `read_question` turns the printed choices into lines, so print them as ` 1  text` /
   ` Q  Quit` and name Enter in the prompt ("Enter = cancel"): B must never start anything. Comparison: `docs/GAMING_MODE.md`.
@@ -181,6 +181,10 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - `deckpanel.py`: the plugin's page knows no kinds; format 1 stands at the top of the file and is only added to, for a new page the user must install a new zip. `panel --json` writes nothing and does not ask the NAS (`ONLY_LOOK`).
 - `selfupdate.py` (Deck, off): `upgrade --auto`; exit 0 installed, 1 failed, 3 does not start and is back, 4 not now, 5 could not be put back. It stays the last block of `every_minute`. `newgames.py`: only known places, never a drive; tests set
   `GSM_NEW_GAMES=0`. `newdevice.py`: a new state of `analyze_for_pull` must be known there too. Play time is written only through `record_play` / `playtime.record`, each device its own file.
+- `pcpanel.py` (16.1): the same page in a window on the PC. It draws format 1 and loads nothing: looks and actions are programs of their own (`Work`), so whoever adds a line or button to `deckpanel.py`
+  adds it for both (parity check 2 in `tests/test_16_1_pc_panel.py`). `lines_of` = what is drawn, tested without a window. A game without a program name is asked about on the PC (`is_it_closed`, "then").
+- A marker of an upload that this device left behind (`left_behind`: "failed" or its program is gone) is no "busy" (16.1); who catches an error of an upload calls `give_up_upload`. Reasons for the user go through
+  `otherdevices.plain_why`, names through `said_name` / `named_ids`. The end of gaming mode is `leave_now` (os._exit); what must happen at the end is an `atexit`.
 - Menus (16.0): `MENU_FIRST` = the first screen, `other_letters` = V; `tools_menu(short=True)` only from T; `TOOLS_FIRST` by how a line begins; a new tool goes at the end and needs a heading in `TOOLS_SECTIONS`.
 - A test that restores or chooses as the Deck on Windows gives `pcwatch.proc_commands` a made-up list. `GSM_ONLY=3,7` runs single checks of the 16.0 files; random days: also `bells`, `shrinks`, `forget`, `twins`, `apart`, `late`, `press`, `onelist`.
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.
@@ -206,7 +210,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
 | Gaming mode against the normal menu, item by item | `docs/GAMING_MODE.md` |
-| 16.1: the panel on the PC, how it looks and is built | `docs/PC_PANEL_PLAN.md` |
+| The panel on the PC (16.1), how it looks and is built | `docs/PC_PANEL_PLAN.md` |
 | Data flow, backup layout, expansion, upgrade | `docs/ARCHITECTURE.md` |
 | Design evidence; save formats; RomM; the watcher | `docs/DESIGN_NOTES.md`, `docs/SAVE_FORMATS.md`, `docs/ROMM_PLAN.md`, `docs/WATCHER_PLAN.md` |
 | Every save folder on this PC (git-ignored) | `Save folders.md` |

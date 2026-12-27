@@ -73,6 +73,19 @@ def note(sm, device, kind, why, only=None, went=None):
 
 
 # ---------------------------------------------------------------- this device's list
+def plain_why(why):
+    """16.1: the reason in words. A row showed the whole error of Windows, with two paths in it; the log has it."""
+    low = str(why).lower()
+
+    for marks, said in ((("winerror 5]", "winerror 32]", "permission", "being used"), "a file or folder was in use for a moment"),
+                        (("winerror 112]", "winerror 39]", "errno 28]", "no space", "not enough"), "the disk is full"),
+                        (("winerror 53]", "winerror 59]", "winerror 64]", "winerror 67]", "winerror 121]", "errno 112]", "errno 113]", "errno 5]"), "the NAS did not answer")):
+        if any(mark in low for mark in marks):
+            return said
+
+    return "the log says why" if "error" in low or "errno" in low or "\\" in low or "/" in low else str(why)
+
+
 def found_here(sm, config, platform, late=None):
     """[{"key", "game", "text", "since"}], each key once, what counts most for a game first. Reads only this device."""
     import sendwaiting
@@ -81,7 +94,7 @@ def found_here(sm, config, platform, late=None):
     _, fallback = sm.get_roots(settings, platform)
     by_name = {g["Name"]: g for g in config.get("Games", [])}
     trouble, synced, found = read_trouble(sm, device), sm.read_state(device), {}
-    shown = lambda name: sm.shown_name(by_name.get(name) or {"Name": name})
+    shown = lambda name: sm.name_shown(name, by_name.values())
 
     def add(kind, name, text, since):
         key = f"{kind} {name}"
@@ -96,14 +109,14 @@ def found_here(sm, config, platform, late=None):
 
     for name, entry in (trouble.get("backup") or {}).items():
         if str(later.get(name, "")) <= entry["when"]:       # a later backup settled it
-            add("backup", name, f"{shown(name)} could not be backed up ({entry['why']})", entry["when"])
+            add("backup", name, f"{shown(name)} could not be backed up ({plain_why(entry['why'])})", entry["when"])
 
     for name, entry in (trouble.get("send") or {}).items():
         folder = sm.game_dir(fallback, name) if fallback else None
         digest = sm.read_meta(folder).get("digest") if folder else None
 
         if not digest or digest != synced.get(name) or (folder / sm.PUSH_MARKER).exists():      # else it went up since
-            add("send", name, f"{shown(name)} was not sent ({entry['why']})", entry["when"])
+            add("send", name, f"{shown(name)} was not sent ({plain_why(entry['why'])})", entry["when"])
 
     for game, lock in sm.unfinished_sessions(device, config.get("Games", [])):
         add("session", game["Name"], f"{shown(game['Name'])}: its last session was not backed up", datetime.fromtimestamp(lock.stat().st_mtime).isoformat(timespec="seconds"))

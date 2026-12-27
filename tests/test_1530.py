@@ -102,6 +102,7 @@ class FakeApi:
         if path == "/api/roms":
             return {"items": [{"id": 11, "title_id": "01004D300C5AE000", "name": "Kirby", "platform_slug": "switch"},
                               {"id": 12, "title_id": "", "name": "Golf Story", "fs_name": "Golf Story.nsp", "platform_slug": "switch"}]}
+        if path == "/api/saves": return [{"id": 1}]      # 16.1: somebody's save of Golf Story is there: then a name alone is not enough
         return {}
 data = {"address": "x", "token": "y", "links": {}, "base": {}}
 saved_links = []
@@ -112,5 +113,5 @@ switch_prefix = next((p for p, s in romm.PLATFORM_OF_PREFIX if "switch" in s), N
 golf = {"Name": "Switch - Golf Story", "SwitchTitleID": "0100779004172001"}
 linked, maybe = romm.sure_links(sm, FakeApi(), data, [kirby, golf], {}, "Windows")
 report("6a RomM: the same Switch title ID is linked by itself", linked == [kirby["Name"]] and data["links"][kirby["Name"]]["rom_id"] == 11 and saved_links, (linked, data["links"]))
-report("6b RomM: a match by name only is NOT linked by itself, only counted", golf["Name"] not in data["links"] and maybe == 1, (maybe, switch_prefix))
+report("6b RomM: a match by name only is NOT linked by itself when RomM has a save of it, only counted", golf["Name"] not in data["links"] and maybe == 1, (maybe, switch_prefix))
 print("\n".join(res))

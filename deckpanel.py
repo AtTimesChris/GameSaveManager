@@ -35,8 +35,10 @@ FORMAT 1 (one JSON object; only ever added to). The page passes over every key, 
             with "values" it is a choice of several values instead of on / off (added):
             {"key": "DeckSelfUpdate", "text": "Update this Deck by itself", "value": "off",
              "values": [{"value": "off", "text": "Off"}, {"value": "0", "text": "At once"}, {"value": "1", "text": "After 1 day"}, ...]}
+16.1: pcpanel.py draws the same pages in a window on the PC: whoever adds a line, button or switch here adds it for both. The answer of an action may hold "then": a page in this form
+that is shown next (only on the PC: "is the game closed?").
 """
-import argparse, contextlib, io, json, os, sys, textwrap, zipfile
+import argparse, contextlib, io, json, os, re, sys, textwrap, zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -382,6 +384,11 @@ def head(text):
     return {"kind": "head", "text": text}
 
 
+def clicked(words):
+    """16.1: on the PC the same row is pressed with the mouse (pcpanel.py): "Press A to see them" is "Click to see them" there."""
+    return words.replace("Press A", "Click").replace("press A", "click")
+
+
 def line(*texts, level="", levels=()):
     """A line of a table; levels: one for each cell."""
     return {"kind": "cells", "cells": [{"text": text, "level": levels[n] if n < len(levels) else level} for n, text in enumerate(texts)]}
@@ -414,6 +421,7 @@ class Now:
         return self.sm.name_shown(game, self.games)
 
     def answer(self, title, small, rows, **more):
+        rows = rows if self.platform != "Windows" else [dict(row, small=clicked(row["small"])) if row.get("small") else row for row in rows]
         return {"format": 1, "version": self.sm.__version__, "device": self.device, "title": title, "small": small, "open": [self.runs] if self.runs else [], "rows": rows,
                 "buttons": [], "switches": [], **more}
 
@@ -444,6 +452,8 @@ def problem_rows(now, problems, most=MOST_PROBLEMS):
 
     for one in problems[:most]:
         said = one["text"].replace("its last backup is only on this device", "not on the NAS yet").removesuffix(", waits for your choice")      # the line below says the rest
+        cut = re.fullmatch(r"(.+ (?:could not be backed up|was not sent)) \((.+)\)", said) if one["key"].startswith(("backup ", "send ")) else None      # 16.1: the reason in the small line
+        said, why = (cut.group(1), f"{cut.group(2)[:1].upper()}{cut.group(2)[1:]}. ") if cut else (said, "")
         row = {"text": said, "level": "warn", "small": f"Press A to {first_small(one['button'])}" if one["button"] else one["do"]}
 
         if one["asks"] or one["button"] and one["key"].startswith("fetch "):      # a fetch can be a choice too, when both devices played: its page says which
@@ -452,6 +462,7 @@ def problem_rows(now, problems, most=MOST_PROBLEMS):
         elif one["button"]:
             row["do"], row["small"] = ["solve", one["key"]], one.get("more", "") + row["small"]
 
+        row["small"] = why + row["small"]
         rows.append(row)
 
     return rows + [{"small": f"and {len(problems) - most} more: press A for all", "page": "problems"}] * (len(problems) > most)
@@ -684,7 +695,9 @@ def switches(now):
     found.append({"key": "HolidayMode", "text": f"Holiday mode on {here_is(now.platform)} (no NAS)", "on": now.holiday})
     found.append({"key": "FindNewGames", "text": "Look for new games now and then", "on": get("FindNewGames", True) is not False})
 
-    if now.platform != "Windows":
+    if now.platform == "Windows":                          # 16.1: only the watcher of the PC does this
+        found.append({"key": "ProveRestores", "text": "Try out the backups once a month", "small": "In a test folder; your saves are not touched", "on": get("ProveRestores", True) is not False})
+    else:
         import selfupdate
 
         for one in selfupdate.controls(now.settings):
@@ -823,7 +836,8 @@ def as_text(data, width=84):
 
         end_table()
         small = str(row.get("small") or "")
-        small = small.partition("Press A")[0] + ("Choose in NEEDS YOU, or with X in the menu." if row.get("page", "").partition(" ")[0] != "copies" and row.get("page", "").partition(" ")[2] else "") if "Press A" in small else small
+        sign = next((sign for sign in ("Press A", "Click") if sign in small), "")
+        small = small.partition(sign)[0] + ("Choose in NEEDS YOU, or with X in the menu." if row.get("page", "").partition(" ")[0] != "copies" and row.get("page", "").partition(" ")[2] else "") if sign else small
         text += ["", *wrap(row["text"], "  ", "  ")] if row.get("kind") == "head" else wrap(str(row.get("text") or ""), "  ", "    ") + wrap(small, "    " if row.get("text") else "  ", "    ")
 
     end_table()
@@ -913,10 +927,57 @@ def bring_in_step(sm, config, platform):
     return solving.work_instep(sm, config, platform, {}, None)
 
 
+CLOSED = "closed"                                           # 16.1: the last word of a button that you press after "is it closed?"
+
+
+def cannot_be_seen(sm, config, platform, game):
+    """16.1, the PC: has this game, or an entry that is linked with it, no program name? Then nobody can tell whether it is open."""
+    return platform == "Windows" and any(not sm.process_names(one) for one in [game, *sm.linked_entries(game, config.get("Settings", {}), platform)])
+
+
+def is_it_closed(sm, config, platform, words):
+    """
+    16.1: the answer to a button that puts another save in place of one whose game cannot be seen: not done, but a page ("then") that asks, with the same button and one word more.
+    None: nothing to ask. The text screens and the Deck are not concerned: the Deck sees every game.
+    """
+    import solving
+    key = words[1] if len(words) > 1 else ""
+    kind, _, name = key.partition(" ")
+
+    if platform != "Windows" or words[0] == "choose" and words[2:3] == ["mine"] and kind != "linked" or words[0] == "solve" and kind != "fetch":
+        return None
+
+    if kind == "linked":
+        import instep
+        group = next((g for g in instep.groups(sm, config.get("Settings", {}), platform) if g["name"] == name), None)
+        game = solving.entry_of(config, group) if group else None
+        blind = cannot_be_seen(sm, config, platform, game) if game else bool(group) and any(not copy["process"] for copy in group["copies"])
+    else:
+        game = solving.game_named(config, platform, sm, name)
+        blind = bool(game) and cannot_be_seen(sm, config, platform, game)
+
+    if not blind:
+        return None
+
+    shown = sm.name_shown(name, config.get("Games", []))
+    page = {"format": 1, "version": sm.__version__, "title": f"Is {shown} closed?", "small": "Its program is not known here, so it cannot be seen whether it is open",
+            "rows": [{"text": "An open game could write its old save again.", "level": "warn"}, {"small": "Edit a game (or More tools, Games the watcher cannot see) gives it a program name: then nobody has to ask."}],
+            "buttons": [{"do": [*words, CLOSED], "text": "Yes, it is closed: go on"}], "switches": [], "back": "No, change nothing"}
+    return dict(solving.told(False, "closed?", f"Nothing was changed yet: is {shown} closed?"), then=page)
+
+
 def do(sm, config, platform, words):
     """panel --do: one button. The two of the overview and "instep" wait for another Game Save Manager that is busy, for some seconds; solve and choose do that themselves."""
     import solving
+    sure = platform == "Windows" and len(words or ()) in (3, 5) and words[0] in ("solve", "choose") and words[-1] == CLOSED      # 16.1
+    words = words[:-1] if sure else words
     word, rest = (words or [""])[0], words[1:]
+
+    if not sure and (word, len(rest)) in (("solve", 1), ("choose", 3)):
+        asks = is_it_closed(sm, config, platform, words)
+
+        if asks:
+            return asks
 
     if word == "solve" and len(rest) == 1:
         return solving.solve(sm, config, platform, rest[0])
@@ -943,9 +1004,10 @@ def set_switch(sm, platform, key, value):
 
     said = {"DeckWatchFetch": ("Newer saves are fetched while no game is open.", "Newer saves are not fetched by themselves any more: Sync all does it."),
             "HolidayMode": (f"Holiday mode is on: backups stay on {here_is(platform)}.", "Holiday mode is off: what waits goes to the NAS, or press Sync all."),
-            "FindNewGames": ("New games are looked for now and then.", "New games are not looked for any more.")}
+            "FindNewGames": ("New games are looked for now and then.", "New games are not looked for any more."),
+            "ProveRestores": ("Every backup is tried out once a month, in a test folder.", "Backups are not tried out any more.")}
 
-    if key not in said or key == "DeckWatchFetch" and not deck or value not in ("on", "off"):
+    if key not in said or key == "DeckWatchFetch" and not deck or key == "ProveRestores" and deck or value not in ("on", "off"):
         return False, f"Not changed: {key} cannot be {value!r} here."
 
     on = value == "on"

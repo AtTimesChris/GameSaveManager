@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 16.0
+# Commands — Game Save Manager 16.1
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -210,12 +210,15 @@ options:
 ## panel
 
 ```text
-usage: savemanager.py panel [-h] [--zip [FOLDER]] [--json] [--page KEY]
-                            [--do ...] [--set KEY] [--value VALUE]
+usage: savemanager.py panel [-h] [--zip [FOLDER]] [--window] [--json]
+                            [--page KEY] [--do ...] [--set KEY]
+                            [--value VALUE]
 
 options:
   -h, --help      show this help message and exit
   --zip [FOLDER]  make "Game Save Manager.zip" there (default: Downloads)
+  --window        the panel in a window by the clock (Windows): the same as a
+                  click on the watcher's icon
   --json          what the panel shows, as one line of JSON (changes nothing)
   --page KEY      this page instead of the overview: linked, events, or the
                   key of a problem (solve --list)

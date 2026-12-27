@@ -80,16 +80,16 @@ report("4b yours untouched; the copied folder cleaned too (14.8.14 had added it 
 report("5 font: 10 before the window was measured, the setting wins", sm.gaming_font_points({}) == 10 and sm.gaming_font_points({"GamingTextSize": 14}) == 14
        and sm.gaming_font_points({"GamingTextSize": "x"}) == 10, sm.gaming_font_points({}))
 calls = []
-real = (sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.subprocess.run, sm.sys.stdin)
+real = (sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.window_until_left, sm.sys.stdin)
 class NoTty:
     def isatty(self): return False
 try:
     sm.sys.platform = "linux"; sm.shutil.which = lambda n: "/usr/bin/konsole"; sm.gaming_mode = lambda: True
-    sm.subprocess.run = lambda cmd, **k: calls.append(cmd); sm.sys.stdin = NoTty()
+    sm.window_until_left = lambda cmd, env: calls.append(cmd); sm.sys.stdin = NoTty()
     os.environ.pop("SAVEMANAGER_TERM", None)
     started = sm.relaunch_in_terminal([], {"GamingTextSize": 19})
 finally:
-    sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.subprocess.run, sm.sys.stdin = real
+    sm.sys.platform, sm.shutil.which, sm.gaming_mode, sm.window_until_left, sm.sys.stdin = real
 report("6 Konsole gets the font size in gaming mode", started and calls and "-p" in calls[0] and "Font=Monospace,19" in calls[0], calls)
 
 # compact list on a small screen

@@ -132,7 +132,7 @@ def t8():
                                       ("linked games", "Keep emulators", "Every day"), ("linked", "New games found", "Setup"), ("new games", "New games found", "Setup"), ("happened", "What happened", "Every day"), ("events", "What happened", "Every day"), ("new device", "Set up this device", "Setup"), ("set up device", "Set up this device", "Setup")):
             found = [names[n - 1] for n in sm.tools_like(items, words)]
             if not any(f.startswith(start) and under[f] == heading for f in found) or len(found) > 5: bad.append((plat, words, found))
-        if not names[-1].startswith("Versions of one game"): bad.append(names[-1])
+        if not names[-1].startswith("Panel in a window" if plat == W else "Versions of one game"): bad.append(names[-1])
     return not bad, bad
 check("8 the new lines of 16.0 under a heading that fits, and found by a word", t8)
 def t9():

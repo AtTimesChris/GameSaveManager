@@ -968,10 +968,43 @@ def add_link(data, game, path, rom, shared=None):
     data["links"][game["Name"]] = link
 
 
+REGIONS = {"U": ("usa",), "E": ("europe",), "P": ("japan",)}      # the third letter of a disc code (SLUS, SLES, SLPS)
+
+
+def sure_by_name(sm, api, data, game, rom, roms):
+    """
+    16.1 (the user: "should this not be done itself"): may a game be linked by its name without a question? Only when nothing can go wrong with it: exactly the same whole name,
+    no other ROM of that name on the system, a ROM that no other save is linked to, another region not named, and no save of it in RomM yet, from nobody. So the first thing
+    that happens is that your save goes there; nothing can come back over it. "" = yes, else why not.
+    """
+    plain = lambda text: re.sub(r"[^a-z0-9]", "", str(text or "").lower().replace("&", "and"))
+    words, name = plain(known_name(sm, game) or search_name(game["Name"])), plain(rom.get("name"))
+
+    if not words or words != name:
+        return "the names are not exactly the same"
+
+    if sum(plain(one.get("name")) == name for one in roms) != 1:
+        return "RomM has more than one ROM of that name"
+
+    if any(link.get("rom_id") == rom["id"] for link in data["links"].values()):
+        return "another save is linked to that ROM"
+
+    code, file = card_serial(game["Name"]) or "", str(rom.get("fs_name") or "").lower()
+    named = {letter for letter, words_of in REGIONS.items() if any(word in file for word in words_of)}
+
+    if code and named and code[2:3] in REGIONS and code[2:3] not in named:
+        return "the ROM is of another region"
+
+    try:
+        return "RomM has a save of it already" if api.call("GET", "/api/saves", {"rom_id": rom["id"]}) else ""
+    except RommError as error:                              # the certain ones are linked all the same
+        return f"RomM did not say whether it has a save: {error}"
+
+
 def sure_links(sm, api, data, games, settings, platform):
     """
-    15.3.0: links by itself the games whose ROM in RomM is certain: the same Switch title ID or GameCube game code. A match by
-    name only is never linked by itself (a wrong link would put a save on the wrong game): those are counted for 'romm link --all'.
+    15.3.0: links by itself the games whose ROM in RomM is certain: the same Switch title ID or GameCube game code. 16.1: also by the name alone, when nothing can
+    go wrong (sure_by_name). Any other match by name could put a save on the wrong game: those are counted for 'romm link --all'.
     Returns (names linked now, how many more a name suggests).
     """
     todo = []
@@ -998,13 +1031,20 @@ def sure_links(sm, api, data, games, settings, platform):
     linked, maybe = [], 0
 
     for game, payload in todo:
-        rom, score, how = suggest(game, [r for slug in own(game) for r in by_platform.get(slug, [])], known_name(sm, game))
+        roms = [r for slug in own(game) for r in by_platform.get(slug, [])]
+        rom, score, how = suggest(game, roms, known_name(sm, game))
 
-        if rom and score >= 1.0 and how != "name":
+        if not rom:
+            continue
+
+        why = "" if score >= 1.0 and how != "name" else sure_by_name(sm, api, data, game, rom, roms)
+
+        if not why:
             add_link(data, game, payload, rom)
             linked.append(game["Name"])
-        elif rom:
+        else:
             maybe += 1
+            sm.plog.info("ROMM     not linked by itself: %s -> %s (%s)", known_name(sm, game) or game["Name"], rom.get("name"), why)
 
     if linked:
         save(sm, data)
@@ -1044,10 +1084,10 @@ def auto_sync(sm, settings, platform, games, when=""):
             new, maybe = sure_links(sm, api, data, games, settings, platform)
 
             if new:
-                log.info("RomM: linked by itself (the same title ID or game code): %s", ", ".join(new))
+                log.info("RomM: linked by itself (the same title ID, game code or whole name): %s", ", ".join(new))
 
             if maybe:
-                log.info("RomM: %d more game(s) could be linked by their name: romm link --all (asks first)", maybe)
+                log.info("RomM: %d more game(s) look like a ROM there, but it is not certain: More tools > RomM shows them and asks", maybe)
         except Exception as error:                     # linking never stops the sync of the games already linked
             log.warning("RomM: new links skipped (%s)", error)
 

@@ -256,7 +256,7 @@ def fiftyfive():
     lock = pc / "State" / "PC-launch-Echo.lock"; lock.write_text("999999"); real = sm.pid_alive; sm.pid_alive = lambda pid: False; pcwatch.write_problems(sm, "PC", {"instep": {"text": "Something went wrong.", "when": "2026-01-02T03:04:05"}})
     sm.NEWER_PROGRAM["version"] = "99.1.0"; a = line(); real_version = sm.read_version; sm.read_version = lambda p: "99.1.0"; b = line()
     sm.read_version = real_version; sm.pid_alive = real; lock.unlink(); pcwatch.write_problems(sm, "PC", {}); sm.NEWER_PROGRAM["version"] = None
-    return a[0] == " NEEDS YOU: 3 things - 1 last session not backed up, 1 watcher problem, version 99.1.0 is on the NAS (U installs it)" and any("Echo" in l for l in a) and any("Something went wrong" in l for l in a) and "start the program again" in b[0], (a, b)
+    return a[0] == " NEEDS YOU: 3 things - 1 last session not backed up, 1 watcher problem (X), version 99.1.0 is on the NAS (U installs it)" and any("Echo" in l for l in a) and any("Something went wrong" in l for l in a) and "start the program again" in b[0], (a, b)
 check("55 a session that was not saved, a problem of the watcher and an upgrade are counted and named", fiftyfive)
 set_time(nas, "Bravo", "2026-01-01T10:00:00"); save("PC", "Bravo", "three", at(2, 3, 10, 0)); played("PC", "Bravo", False)
 def holiday(): c = sm.load_config(); c["Settings"]["HolidayMode"] = True; r = line(c); return r == [" Everything OK"], r

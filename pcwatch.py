@@ -346,13 +346,14 @@ class Tray:
     """15.1.2: the watcher's icon by the clock. Its own thread runs a hidden window for the icon's messages; the menu says how it
     is and stops it. The balloon of this icon also carries the notices (no PowerShell needed while it runs)."""
     ITEMS = {1: "Open Game Save Manager", 2: "Show the program log", 3: "Stop the watcher (it starts again with Windows)",
-             4: "Stop, and do not start it with Windows", 5: "What happened (list)"}
+             4: "Stop, and do not start it with Windows", 5: "What happened (list)", 6: "Show the panel (or click the icon)"}
 
     def __init__(self, sm, device, icon_file=None):
         self.sm, self.device, self.icon_file = sm, device, icon_file
         self.stop, self.hwnd, self.tip, self.ready, self.added = False, None, "Game Save Manager watcher", None, False
         self.games = {}                                     # 15.4.0: name -> game, for the names of games called by their ID
         self.others = []                                    # 15.9.33: the other devices' problems, as the watcher's last look at the NAS found them
+        self.no_panel = False                               # 16.1: no window here (no tkinter): a click shows the menu
         self.problems, self.offered = [], []                # 16.0: this device's own (Watcher.to_solve), and the ones that stand in the menu that is open
 
     # ---- what a menu line does (tested without Windows)
@@ -362,6 +363,8 @@ class Tray:
         if number in (1, 5):
             subprocess.Popen([python_exe(), str(sm.SCRIPT_DIR / "savemanager.py"), *(["events", "--wait"] if number == 5 else [])], cwd=str(sm.SCRIPT_DIR),
                              creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        elif number == 6:
+            self.show_panel()
         elif number >= FIRST_PROBLEM:                       # 16.0: in a window of its own: it asks which save, or says what was done
             entry = self.offered[number - FIRST_PROBLEM] if number - FIRST_PROBLEM < len(self.offered) else None
 
@@ -380,6 +383,34 @@ class Tray:
 
             sm.plog.info("PCWATCH  stopped from its icon")
             self.stop = True
+
+    def show_panel(self):
+        """16.1: the window with the panel (pcpanel.py), a program of its own: a fault in it can never stop the watcher. False: it cannot be shown here."""
+        if self.no_panel:
+            return False
+
+        try:
+            import pcpanel
+            child, said = pcpanel.start(self.sm)
+        except Exception as error:
+            child, said = None, str(error)
+
+        if child is None:
+            self.sm.plog.warning("PCWATCH  the panel cannot be shown: %s", said)
+            self.no_panel = True
+            return False
+
+        def look():                                         # it ended at once with an error: from now on the click shows the menu again
+            try:
+                if child.wait(timeout=8) not in (0, None):
+                    self.no_panel = True
+                    self.sm.plog.warning("PCWATCH  the panel stopped at once: the icon shows its menu again")
+            except subprocess.TimeoutExpired:
+                pass
+
+        import threading
+        threading.Thread(target=look, daemon=True).start()
+        return True
 
     def menu_lines(self, last):
         """The watcher's state, the last save changes (15.4.0: which game, when, on which device), the problems with a button (16.0), then what can always be chosen."""
@@ -403,7 +434,7 @@ class Tray:
             lines = []
 
             for when, name, device in self.sm.load_recent(self.device)[:count]:
-                shown = self.sm.shown_name(self.games.get(name) or {"Name": name})
+                shown = self.sm.name_shown(name, self.games.values())
                 lines.append(f"    {self.sm.short_stamp(when)}   {shown}   ({'this PC' if device == self.device else device})"[:120].replace("&", "&&"))
 
             return ["Last save changes:"] + lines if lines else []
@@ -520,7 +551,9 @@ class Tray:
 
             def proc(hwnd, message, wparam, lparam):
                 if message == 0x8001 and (lparam & 0xFFFF) in (0x0202, 0x0205):    # left or right button up on the icon
-                    self.show_menu()
+                    if (lparam & 0xFFFF) == 0x0205 or not self.show_panel():      # 16.1: left = the panel
+                        self.show_menu()
+
                     return 0
 
                 if message == again:                        # Explorer started again: the icon must be added again
@@ -779,7 +812,7 @@ class Watcher:
             return -1
 
     def log(self, text, problem=False):
-        self.last = f"{datetime.now():%d-%m %H:%M} {text}"
+        self.last = f"{datetime.now():%d-%m %H:%M} {self.sm.named_ids(text, self.games.values()) if hasattr(self, 'games') else text}"      # 16.1: names, no numbers
         self.history = (self.history + [self.last])[-5:]
         (self.sm.plog.warning if problem else self.sm.plog.info)("PCWATCH  %s", text)
 

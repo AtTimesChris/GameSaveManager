@@ -11,7 +11,9 @@ Two kinds of testing:
 
 Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: they cover what you use every day.
 
-## What to test now, in this order (2026-12-27, after 16.0)
+## What to test now, in this order (2026-12-27, after 16.1)
+
+0. **16.1 first:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
 1. **PC:** start the program, Y (Sync all). The three old problems (DuckStation, Ocarina recomp, Sonic 4 ep2) go away.
 2. **Deck:** no game open, U, install 16.0, start again, Sync all (13zi.1, 13zp.1).
@@ -318,7 +320,7 @@ Each step: what to do → *what you should see*.
 - [x] **13g.6** Restart Windows → *It runs again (Status, or `pcwatch --status`).* %%t 13g.6%%
 - [x] **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
 - [ ] **13g.8** `python savemanager.py pcwatch --remove` (only if you want it gone) → *No shortcut; it ends within a minute.*
-- [ ] **13g.9** 15.1.2: look by the clock (the up arrow) → *The Game Save Manager icon; pointing at it shows what the watcher did last.* %%t 13g.9%%
+- [x] **13g.9** 15.1.2: look by the clock (the up arrow) → *The Game Save Manager icon; pointing at it shows what the watcher did last.* %%t 13g.9%%
 - [ ] **13g.10** Click the icon > Open Game Save Manager, then > Show the program log → *The menu opens in a new window; the log opens in your editor.* %%t 13g.10%%
 - [ ] **13g.11** Click the icon > Stop the watcher → *The icon goes; Status says not running. Restart Windows: it is back.* %%t 13g.11%%
 - [ ] **13g.12** 15.1.3: the next Upgrade after this one → *Within a minute the watcher runs the new version (Status shows its number), without a restart.* %%t 13g.12%%
@@ -488,10 +490,21 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zs.7** PC and Deck: Gaming mode, a game, RESTORE A VERSION (PC: game menu 11) → *Each version with date, device and how far. Put one back, answer NO for the other devices, then Undo.* %%t 13zs.7%%
 - [ ] **13zs.8** PC: Start a game, then menu E for that same game → *It is refused with the name of the program. Closed: it works.* %%t 13zs.8%%
 - [ ] **13zs.9** PC and Deck: Main menu V, then K; T; G, then R. Deck: MORE → *You find what you use, and nothing is missing.* %%t 13zs.9%%
-- [ ] **13zs.10** Deck: More tools > "Panel for the Deck's quick menu", then Decky > cog > General > Developer mode on > Developer > Install Plugin from ZIP File > Downloads > Game Save Manager.zip → *The panel opens in the quick menu within a few seconds and shows your last saves. The stick reaches the last line; B goes back one page.* %%t 13zs.10%%
+- [x] **13zs.10** Deck: More tools > "Panel for the Deck's quick menu", then Decky > cog > General > Developer mode on > Developer > Install Plugin from ZIP File > Downloads > Game Save Manager.zip → *The panel opens in the quick menu within a few seconds and shows your last saves. The stick reaches the last line; B goes back one page.* %%t 13zs.10%%
 - [ ] **13zs.11** Deck: Open the panel over a running game: Back up now, then Sync all → *Back up now says what it saved. Sync all only sends; nothing on the Deck is replaced.* %%t 13zs.11%%
 - [ ] **13zs.12** Deck: Panel or Settings: "Update this Deck by itself" → *Off until you switch it on. At the next version the Deck installs it after the time you chose, while nothing is open.* %%t 13zs.12%%
 - [ ] **13zs.13** PC: Do nothing for a few days with the watcher on; then More tools > What happened → *A line that says how many backups were tried out and were right.* %%t 13zs.13%%
+
+### 13zt. 16.1: the panel on the PC, and what the test of 16.0 found
+
+- [ ] **13zt.1** PC: Left click on the icon by the clock → *The panel is there within about two seconds, by the clock, and is sharp. Right click: the old menu.* %%t 13zt.1%%
+- [ ] **13zt.2** PC and Deck: Look at the panel of the PC and of the Deck at the same moment → *The same lines, but for the Deck's own switches.* %%t 13zt.2%%
+- [ ] **13zt.3** PC: Two different saves (13zs.3): compare and choose in the window → *Both devices have that save.* %%t 13zt.3%%
+- [ ] **13zt.4** PC: Back up now and Sync all, also with a game open → *With a game open it only sends.* %%t 13zt.4%%
+- [ ] **13zt.5** PC: Close the window during Sync all; then What happened → *It was finished all the same.* %%t 13zt.5%%
+- [ ] **13zt.6** PC: Everything once with the keyboard only: arrows, Enter, Esc → *Nothing needs the mouse.* %%t 13zt.6%%
+- [ ] **13zt.7** Deck: Install 16.1, close with B, start it again, close it again. (The first closing still runs the old version.) → *From the second closing on "Closing Game Save Manager ...", then the library, without "Abort game".* %%t 13zt.7%%
+- [ ] **13zt.8** PC: When something went wrong: main menu, X → *Each problem has a number that puts it right.* %%t 13zt.8%%
 
 ### 13zr. 15.9.36: the Deck fetches by itself
 
@@ -506,7 +519,8 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 
 ### 13zp. 15.9.34: the safer Upgrade
 
-- [ ] **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%
+- [~] ~ **13zp.1** Deck: Upgrade (menu U) to 15.9.34, and the next one after it → *The next Upgrade ends with "Restart the program to use the new version", the program starts, and the main menu shows the new number.* %%t 13zp.1%%
+    - Installed and started with 16.0; the screen stayed blank after closing until Abort game
 
 ### 13zo. 15.9.33: the other device's problems, a shorter list of names
 

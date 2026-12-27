@@ -1,7 +1,7 @@
 # 16.1: the panel on the PC (TODO 362)
 
 Asked by the user on 2026-12-27: "Should the pc watcher also act like the decky plugin with that interface on pc", and then to plan it as 16.1 "to have parity with the decky plugin".
-Not built yet. Line names below are those of 16.0. The user first tests 16.0 (TESTING 13zs); what they find in the Deck's panel counts for this one too.
+**Built in 16.1 (2026-12-27).** One difference: a second start finds the open window with a Windows event, not a mutex. Line names below are those of 16.0. The user first tests 16.0 (TESTING 13zs); what they find in the Deck's panel counts for this one too.
 
 ## What it is
 A left click on the icon by the clock opens a small window that shows and does the same as the panel in the Deck's quick menu. The right click keeps today's menu, with its numbers.

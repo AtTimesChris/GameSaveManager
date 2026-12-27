@@ -1,5 +1,21 @@
 GAME SAVE MANAGER - CHANGES
 
+16.1
+  NEW     The panel on the PC: a left click on the icon by the clock opens a small window with the same page as in the Deck's quick menu: what needs you, what happened, linked games,
+          Back up now, Sync all, two saves side by side. The right click shows the menu as before. Also: More tools, Panel in a window. Everything works with the keyboard too, and closing
+          the window never stops a backup. It asks "is it closed?" before it replaces the save of a game that has no program name, because nobody can see whether that one is open.
+  NEW     X in the main menu shows everything that needs you, also what went wrong by itself, with a number that puts it right. It only showed the choices between two saves.
+  NEW     RomM: a game is linked and sent by itself also by its name, when nothing can go wrong: exactly the same whole name, the only ROM of that name, not linked yet, of no other
+          region, and no save of it in RomM. The others still wait for your yes.
+  FIXED   A backup that failed left its mark on the NAS, and Sync all then passed that game over for two hours without a word. It sends it now, and says when it passes a game over.
+  FIXED   A damaged backup that was made right stayed in NEEDS YOU until the next day.
+  FIXED   When the NAS went away right after the other device's save was put in place, the answer was "Nothing was changed".
+  FIXED   Deck: the end of the program in gaming mode is quick and says "Closing"; a window that stays open after it is closed (a blank screen stayed until "Abort game").
+  BETTER  Sync all: a save that is on the NAS already is not shown file by file as if it were sent again, the summary also names what the first step sent, and a game of which nothing
+          was sent is not called uploaded any more.
+  BETTER  Names instead of numbers: Sync all, the backup and the icon say "Zelda Ocarina of Time (Switch 2)" and put "Switch - 0400486024DEC000" behind it, or leave it out.
+  BETTER  A problem is told in plain words ("a file or folder was in use for a moment"); the error of Windows with its paths stays in the log.
+
 16.0
   Install it on the PC and the Deck on the same day: the new protections work fully only when both have it.
   NEW     What you save on one device is on the other about a minute later, when nothing is open there (it could take half an hour).

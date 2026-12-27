@@ -130,7 +130,7 @@ def t14():
     try: tray.choose(100); tray.choose(999); tray.choose(1)
     finally: pcwatch.subprocess.Popen = real
     under = [n for k, (n, _) in enumerate(lines) if pcwatch.line_under(lines, k)]; first = lines[number.index(100)][1]; choose(d, "theirs"); after = tray.menu_lines("x")
-    return ([n for n in number if n] == [100, 101, 102, 103, 104, 1, 2, 3, 4, 5] and [n for n, _ in plain if n] == [1, 2, 3, 4, 5] and any("and 1 more" in t for n, t in lines if not n) and first.startswith("Choose: Tale: two different saves") and all(t.startswith("Solve: ") for n, t in lines if n > 100)
+    return ([n for n in number if n] == [100, 101, 102, 103, 104, 1, 2, 3, 4, 5, 6] and [n for n, _ in plain if n] == [1, 2, 3, 4, 5, 6] and any("and 1 more" in t for n, t in lines if not n) and first.startswith("Choose: Tale: two different saves") and all(t.startswith("Solve: ") for n, t in lines if n > 100)
             and did[0][2:] == ["solve", "choice " + T, "--wait"] and did[1][-1].endswith("savemanager.py") and len(did) == 2 and under == [0, 0, 0, 2, 4] and not any("Choose:" in t for _, t in after) and not tray.stop), (lines, did, under, after)
 check("14 the icon by the clock", t14)
 def t15():
