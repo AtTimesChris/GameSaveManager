@@ -35,9 +35,9 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.1 (installed 2026-12-27 16:56; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.1 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 16.1, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 16.2 (installed 2026-12-27 18:34; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.1 since 17:26; 16.2 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more.
+- **Git:** `main` holds everything up to 16.2, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -50,7 +50,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next task
-What the user finds with TESTING 13zt (first) and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
+What the user finds with TESTING 13zu (first), 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
 window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
@@ -83,6 +83,8 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 **Decisions made**
 - The user: all four, a new file for Decky is fine. Holding back the power button was not built: nothing documented says how Steam's gaming mode treats a lock of systemd, and a Deck that stays awake in a bag is worse than a save that is
   sent after waking up. Instead: a button and messages.
+
+- The user: "install 16.2 now". Installed after the game was closed and backed up, 33 files the same as the package. First GitHub's Linux on the branch `ci/16.2`: one check failed because its made-up Steam ended by itself; only the test was changed.
 
 **Open threads**
 - Not tried on a real Deck: the script under Steam, the bar in Decky, `SteamClient.System.SuspendPC` (in Decky's own list of types), the update button.
