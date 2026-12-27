@@ -16,7 +16,9 @@ What and why (made-up games in a temporary folder; the actions are stand-ins tha
 14    A linked game whose two saves here differ is not sent by Sync: Status says so behind its name, gives no tip to run sync and does not offer to send it, the preview of Sync all has it under a line of its own.
 15    The lines of 16.0 in More tools fit gaming mode's window whole; the set-up list names Steam setup where it really is; WHAT'S NEW shows the text from its beginning.
 16    With 120 games and with 3, on the PC and on the Deck: every folder of gaming mode fits 88 x 30, nothing to scroll and no line cut but the two old long ones of More tools; the pages of the normal menu
-      behind V, T (each heading) and G (both pages) fit 30 lines."""
+      behind V, T (each heading) and G (both pages) fit 30 lines.
+17    With many favourites the page is taller than a window: "Everything OK" / NEEDS YOU stands between the games and the letters, so it is always in sight (the user, 2026-12-27).
+"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deck_lab import *
@@ -227,4 +229,11 @@ def t16():
             bad += [(many, plat, n, len(text.splitlines())) for n, text in enumerate(s) if len(text.splitlines()) > 29]; bad += [] if len(s) == 19 else [(many, plat, "pages", len(s))]
     return not bad and min(count) >= 18, (bad, count)
 check("16 every folder and page fits, with 120 games and with 3", t16)
+def t17():
+    real = sm.load_menu_state; sm.load_menu_state = lambda device: {**real(device), "flags": {game["Name"]: {"Favourite": True} for game in conf()["Games"][:8]}}; stand_ins()
+    try: first = menu("q")[0][0].splitlines()
+    finally: sm.load_menu_state = real; put_back()
+    said = next(n for n, line in enumerate(first) if line.startswith((" Everything OK", " NEEDS YOU"))); game = max(n for n, line in enumerate(first) if re.match(r" +\d+  ", line)); row = next(n for n, line in enumerate(first) if line.startswith(" Every day"))
+    return game < said < row and not any(re.match(r" +\d+  ", line) for line in first[said:row]), first
+check("17 what needs you stands between the games and the letters", t17)
 print("\n".join(res))

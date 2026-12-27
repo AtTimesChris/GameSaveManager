@@ -17460,8 +17460,6 @@ def service_menu(config, platform):
         MENU_NEEDS.clear()
         MENU_NEEDS.update(waiting_choice)
 
-        print("\n".join(menu_needs(config, platform, waiting_choice, watcher_problems(device_name))))      # 15.9.1
-
         for title, items in (("Pinned", pinned), ("Favourites", favourites[:8]), ("Recent", recent)):
             if items:
                 print(f"\n{title}")                        # 16.0: no ruler under it, so that the whole page stays on the screen
@@ -17474,6 +17472,8 @@ def service_menu(config, platform):
             print("\n (No pinned, favourite or recent games yet - use S to find one.)")
 
         print()
+        # 16.0: right above the letters: with many favourites the top of the page scrolls away (the user's choice)
+        print("\n".join(menu_needs(config, platform, waiting_choice, watcher_problems(device_name))))      # 15.9.1
         print("-" * 52)
         primary, fallback = get_roots(settings, platform)
         # 14.8.12: grouped by what they are for. 16.0: ten letters, the others behind V (other_letters); each still works here
