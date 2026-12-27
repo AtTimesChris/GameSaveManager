@@ -35,9 +35,9 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.2 (installed 2026-12-27 18:34; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.1 since 17:26; 16.2 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more.
-- **Git:** `main` holds everything up to 16.2, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 16.3 (installed 2026-12-27 19:16, while a game was open; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.2 since 18:38; 16.3 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more, for the last time.
+- **Git:** `main` holds everything up to 16.3, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -50,7 +50,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next task
-What the user finds with TESTING 13zu (first), 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
+What the user finds with TESTING 13zv (first), 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
 window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
@@ -81,6 +81,7 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 **Decisions made**
 - 15 minutes, 30 days, 1 GB for each game: Claude's numbers, named to the user before; VersionDays is a setting. The Deck by itself still installs only while nothing is open.
+- The user: "Install and push", now, while playing. Installed with the turn "backup" held, 33 files the same as the package; the watcher (16.2) changes after the game.
 - The window on the PC does not close by itself: the user did not answer that question, so it stays as planned.
 
 **Open threads**
