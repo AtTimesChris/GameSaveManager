@@ -10,6 +10,9 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+362. [ ] **16.1: the panel on the PC** (M, the user, 2026-12-27; plan with pictures: `docs/PC_PANEL_PLAN.md`). Left click on the icon by the clock opens a small window with the same page as the Deck's quick menu; right click keeps
+       the menu. With it: problems in plain words instead of the whole Windows error (Deck too), and what the user's test of 16.0 finds.
+
 1. (built in 16.0) The rest of version 16
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
@@ -633,7 +636,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 185. [~] 🤖 ✅ (15.2.0) **Deck lagging warning at start** (S): the PC says so once at start when the Deck is two or more versions
        behind.
 186. [x] (14.8.8) **Read-only share on the Deck** (S): detect a NAS mounted read-only and say how to remount.
-187. [~] 🤖 ✅ (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM). %%t 13h.9%%
+187. [x] (15.2.0) **Startup timing** (S): `--timing` prints how long each start step took (shared merge, NAS check, RomM). %%t 13h.9%%
 188. [~] 🤖 ✅ (15.2.0) **Remove `NasConnect.bat` from the program list** (S, item 91): it is listed but exists nowhere (behaviour
        unchanged, the missing-file notice goes away).
 

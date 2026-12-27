@@ -37,7 +37,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 - **Versions:** PC 16.0 (installed 2026-12-27 15:15; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
   version by itself. Deck: 15.9.34 (the user, 2026-12-23, evening; its watcher and the timer are on); 16.0 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 16.0, pushed up to 15.9.26 only. Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Git:** `main` holds everything up to 16.0, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -49,10 +49,10 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task (after 16.0)
-The user tests 16.0 on the PC and the real Deck (TESTING 13zs); small faults are collected for 16.1, only one that can lose or mix a save gets a version at once. Proposed for 16.1, waits for their yes: the panel of the Deck as a
-small window on the PC (left click on the icon by the clock; the contents come from `deckpanel.look`). The rest stands at the top of `docs/TODO.md`. After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md).
-GitHub is behind on purpose (up to 15.9.26); push only after a yes. **Never give a test the live folder as its program folder**; it refuses.
+### Next task: 16.1, the panel on the PC (TODO 362)
+Plan, looks, parity table, tests and order: `docs/PC_PANEL_PLAN.md` (the user's yes to the plan as 16.1, 2026-12-27; build it in the next main chat: Opus 5.6, medium, ultracode, sparing with tokens). First the user tests 16.0 on the PC and the
+real Deck: the order is at the top of `docs/TESTING.md`. Ask what they found, repair that first in the same version; only a fault that can lose or mix a save gets a version at once. After every change to backup, fetch, Sync or launch: random days and
+`together.py` (words in CLAUDE.md). Pushed up to 16.0 on 2026-12-27; look at GitHub's run (`gh run list`). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
 1. **The Deck, first of all:** Upgrade to 16.0 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
@@ -74,6 +74,20 @@ GitHub is behind on purpose (up to 15.9.26); push only after a yes. **Never give
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2026-12-27, after the installation of 16.0: the plan for 16.1, one test list, GitHub
+**What was done**
+- `docs/PC_PANEL_PLAN.md` with three pictures (`docs/panel/`), TODO 362, an ordered test list at the top of `docs/TESTING.md`. Everything from 15.9.27 to 16.0 looked through for private details, then pushed.
+
+**Decisions made**
+- The user: the PC gets the panel as 16.1; the push; the next main chat is Opus 5.6, medium, ultracode. This chat ends here.
+
+**Open threads**
+- After the installation three old problems of 15.9.36 stood in NEEDS YOU (DuckStation_Full and the Ocarina recomp: refused rename; Sonic 4 ep2: old note). Sync all on 16.0 should clear them; the user runs it.
+- The worktrees `Testing/wt-16.0*` are all joined in `main` and can go.
+
+**Errors**
+- The panel shows the whole Windows error with its path in the title of a row: in the plan for 16.1.
 
 ### 2026-12-27 15:15 — 16.0: both devices look after themselves (the user's pieces 1 to 8 and 10 to 14, and linked games)
 **What was done**

@@ -206,6 +206,7 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
 | Gaming mode against the normal menu, item by item | `docs/GAMING_MODE.md` |
+| 16.1: the panel on the PC, how it looks and is built | `docs/PC_PANEL_PLAN.md` |
 | Data flow, backup layout, expansion, upgrade | `docs/ARCHITECTURE.md` |
 | Design evidence; save formats; RomM; the watcher | `docs/DESIGN_NOTES.md`, `docs/SAVE_FORMATS.md`, `docs/ROMM_PLAN.md`, `docs/WATCHER_PLAN.md` |
 | Every save folder on this PC (git-ignored) | `Save folders.md` |

@@ -11,6 +11,17 @@ Two kinds of testing:
 
 Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: they cover what you use every day.
 
+## What to test now, in this order (2026-12-27, after 16.0)
+
+1. **PC:** start the program, Y (Sync all). The three old problems (DuckStation, Ocarina recomp, Sonic 4 ep2) go away.
+2. **Deck:** no game open, U, install 16.0, start again, Sync all (13zi.1, 13zp.1).
+3. **Deck, once:** the panel (13zs.10).
+4. **Both, the main thing:** play on one, go on with the other (13zs.1), a few days long, also Parasite Eve (13zq.1), Three Houses from Steam (13zq.3) and Ocarina (13zs.5).
+5. **PC, one evening:** 13zs.2, 13zs.6, 13zs.7, 13zs.8, 13zs.9. **Deck, the same evening:** 13zs.7, 13zs.9, 13zs.11.
+6. **With a save that you can spare:** 13zs.4 (new game over an old one), then 13zs.3 (two different saves). They cover the older 13s.1 to 13s.3, 13v.1, 13v.2 and 13f.5.
+7. **Later, by itself:** 13zs.13 (the monthly proof), 13zs.12 (only if you want the Deck to update itself).
+8. **Only a look, yes or no:** what `/check-testing` still asks. The logs answer the rest.
+
 ## 0. Before you start
 
 **Safety nets already in place (nothing to do, just know they exist):**
@@ -266,7 +277,7 @@ Each step: what to do → *what you should see*.
 - [x] **13d.6** CHECKS > HEALTH CHECK, then DASHBOARD → *Both end without an error.* %%t 13d.6%%
 - [ ] **13d.7** GAMES > ALL GAMES A-Z > a letter group > a game > WHERE IS THIS SAVE? → *This device's save, the NAS copy and who wrote it.* %%t 13d.7%%
 - [ ] **13d.8** SETTINGS > change one, then change it back → *"... is now ...".* %%t 13d.8%%
-- [ ] **13d.9** CHECKS > RESTORE DRILL → *Three games PASS.* %%t 13d.9%%
+- [x] **13d.9** CHECKS > RESTORE DRILL → *Three games PASS.* %%t 13d.9%%
 - [x] **13d.10** A game > ADD TO FAVOURITES, then GAMES > FAVOURITES → *The game is there.* %%t 13d.10%%
 - [x] **7.1d** 14.8.18: play a game from Steam for more than a minute, save in the game, then Steam button > Exit game. Wait about 20 seconds → *The save is backed up (the log says `WATCHED <game>: backed_up`). Game Save Manager shows no NEEDS YOU for it, and the PC fetches the save with Sync all. Failed up to 14.8.17 (there the watcher never started).* %%t 7.1d%%
 
@@ -302,17 +313,17 @@ Each step: what to do → *what you should see*.
 - [x] **13g.1** In your own PowerShell window (not inside the Claude app): `python savemanager.py pcwatch --install` → *"Done: the watcher starts with Windows". Status shows "PC watcher: running".* %%t 13g.1%%
 - [x] **13g.2** Open a Switch game straight in Lichii (not through Steam / L), save, close Lichii → *Within a minute: in step and backed up. Program log: `PCWATCH  lichii closed: ...`.* %%t 13g.2%%
 - [x] **13g.3** Then open the recomp of that game → *It carries on (this is what 13e.5 missed).* %%t 13g.3%%
-- [~] 🤖 ✅ **13g.4** Leave an emulator open after saving, 6 minutes → *Backed up once (`still open, its save has rested`); in step only after it closes.* %%t 13g.4%%
+- [x] **13g.4** Leave an emulator open after saving, 6 minutes → *Backed up once (`still open, its save has rested`); in step only after it closes.* %%t 13g.4%%
 - [ ] **13g.5** Task Manager while nothing is open → *`pythonw` far below 1 % (measured 0.3 %).*
 - [x] **13g.6** Restart Windows → *It runs again (Status, or `pcwatch --status`).* %%t 13g.6%%
-- [~] 🤖 ✅ **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
+- [x] **13g.7** Play on the Deck, then leave the PC idle 30 minutes → *The Deck's newer save is fetched; a save changed on both devices goes to NEEDS YOU with a notice.* %%t 13g.7%%
 - [ ] **13g.8** `python savemanager.py pcwatch --remove` (only if you want it gone) → *No shortcut; it ends within a minute.*
 - [ ] **13g.9** 15.1.2: look by the clock (the up arrow) → *The Game Save Manager icon; pointing at it shows what the watcher did last.* %%t 13g.9%%
 - [ ] **13g.10** Click the icon > Open Game Save Manager, then > Show the program log → *The menu opens in a new window; the log opens in your editor.* %%t 13g.10%%
 - [ ] **13g.11** Click the icon > Stop the watcher → *The icon goes; Status says not running. Restart Windows: it is back.* %%t 13g.11%%
 - [ ] **13g.12** 15.1.3: the next Upgrade after this one → *Within a minute the watcher runs the new version (Status shows its number), without a restart.* %%t 13g.12%%
 - [ ] **13g.13** T More tools > Find saves (findsaves) on the PC: take a snapshot → *About 15 seconds (it was almost 4 minutes).* %%t 13g.13%%
-- [~] 🤖 ✅ **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
+- [x] **13g.14** Start a game through its launch option while the watcher runs → *One backup, not two; the log says "started through the program, nothing to do".* %%t 13g.14%%
     - 🤖 🖥️ off screen (no picture): Watcher log 'started through the program, nothing to do': yes; a second backup by the watcher: no.
 - [~] 🤖 ✅ **13g.15** Main menu > L, choose a recomp's own entry → *A TIP names the `Switch - ...` entry.* %%t 13g.15%%
     - 🤖 🖥️ off screen (no picture): TIP: for this game choose  Switch - 0400486024DEC000  instead: that entry is shared with your other device and checks its save too.
@@ -338,7 +349,7 @@ Each step: what to do → *what you should see*.
 Each step: what to do → *what you should see*.
 - [ ] **13j.1** Steam Big Picture: start the Game Save Manager shortcut, move up and down, open a folder, go back → *The screen does not flicker; the D-pad or left stick moves, A chooses, B goes back.* %%t 13j.1%%
 - [ ] **13j.2** `Y` Sync all, then `python savemanager.py log --all --count 30` → *"RomM: linked by itself ..." lists many Switch games, PS2 cards (Devil May Cry, Dragon Quest VIII ...) and Twilight Princess; then "RomM auto sync ... sent" for the ones RomM did not have yet.* %%t 13j.2%%
-- [ ] **13j.3** More tools > `RomM: link new games and sync every linked save` → *Says what was linked by itself, lists the name matches (Crash Bandicoot 2, Suikoden II, Vagrant Story ...) for Enter / numbers / Q, then the sync list and asks before sending.* %%t 13j.3%%
+- [x] **13j.3** More tools > `RomM: link new games and sync every linked save` → *Says what was linked by itself, lists the name matches (Crash Bandicoot 2, Suikoden II, Vagrant Story ...) for Enter / numbers / Q, then the sync list and asks before sending.* %%t 13j.3%%
 
 ### 13k. 15.4.0: the full menu with the controller, names for IDs, the watcher's last saves
 
@@ -350,7 +361,7 @@ Each step: what to do → *what you should see*.
 - [ ] **13k.3** Gaming mode: LATEST SAVE CHANGES, then FAVOURITES AND PINNED → *The newest saves with time and device; A opens the game.* %%t 13k.3%%
 - [ ] **13k.4** Gaming mode: ROMM > LINK NEW GAMES, THEN SYNC (or More tools > RomM: link new games) → *It offers Mario Kart World, FEFW ROM for Fire Emblem Fortune's Weave and Crash Tag Team Racing; the rest is listed as not found in RomM.* %%t 13k.4%%
 - [ ] **13k.5** Click the watcher's icon by the clock → *Under the first line: "Last save changes:" and three lines with time, game and device.* %%t 13k.5%%
-- [~] 🤖 ✅ **13k.6** `python savemanager.py gameid SLUS-21361` → *Devil May Cry 3 - Dante's Awakening [Special Edition].* %%t 13k.6%%
+- [x] **13k.6** `python savemanager.py gameid SLUS-21361` → *Devil May Cry 3 - Dante's Awakening [Special Edition].* %%t 13k.6%%
     - 🤖 🖥️ off screen (no picture): SLUS-21361 (PS1 / PS2): Devil May Cry 3 - Dante's Awakening [Special Edition]   (built in) | Saved: 0400486024DEC000 (Switch) = My Ocarina. It is shown in brack
 
 ### 13l. 15.4.1 - 15.4.3: Big Picture stays on Stop, RomM folder saves, the link question (PC)
@@ -362,26 +373,26 @@ Each step: what to do → *what you should see*. Why: the first two are faults o
 - [~] 🤖 ✅ **13l.3** `python savemanager.py romm list` → *The Switch and PS2 folder saves are "in step", not "changed in RomM".* %%t 13l.3%%
     - 🤖 🖥️ 88 in step, 1 really changed.
 - [ ] **13l.4** More tools > RomM: link new games, type `1 2 3` → *"Linked 3 game(s)": the numbers are now the games to link.* %%t 13l.4%%
-- [~] 🤖 ✅ **13l.5** `python savemanager.py gameid` → *None of the 16 games you looked up is listed as without a name.* %%t 13l.5%%
+- [x] **13l.5** `python savemanager.py gameid` → *None of the 16 games you looked up is listed as without a name.* %%t 13l.5%%
     - 🤖 🖥️ 79 games, 0 without a name.
 
 ### 13m. 15.5.0: the furthest save, one comparison screen, faster RomM (PC)
 
 Each step: what to do → *what you should see*.
-- [~] 🤖 ✅ **13m.1** `python savemanager.py furthest` (or More tools > Furthest save) → *A list: further somewhere else, not sure, cannot be read, may not be a save of this game. Nothing is changed.* %%t 13m.1%%
+- [x] **13m.1** `python savemanager.py furthest` (or More tools > Furthest save) → *A list: further somewhere else, not sure, cannot be read, may not be a save of this game. Nothing is changed.* %%t 13m.1%%
     - 🤖 🖥️ off screen (no picture): Beta NAS backup, from PC (play time 10:00 h against 1:00 h), probably; the save here unchanged: yes.
 - [~] 🤖 ✅ **13m.2** `python savemanager.py restore "Dread"`, choose a point, then Enter twice (cancel) → *"how far" under the points; both saves next to each other with `<- further` / `<- newer`; Cancelled.* %%t 13m.2%%
     - 🤖 🖥️ off screen (no picture): Shown: how far, two columns, further, newer, cancelled; missing: nothing; save unchanged: yes.
 - [ ] **13m.3** Gaming mode: a game > RESTORE A VERSION, choose one → *The same two columns above YES / NO; is it easy to read on your screen?* %%t 13m.3%%
 - [ ] **13m.4** `python savemanager.py furthest "Echoes"` → *All copies numbered, `<== FURTHEST` at one of them or "not sure"; is it right?* %%t 13m.4%%
-- [ ] **13m.5** `python savemanager.py romm list` → *Seconds instead of minutes.* %%t 13m.5%%
+- [x] **13m.5** `python savemanager.py romm list` → *Seconds instead of minutes.* %%t 13m.5%%
 
 ### 13o. 15.7.0: the watcher sends waiting backups, safer copies
 
 Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13o.1** `Y` Sync all → *The summary starts with one line: "In short: ...", or "nothing to do, everything is the same on both sides".* %%t 13o.1%%
     - 🤖 🖥️ off screen (no picture): First: '5 sent.' Second: 'nothing to do, everything is the same on both sides.'
-- [ ] **13o.2** `python savemanager.py pcwatch --status` → *"running (v15.7.0)" and under it the last things the watcher did, with their times.* %%t 13o.2%%
+- [x] **13o.2** `python savemanager.py pcwatch --status` → *"running (v15.7.0)" and under it the last things the watcher did, with their times.* %%t 13o.2%%
 - [~] 🤖 ✅ **13o.3** Nothing to do: the next time a backup could not reach the NAS (NAS off, a very big save), leave the PC on with no game open → *Within about half an hour the log has "waiting backup(s) sent to the NAS".* %%t 13o.3%%
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 22-12 01:42 1 backup(s) are only on this PC, sending: Alpha / 22-12 01:42 1 waiting backup(s) sent to the NAS /
     - 🤖 🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /
@@ -389,7 +400,7 @@ Each step: what to do → *what you should see*.
 ### 13y. 15.9.10: the watcher checks a few backups a day
 
 Each step: what to do → *what you should see*.
-- [ ] **13y.1** PC: `python savemanager.py verify --some` → *"... backup(s) on the NAS were read and compared with their records. All of them are right."* %%t 13y.1%%
+- [x] **13y.1** PC: `python savemanager.py verify --some` → *"... backup(s) on the NAS were read and compared with their records. All of them are right."* %%t 13y.1%%
 - [ ] **13y.2** A day later, with the watcher running: `python savemanager.py health` → *A line "... backup(s) on the NAS were read and compared in the last 30 days", with a higher number.* %%t 13y.2%%
 
 ### 13x. 15.9.6: edit a game from the menu
@@ -431,7 +442,7 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 
 ### 13zg. 15.9.25: a recomp that is linked, without launch
 
-- [ ] **13zg.1** Play a linked recomp (not a Switch title) without the launch option, save, close it; look at `python savemanager.py pcwatch --status` a minute later → *"...: <game> in step, backed up", not "no save changed".* %%t 13zg.1%%
+- [x] **13zg.1** Play a linked recomp (not a Switch title) without the launch option, save, close it; look at `python savemanager.py pcwatch --status` a minute later → *"...: <game> in step, backed up", not "no save changed".* %%t 13zg.1%%
 
 ### 13zh. 15.9.26: ? in the game menu, the list where you were
 
@@ -552,13 +563,13 @@ It backs up games started without the launch option when they close. Before a ga
 the launch option is still needed, or Sync all before you play. Tested only with made-up program lists on the PC, never on a real Deck.
 
 Each step: what to do → *what you should see*.
-- [ ] **13r.1** Deck, desktop mode, in a terminal in the program folder: `python savemanager.py pcwatch --install` → *"Done: the watcher runs now and starts with the Deck"; `pcwatch --status` then says "running".* %%t 13r.1%%
+- [x] **13r.1** Deck, desktop mode, in a terminal in the program folder: `python savemanager.py pcwatch --install` → *"Done: the watcher runs now and starts with the Deck"; `pcwatch --status` then says "running".* %%t 13r.1%%
 - [ ] **13r.2** Deck: `python savemanager.py pcwatch --status` → *Under it the games that cannot be watched because Games.json has no program name for them. Tell Claude which of them you want watched.* %%t 13r.2%%
-- [ ] **13r.3** Deck, gaming mode: start a game that has no launch option (one emulator game, then one Windows game), save, close it, wait a minute → *Its last backup (Details, 4) is from now; the program log has `PCWATCH  ... backed up`, once for each game.* %%t 13r.3%%
+- [x] **13r.3** Deck, gaming mode: start a game that has no launch option (one emulator game, then one Windows game), save, close it, wait a minute → *Its last backup (Details, 4) is from now; the program log has `PCWATCH  ... backed up`, once for each game.* %%t 13r.3%%
 - [ ] **13r.4** Deck: a game with the launch option, closed from the game's own menu → *Backed up by the launch option; the watcher's line says "started through the program, nothing to do".* %%t 13r.4%%
 - [ ] **13r.5** Deck: the same game, now Steam button > Exit game → *One line `WATCHED`, and no `PCWATCH ... backed up` for that game.* %%t 13r.5%%
 - [ ] **13r.6** Restart the Deck, then `pcwatch --status`; the same after a night asleep → *"running".* %%t 13r.6%%
-- [ ] **13r.7** After the next Upgrade on the Deck, with no game open, wait three minutes → *The log has "starts again (new version or month)" and then "started"; `--status` names the new version.* %%t 13r.7%%
+- [x] **13r.7** After the next Upgrade on the Deck, with no game open, wait three minutes → *The log has "starts again (new version or month)" and then "started"; `--status` names the new version.* %%t 13r.7%%
 - [ ] **13r.8** Only if you want it gone: `python savemanager.py pcwatch --remove` → *"Done"; `--status` says "Starts with the Deck: no" and "not running".* %%t 13r.8%%
 - [ ] **13r.9** PC, with the watcher running: start a game through its launch option, save, then end it from Steam (Stop) → *The game is backed up. When Steam ended `launch` as well, the log says "'launch' was ended together with the game" (once); otherwise `launch` did it.* %%t 13r.9%%
 
@@ -573,13 +584,13 @@ Each step: what to do → *what you should see*.
 ### 13p. 15.8.0: the Deck sends waiting backups by itself
 
 Each step: what to do → *what you should see*.
-- [ ] **13p.1** Deck, after Upgrade: More tools, the last line "Send waiting backups ...", `y` (or `python savemanager.py sendwaiting --install`) → *"Done: every 15 minutes, and after waking up ..."; `sendwaiting --status` says "on, a look every 15 minutes".* %%t 13p.1%%
+- [x] **13p.1** Deck, after Upgrade: More tools, the last line "Send waiting backups ...", `y` (or `python savemanager.py sendwaiting --install`) → *"Done: every 15 minutes, and after waking up ..."; `sendwaiting --status` says "on, a look every 15 minutes".* %%t 13p.1%%
 - [ ] **13p.2** Deck: play and save with the NAS or Wi-Fi off, close the game, switch it on again, wait 15 to 20 minutes (or let the Deck sleep and wake it) → *`sendwaiting --status`: "Nothing waits"; the log has "SENDER ... sent to the NAS".* %%t 13p.2%%
 
 ### 13n. 15.6.0: memory cards, Ocarina of Time (PC)
 
 Each step: what to do → *what you should see*.
-- [~] 🤖 ✅ **13n.1** `python savemanager.py furthest "Duckstation" --look` → *Each card copy with its games and play times; "not sure" when a game that cannot be read differs.* %%t 13n.1%%
+- [x] **13n.1** `python savemanager.py furthest "Duckstation" --look` → *Each card copy with its games and play times; "not sure" when a game that cannot be read differs.* %%t 13n.1%%
     - 🤖 🖥️ off screen (no picture): Crash the same: Beta NAS backup, from PC (Parasite Eve (Disc 1) PE-03/02:04:55/DAY2 against PE-03/01:36:01/DAY2), probably. Crash different: not sure, Beta furt
 - [ ] **13n.2** `python savemanager.py furthest "Parasite Eve (USA) (Disc 1)"` → *This device 1:36 (DAY2); older versions 2:04:55 (DAY2 Museum). Choose one only if you want the older one back; yours is kept first.* %%t 13n.2%%
 - [ ] **13n.3** `python savemanager.py furthest "Ocarina" --look` → *Play time (13:42 h on 2026-12-16) and 7 hearts; the same as in the game?* %%t 13n.3%%
@@ -594,7 +605,7 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13h.6** Start the PC's menu while the Deck still runs an older version (two releases behind) → *A line: "Deck still runs ..., N versions behind".* %%t 13h.6%%
 - [~] 🤖 ✅ **13h.7** While NEEDS YOU lists a game: desktop menu > A All games → *That game has `[NEEDS YOU]` after its name.*
 - [~] 🤖 ✅ **13h.8** `python savemanager.py --safe` → *"SAFE START" at the top; the menu opens at once even with the NAS switched off.* %%t 13h.8%%
-- [~] 🤖 ✅ **13h.9** `python savemanager.py --timing` → *Before the menu: the time of each start step; the slow one is the one to tell Claude.* %%t 13h.9%%
+- [x] **13h.9** `python savemanager.py --timing` → *Before the menu: the time of each start step; the slow one is the one to tell Claude.* %%t 13h.9%%
 - [~] 🤖 ✅ **13h.10** Start a game through its launch option and close it at once (within 15 s), then the game's Details (4) → *"Short starts: 1 ..."; the log has `SHORT`.* %%t 13h.10%%
 - [~] 🤖 ✅ **13h.11** Desktop main menu: R (Recent backups), Enter, then Z → *Z shows "Again (R)" and does R once more.*
 - [~] 🤖 ✅ **13h.12** While a local backup waits for the NAS: T More tools > Status → *"Send the 1 waiting backup(s) to the NAS now?" - y sends it.*
