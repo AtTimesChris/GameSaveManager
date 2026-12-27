@@ -263,8 +263,9 @@ def holiday(): c = sm.load_config(); c["Settings"]["HolidayMode"] = True; r = li
 check("56 Holiday mode: backups stay here on purpose, so they are not a problem", holiday)
 def shown():
     answering("q"); sm.LEAVING["asked"] = True; text = hush(sm.service_menu, sm.load_config(), P)[1]; sm.LEAVING["asked"] = False; rows = text.splitlines(); title = next(n for n, l in enumerate(rows) if "Game Save Manager v" in l)
-    return rows[title + 1].startswith("====") and rows[title + 2].startswith(" NEEDS YOU: 1 thing") and text.count("Bravo") <= 3 and text.count("NEEDS YOU") == 1, rows[title:title + 5]
-check("57 it stands right under the title, once", shown)
+    said = next(n for n, l in enumerate(rows) if l.startswith(" NEEDS YOU: 1 thing")); between = rows[said + 1:next(n for n, l in enumerate(rows) if l.startswith(" Every day"))]      # 16.0: right above the letters (the user, 2026-12-27)
+    return rows[title + 1].startswith("====") and rows[said - 1] == "" and said > title + 2 and all(l.startswith(("   - ", "----")) or not l.strip() for l in between) and text.count("Bravo") <= 3 and text.count("NEEDS YOU") == 1, rows[title:said + 6]
+check("57 it stands right above the letters, once", shown)
 def parsed():
     data = {"A Plague Tale": {"why": "x"}}; lines = sm.menu_needs(sm.load_config(), P, data, {"k": {"text": "A Plague Tale could not be backed up.", "when": "2026-01-02T03:04:05"}})
     q = sm.read_question("\nSelect (number or letter): ", "\n====\n Game Save Manager v1\n====\n" + "\n".join(lines) + "\n\nPinned\n------\n  1  Some Game\n"); return [k for k, _ in q["options"]] == ["1"] and any("A Plague Tale" in l for l in q["lines"]), q
