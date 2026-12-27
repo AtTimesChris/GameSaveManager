@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 15.9.36
+# CLAUDE.md — Game Save Manager 16.0
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -13,7 +13,7 @@ python savemanager.py                 # interactive menu (GameSaveManager.bat / 
 python savemanager.py version
 python savemanager.py <command> -h
 python -B -I tests/run_all.py [folder]                          # whole suite on a temporary copy (a folder must hold every program file)
-# GSM_TEST_JOBS=8 in the environment: more test files at a time (default 4), about a minute on this PC
+# --only word,word: only the files with that word in the name. GSM_TEST_JOBS=8 in the environment: more test files at a time (default 4), about a minute on this PC
 python -B -I tools/release.py --overlay Testing/<version>        # suite + package, stops at a failure (--install: also installs and tests again)
 python -B -I tools/build_package.py --overlay Testing/<version>  # only build the upgrade zip
 python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip   # install (old version kept, upgrade --rollback)
@@ -44,7 +44,7 @@ and version folders are named by the second, and on a fast machine two steps sha
 - **Tests use copies with made-up games and saves**, never the real ones. The installed program is run for real only to look (status,
   a timing, the watcher started by the user's choice): starting it shares settings with the NAS.
 - **Releases:** build in `Testing/<version>/` (git-ignored; a patch script and the changed files), add `tests/test_<version>.py`, run the
-  whole suite (0 failed), build the package, install with Upgrade, compare the installed files, run the suite again, then commit and
+  whole suite once on the package (0 failed), install with Upgrade, compare every installed file with the package (no second suite: user, 2026-12-23; `--again-installed` runs one), then commit and
   push without asking (user, 2026-12-08). Never a force push. The package goes to the NAS for the Deck by itself.
 - **Ask first:** Windows start-up, registry, scheduled tasks, Steam shortcuts and settings, the NAS layout, anything installed from
   outside, and sending files, logs or saves to an outside service. `pcwatch --install` is run by the user in their own terminal.
@@ -170,6 +170,19 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   into `SETTLES` only when it reports every slot, never only the best or the sum (six were refused in 15.9.4: `docs/SAVE_FORMATS.md`). `every_slot` is for the comparison screen only. A save put back on purpose is decided by neither (`never_by_date`). Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
 - Memory cards (`memcards.py`, 15.6.0): one fact per game on a card, always `guess`; "unread" keeps fingerprints, so a game that differs and cannot be
   read stops `judge`. Only text the game writes itself; a GameCube text is a date, never a play time. Echoes: place `OP_...` = the opening (20 hearts = the start).
+- **16.0, both devices look after themselves** (reports and designs: SessionHandoff 16.0). Who makes a new shared save calls `tell_others` last (the bell, `last-upload.json`; the watchers `listen` each minute).
+  Any way to or from the NAS asks `linked_hold` first: every entry of a linked game goes together (`linked_after_game`, note `State/<device>-linked-<group>.todo`, `finish_linked`). `linking.py` finds links:
+  certain only by title ID, disc code, the same save now or a link on another device, never by a name; nothing is linked without a yes, both saves are kept first (`BeforeLink`).
+- `hold_smaller` / `holds_less_there` (16.0): a save that lost much is not sent before a choice; it goes by itself only on proof. A new way to put a save in place calls `renew_local_backup(look=False)`.
+- `solving.py` (16.0): `look` gives a token for exactly the saves shown, `choose` does nothing with another one; every button and screen goes through it (`choice_on_screen`, `replacing`), never `settle_one` / `pull_now`
+  directly. Whatever replaces a save asks `something_runs` before and during the work. `apply_restore(seen=)` = the NAS state from before the look. A new watcher problem needs a line in `solving.KINDS`.
+- Events: `note_event` / `event_line` / `what_happened` (one list); other devices only through `otherdevices.seen`, always a list, never "the other one": phone emulators may come.
+- `saveread.compare_copies` is the only source of every comparison (screen, pop-up, panel). Whoever changes a reader raises `saveread.PROGRESS_FORMAT` (`progress_of` keeps what was read). `timeline`, `restore_one`.
+- `deckpanel.py`: the plugin's page knows no kinds; format 1 stands at the top of the file and is only added to, for a new page the user must install a new zip. `panel --json` writes nothing and does not ask the NAS (`ONLY_LOOK`).
+- `selfupdate.py` (Deck, off): `upgrade --auto`; exit 0 installed, 1 failed, 3 does not start and is back, 4 not now, 5 could not be put back. It stays the last block of `every_minute`. `newgames.py`: only known places, never a drive; tests set
+  `GSM_NEW_GAMES=0`. `newdevice.py`: a new state of `analyze_for_pull` must be known there too. Play time is written only through `record_play` / `playtime.record`, each device its own file.
+- Menus (16.0): `MENU_FIRST` = the first screen, `other_letters` = V; `tools_menu(short=True)` only from T; `TOOLS_FIRST` by how a line begins; a new tool goes at the end and needs a heading in `TOOLS_SECTIONS`.
+- A test that restores or chooses as the Deck on Windows gives `pcwatch.proc_commands` a made-up list. `GSM_ONLY=3,7` runs single checks of the 16.0 files; random days: also `bells`, `shrinks`, `forget`, `twins`, `apart`, `late`, `press`, `onelist`.
 - RomM: `read_all_saves` answers all plans at once; "no save there" is always asked again for that ROM. The token never follows a redirect.
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).
 - Gaming mode draws each screen in one go over the last (`big_frame` / `big_paint`, never a wipe: Big Picture flickered); Windows

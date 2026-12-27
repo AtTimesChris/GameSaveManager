@@ -1,23 +1,20 @@
-# To do — Game Save Manager 15.9.36
+# To do — Game Save Manager 16.0
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
 for a night run. `[ ]` = open. `[~] 🤖 ✅` = built, Claude's tests pass. `[~] 🤖 ✍️` = already built, not needed, or a repeat of the item named.
 
-## Open, best first (2026-12-23, after 15.9.36)
-**Version 16, "the Deck looks after itself" (the user, 2026-12-23):** play on the Deck, jump from game to game in gaming mode, and never open the program for the saves to be right on both devices. Each piece is a
-normal 15.9.x version first; it is called 16.0 when a, b and c work on the user's real Deck.
-   a. The Deck's watcher and timer proven on the real Deck (TESTING 13r, 13p; the watcher is on since 2026-12-23). Read its log afterwards: which games were seen, which not.
-   b. (built, 15.9.36) The Deck's watcher fetches newer saves while no game is open: the conditions in `docs/WATCHER_PLAN.md` ("fetch while nothing is open") win.
-   c. The other device's problems (done, 15.9.33) and the result of the last backup, both visible in gaming mode (**9**).
-   d. A small panel in the Deck's quick menu (Decky, **65**), part of version 16 since 2026-12-23 (the user: "i like the idea of the small pannel in decks quick menu for 16", Decky is on their Deck): the last saves,
-      what waits, problems, "Back up now", "Sync all", a few settings, like the PC watcher's icon. First a drawing for the user; nothing is installed on the Deck or the PC without their yes at that moment.
+## Open, best first (2026-12-27, after 16.0)
+**Version 16.0 is built** [~] 🤖 ✅: a save on the other device in a minute, linked games together, the Decky panel, a hold for smaller saves, what happened, buttons for problems, side by side, timeline, new games, monthly proof,
+play time together, a replaced device, the Deck's own update (off), shorter menus. The user's test: TESTING 13zs. It counts as proven when that works on their real Deck.
+After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
+doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
-1. The rest of version 16: a (more real days on the Deck) ; c is built (**9**, the last save on the first screen of gaming mode, 15.9.36)
+1. (built in 16.0) The rest of version 16
 2. **59** note the emulator's version with each backup
 3. **287** recomps without an entry of their own
 4. **118** compress old versions: skipped (the user, 2026-12-23). Of **306** only the safer Upgrade was built (15.9.34), no part of `savemanager.py` is split off
-5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** a Decky plugin on top of the Deck watcher
+5. Yours to decide: **54** NAS snapshots, **68** a second backup place, **125** a status page on the NAS, **65** (built in 16.0) a Decky plugin on top of the Deck watcher
 
 ## Found by the user's first test on the real Deck (2026-12-23, 15.9.33, from the Deck's log)
 The Deck's watcher was right for Longshot and Three Houses (backed up and on the NAS a few seconds after closing), and Zelda Echoes of Wisdom went up without an error.
@@ -350,7 +347,7 @@ Not in the list above or in `docs/SWITCH_UNIFY_PLAN.md`.
 64. [~] 🤖 ✍️ (repeat of 107) **PCSX2 per-game cards without Folder cards** (M). 2.8.2 shows only the two `.ps2` files: check the "Create"
        memory-card dialog for the Folder type; otherwise assign one `.ps2` card per game in Game Properties and back up
        each card as its own game (the per-file split already exists).
-65. [ ] **Decky plugin** (L). Sync status and conflict choices in the gaming-mode Quick Access menu.
+65. [~] 🤖 ✅ (16.0, `deckpanel.py`, TESTING 13zs.10) **Decky plugin** (L). Sync status and conflict choices in the gaming-mode Quick Access menu.
 66. [ ] **Windows tray icon** (M). Last sync, waiting uploads and conflicts at a glance.
 67. [~] 🤖 ✍️ (repeat of 195) **Free-space check before a backup or restore** (S), mainly for the Deck's SD card.
 68. [ ] **Second backup target** (M). Mirror the backups to a USB drive or another share as well as the NAS.

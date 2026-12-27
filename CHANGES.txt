@@ -1,5 +1,35 @@
 GAME SAVE MANAGER - CHANGES
 
+16.0
+  Install it on the PC and the Deck on the same day: the new protections work fully only when both have it.
+  NEW     What you save on one device is on the other about a minute later, when nothing is open there (it could take half an hour).
+  NEW     A panel in the Deck's quick menu (Decky): what needs you, what happened, your linked games, Back up now, Sync all, and choosing between two saves with hearts and play time
+          beside each other. While a game is open nothing on the Deck is replaced. More tools, "Panel for the Deck's quick menu", makes the file to install once in Decky.
+  NEW     Linked games (an emulator and a recomp) go together. After a play both backups are sent; before one is opened both copies on that device are brought up to date. When they
+          hold two different saves, nothing of that game is sent or fetched before you choose. A page shows which programs have a copy on which device (More tools, Linked games).
+  NEW     A game that a device has both in an emulator and as a recomp is found, and one yes links them. Both saves are kept first, and when they differ you choose, never the date.
+  NEW     A save that suddenly holds much less than before is backed up on this device but not sent. The bigger one is kept and you choose (NEEDS YOU). After the second time at the same
+          size it does not ask any more. Setting: HoldSmallerSave.
+  NEW     What happened: one list of what was saved, fetched, chosen or went wrong, on all devices (More tools; gaming mode, CHECKS; the icon by the clock).
+  NEW     Every problem has a button that solves it, or says what to do: in NEEDS YOU, by the icon by the clock, in the panel. Two different saves can be chosen right from the icon.
+  NEW     Two saves side by side before you choose, everywhere: play time, hearts, slots; memory cards save by save, so a second save of a game that only one card has is named.
+  NEW     One list of all versions of a game, of all devices: when, which device, how far, why. One press puts one back; the save that is there is kept first.
+  NEW     New games are found and proposed (Quiver, the ready-made list, your other device, Steam); one yes adds them and makes the first backup. "Never" is remembered on all devices.
+  NEW     Once a month the PC really puts each backup back in a test folder and compares every file. Setting: "PC: try out the backups".
+  NEW     Play time of all devices together, also of games opened without the launch option while the watcher runs. Sleep does not count any more. A linked game has one total.
+  NEW     A PC or Deck that was replaced or installed again gets its settings and saves back from the NAS, one question for each step (More tools, Set up this device; or: newdevice).
+  NEW     The Deck can install new versions by itself: off until you switch it on (Settings or the panel). You choose how long a version must have been out: at once, 1, 3 or 7 days. Only
+          while nothing is open; it tries the new version first and goes back by itself when it does not start.
+  BETTER  The main menu shows the ten letters you use most; V, Everything else, shows the others. Every letter still works directly. What needs you stands right above the letters. More
+          tools begins with the ten most used; the numbers are the same. Settings: the most used first, R for the rest. Gaming mode: rarely used lines are under MORE.
+  BETTER  Restore, Undo and every choice between two saves refuse while that game is open, and name the program. A save that you keep is sent to the NAS at once.
+  BETTER  Fewer waits: settings go to the NAS only when they changed, Status asks the NAS less, many versions are read once.
+  FIXED   "Access is denied" during a backup: Windows refuses for a moment to rename a folder that was just copied. It is tried again.
+  FIXED   When the other device sent a save at the very moment that you restored or fetched one, half of the new save could be put in place.
+  FIXED   A device that lost its notes (a new disk) could replace the save on the NAS by its date. It asks now.
+  FIXED   The daily check told an old note as a present problem: a backup that is right again is read again first.
+  FIXED   A problem that you took off the watcher's list came back.
+
 15.9.36
   NEW     The Deck fetches newer saves by itself. While no game is open its watcher looks every half hour, and right after the Deck wakes up as soon as the Wi-Fi is there, whether
           the PC sent a newer save, and puts it in place (yours goes to Versions first). So you go on where you left off on the PC, also without the launch option. Only in gaming mode,

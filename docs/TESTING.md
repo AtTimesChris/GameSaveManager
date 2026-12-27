@@ -464,6 +464,24 @@ Each step: what to do → *what you should see*. Take a linked game (an emulator
 - [ ] **13zn.1** Deck, after the Upgrade: Sync all → *Zelda Echoes of Wisdom is sent, without "Is a directory", and is not in the list "Not sent now".* %%t 13zn.1%%
 - [ ] **13zn.2** A game with a pinned version (game menu 10): Restore that version (menu E) → *The save is back, and the save folder holds no PINNED.txt.* %%t 13zn.2%%
 
+### 13zs. 16.0: both devices look after themselves
+
+First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all on both.
+
+- [ ] **13zs.1** PC and Deck: Play a game on the PC without anything open on the Deck, save, close it. Deck in gaming mode, awake, nothing open: wait two minutes, then start the same game → *It goes on where you left off on the PC.* %%t 13zs.1%%
+- [ ] **13zs.2** PC: More tools > What happened; then right click the icon by the clock > What happened → *The game from the step before is in the list, with the time and "on the NAS".* %%t 13zs.2%%
+- [ ] **13zs.3** PC: With a small game: Deck in aeroplane mode, play and save there; play and save the same game on the PC; Wi-Fi of the Deck on again and wait. Then right click the icon > Choose → *Both saves stand side by side. After your choice both devices have that save.* %%t 13zs.3%%
+- [ ] **13zs.4** PC: In a game whose save you can spare: start a NEW game over it (or in a game with one slot), save, close it → *NEEDS YOU says that it holds much less than before. Nothing is sent until you choose; the bigger save is one of the answers.* %%t 13zs.4%%
+- [ ] **13zs.5** PC: Ocarina of Time: play the recomp, save, close it, wait a few minutes; More tools > Linked games → *Recomp and emulator are "in step"; after the next look also on the Deck.* %%t 13zs.5%%
+- [ ] **13zs.6** PC: Main menu N, then 5 → *The folders shown are right. Enter changes nothing; a number adds that one; N in the list = never ask again.* %%t 13zs.6%%
+- [ ] **13zs.7** PC and Deck: Gaming mode, a game, RESTORE A VERSION (PC: game menu 11) → *Each version with date, device and how far. Put one back, answer NO for the other devices, then Undo.* %%t 13zs.7%%
+- [ ] **13zs.8** PC: Start a game, then menu E for that same game → *It is refused with the name of the program. Closed: it works.* %%t 13zs.8%%
+- [ ] **13zs.9** PC and Deck: Main menu V, then K; T; G, then R. Deck: MORE → *You find what you use, and nothing is missing.* %%t 13zs.9%%
+- [ ] **13zs.10** Deck: More tools > "Panel for the Deck's quick menu", then Decky > cog > General > Developer mode on > Developer > Install Plugin from ZIP File > Downloads > Game Save Manager.zip → *The panel opens in the quick menu within a few seconds and shows your last saves. The stick reaches the last line; B goes back one page.* %%t 13zs.10%%
+- [ ] **13zs.11** Deck: Open the panel over a running game: Back up now, then Sync all → *Back up now says what it saved. Sync all only sends; nothing on the Deck is replaced.* %%t 13zs.11%%
+- [ ] **13zs.12** Deck: Panel or Settings: "Update this Deck by itself" → *Off until you switch it on. At the next version the Deck installs it after the time you chose, while nothing is open.* %%t 13zs.12%%
+- [ ] **13zs.13** PC: Do nothing for a few days with the watcher on; then More tools > What happened → *A line that says how many backups were tried out and were right.* %%t 13zs.13%%
+
 ### 13zr. 15.9.36: the Deck fetches by itself
 
 - [ ] **13zr.1** Both on 15.9.36. Play a game on the PC, close it, wait a minute. Wake the Deck, wait about two minutes in gaming mode without opening anything, then start the same game WITHOUT the launch option → *It goes on where you left off on the PC.* %%t 13zr.1%%
