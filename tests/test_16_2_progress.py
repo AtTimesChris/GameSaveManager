@@ -35,8 +35,8 @@ check("1 the start script does not wait without a keyboard", t1)
 def t2():
     sm = L("two").pc.sm
     if not LINUX: return skipped("/proc")
-    token = f"t{os.getpid()}"; env = dict(os.environ, SAVEMANAGER_LEFT=token); one = subprocess.Popen(["sleep", "60"], env=env); (w / "steamthing").symlink_to(shutil.which("sleep")); two = subprocess.Popen([str(w / "steamthing"), "60"], env=env); other = subprocess.Popen(["sleep", "60"]); time.sleep(0.3)
-    try: names = sm.close_what_is_left(token); ended = one.wait(timeout=10); return sorted(names) == ["sleep", "steamthing"] and ended == -15 and two.poll() is None and other.poll() is None, (names, ended)
+    token = f"t{os.getpid()}"; env = dict(os.environ, SAVEMANAGER_LEFT=token); one = subprocess.Popen(["sleep", "60"], env=env); (w / "steamthing").symlink_to(sys.executable); two = subprocess.Popen([str(w / "steamthing"), "-c", "import time; time.sleep(60)"], env=env); other = subprocess.Popen(["sleep", "60"]); time.sleep(1.0); lives = two.poll() is None
+    try: names = sm.close_what_is_left(token); ended = one.wait(timeout=10); return sorted(names) == ["sleep", "steamthing"] and ended == -15 and lives and two.poll() is None and other.poll() is None, (names, ended, lives, two.poll())
     finally: [p.kill() for p in (one, two, other)]
 check("2 what is left of the window", t2)
 class Told:
