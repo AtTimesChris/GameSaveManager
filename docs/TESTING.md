@@ -516,12 +516,13 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zu.3** PC and Deck: Panel: Sync all → *A bar with a percent and "... of ..."; at the end what was done.* %%t 13zu.3%%
 - [x] **13zu.4** PC: Panel: Sync all, close the window, click the icon again → *The same Sync all goes on with its bar; no second one begins.* %%t 13zu.4%%
 - [ ] **13zu.5** Deck: Close a game with a new save and wait → *Two short messages: it is being saved, then: on the NAS, the Deck can sleep.* %%t 13zu.5%%
-- [x] **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
-- [ ] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
+- [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
+    - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
+- [x] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
 
 ### 13zv. 16.3: while you play
 
-- [ ] **13zv.1** Deck: Install 16.3, then the file for Decky once more → *The panel works, and it says nothing about a newer file.* %%t 13zv.1%%
+- [x] **13zv.1** Deck: Install 16.3, then the file for Decky once more → *The panel works, and it says nothing about a newer file.* %%t 13zv.1%%
 - [ ] **13zv.2** PC: Play a game, then Sync all in the panel → *It is finished in well under a minute and says that the game is open.* %%t 13zv.2%%
 - [ ] **13zv.3** PC: Play longer than 15 minutes, saving now and then; then More tools > Versions of one game → *There are versions from while you played.* %%t 13zv.3%%
 - [ ] **13zv.4** PC: After a few days: Versions of one game, of a game that you play every day → *The newest ones, and one of each earlier day.* %%t 13zv.4%%

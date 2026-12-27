@@ -89,6 +89,8 @@
 "13zu.1": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Installed 16.2, closed, working as intended"},
 "13zu.2": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Installed the new decky file, worked"},
 "13zu.4": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Closed during Sync all and reopened: it worked"},
-"13zu.6": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Nothing needed changing, then the screen slept as intended"},
+"13zu.6": {"result": "partly", "by": "user", "when": "2026-12-27 19:36", "version": "16.3", "note": "It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in"},
+"13zu.7": {"result": "pass", "by": "user", "when": "2026-12-27 19:36", "version": "16.3", "note": "16.3 installed with the button in the panel (log 19:29:35)"},
+"13zv.1": {"result": "pass", "by": "user", "when": "2026-12-27 19:36", "version": "16.3", "note": "Installed 16.3 on the Deck and the decky plugin"},
 "13zp.1": {"result": "pass", "by": "user", "when": "2026-12-27 18:54", "version": "16.2", "note": "Upgraded to 16.2, closed, working"}
 }

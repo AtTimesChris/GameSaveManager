@@ -74,6 +74,21 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 ## Journal
 
+### 2026-12-27, 19:40: the Deck went back to sleep several times (not solved, no code yet)
+**What was done**
+- 16.3 is on the Deck (19:29, with the button in the panel), and the last file for Decky. The user: later the Deck went to sleep again and again when it was woken, until it was plugged in for a while, with plenty of battery.
+- Our side: "Sync all, then sleep" was pressed once (18:41:24, over at 18:41:40). One press gives one message, one timer of five seconds and one `SteamClient.System.SuspendPC()`; nothing repeats it, and nothing of ours stands in the
+  log between 18:41:40 and 19:29:14. Our code does not know whether the Deck is plugged in, the loop did. What is not excluded: that a sleep asked for in this way leaves Steam in a state in which it goes to sleep again.
+
+**Decisions made**
+- The user was asked for the Deck's own journal of that time (who asked for the sleep) and told not to use the button until then.
+
+**Open threads**
+- Read `_GameSaveManager/logs/Deck/sleep.txt` when it is there. Until the cause is known: take the button away, or note each request to sleep in the log.
+
+**Errors**
+- `SuspendPC` was taken from Decky's list of types and never tried on a real Deck before the release; this was said to the user.
+
 ### 2026-12-27, night: 16.3, while you play
 **What was done**
 - The five wishes of the user ("Build all five"): `tests/test_16_3_play.py` says what each check is for. The plugin's file was split: a small part that stays, and the half and the page that the program gives (`panel --code`). Decky's own
