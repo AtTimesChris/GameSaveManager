@@ -37,6 +37,9 @@ Grahf Azura's Ryujinx/Yuzu transfer script, with per-title `Unify` answers in Sw
 - The user plays Parasite Eve (PS1) now and plans Skies of Arcadia (GC).
 
 ## PCSX2
+**Now (2027-01-01):** slot 1 = the folder card `Mcd001_converted.ps2`, slot 2 = `Mcd002.ps2` (empty); `Mcd001.ps2` and `PS2MemCardFolder.ps2` are in no slot. The game folders in the card are the card, and each has its own backup.
+The cards are no longer read only (the user). What follows is how it came to that.
+
 2026-12-09: the user created a Folder memory card, `PS2MemCardFolder.ps2`, and put it in slot 1. It holds only
 `_pcsx2_superblock` so far (no saves yet; the old saves are still inside `Mcd001.ps2` / `Mcd002.ps2`; PCSX2 can
 convert a card to a folder card from its memory-card settings). A folder card keeps one sub folder per game, so the

@@ -13,7 +13,7 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 
 ## What to test now, in this order (2026-12-27, after 16.1)
 
-0. **16.5 first:** 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
+0. **16.6 first:** 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
@@ -519,6 +519,13 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 - [x] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
+
+### 13zy. 16.6: a backup for each game
+
+- [ ] **13zy.1** PC: Play and save one RetroArch game, close RetroArch, wait a minute → *Only that game has a new backup, called "RetroArch - <the game>".* %%t 13zy.1%%
+- [ ] **13zy.2** Deck: Install 16.6, then ADD A GAME, New games found on this device → *RetroArch (srm, sav, other files), the 3DS games and, when it is there, the PS2 folder card are in the list. Add them; where both devices have another save, you choose.* %%t 13zy.2%%
+- [ ] **13zy.3** Both: Play a RetroArch game on the PC and another one on the Deck, then Sync all on both → *Both games go on everywhere, without a question.* %%t 13zy.3%%
+- [ ] **13zy.4** PC: Say yes to the link of Majora's Mask (N64) under Linked games, save once in the recomp, open the game in RetroArch → *RetroArch goes on with that save.* %%t 13zy.4%%
 
 ### 13zx. 16.5: links for more systems, and EmuDeck on the Deck
 

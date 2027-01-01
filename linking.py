@@ -19,6 +19,7 @@ SUFFIXES = ("", "SteamDeck", "Linux")                       # one for each kind 
 KEPT_AS = "BeforeLink"                                      # Versions/<date>__<device>__BeforeLink-<program>
 TITLE = re.compile(r"0[14][0-9A-F]{14}")
 CARTRIDGE = (".srm", ".sav", ".mcd", ".mcr")                # 16.5: RetroArch's saves of a game
+CONSOLE = re.compile(r"(?i)\.(gba|gbc?|nes|sfc|smc|n64|z64|nds|md)$")
 CARTRIDGES = {"", "gba", "gb", "gbc", "gameboy", "gameboyadvance", "gameboycolor", "nes", "snes", "n64", "nds", "ds", "sega", "genesis", "megadrive", "mastersystem", "ps1", "psx"}
 
 
@@ -88,12 +89,12 @@ class Finder:
         a, b = self.step.path_key(one), self.step.path_key(other)
         return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
 
-    def look(self, path, exclude=()):
+    def look(self, path, exclude=(), form=None):
         """What a place holds now, as keep in step sees it; "digest" None = no save."""
-        key = str(path), tuple(exclude)
+        key = str(path), tuple(exclude), form
 
         if key not in self.looks:
-            self.looks[key] = self.step.look(self.sm, {"path": Path(path)}, list(exclude))
+            self.looks[key] = self.step.look(self.sm, {"path": Path(path), "form": form}, list(exclude))
 
         return self.looks[key]
 
@@ -146,12 +147,26 @@ class Finder:
                     found.append({"kind": "switch", "title": title, "names": [n for n in names if n and not TITLE.fullmatch(n)], "entry": game["Name"], "game": game})
 
         for game in self.config.get("Games", []):
+            if game.get("PerGameLabel") == "X360" and game["Name"] not in self.away:      # 16.6: Xenia: <title>/00000001/<save>/...
+                source = self.sm.resolve_source(game, self.settings, self.platform)
+
+                if source and (Path(source) / "00000001").is_dir():
+                    found.append({"kind": "folder", "title": "", "id": Path(source).name.upper(), "names": [self.sm.also_known(game) or game["Name"]], "entry": game["Name"], "listed": None, "game": {k: v for k, v in game.items() if k.startswith("Process")},
+                                  "place": Path(source) / "00000001", "label": "Xenia"})
+
+                continue
+
             source = self.sm.resolve_source(game, self.settings, self.platform) if game.get("PerFileLabel") and game["Name"] not in self.away else None
 
             if source and Path(source).is_file():
                 label = str(game["PerFileLabel"])
                 names = [game["Name"][len(label) + 3:] if game["Name"].startswith(label + " - ") else game["Name"], self.sm.also_known(game)]
                 found.append({"kind": "card", "title": "", "names": [n for n in names if n], "entry": game["Name"], "game": game, "place": Path(source), "label": shown(label)})
+
+                if label.lower().startswith("retroarch"):   # 16.6: an entry with a game for each file
+                    found[-1].update(names=[re.sub(CONSOLE, "", n.rpartition(" ~ ")[2]) for n in found[-1]["names"]], label="RetroArch", systems=CARTRIDGES)
+
+        listed = {self.step.path_key(one["place"]) for one in found if one["kind"] == "card"}
 
         for game in self.raw:                               # 16.5: RetroArch has a file for each game, named as the ROM
             source = self.sm.resolve_source(game, self.settings, self.platform) if "retroarch" in f"{game['Name']} {game.get('Process')}".lower() and steamsetup.emulator_entry(game) else None
@@ -160,8 +175,8 @@ class Finder:
                 continue
 
             for path in sorted([*Path(source).glob("*.*"), *Path(source).glob("*/*.*")]):      # the second: sorted by core
-                if path.suffix.lower() in CARTRIDGE and path.is_file():
-                    found.append({"kind": "card", "title": "", "names": [re.sub(r"(?i)\.(gba|gbc?|nes|sfc|smc|n64|z64|nds|md)$", "", path.stem)], "entry": f"RetroArch: {path.stem}", "listed": None,
+                if path.suffix.lower() in CARTRIDGE and path.is_file() and self.step.path_key(path) not in listed:
+                    found.append({"kind": "card", "title": "", "names": [re.sub(CONSOLE, "", path.stem)], "entry": f"RetroArch: {path.stem}", "listed": None,
                                   "game": {k: v for k, v in game.items() if k.startswith("Process")}, "place": path, "label": "RetroArch", "systems": CARTRIDGES})
 
         return found
@@ -181,6 +196,7 @@ class Finder:
                     folders = [p.name for p in install.parents]
                     port["system"] = install.parent.name if len(folders) > 1 and folders[1].lower() == "ports" else ""
                     port["names"] = [port["name"], install.name.split("-")[0]]
+                    port["names"] += n64_names([p[0] for p in port["places"] if p[1]])
                     self.known_ports.append(port)
             except OSError as error:
                 self.sm.plog.info("LINKS    Quiver's ports could not be read (%s)", error)
@@ -211,7 +227,7 @@ class Finder:
             if source and Path(source).exists():
                 port = self.port_of(source) or {}
                 seen.append(port.get("install"))
-                found.append({"name": shown(game["Name"]), "names": [game["Name"], *port.get("names", [])], "ids": port.get("ids") or set(), "system": port.get("system", ""),
+                found.append({"name": shown(game["Name"]), "names": [game["Name"], *port.get("names", []), *n64_names([Path(source)])], "ids": port.get("ids") or set(), "system": port.get("system", ""),
                               "places": [Path(source)], "entry": game["Name"], "process": self.programs(source, game)})
 
         for port in self.ports():
@@ -231,6 +247,9 @@ class Finder:
 
         name = f"{emulated['names'][0] if emulated['names'] else emulated['entry']} and {recomp['name']}"
         by_name = any_alike(emulated["names"], recomp["names"])
+
+        if emulated["kind"] == "folder":                    # 16.6: nobody has tried a save of Xenia in a recomp yet, so it is never called certain
+            return ("the recomp is made of this very title", "a save of Xenia in a recomp was not tried before", "") if emulated["id"] in {str(i).upper() for i in recomp["ids"]} else ("", "", "")
 
         if emulated["kind"] == "switch":
             ids = {str(i).upper() for i in recomp["ids"] if TITLE.fullmatch(str(i).upper())}
@@ -270,12 +289,21 @@ class Finder:
 
     def card_fit(self, emulated, recomp):
         """(file, how, doubt, no) of the recomp's card that is a copy of the emulator's card."""
-        import gameids
+        import gameids, quiver
         card, by_name = emulated["place"], any_alike(emulated["names"], recomp["names"])
+        self.form = None
         name, size, mine = f"{emulated['names'][0]} and {recomp['name']}", card.stat().st_size, self.codes(card)
         ids = {code for system, code in map(gameids.clean_id, recomp["ids"]) if system == "disc"}
         related = by_name or bool(mine and ids & mine)
         files = [f for place in recomp["places"] for f in ([place] if place.is_file() else self.sm.list_files(place, [], []).values()) if related or mine]
+        forms = {length: form for form, (_, length, _) in quiver.FORMS.items()} if size == quiver.N64_FILE and by_name else {}
+        inside = [(f, forms[f.stat().st_size]) for f in files if f.stat().st_size in forms and f.suffix.lower() != ".bak" and not self.touches(f, card)]
+        inside = [(f, form) for f, form in inside if self.look(card, (), form)["digest"]]      # 16.6: that kind of memory is used in RetroArch's file
+
+        if len(inside) == 1:
+            self.form = inside[0][1]
+            return inside[0][0], "they have the same name", "" if self.look(card, (), self.form)["digest"] == self.look(inside[0][0])["digest"] else "known by its name only; the save is put in the other one's form", ""
+
         files = [f for f in files if f.stat().st_size == size and (mine is None or self.codes(f) is not None) and not self.touches(f, card)]
         exact = [f for f in files if mine and self.codes(f) == mine]
         no = lambda why: (None, "", "", f"{name}: {why}" if related else "")
@@ -359,7 +387,8 @@ class Finder:
             self.never(name, f"{name}: one of the saves is a single file and the other a folder")
             return False
 
-        looks = {n: self.look(path, exclude) for n, path in places}
+        forms = {a["copy"]: a["form"] for a in adds if a.get("form")} | {str(c.get("Name") or "copy"): c["Form"] for g in self.groups if g["Name"] == name for c in g.get("Copies") or [] if isinstance(c, dict) and c.get("Form")}
+        looks = {n: self.look(path, exclude, forms.get(n)) for n, path in places}
         saves = [s for s in looks.values() if s["digest"]]
 
         if not saves:
@@ -372,7 +401,7 @@ class Finder:
 
         self.offers.append({"key": key, "group": name, "title": title, "new": new, "exclude": list(exclude), "adds": adds, "sure": not doubt, "doubt": doubt, "why": why, "entry": entry,
                             "entries": sorted({a["entry"] for a in adds if a.get("entry")} | ({entry} if entry else set())),
-                            "copies": [{"name": n, "path": str(path), "files": len(looks[n]["files"]) if looks[n]["digest"] else 0, "newest": looks[n]["newest"]} for n, path in places],
+                            "copies": [{"name": n, "path": str(path), **({"form": forms[n]} if n in forms else {}), "files": len(looks[n]["files"]) if looks[n]["digest"] else 0, "newest": looks[n]["newest"]} for n, path in places],
                             "state": "same" if same and len(saves) == len(places) else "empty" if same else "different"})
         return True
 
@@ -568,7 +597,7 @@ class Finder:
             fits = [one for one in (self.fit(game, recomp, how, doubt) for game, how, doubt in sure or maybe) if one]
 
             if len(fits) > 1:                               # two games of one name, or two cards of one game: only the one that holds the very same save
-                fits = [f for f in fits if self.look(f["place"], f["own"])["digest"] == self.look(f["path"], f["own"])["digest"]] or fits
+                fits = [f for f in fits if self.look(f["place"], f["own"], f.get("form"))["digest"] == self.look(f["path"], f["own"])["digest"]] or fits
 
             if len(fits) > 1:                               # 16.5: a card of your list goes before the same disc in RetroArch
                 fits = [f for f in fits if f["game"].get("listed", True)] or fits
@@ -629,6 +658,23 @@ class Finder:
 
         return found
 
+    def other_kind(self, layout, mine, theirs):
+        """"" = the recomp's files are named and sized as the emulator's; "no" = they have no name in common; else the doubt. A side without a save says nothing."""
+        ones = next((f for p in mine for f in [self.look(p, layout.exclude)] if f["digest"]), None)
+        other = self.look(theirs, layout.exclude)
+
+        if not ones or not other["digest"] or ones["digest"] == other["digest"]:
+            return ""
+
+        shape = lambda name: re.sub(r"\d+", "#", name).lower()
+        sizes = lambda look: {(shape(n), p.stat().st_size) for n, p in look["files"].items()}
+        a, b = sizes(ones), sizes(other)
+
+        if not {n for n, _ in a} & {n for n, _ in b}:
+            return "no"
+
+        return "" if a & b else "the files have the same names but other sizes: another version of the game, or another kind of save"
+
     def of_titles(self):
         import quiver
 
@@ -646,6 +692,12 @@ class Finder:
             if (not mine or held in self.held_titles or any(self.touches(recomp["path"], p) for _, p, _ in mine)
                     or any(self.touches(recomp["path"], p) for places in self.linked.values() for _, p in places)):
                 continue                                    # not in an emulator here, linked already, or the second recomp of one game: that one at the next look
+
+            odd = self.other_kind(layout, [p for _, p, _ in mine], recomp["path"])      # 16.6: the same ID, but does it hold the same kind of files?
+
+            if odd == "no":
+                self.never(recomp["name"], f"{recomp['name']}: the same {layout.system} title as in {mine[0][0]}, but its files are not alike")
+                continue
 
             # The link of this game, also when only another device has places in it; never the set of all titles
             group, rest = next(((g, one[2]) for g in self.groups if not g.get("PerFolder") for c in g.get("Copies") or [] for key, text in (c.items() if isinstance(c, dict) else ())
@@ -675,7 +727,7 @@ class Finder:
 
             name = str(group["Name"]) if group else self.group_name({"names": [recomp["name"]]}, recomp)
 
-            if self.add(name, "", group is None, here, adds, "", f"the same {layout.system} title ({title.upper()})", recomp["entry"],
+            if self.add(name, "", group is None, here, adds, odd, f"the same {layout.system} title ({title.upper()})", recomp["entry"],
                         (group.get("Exclude") or []) if group else layout.exclude):
                 self.held_titles.add(held)
 
@@ -697,8 +749,16 @@ class Finder:
                 return None                                 # the recomp was not played yet: which folder it will use is not known
         else:
             label, place, own = game["label"], game["place"], []
-            path, how, more, no = self.card_fit(game, recomp)
-            name = doubt = ""
+            name, form = "", None
+
+            if game["kind"] == "folder":
+                path, own, more, no = self.folder_fit(game, recomp, place) if self.look(place)["digest"] else (None, [], "", "")
+            else:
+                path, how, more, no = self.card_fit(game, recomp)
+                doubt, form = "", self.form
+
+            if path is not None:
+                return {"game": game, "label": label, "place": place, "path": path, "own": own, "how": how, "form": form, "doubt": "; ".join(d for d in (doubt, more) if d)}
 
         if path is None:
             self.never(game["entry"], name + no) if no else None
@@ -712,7 +772,7 @@ class Finder:
         group = next((g for g in self.groups if game["title"] and str(g.get("SwitchTitle") or "").upper() == game["title"]
                       or any(self.touches(p, spot) for _, p in self.linked.get(g["Name"], []) for spot in spots)), None)
         listed = game.get("listed", game["entry"]) or recomp["entry"]      # 16.5: RetroArch is one entry for all its games, which is not this game
-        emulator = {"copy": fit["label"], "path": str(fit["place"]), "process": sm.process_names(game["game"]), "entry": game.get("listed", game["entry"])}
+        emulator = {"copy": fit["label"], "path": str(fit["place"]), "process": sm.process_names(game["game"]), "entry": game.get("listed", game["entry"]), **({"form": fit["form"]} if fit.get("form") else {})}
         second = {"copy": recomp["name"], "path": str(fit["path"]), "process": recomp["process"], "entry": recomp["entry"]}
 
         if group is None:
@@ -749,6 +809,13 @@ class Finder:
 
 
 SYSTEMS = {"gcn": "GameCube", "nds": "DS", "x360": "Xbox 360", "gameboy": "Game Boy"}      # Quiver's names of the folders
+
+
+def n64_names(places):
+    """16.6: the game that a recomp names its N64 save by: one program can hold more than one game (Zelda64Recompiled: mm.n64.us.1.0.bin)."""
+    import quiver
+    found = [re.match(r"(?i)([a-z0-9]+)\.n64\.", f.name) for p in places for f in ([p] if p.is_file() else p.glob("*.n64.*") if p.is_dir() else [])]
+    return list(dict.fromkeys(quiver.N64_NAMES[m[1].lower()] for m in found if m and m[1].lower() in quiver.N64_NAMES))
 
 
 def system_of(group):
@@ -931,6 +998,7 @@ def change_for(sm, picks, platform):
                     copies.append(copy)
 
                 copy[key] = newgames.where(sm, platform, add["path"])
+                copy.update({"Form": add["form"]} if add.get("form") else {})
                 known = {str(n).lower().removesuffix(".exe") for n in text_of(copy.get("Process")) + text_of(copy.get(process))}
                 extra = [n for n in add["process"] if n.lower().removesuffix(".exe") not in known]
 

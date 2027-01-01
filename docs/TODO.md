@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.5
+# To do — Game Save Manager 16.6
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -10,6 +10,8 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+369. [ ] **Xenia saves in recomps** (S): links are offered by title ID, never certain: the user's Xenia has no game save yet, so nobody has seen one go into a recomp. Look at a real one when there is one.
+368. [x] (built in 16.6, the user's test 13zy waits) **A backup for each game of 3DS, RetroArch and the PS2 card; N64 saves of another form; a look inside before linking; Xenia** (the user, 2027-01-01). Open: Smash 64's recomp has a form of its own (3036 bytes).
 367. [ ] **A PS3 or PSP game with several save folders is one link for each folder** (S): a new slot needs a new yes. A link with a list of folders (a `PerFolder` set with `Only`) would do it once.
 366. [x] (built in 16.5, the user's test 13zx waits) **Links found for PS3, PS4, PSP, Wii, Wii U, PS2 folder cards and RetroArch; the linked games tidier; EmuDeck's folders on the Deck** (the user, 2027-01-01).
      Not possible: a shared PS2 card (`.ps2`, all games in one file), Xbox / Xbox 360 (no emulator in the list), N64 and DS ports whose file is another size than RetroArch's. The Switch emulators of EmuDeck are not in it (a folder for each user).

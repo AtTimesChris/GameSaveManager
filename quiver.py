@@ -221,6 +221,43 @@ LAYOUTS = (
 )
 
 
+# 16.6: RetroArch keeps all kinds of N64 save memory in one file of this size (Mupen64Plus-Next, ParaLLEl); a recomp has only the kind of its game, as the console wrote it.
+# {form: (where in RetroArch's file, how long, are the four bytes of each word turned round?)}. Compared on a real save of Majora's Mask: the same text at the same place.
+N64_FILE = 296960
+FORMS = {"n64 eeprom 4": (0, 0x200, False), "n64 eeprom 16": (0, 0x800, False), "n64 sram": (0x20800, 0x8000, True), "n64 flash": (0x28800, 0x20000, True)}
+N64_NAMES = {"mm": "The Legend of Zelda Majora's Mask", "bk": "Banjo-Kazooie"}      # N64Recomp names the save by the game: mm.n64.us.1.0.bin
+
+
+def turned(data):
+    """The four bytes of each word in the other order."""
+    out = bytearray(len(data))
+
+    for n in range(4):
+        out[n::4] = data[3 - n::4]
+
+    return bytes(out)
+
+
+def out_of(form, data):
+    """The save of a recomp that is inside RetroArch's file."""
+    at, size, turn = FORMS[form]
+
+    if len(data) != N64_FILE:
+        raise OSError(f"RetroArch's N64 save has {len(data)} bytes, {N64_FILE} are right")
+
+    return turned(data[at:at + size]) if turn else data[at:at + size]
+
+
+def put_in(form, data, part):
+    """RetroArch's file with this save in it; everything else in it stays."""
+    at, size, turn = FORMS[form]
+
+    if len(data) != N64_FILE or len(part) != size:
+        raise OSError(f"this save does not fit in RetroArch's N64 save ({len(part)} bytes, {size} are right)")
+
+    return data[:at] + (turned(part) if turn else part) + data[at + size:]
+
+
 def layout_of(system):
     return next((one for one in LAYOUTS if one.system.lower() == str(system).lower()), None)
 

@@ -4,6 +4,13 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2027-01-01 19:48 - A backup for each game of RetroArch and 3DS, the PS2 folder rests, Xenia added (the user: "16.6 should cover all")
+
+`Games.json`, with `newgames --split`: four entries added (`zEmu_Retroarch srm games`, `sav games`, `other files`, `zEmu_3DS - Azahar games`). `zEmu_Retroarch`, `zEmu_3DS - Azahar`, `zEmu_3DS - Citra` and `zEmu_PS2 - PCSX2` stay in the list and
+rest on the PC (`SkipOn: ["Windows"]`); `zEmu_PS2 - PCSX2 folder card` got `InsteadOf`. 20:06: `zEmu_X360 - Xenia` added (no game save there yet). Nothing was removed, no save was changed, the old backups on the NAS stay.
+On the NAS: new folders `Emu/RetroArch`, `Emu/RetroArch sav`, `Emu/3DS`, two or three lines more in `layout.json`; 130 first backups, all compared with the saves: the same.
+Undo: take out the new entries and the `SkipOn`. Before: `Backups/Games.json/Games.json.bak-20270101-194842`.
+
 ## 2027-01-01 15:34 - Majora's Mask 3D linked: Citra, Azahar and Majora ReMasked (the user's yes: "Link Majora now")
 
 `Games.json`, `Settings.StepGroups`: new group `Zelda Majora's Mask 3D` with the save folder `00125600/data/00000001` of the three programs, and `Skip: ["00125600"]` in the group `3DS`, so that two links never work on the same folders.

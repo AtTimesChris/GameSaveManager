@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.5"
+__version__ = "16.6"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1272,11 +1272,12 @@ def is_wanted(relative, include, exclude):
       "*shader*"     anything with 'shader' in its path
       "profiles/*"   everything under a top level 'Profiles' folder
       "*/profile.xml" a file called profile.xml in any sub folder
+      "re:..."       16.6, Exclude only: a regular expression for the whole path (a * goes through folders, so "only at the top" cannot be said with it)
     """
     text = relative.lower()
 
     for pattern in exclude:
-        if fnmatch.fnmatch(text, pattern.lower()):
+        if re.fullmatch(pattern[3:], text, re.I) if pattern.startswith("re:") else fnmatch.fnmatch(text, pattern.lower()):
             return False
 
     if include:
@@ -9856,6 +9857,14 @@ def layout_file(root):
     return new if (Path(root) / NAS_PROGRAM_DIR).is_dir() else old
 LAYOUT_MIN_VERSION = "14.8.0"
 _LAYOUT_CACHE = {}                     # str(root) -> (when read, groups)
+
+
+def forget_layout(root):
+    """16.6: whoever writes a layout file: the next question reads it again."""
+    _LAYOUT_CACHE.pop(str(root), None)
+    _ROOT_CACHE.pop(str(root), None)
+
+
 _ROOT_CACHE = {}                       # 15.9.8: str(root) -> (when read, names in it, when the groups were read)
 LAYOUT_CACHE_SECONDS = 60              # a root grouped by the other device is noticed within a minute
 
@@ -10920,7 +10929,7 @@ KNOWN_GAME_KEYS = [
     "Favourite", "Pinned", "LastBackup", "BackupCount", "PlayCount", "Launcher", "SteamAppID", "SteamSetup", "SkipOn",
     "ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "ForceNAS", "PlayingWarning", "SkipLaunchChecks",
     "PerFileSource", "PerFileGlob", "PerFileLabel", "PerGameSource", "PerGameFilter", "PerGameFolder", "PerGameLabel",
-    "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
+    "PerGameInner", "PerFileDeep", "InsteadOf", "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
     "SwitchTitleID", "HoldSmallerSave"]
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
@@ -16641,7 +16650,8 @@ def expand_pergame(config, platform):
     A Games.json entry with  PerGameSource  (and PerGameSourceSteamDeck ...) and  PerGameLabel  turns
     into one game per sub folder: 'RPCS3 - <name>'. Names come from EmulatorTitles.json; anything
     not named yet shows its folder name (name it with: python savemanager.py library).
-    Optional: PerGameFilter (a regular expression the folder name must match).
+    Optional: PerGameFilter (a regular expression the folder name must match); PerGameInner (16.6: the save folder inside it, "data/00000001").
+    16.6: a game that only the backups have (played on another device) is in the list too, as with the memory cards, so that it can be fetched.
     """
     settings = config.get("Settings", {})
     suffix = "" if platform == "Windows" else platform
@@ -16669,13 +16679,20 @@ def expand_pergame(config, platform):
         if not base.is_dir():
             continue
 
-        for folder in sorted(base.iterdir()):
-            if not folder.is_dir() or not re.fullmatch(pattern, folder.name):
-                continue
+        inner, here = game.get("PerGameInner") or "", [d for d in sorted(base.iterdir()) if re.fullmatch(pattern, d.name) and d.is_dir()]
+        codes = {safe_name(f"{label} - {name}"): code for code, name in names.items()}
+        known = {safe_name(f"{label} - {pergame_name(names, d.name) or d.name}") for d in here}
 
+        for folder in sorted(backed_up_names(config, platform)):
+            code = codes.get(folder) or folder[len(label) + 3:]
+
+            if folder.startswith(f"{label} - ") and folder not in known and re.fullmatch(pattern, code) and (folder in codes or pattern != r".+"):
+                here.append(base / code)
+
+        for folder in here:
             virtual = {k: v for k, v in game.items() if not k.startswith("PerGame")}
             virtual["Name"] = f"{label} - {pergame_name(names, folder.name) or folder.name}"
-            virtual["Source" + suffix] = str(folder)
+            virtual["Source" + suffix] = str(folder / inner)
             virtual["Category"] = label
             virtual["Virtual"] = True
             virtual["PerGameLabel"] = label
@@ -16686,6 +16703,30 @@ def expand_pergame(config, platform):
     config["Games"] = games + extra
     config["_PerGameBases"] = bases
     return config
+
+
+def backed_up_names(config, platform):
+    """16.6: the names of all backup folders, for the entries that stand for many games. Asked once for one reading of Games.json."""
+    if "_BackedUp" not in config:
+        found = set()
+
+        for root in get_roots(config.get("Settings", {}), platform):
+            if root and reachable(root):
+                try:
+                    found.update(game_folder_names(root))
+                except OSError:
+                    pass
+
+        config["_BackedUp"] = found
+
+    return config["_BackedUp"]
+
+
+def perfile_files(game, base):
+    """{name: file} of an entry with a game for each file. PerFileDeep (16.6): also one folder deeper, where RetroArch sorts by core: 'mGBA ~ Fire Emblem'."""
+    base, pattern = Path(base), game.get("PerFileGlob") or "*"
+    files = {p.stem: p for p in sorted(base.glob(pattern)) if p.is_file()}
+    return {**files, **{f"{p.parent.name} ~ {p.stem}": p for p in sorted(base.glob("*/" + pattern)) if p.is_file()}} if game.get("PerFileDeep") else files
 
 
 def expand_perfile(config, platform):
@@ -16699,15 +16740,7 @@ def expand_perfile(config, platform):
     suffix = "" if platform == "Windows" else platform
     games = []
     extra = []
-    primary, fallback = get_roots(settings, platform)
-    backed_up = set()
-
-    for root in (primary, fallback) if any(game.get("PerFileSource" + suffix) for game in config["Games"]) else ():      # 15.9.1
-        if root and reachable(root):
-            try:
-                backed_up.update(game_folder_names(root))
-            except OSError:
-                pass
+    backed_up = backed_up_names(config, platform) if any(game.get("PerFileSource" + suffix) for game in config["Games"]) else set()      # 15.9.1
 
     for game in config["Games"]:
         if not any(key.startswith("PerFileSource") for key in game):
@@ -16726,13 +16759,15 @@ def expand_perfile(config, platform):
         files = {}
 
         if base.is_dir():
-            for path in sorted(base.glob(pattern)):
-                if path.is_file():
-                    files[path.stem] = path
+            files = perfile_files(game, base)
+
+        known = {safe_name(f"{label} - {stem}") for stem in files}      # 16.6: "Bros..sav" has the folder "Bros": that is no second game
 
         for folder in backed_up:                           # a file another device made: not here yet
-            if extension and folder.startswith(f"{label} - ") and folder[len(label) + 3:] not in files:
-                files[folder[len(label) + 3:]] = base / (folder[len(label) + 3:] + extension)
+            if extension and folder.startswith(f"{label} - ") and folder not in known:
+                stem = folder[len(label) + 3:]
+                above, _, name = stem.rpartition(" ~ ") if game.get("PerFileDeep") else ("", "", stem)
+                files[stem] = base / above / (name + extension)
 
         for stem in sorted(files):
             virtual = {k: v for k, v in game.items() if not k.startswith("PerFile")}
@@ -19003,6 +19038,7 @@ def run():
     p_ng = sub.add_parser("newgames", help="games with a save on this device that are not in your list yet: shows them, and adds the ones you choose")
     p_ng.add_argument("--list", action="store_true", help="only show them, ask nothing")
     p_ng.add_argument("--cloud", action="store_true", help="also the games whose save Steam Cloud keeps already")
+    p_ng.add_argument("--split", action="store_true", help="a backup for each game of 3DS and RetroArch, in place of one for the whole emulator (shows it and asks)")
     p_ng.add_argument("--look", action="store_true", help="used by the watcher: only remember what is found, for the menus")
     p_ng.set_defaults(func=lambda a, c, p: run_module("newgames", c, p, a) or 0)
 

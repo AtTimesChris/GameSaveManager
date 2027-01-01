@@ -16,7 +16,7 @@ A Switch game has one more source: the ROM files' names in the emulators' game f
 
 A name is only shown, searched and used to look for a ROM in RomM. Backups keep their folder names.
 """
-import json
+import json, time
 import os
 import re
 import sys
@@ -57,7 +57,7 @@ NAMES = {
     "GM8E": "Metroid Prime", "G2ME": "Metroid Prime 2: Echoes", "GPIE": "Pikmin", "GLME": "Luigi's Mansion",
     "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle", "GKLE": "The Lord of the Rings: The Return of the King"}
 
-SYSTEMS = {"switch": "Switch", "disc": "PS1 / PS2", "gc": "GameCube"}
+SYSTEMS = {"switch": "Switch", "disc": "PS1 / PS2", "gc": "GameCube", "3ds": "3DS"}
 STATE = {"lists": None, "file": None, "new": {}}              # read once per run
 
 
@@ -67,6 +67,9 @@ def clean_id(text):
 
     if re.fullmatch(r"0[14][0-9A-F]{14}", text):
         return "switch", text
+
+    if re.fullmatch(r"(?:00040000)?[0-9A-F]{8}", text):      # 16.6: as the emulators name the folder, or whole
+        return "3ds", "00040000" + text[-8:]
 
     disc = re.fullmatch(r"(?:B[A-Z])?([A-Z]{4})[-_ ]?(\d{3})\.?(\d{2})", text)
 
@@ -90,6 +93,11 @@ def id_of(game):
 
     if card:
         return "disc", card.group(1)
+
+    title = re.match(r"^3DS - ([0-9A-Fa-f]{8})$", name)
+
+    if title:
+        return "3ds", "00040000" + title.group(1).upper()
 
     gci = re.match(r"^Dolphin GC \w+ - [0-9A-Za-z]{2}-([0-9A-Z]{4})-", name)
     return ("gc", gci.group(1)) if gci else (None, "")
@@ -200,9 +208,50 @@ def emulator_names():
             for code, name in read_list(path).items():
                 names.setdefault(code, name)
 
+        names.update(roms_3ds() if os.environ.get("GSM_GAME_LISTS") is None else {})
         STATE["lists"] = names
 
     return STATE["lists"]
+
+
+def roms_3ds(homes=None):
+    """
+    16.6: {ID: name} of the 3DS games in the game folders of Citra and Azahar, and of EmuDeck: the ID stands in the file itself, so nobody has to fill it in. The name is the one of the file,
+    without what stands in brackets. Packed files (.zip, .7z, .cia) are not opened.
+    """
+    home, folders, names, until = Path.home(), [], {}, time.monotonic() + 5
+    places = homes or [Path(os.environ.get("APPDATA") or home / ".config") / name / "config" for name in ("Azahar", "Citra")] + [
+        home / rest for rest in (".config/azahar-emu", ".config/citra-emu", ".var/app/org.azahar_emu.Azahar/config/azahar-emu", ".var/app/org.citra_emu.citra/config/citra-emu")]
+
+    for place in places:
+        try:
+            text = (place / "qt-config.ini").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+
+        folders += [Path(one.strip().strip('"').replace("\\\\", "/")) for one in re.findall(r"gamedirs\\\d+\\path=(.+)", text)]
+
+    for folder in dict.fromkeys(f for f in folders if f.is_absolute()):
+        for here, dirs, files in os.walk(folder):
+            dirs[:] = [] if len(Path(here).parts) - len(folder.parts) >= 2 or time.monotonic() > until else dirs
+
+            for file in files:
+                if not file.lower().endswith((".3ds", ".cci", ".cxi", ".app")):
+                    continue
+
+                try:
+                    with open(os.path.join(here, file), "rb") as rom:
+                        head = rom.read(0x200)
+                except OSError:
+                    continue
+
+                at = {b"NCSD": 0x108, b"NCCH": 0x118}.get(head[0x100:0x104])
+                code, name = head[at:at + 8][::-1].hex().upper() if at else "", re.sub(r"\s*[\[(].*", "", Path(file).stem).strip()
+
+                if code.startswith("00040000") and name:
+                    names.setdefault(code, name)
+
+    return names
 
 
 # ---------------------------------------------------------------- GameIDs.json

@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+16.6
+  NEW     3DS and RetroArch can have a backup for each game, as Switch has, in place of one for the whole emulator: python savemanager.py newgames --split shows it and asks. The old backups stay. On the Deck
+          the same games are then found in EmuDeck's folder: Add a game, New games found on this device.
+  NEW     A 3DS or PS2 game that was only played on the other device is in the list too, and can be fetched.
+  NEW     The names of 3DS games are read from your ROM files.
+  NEW     N64: a recomp's save and RetroArch's file are the same save in another form; they can be linked now, and the save is put over in the right form.
+  NEW     Xenia (Xbox 360) can be in the list, with a backup for each game, and its games can be linked with recomps (always "not certain").
+  BETTER  PS2: the game folders in PCSX2's folder card are the card itself, so the backup of the whole card folder can rest. The Deck is told when PCSX2 there uses another card.
+  BETTER  Before a link by title ID the files themselves are compared: nothing alike = no link; other sizes = "not certain".
+
 16.5
   NEW     Games in an emulator and as a recomp are found for more systems: PS3, PS4, PSP, Wii, Wii U, and PS2 cards that are folders. Only when it is the same title ID (same region).
   NEW     The same for RetroArch (GBA, Game Boy, NES, SNES, N64, DS, Sega). Its files have only a name, so such a link is always "not certain": look at it before you say yes.

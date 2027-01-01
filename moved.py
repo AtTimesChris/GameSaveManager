@@ -233,9 +233,9 @@ def games_in(sm, place, folder, titles):
         elif place["key"].startswith("PerGame"):
             label, names = entry.get("PerGameLabel") or entry["Name"], sm.load_emulator_titles()
             wanted = [d for d in folder.iterdir() if d.is_dir() and re.fullmatch(entry.get("PerGameFilter") or r".+", d.name)]
-            return {f"{label} - {sm.pergame_name(names.get(label, {}), d.name) or d.name}": d for d in wanted}
+            return {f"{label} - {sm.pergame_name(names.get(label, {}), d.name) or d.name}": d / (entry.get("PerGameInner") or "") for d in wanted}
         else:
-            return {f"{entry.get('PerFileLabel') or entry['Name']} - {p.stem}": p for p in folder.glob(entry.get("PerFileGlob") or "*") if p.is_file()}
+            return {f"{entry.get('PerFileLabel') or entry['Name']} - {name}": p for name, p in sm.perfile_files(entry, folder).items()}
 
         for title, path in subs.items():
             found[f"Switch - {titles.get(title, {}).get('Name') or title}{entry.get('SwitchNameSuffix', '')}"] = path

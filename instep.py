@@ -105,7 +105,7 @@ def groups(sm, settings, platform):
                 process = [n for key in dict.fromkeys(("Process", "Process" + suffix)) for n in ([copy[key]] if isinstance(copy.get(key), str) else copy.get(key) or [])]
                 written = Path(sm.expand_path(text, settings, platform))
                 place = ryujinx_now(sm, group.get("SwitchTitle"), written)
-                copies.append({"name": str(copy.get("Name") or "copy"), "path": place, "process": process, **({"moved": True} if place != written else {})})
+                copies.append({"name": str(copy.get("Name") or "copy"), "path": place, "process": process, **({"moved": True} if place != written else {}), **({"form": copy["Form"]} if copy.get("Form") else {})})
 
         if group.get("PerFolder"):                          # e.g. one folder per 3DS title
             copies = [c for c in copies if c["path"].is_dir()]
@@ -192,12 +192,47 @@ def look(sm, copy, exclude):
     newest = 0
 
     for name in sorted(files):
-        data = files[name].read_bytes()
+        data = contents(files[name], copy.get("form"))
         digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256(data).digest())
         used += len(data) - data.count(0) - data.count(255)
         newest = max(newest, files[name].stat().st_mtime)
 
     return {"files": files, "digest": digest.hexdigest() if files and used else None, "used": used, "newest": newest}
+
+
+def contents(path, form=None):
+    """16.6: what keep in step compares of a file. form (quiver.FORMS): the save lies inside a bigger file, in another order of bytes; only that part is compared."""
+    data = path.read_bytes()
+
+    if not form:
+        return data
+
+    import quiver
+    if form not in quiver.FORMS:
+        raise OSError(f"this version does not know the form '{form}'")
+
+    return quiver.out_of(form, data)
+
+
+def bring_form(sm, winner, copy, source):
+    """16.6: a single file between two programs that write the same save in another form. The rest of the bigger file stays as it was."""
+    import quiver
+    part, target = contents(source, winner.get("form")), copy["path"]
+
+    if copy.get("form"):
+        if not target.is_file():
+            raise OSError(f"{copy['name']} has no save of this game yet: save once in it, then it can be put in")
+
+        part = quiver.put_in(copy["form"], target.read_bytes(), part)
+
+    half = target.with_name(f"{target.name}.{os.urandom(3).hex()}{sm.COPY_TEMP}")
+
+    try:
+        half.write_bytes(part)
+        shutil.copystat(source, half)
+        sm.copy_atomic(half, target)
+    finally:
+        half.unlink(missing_ok=True)
 
 
 def target_of(path, name):
@@ -274,7 +309,7 @@ def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
     touch = source["newest"] <= max([old["newest"]] + [sm.newest_time(place) for place in copy.get("others") or ()])      # 16.0: also newer than an emulator that the group does not name
     begins(copy["name"], place)
 
-    def write(files):
+    def write(files, convert=False):
         for name in set(files_of(sm, copy, group["exclude"])) - set(files):
             target_of(copy["path"], name).unlink(missing_ok=True)
 
@@ -284,7 +319,7 @@ def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
             if name:                                        # 15.9.32: also when the old files are put back
                 sm.make_room(target, copy["path"])
 
-            sm.copy_atomic(path, target)
+            bring_form(sm, winner, copy, path) if convert else sm.copy_atomic(path, target)
 
             if touch:
                 os.utime(target)
@@ -293,7 +328,7 @@ def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
             sm.right_capitals(copy["path"], files)
 
     try:
-        write(source["files"])
+        write(source["files"], winner.get("form") != copy.get("form"))
 
         if look(sm, copy, group["exclude"])["digest"] != source["digest"]:
             raise OSError("the copied save is not the same as the original")
@@ -588,7 +623,7 @@ def copies_of(sm, config, platform, name, facts=False):
 
         if offer:
             process = {a["copy"]: a.get("process") or [] for a in offer["adds"]}
-            places = [{"name": c["name"], "path": Path(c["path"]), "process": process.get(c["name"], [])} for c in offer["copies"]]
+            places = [{"name": c["name"], "path": Path(c["path"]), "process": process.get(c["name"], []), "form": c.get("form")} for c in offer["copies"]]
             said.update(offered=True, group=offer["group"], entries=list(offer.get("entries") or ()), why=offer["doubt"] or offer["why"])
             exclude = offer.get("exclude") or []
         else:

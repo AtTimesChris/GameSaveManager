@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.5
+# CLAUDE.md — Game Save Manager 16.6
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -40,7 +40,8 @@ and version folders are named by the second, and on a fast machine two steps sha
 - **The user's data is never changed or removed by hand:** `Games.json`, `MyIDs.json`, the title lists, `State/`, `Logs/`, `Backups/`, the
   saves, the emulator folders and the NAS. Flag it and ask. The program itself changes them only through its own code
   (`edit_games_json` for Games.json). Every such edit that the user approves is written down in `docs/DATA_CHANGES.md`.
-  Read only, always: `C:\Users\chris\Documents\PCSX2\memcards` and the Manic Emu iCloud folder.
+  Read only, always: the Manic Emu iCloud folder. PCSX2's memory cards are not (the user, 2027-01-01): the program backs up, restores and keeps them in step like any other save. By hand
+  only for what the user asked, with PCSX2 closed and a copy of the card kept first.
 - **Tests use copies with made-up games and saves**, never the real ones. The installed program is run for real only to look (status,
   a timing, the watcher started by the user's choice): starting it shares settings with the NAS.
 - **Releases:** build in `Testing/<version>/` (git-ignored; a patch script and the changed files), add `tests/test_<version>.py`, run the
@@ -196,6 +197,11 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   never the title folder (3DS: its `.metadata` differs for each program). RetroArch's files have a name only (`Finder.emulated`, "listed": None): never certain, and RetroArch's entry is not the game of the link. `instep.groups`
   leaves a title out of a `PerFolder` set when a link of its own holds two of its copies. Many questions "does this lie in that folder" go through one `quiver.Inside()` for a look.
 - New games (16.4): each source of `newgames.find` ends in time (Quiver gets half of the seconds), or the next ones are never looked at. What Steam Cloud keeps is left out (`NewGamesSteamCloud`, off), never a game of the list.
+- A backup for each game (16.6): `newgames --split` turns the entry of a whole emulator into `PerGameSource` (+ `PerGameInner`) or `PerFileSource` (+ `PerFileDeep`: `core ~ game`) entries with `InsteadOf: [whole entry]`; the whole one rests
+  (`SkipOn`) on a device only when all that take its place are there (`newgames.rest`). Old backups stay. A game that only the NAS has is in the list (`backed_up_names`, asked once). `perfile_files` is the one listing of files. `re:` in Exclude = a regular expression.
+- Another form of the same save (16.6): a copy of a link with `Form` (`quiver.FORMS`, N64: the recomp's own memory inside RetroArch's file of 296960 bytes). `instep.contents` compares only that part, `bring_form` writes it and keeps the
+  rest; a new form is one line in `FORMS`, tried on a real save first. `Finder.other_kind`: the same ID is not enough, the files must be alike.
+- PS2: PCSX2's slot 1 is a folder card, so its game folders are the card; nothing has to be written into the old `Mcd001.ps2`. 3DS names come out of the ROM files (`gameids.roms_3ds`).
 - EmuDeck (16.5): `newgames.EMUDECK` = where its emulators keep saves; only for entries of emulators without a place on this Deck, only folders that are there, the same inner folder as on the PC. An entry with a game for each file is
   offered with `place` and `games`. The linked page: one line (`short_row`) for what is in step, a table (`linked_rows`) only for what is not.
 - `GameSaveManager.sh` is what Steam starts on the Deck: nothing in it may wait. `selfupdate.by_button` = the update button. RomM: a game is one file or one folder; loose `.partN.rar` files are games of their own there (`is_part`).

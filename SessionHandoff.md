@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.5
+# Session Handoff — Game Save Manager 16.6
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -35,9 +35,9 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.5 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+- **Versions:** PC 16.6 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
   version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.2 since 18:38; 16.3 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more, for the last time.
-- **Git:** `main` holds everything up to 16.5, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Git:** `main` holds everything up to 16.6, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -73,6 +73,20 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2027-01-01, night: 16.6 (a backup for each game of 3DS and RetroArch, N64 forms, a look inside before linking, Xenia)
+**What was done**
+- The rule "PCSX2 memcards read only" taken out of `CLAUDE.md`, the memory and `docs/DESIGN_NOTES.md`: it contradicted what the user allows. Only the Manic Emu iCloud folder is read only now.
+- 16.6 built, 2155 checks, 0 failed, installed on the PC (33 files the same as the package). The PC's list switched over with `newgames --split` (`docs/DATA_CHANGES.md`).
+- On the user's real saves the finder offers Majora's Mask (N64) in RetroArch with Zelda64Recompiled, "not certain", the saves differ: the user decides.
+**Decisions made**
+- "16.6 should cover all" (the user). The old backups of the whole emulators stay. PS2: the folder card is the card PCSX2 uses, so its game folders in step = the card in step; `Mcd001.ps2` is not written to.
+- The same title ID with other file sizes is "not certain" since 16.6; `test_16_4_links` check 3 has saves of one size for that reason.
+**Open threads**
+- Until the Deck has 16.6 and its games are added (TESTING 13zy.2), RetroArch and PS2 do not travel between PC and Deck: the PC sends each game, the Deck still the whole folder.
+- TODO 367 (several folders of one PS3 game), 369 (no Xenia save to look at yet), Smash 64's own form. The Deck's folder names come with its log (`FOLDERS`) once it runs 16.6.
+**Errors**
+- The first release run stopped at one old test (see above); nothing was installed then.
 
 ### 2027-01-01, evening: 16.5 (links for more systems, a tidier list, EmuDeck)
 **What was done**

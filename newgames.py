@@ -190,7 +190,7 @@ class Look:
             return "a backup folder, or this program's own"
 
         shared = {g["Name"] for g in self.raw if g.get("Platform") == "Emulators"} if emulator else ()
-        owner = next((name for place, name in self.taken.items() if any(touch(key, place) for key in keys) and (name not in shared or place in keys)), None)
+        owner = next((name for place, name in self.taken.items() if any(touch(key, place) for key in keys) and (name not in shared or place in keys and emulator != "same")), None)
         return f"it belongs to {owner}" if owner else ""
 
     def offer(self, name, paths, why, fields, sure=True, doubt="", entry=None, install=None, program="", emulator=False):
@@ -381,12 +381,15 @@ class Look:
         roots = [Path(m[1]) for m in (re.match(r"(.+/Emulation)(?:/|$)", sm.expand_path(t, self.settings, self.platform).replace("\\", "/")) for t in texts) if m] + [home / "Emulation"]
         roots += [Path(e.path) / "Emulation" for top in EMUDECK_CARDS if os.path.isdir(top) for e in self.entries(top)]
         roots = list(dict.fromkeys(r for r in roots if (r / "saves").is_dir()))
+        self.tell_folders(roots, home)
+        whole = {name for g in self.raw for name in replaces(g)}      # 16.6: an emulator that has an entry with a game for each save: never as a whole as well
+        away = sm.put_away(self.settings, self.platform)
 
         for game in self.raw if roots else ():
-            if not steamsetup.emulator_entry(game) or game.get("Locations") or self.place_here(game) or self.platform in (game.get("SkipOn") or []) or game["Name"] in sm.put_away(self.settings, self.platform):
+            if game["Name"] in whole or not steamsetup.emulator_entry(game) or game.get("Locations") or self.place_here(game) or self.platform in (game.get("SkipOn") or []) or game["Name"] in away:
                 continue
 
-            for kind in ("Source", "PerFileSource"):
+            for kind in ("Source", "PerFileSource", "PerGameSource"):
                 theirs, words = str(game.get(kind) or "").replace("\\", "/").rstrip("/"), sm.safe_name(f"{game['Name']} {game.get('Process')}").lower()
 
                 for word, anchor, in_emulation, at_home in EMUDECK:
@@ -396,18 +399,39 @@ class Look:
                         continue
 
                     places = [self.right_case(base, inner[1] or "") for base in [r / one for r in roots for one in in_emulation] + [home / one for one in at_home] if base.is_dir()]
-                    place = next((p for p in places if p and os.path.realpath(p) not in used), None)
+                    place = next((p for p in places if p and (replaces(game) or os.path.realpath(p) not in used)), None)
 
                     if place:
                         used.add(os.path.realpath(place))
                         known = len(self.found)
-                        self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, entry=game["Name"], emulator=True)
+                        self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, doubt=self.other_card(place) if word == "pcsx2" and kind == "PerGameSource" else "", entry=game["Name"],
+                                   emulator="same" if replaces(game) else True)
 
                         if kind != "Source" and len(self.found) > known:
-                            label = game.get("PerFileLabel") or game["Name"]
-                            self.found[-1].update(place=kind + self.platform, games=[f"{label} - {p.stem}" for p in sorted(Path(place).glob(game.get("PerFileGlob") or "*")) if p.is_file()])
+                            self.found[-1].update(place=kind + self.platform, games=games_of(sm, game, place))
 
                     break
+
+    def other_card(self, place):
+        """"" or the doubt: PCSX2 on this Deck plays with another memory card than this folder."""
+        home = Path.home()
+
+        for ini in (home / ".config/PCSX2/inis/PCSX2.ini", home / ".var/app/net.pcsx2.PCSX2/config/PCSX2/inis/PCSX2.ini"):
+            try:
+                slots = re.findall(r"(?m)^Slot[12]_Filename\s*=\s*(.+?)\s*$", ini.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                continue
+
+            return "" if Path(place).name in slots else f"PCSX2 here plays with {' and '.join(slots) or 'another card'}: choose {Path(place).name} in its memory card settings first"
+
+        return "it is not known which memory card PCSX2 here plays with"
+
+    def tell_folders(self, roots, home):
+        """16.6: the names of the save folders in the log (never what is in them): the log goes to the NAS, so they can be looked up without going to the Deck."""
+        for top in [r / "saves" for r in roots] + [home / "retrodeck" / "saves"] + [r.parent / "retrodeck" / "saves" for r in roots]:
+            if top.is_dir():
+                inner = {e.name: sorted(x.name for x in self.entries(e.path))[:12] for e in sorted(self.entries(top), key=lambda e: e.name) if e.is_dir()}
+                self.sm.plog.info("FOLDERS  %s: %s", top, "; ".join(f"{name} ({', '.join(some)})" for name, some in inner.items())[:3000])
 
     def places_of_the_other(self, game):
         """([the folder of the other device's entry, where it is on this device], the Steam number when it was found by the name)."""
@@ -597,7 +621,7 @@ def leave_to_steam(look):
 # as EmuDeck's own pages name them (2027-01-01); the others from the emulators. Each is only taken when it is there.
 EMUDECK_CARDS = ("/run/media", "/run/media/deck")
 EMUDECK = (
-    ("azahar", "/sdmc", ("saves/azahar/saves", "storage/azahar/sdmc"), (".local/share/azahar-emu/sdmc", ".var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc")),
+    ("azahar", "/sdmc", ("saves/azahar/saves", "storage/azahar/sdmc"), (".local/share/azahar-emu/sdmc", ".var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc", ".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),      # Citra when Azahar has nothing
     ("citra", "/sdmc", ("saves/citra/saves",), (".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),
     ("rpcs3", "/dev_hdd0/home/00000001/savedata", ("saves/rpcs3/saves", "storage/rpcs3/dev_hdd0/home/00000001/savedata"),
      (".config/rpcs3/dev_hdd0/home/00000001/savedata", ".var/app/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata")),
@@ -921,10 +945,144 @@ def change_for(sm, picks, platform):
 
             change.done.append(one["name"])
 
+        if change.done:
+            rest(sm, data, platform)
+
         return None if change.done else False
 
     change.done = []
     return change
+
+
+def rest(sm, data, platform):
+    """16.6: the entry of a whole emulator rests on this device (SkipOn) when everything that takes its place is here. It stays in the list, and so do its backups. True = something was changed."""
+    suffix, changed = "" if platform == "Windows" else platform, False
+
+    for name in dict.fromkeys(name for g in data["Games"] for name in replaces(g)):
+        old, new = sm.find_raw_game(data, name), [g for g in data["Games"] if name in replaces(g)]
+
+        if old and platform not in (old.get("SkipOn") or []) and all(any(g.get(k + suffix) for k in ("Source", "PerFileSource", "PerGameSource")) for g in new):
+            old["SkipOn"], changed = list(old.get("SkipOn") or []) + [platform], True
+
+    return changed
+
+
+def replaces(game):
+    """16.6: the names of the entries of whole emulators in whose place this one is (InsteadOf)."""
+    names = game.get("InsteadOf") or []
+    return [names] if isinstance(names, str) else [str(n) for n in names]
+
+
+def games_of(sm, entry, place):
+    """The names of the games that an entry with many games has in this folder, as savemanager.expand_games names them."""
+    if any(k.startswith("PerFileSource") for k in entry):
+        return [f"{entry.get('PerFileLabel') or entry['Name']} - {name}" for name in sm.perfile_files(entry, place)]
+
+    label = entry.get("PerGameLabel") or entry["Name"]
+    names = sm.load_emulator_titles().get(label, {})
+    return [f"{label} - {sm.pergame_name(names, d.name) or d.name}" for d in sorted(Path(place).iterdir()) if d.is_dir() and re.fullmatch(entry.get("PerGameFilter") or ".+", d.name)]
+
+
+def parts_of(sm, config, platform):
+    """16.6: [(entry to add, its place here, its games)] for the whole emulators of the list that can have a backup for each game: RetroArch, and the 3DS (Azahar; Citra is kept in step with it)."""
+    found, raw = [], [g for g in sm.read_games_json()[0].get("Games") or [] if isinstance(g, dict) and g.get("Name")]
+    settings, done = config.get("Settings", {}), {name for g in raw for name in replaces(g)}
+    whole = {g["Name"]: Path(p) for g in raw if g.get("Platform") == "Emulators" and not g.get("Locations") and g["Name"] not in done for p in [sm.resolve_source(g, settings, platform)] if p and Path(p).is_dir()}
+    process = lambda name: next(g.get("Process", "") for g in raw if g["Name"] == name)
+
+    def take(name, path, kind, fields, games=()):
+        entry = {"Name": name, **fields, "Platform": "Emulators"}
+        found.append((entry, path, kind, list(games) or ([name] if kind == "Source" else games_of(sm, {**entry, kind: str(path)}, path))))
+
+    for name, path in whole.items():
+        if name.lower().endswith("retroarch"):
+            same = {"Process": process(name), "InsteadOf": [name]}
+
+            for label, ending in (("RetroArch", "srm"), ("RetroArch sav", "sav")):
+                take(f"{name} {ending} games", path, "PerFileSource", {**same, "PerFileGlob": "*." + ending, "PerFileLabel": label, "PerFileDeep": True})
+
+            take(f"{name} other files", path, "Source", {**same, "Exclude": [r"re:([^/]+/)?[^/]+\.(srm|sav)", "*steam_autocloud.vdf"]})
+
+    both = [n for n in whole if re.search(r"(?i)/title/00040000$", fwd_(whole[n]))]
+    main = next((n for n in both if "azahar" in n.lower()), both[0] if both else None)
+
+    if main and not any(g.get("PerGameLabel") == "3DS" for g in raw):
+        names = [str(process(n)) for n in sorted(both, key=lambda n: n != main)]
+        in_step = [n for n in both if n == main or any(g.get("PerFolder") and not g.get("Off") and {key_of(whole[n]), key_of(whole[main])} <= {key_of(sm.expand_path(c.get("Path", ""), settings, platform)) for c in g.get("Copies") or []}
+                                                       for g in settings.get("StepGroups") or [] if isinstance(g, dict))]      # another emulator with saves of its own keeps its backup
+        take("zEmu_3DS - Azahar games" if "azahar" in main.lower() else f"{main} games", whole[main], "PerGameSource",
+             {"Process": names[0], **({"ProcessOther": names[1:]} if names[1:] else {}), "InsteadOf": in_step, "PerGameLabel": "3DS", "PerGameFilter": "[0-9a-fA-F]{8}", "PerGameInner": "data/00000001"})
+
+    return [one for one in found if one[3]]
+
+
+def cards_of(sm, config, platform):
+    """16.6: [(entry with a game for each folder of a PS2 card, the entry of the whole memcards folder that it lies in)]: both have the same saves, so the whole one can rest."""
+    settings, raw = config.get("Settings", {}), [g for g in sm.read_games_json()[0].get("Games") or [] if isinstance(g, dict) and g.get("Name")]
+    whole = [(g["Name"], Path(p)) for g in raw if g.get("Platform") == "Emulators" and not g.get("Locations") and platform not in (g.get("SkipOn") or []) for p in [sm.resolve_source(g, settings, platform)] if p]
+    return [(g["Name"], name) for g in raw for card in [g.get("PerGameSource" + ("" if platform == "Windows" else platform))] if card and not replaces(g)
+            for name, path in whole if key_of(path) == key_of(Path(sm.expand_path(card, settings, platform)).parent)]
+
+
+def fwd_(path):
+    return str(path).replace("\\", "/").rstrip("/")
+
+
+def split(sm, config, platform):
+    """newgames --split: a backup for each game in place of one for the whole emulator. The old backups stay as they are; the old entry rests on this device (SkipOn)."""
+    parts, cards = parts_of(sm, config, platform), cards_of(sm, config, platform)
+
+    if not parts and not cards:
+        print("Nothing to do: 3DS, RetroArch and the PS2 card have a backup for each game already, or are not in your list.")
+        return 0
+
+    print("A backup for each game, in place of one for the whole emulator:\n")
+
+    for entry, path, _, games in parts:
+        print(f"  {entry['Name']}: {len(games)} game{'' if len(games) == 1 else 's'}\n       {path}")
+
+    for card, whole in cards:
+        print(f"  {card}: has a backup for each game already, so {whole} (the same saves as one folder) can rest")
+
+    print("\nThe old backups on the NAS stay. The entries of the whole emulators stay in your list, and rest on this device.")
+
+    if sm.ask("Do it now? [y/N]: ").strip().lower() != "y":
+        print("Nothing was changed.")
+        return 0
+
+    for root in [r for r in sm.get_roots(config.get("Settings", {}), platform) if r and sm.reachable(r)]:      # the folders of the new games go where those of the other emulators are
+        file = sm.layout_file(root)
+
+        try:
+            data = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+        except (OSError, ValueError):
+            continue
+
+        if data.get("groups"):
+            have = {g[0] for g in data["groups"]}
+            new = [[label + " - ", "Emu/" + sm.safe_name(label)] for entry, *_ in parts for label in [entry.get("PerGameLabel") or entry.get("PerFileLabel")] if label and label + " - " not in have]
+            sm.write_json_atomic(file, dict(data, groups=sorted(data["groups"] + new, key=lambda g: (-len(g[0]), g[0])))) if new else None
+            sm.forget_layout(root)
+
+    def note(data):
+        for card, whole in cards:
+            game = sm.find_raw_game(data, card)
+
+            if game and not replaces(game):
+                game["InsteadOf"] = [whole]
+
+        return None if rest(sm, data, platform) or cards else False
+
+    if cards:
+        sm.edit_games_json(note)
+
+    if not parts:
+        print("Done.")
+        return 0
+
+    add(sm, config, platform, [{"key": name_key(entry["Name"]), "name": entry["Name"], "entry": None, "path": str(path), "fields": {k: v for k, v in entry.items() if k != "Name"},
+                                **({"place": kind + ("" if platform == "Windows" else platform), "games": games} if kind != "Source" else {})} for entry, path, kind, games in parts])
+    return 0
 
 
 def on_the_nas(sm, config, platform, names):
@@ -1020,7 +1178,10 @@ def add(sm, config, platform, picks):
 
 
 def run(sm, config, platform, args):
-    """python savemanager.py newgames [--look | --list]"""
+    """python savemanager.py newgames [--look | --list | --split]"""
+    if getattr(args, "split", False):
+        return split(sm, config, platform)
+
     if getattr(args, "look", False):
         look_and_note(sm, config, platform)
         return 0

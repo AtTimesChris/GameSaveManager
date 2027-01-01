@@ -67,7 +67,7 @@ def t2():
     return set(first) == {"3DS - " + ONE, "3DS - " + TWO} and set(after) == {"3DS - " + TWO, "Majora ReMasked"} and len(g["Copies"]) == 3 and set(text_in(x)) == {"played in the recomp " * 5} and not again and "Linked: Majora ReMasked" in said and sorted(notes) == sorted(after), (first, after, text_in(x), again, said[-400:])
 check("2 one yes links the three, and the set leaves that title to it", t2)
 def t3():
-    x = Rig("three").saves("c" * 60, "d" * 70, "e" * 80); o = x.find()[0]; before = text_in(x); said = x.run(x.instep, "1", "", ""); kept = [p for root in (w / "three/nas", w / "three/local") for p in root.rglob("*BeforeLink*") if p.is_dir()]
+    x = Rig("three").saves("c" * 60, "d" * 60, "e" * 60); o = x.find()[0]; before = text_in(x); said = x.run(x.instep, "1", "", ""); kept = [p for root in (w / "three/nas", w / "three/local") for p in root.rglob("*BeforeLink*") if p.is_dir()]
     return o["state"] == "different" and text_in(x) == before and len(kept) == 3 and "Nothing was replaced" in said and "Majora ReMasked" in x.instep.waiting(x.sm, "PC"), (kept, said[-500:])
 check("3 different saves: kept, and you are asked", t3)
 def t4():

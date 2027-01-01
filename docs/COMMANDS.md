@@ -1,4 +1,4 @@
-# Commands — Game Save Manager 16.5
+# Commands — Game Save Manager 16.6
 
 Made by `python -B -I tools/commands_doc.py` from each command's own `-h` (do not edit by hand).
 Run any of them as `python savemanager.py <command> ...` (`python3` on the Deck); with no command the menu opens.
@@ -254,12 +254,14 @@ options:
 ## newgames
 
 ```text
-usage: savemanager.py newgames [-h] [--list] [--cloud] [--look]
+usage: savemanager.py newgames [-h] [--list] [--cloud] [--split] [--look]
 
 options:
   -h, --help  show this help message and exit
   --list      only show them, ask nothing
   --cloud     also the games whose save Steam Cloud keeps already
+  --split     a backup for each game of 3DS and RetroArch, in place of one for
+              the whole emulator (shows it and asks)
   --look      used by the watcher: only remember what is found, for the menus
 ```
 
