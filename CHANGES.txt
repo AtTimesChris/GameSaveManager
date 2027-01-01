@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+16.5
+  NEW     Games in an emulator and as a recomp are found for more systems: PS3, PS4, PSP, Wii, Wii U, and PS2 cards that are folders. Only when it is the same title ID (same region).
+  NEW     The same for RetroArch (GBA, Game Boy, NES, SNES, N64, DS, Sega). Its files have only a name, so such a link is always "not certain": look at it before you say yes.
+  BETTER  Linked games: what needs you stands first, then what can be linked, then one line for each game that is in step. Press it for its copies.
+  NEW     Deck: the emulators of EmuDeck that are on your PC's list (Azahar, Citra, RPCS3, ShadPS4, PPSSPP, Dolphin, Cemu) are found in the Emulation folder and can be added: Add a game,
+          New games found on this device. Nothing is added without your yes. When the NAS has another save already, you choose.
+
 16.4
   NEW     A 3DS game that you have in Citra or Azahar and as a recomp is found and can be linked: Add a game, New games found on this device. Only when it is the same title ID (same region).
   NEW     The save of a 3DS recomp of Quiver Launcher is found by itself, also when the recomp does not say where it is.

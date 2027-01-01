@@ -13,7 +13,7 @@ Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: th
 
 ## What to test now, in this order (2026-12-27, after 16.1)
 
-0. **16.4 first:** 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
+0. **16.5 first:** 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
@@ -519,6 +519,12 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 - [x] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
+
+### 13zx. 16.5: links for more systems, and EmuDeck on the Deck
+
+- [ ] **13zx.1** PC: Click the icon by the clock, then Linked games → *One line for each game that is in step, with its programs; a click shows its copies.* %%t 13zx.1%%
+- [ ] **13zx.2** Deck: Save once in a 3DS game in Azahar, then ADD A GAME, New games found on this device → *The emulators of EmuDeck that were missing are in the list, with a folder in Emulation.* %%t 13zx.2%%
+- [ ] **13zx.3** Deck: Add Azahar there, then choose the save you want in NEEDS YOU → *Azahar on the Deck goes on with that save; the other one is kept in Versions.* %%t 13zx.3%%
 
 ### 13zw. 16.4: links for 3DS games, and the search for new games
 

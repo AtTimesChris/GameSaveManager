@@ -798,6 +798,19 @@ def linked_rows(one):
     return rows + state_rows(one)
 
 
+def short_row(one, system):
+    """16.5: a game that needs nothing is one line: where it is, and how far. Its page has all the copies."""
+    devices, facts = {}, next((c["facts"] for c in one["copies"] if c["facts"]), [])
+
+    for c in one["copies"]:
+        devices.setdefault(c["device"], []).append(c["program"])
+
+    places = ", ".join(f"{', '.join(dict.fromkeys(programs))} ({device})" for device, programs in devices.items())
+    far = ", ".join(f"{label} {value}" for label, value in facts if len(str(value)) <= 10 and not label.startswith("Memory card"))
+    small = ". ".join([f"{system}: {places}" if system else places] + [far] * bool(far) + ["The only copy"] * (one["state"] == "single"))
+    return {"text": one["shown"], "small": small, "level": "" if one["state"] == "single" else "ok", "page": f"copies {one['name']}"}
+
+
 def state_rows(one):
     """What a game that is not in step waits for."""
     if one["state"] in ("same", "single"):
@@ -880,10 +893,14 @@ def copies_page(now, name):
 
 
 def linked_page(now):
-    import otherdevices
+    import linking, otherdevices
     games, sets = linked_games(now)
-    order = {"ask": 0, "failed": 1, "later": 2, "differ": 3, "same": 4, "single": 5}
-    rows = [row for one in sorted(games, key=lambda one: order[one["state"]]) for row in linked_rows(one)]
+    order = {"ask": 0, "failed": 1, "later": 2, "differ": 3}
+    rows = [row for one in sorted((g for g in games if g["state"] in order), key=lambda one: order[one["state"]]) for row in linked_rows(one)]
+    rows += links_rows(now)
+    groups = {str(g["Name"]): g for g in now.settings.get("StepGroups") or [] if isinstance(g, dict) and g.get("Name")}
+    calm = sorted((g for g in games if g["state"] not in order), key=lambda one: one["shown"].lower())
+    rows += [head("In step"), *[short_row(one, linking.system_of(groups[one["name"]])) for one in calm]] if calm else []
 
     if sets:
         rows.append(head("Every game of an emulator"))
@@ -896,7 +913,6 @@ def linked_page(now):
     rows += [{"small": f"This device: as it was at the last look. {'. '.join(told)}." if told else "As it was at the last look."}] if rows else []
     here = any(sum(c["here"] for c in one["copies"]) > 1 for one in games) or bool(sets)
     rows += [{"small": "Press A on a game to read its copies now."}] if games else []
-    rows += links_rows(now)
     small = "One save, shared by an emulator and a recomp" if rows else "Keep in step is switched off (setting KeepInStep)." if not now.settings.get("KeepInStep", True) else "No linked games are known yet."
     return now.answer("Linked games", small, rows, buttons=[step_button(now)] if here else [])
 

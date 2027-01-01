@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.4
+# To do — Game Save Manager 16.5
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -10,6 +10,9 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+367. [ ] **A PS3 or PSP game with several save folders is one link for each folder** (S): a new slot needs a new yes. A link with a list of folders (a `PerFolder` set with `Only`) would do it once.
+366. [x] (built in 16.5, the user's test 13zx waits) **Links found for PS3, PS4, PSP, Wii, Wii U, PS2 folder cards and RetroArch; the linked games tidier; EmuDeck's folders on the Deck** (the user, 2027-01-01).
+     Not possible: a shared PS2 card (`.ps2`, all games in one file), Xbox / Xbox 360 (no emulator in the list), N64 and DS ports whose file is another size than RetroArch's. The Switch emulators of EmuDeck are not in it (a folder for each user).
 365. [x] (built in 16.4, the user's test 13zw waits) **3DS recomps can be linked with Citra and Azahar; "New games found" quick, with its progress, and without the games that Steam Cloud keeps** (the user, 2027-01-01).
 364. [x] (built in 16.3, the user's test 13zv waits) **Sync all quick while a game is open, backups during play, one version of each day, a Decky page that renews itself, installing while playing** (the user, 2026-12-27).
 363. [x] (built in 16.2, the user's test 13zu waits) **How far Sync all is, in both panels; an update button and Sync all, then sleep in Decky** (the user, 2026-12-27).
@@ -503,7 +506,7 @@ Buildable, safest first:
        later) **Gaming mode on the Deck** (L, items 9 / 65 / 74 and the Planned entry): detect gamescope, a big-text menu
        driven by arrow keys / Enter / Esc (Steam Input maps D-pad / A / B to those, so no evdev is needed), and
        non-Steam shortcuts for Sync all / Backup all. Cannot be tested from the PC: needs the user on the Deck.
-120. [ ] **EmuDeck / Steam ROM Manager** (M, items 80 / 81): the Deck's emulators come from EmuDeck and its shortcuts
+120. [~] (EmuDeck's save folders: 16.5, item 366) **EmuDeck / Steam ROM Manager** (M, items 80 / 81): the Deck's emulators come from EmuDeck and its shortcuts
        from Steam ROM Manager (user, 2026-12-09), so presets for EmuDeck's save folders are worth more than SRM parsing.
 121. [ ] **Desktop window version** (L, item 49, tkinter).
 Needs an outside service (ask each time): phone alerts (item 48, ntfy or Discord), Steam artwork (item 50, SteamGridDB).

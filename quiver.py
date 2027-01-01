@@ -170,6 +170,61 @@ def places_3ds(install):
     return sorted(set(found))
 
 
+class Layout:
+    """
+    16.5: how the emulators of one system, and the recomps made with them, name the folder of a save: <base>/<title>[/<inner>]. The title holds the ID of the game, which is another one for
+    each region, so the same title on both sides is the same game. below: where the base lies under a folder that is known; tails: where it lies in a port; exclude: what is not the save.
+    """
+    def __init__(self, system, base, title, inner="", below=(), tails=(), exclude=()):
+        self.system, self.inner, self.below, self.tails, self.exclude = system, inner, below, tails or below, list(exclude)
+        self.base_like, self.title_like = re.compile(f"(?i){base}"), re.compile(f"(?i){title}")
+        self.unit_like = re.compile(f"(?i)({base})/({title})(?:/(.*))?")
+
+    def unit_of(self, path):
+        """(base, title, what follows) of a path as any device writes it, or None."""
+        found = self.unit_like.fullmatch(str(path).replace("\\", "/").rstrip("/"))
+        return (found[1], found[2], (found[3] or "").strip("/")) if found else None
+
+    def titles(self, base):
+        """[the title folders in a base that hold a save folder]"""
+        try:
+            return sorted(d for d in Path(base).iterdir() if self.title_like.fullmatch(d.name) and (d / self.inner).is_dir())
+        except OSError:
+            return []
+
+    def bases(self, place, tails=None):
+        """The bases at or below a folder that have a title in them. EmuDeck's folders are links with other names: the real path counts as well."""
+        found = {}
+
+        for pattern in ("", *(self.below if tails is None else tails)):
+            try:
+                for path in sorted(Path(place).glob(pattern)) if pattern else [Path(place)]:
+                    if path.is_dir() and any(self.base_like.fullmatch(str(p).replace("\\", "/")) for p in (path, os.path.realpath(path))) and self.titles(path):
+                        found.setdefault(os.path.normcase(os.path.realpath(path)), path)
+            except (OSError, ValueError):
+                continue
+
+        return list(found.values())
+
+    def in_port(self, install):
+        return self.bases(install, [above + tail for above in ("", "*/", "*/*/") for tail in self.tails])
+
+
+LAYOUTS = (
+    Layout("3DS", r".*/nintendo 3ds/[0-9a-f]{32}/[0-9a-f]{32}/title/00040000", r"[0-9a-f]{8}", "data/00000001", ("Nintendo 3DS/*/*/title/00040000",), ("sdmc/Nintendo 3DS/*/*/title/00040000",)),
+    Layout("PS3", r".*/dev_hdd0/home/[0-9]{8}/savedata", r"[A-Z]{4}[0-9]{5}[^/]*", "", ("savedata", "dev_hdd0/home/*/savedata"), ("dev_hdd0/home/*/savedata",)),
+    Layout("PS4", r".*/savedata(?:/[0-9]+)?", r"CUSA[0-9]{5}", "", ("savedata", "[0-9]*", "savedata/[0-9]*"), ("savedata", "savedata/[0-9]*", "user/home/*/savedata"), ("sce_sys/*", "*/sce_sys/*")),
+    Layout("PSP", r".*/psp/savedata", r"[A-Z]{4}[0-9]{5}[^/]*", "", ("SAVEDATA", "PSP/SAVEDATA"), ("PSP/SAVEDATA",)),
+    Layout("Wii", r".*/title/00010000", r"[0-9a-f]{8}", "data", ("00010000", "title/00010000"), ("title/00010000",)),
+    Layout("Wii U", r".*/save/00050000", r"[0-9a-f]{8}", "user", ("00050000", "save/00050000"), ("save/00050000", "mlc01/usr/save/00050000")),
+    Layout("PS2", r".*", r"B[A-Z]S[CL][A-Z]{2}-[0-9]{5}[^/]*", "", ("mc[01]", "*.ps2"), ("mc[01]", "*.ps2", "memcards"), ("_pcsx2_*",)),      # a card that is a folder
+)
+
+
+def layout_of(system):
+    return next((one for one in LAYOUTS if one.system.lower() == str(system).lower()), None)
+
+
 def too_broad(path, install, root):
     """A whole home / AppData / Quiver / port folder is never a save place (it would hold every other game too)."""
     home, roaming, local = homes()
@@ -235,6 +290,8 @@ def describe(root, install, platform=None, apps=None):
 
     if install.parent.name.lower() == "3ds" and not any(p[1] for p in places):      # 16.4
         places += [(path, True, newest(path)) for path in places_3ds(install) if str(path).lower() not in seen]
+    elif layout_of(install.parent.name) and not any(p[1] for p in places):      # 16.5: the other systems; the folder of all its saves, as it has one for each slot
+        places += [(path, True, newest(path)) for path in layout_of(install.parent.name).in_port(install) if str(path).lower() not in seen]
 
     places.sort(key=lambda p: (not p[1], not SAVE_WORDS.search(str(p[0])), -p[2]))
     return {"name": name, "install": install, "exe": exe, "ids": ids, "places": places}

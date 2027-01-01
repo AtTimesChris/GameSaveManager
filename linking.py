@@ -5,6 +5,7 @@ one yes links it (Settings.StepGroups, see instep.py), and from then on both kee
 Two ways, both only from what is known already (Games.json, the Switch emulators' own lists, Quiver Launcher's ports), never a search over a drive:
   1  the game is linked on another device: the same places on this one (the entry with that folder, the emulators' save of that Switch title, Quiver's port)
   2  it is linked nowhere: a Switch title or a memory card of an emulator, and a recomp of your list or in Quiver
+  3  the same, for saves in a folder that is named by the ID of the game: 3DS, PS3, PS4, PSP, Wii, Wii U, and PS2 cards that are folders (quiver.LAYOUTS)
 "Certain" = the recomp says itself that it is made of this very title or disc (its ID, or the disc code in both cards), or both hold the same save now. A name
 alone is never certain. Not proposed at all, and it says why: another title ID (a Switch 1 and a Switch 2 title), another region, files that are not alike,
 a card with saves of more games. A game that is here in one program only is no matter for this list.
@@ -17,6 +18,8 @@ PAGE, BIG_PAGE = 8, 5                                       # links on one scree
 SUFFIXES = ("", "SteamDeck", "Linux")                       # one for each kind of device, as in Path / PathSteamDeck
 KEPT_AS = "BeforeLink"                                      # Versions/<date>__<device>__BeforeLink-<program>
 TITLE = re.compile(r"0[14][0-9A-F]{14}")
+CARTRIDGE = (".srm", ".sav", ".mcd", ".mcr")                # 16.5: RetroArch's saves of a game
+CARTRIDGES = {"", "gba", "gb", "gbc", "gameboy", "gameboyadvance", "gameboycolor", "nes", "snes", "n64", "nds", "ds", "sega", "genesis", "megadrive", "mastersystem", "ps1", "psx"}
 
 
 def suffix_of(platform):
@@ -73,7 +76,7 @@ class Finder:
                     self.linked.setdefault(group["Name"], []).append((str(copy.get("Name") or "copy"), instep.ryujinx_now(sm, group.get("SwitchTitle"), place)))
 
         import quiver
-        self.inside, self.held_3ds = quiver.Inside(), set()  # 16.4
+        self.inside, self.held_titles = quiver.Inside(), set()      # 16.4
         self.titles = {}                                    # {title ID: its games here}
 
         for game in config.get("Games", []):
@@ -133,6 +136,7 @@ class Finder:
 
     def emulated(self):
         """The games of the emulators that a recomp can be a copy of: a Switch title, or one memory card that is a file of its own."""
+        import steamsetup
         found = []
 
         for title, games in self.titles.items():
@@ -148,6 +152,17 @@ class Finder:
                 label = str(game["PerFileLabel"])
                 names = [game["Name"][len(label) + 3:] if game["Name"].startswith(label + " - ") else game["Name"], self.sm.also_known(game)]
                 found.append({"kind": "card", "title": "", "names": [n for n in names if n], "entry": game["Name"], "game": game, "place": Path(source), "label": shown(label)})
+
+        for game in self.raw:                               # 16.5: RetroArch has a file for each game, named as the ROM
+            source = self.sm.resolve_source(game, self.settings, self.platform) if "retroarch" in f"{game['Name']} {game.get('Process')}".lower() and steamsetup.emulator_entry(game) else None
+
+            if not source or game["Name"] in self.away or self.platform in (game.get("SkipOn") or []) or not Path(source).is_dir():
+                continue
+
+            for path in sorted([*Path(source).glob("*.*"), *Path(source).glob("*/*.*")]):      # the second: sorted by core
+                if path.suffix.lower() in CARTRIDGE and path.is_file():
+                    found.append({"kind": "card", "title": "", "names": [re.sub(r"(?i)\.(gba|gbc?|nes|sfc|smc|n64|z64|nds|md)$", "", path.stem)], "entry": f"RetroArch: {path.stem}", "listed": None,
+                                  "game": {k: v for k, v in game.items() if k.startswith("Process")}, "place": path, "label": "RetroArch", "systems": CARTRIDGES})
 
         return found
 
@@ -211,6 +226,9 @@ class Finder:
     # ---- are these two the same game?
     def same_game(self, emulated, recomp):
         """(how, doubt, no): how "" = they have nothing to do with each other; no = they look alike, and why they are not linked."""
+        if "systems" in emulated and re.sub(r"[^a-z0-9]", "", recomp["system"].lower()).replace("nintendo", "") not in emulated["systems"]:
+            return "", "", ""                               # 16.5: a game of that name for the Xbox is not the one in RetroArch
+
         name = f"{emulated['names'][0] if emulated['names'] else emulated['entry']} and {recomp['name']}"
         by_name = any_alike(emulated["names"], recomp["names"])
 
@@ -276,6 +294,8 @@ class Finder:
             return no(f"one card has saves of {', '.join(sorted(mine))}, the other of {', '.join(sorted(other))}: another region or another game") if other else (None, "", "", "")
 
         files = exact or [f for f in files if self.look(f)["digest"]]
+        twin = [f for f in files if self.look(f)["digest"] == self.look(card)["digest"]] if len(files) > 1 else []
+        files = twin if len(twin) == 1 else files           # 16.5: of several, the one that is the very same save
 
         if len(files) != 1:
             return no(f"{len(files)} files of the recomp can be this save") if files else (None, "", "", "")
@@ -529,7 +549,7 @@ class Finder:
     # ---- 2: linked nowhere, or without this recomp
     def new_ones(self):
         import quiver
-        games, recomps = self.emulated(), [r for r in self.recomps() if not all(quiver.TITLES_3DS.match(str(p)) for p in r["places"])]      # 16.4: those of a 3DS game: of_3ds
+        games, recomps = self.emulated(), [r for r in self.recomps() if not all(quiver.TITLES_3DS.match(str(p)) for p in r["places"])]      # 16.4: those of a 3DS game: of_titles
 
         for recomp in recomps:
             if any(self.touches(place, p) for places in self.linked.values() for _, p in places for place in recomp["places"]):
@@ -550,76 +570,92 @@ class Finder:
             if len(fits) > 1:                               # two games of one name, or two cards of one game: only the one that holds the very same save
                 fits = [f for f in fits if self.look(f["place"], f["own"])["digest"] == self.look(f["path"], f["own"])["digest"]] or fits
 
+            if len(fits) > 1:                               # 16.5: a card of your list goes before the same disc in RetroArch
+                fits = [f for f in fits if f["game"].get("listed", True)] or fits
+
             if len(fits) > 1:
                 self.never(recomp["name"], f"{recomp['name']}: more than one save of the emulators here can be the same game ({', '.join(f['game']['entry'] for f in fits[:3])})")
             elif fits:
                 self.offer_pair(fits[0], recomp)
 
-    # ---- 3 (16.4): a 3DS game. Citra, Azahar and the recomps made with them keep it in a folder named by its title ID, which is another one for each region
-    def emulators_3ds(self):
-        """[(name, its title/00040000 folder, its programs)] of the 3DS emulators here: those of a set that is kept in step, and the emulators of your list."""
-        import quiver, steamsetup
+    # ---- 3 (16.4 for the 3DS, 16.5 for the others): systems whose saves lie in a folder named by the ID of the game (quiver.LAYOUTS)
+    def title_emulators(self, layout):
+        """[(name, its folder of titles, its programs)] of the emulators of this system here: those of a set that is kept in step, and the emulators of your list."""
+        import steamsetup
         found, seen = [], set()
         spots = [(str(c.get("Name") or "copy"), c["Path" + self.suffix], text_of(c.get("Process")) + (text_of(c.get("Process" + self.suffix)) if self.suffix else []))
                  for g in self.groups if g.get("PerFolder") and not g.get("Off") for c in g.get("Copies") or [] if isinstance(c, dict) and isinstance(c.get("Path" + self.suffix), str)]
-        spots += [(shown(g["Name"]).rsplit(" - ", 1)[-1], g["Source" + self.suffix], self.sm.process_names(g)) for g in self.raw
-                  if steamsetup.emulator_entry(g) and isinstance(g.get("Source" + self.suffix), str) and g["Name"] not in self.away and self.platform not in (g.get("SkipOn") or [])]
+        spots += [(shown(g["Name"]).rsplit(" - ", 1)[-1], g[kind + self.suffix], self.sm.process_names(g)) for kind in ("Source", "PerGameSource") for g in self.raw
+                  if steamsetup.emulator_entry(g) and isinstance(g.get(kind + self.suffix), str) and g["Name"] not in self.away and self.platform not in (g.get("SkipOn") or [])]
 
         for name, text, process in spots:
-            path = Path(self.sm.expand_path(text, self.settings, self.platform))
-            one = quiver.TITLES_3DS.match(str(path))
-
-            if one and not one[2] and self.step.path_key(path) not in seen and path.is_dir():
-                seen.add(self.step.path_key(path))
-                found.append((name, path, process))
+            for path in layout.bases(Path(self.sm.expand_path(text, self.settings, self.platform))):
+                if self.step.path_key(path) not in seen:
+                    seen.add(self.step.path_key(path))
+                    found.append((name if name not in {f[0] for f in found} else f"{name} {len(found) + 1}", path, process))
 
         return found
 
-    def recomps_3ds(self):
-        """[{"name", "title", "path", "process", "entry"}]: the 3DS saves that are in no emulator: of your list, then of Quiver's ports."""
-        import quiver, steamsetup
+    def title_recomps(self, layout):
+        """[{"name", "title", "path", "process", "entry"}]: the saves of this system that are in no emulator: of your list, then of Quiver's ports."""
+        import steamsetup
         found = []
 
-        def take(name, path, process, entry):
-            one = quiver.TITLES_3DS.match(str(path))
-            path = Path(one[1]) / one[2] / "data" / "00000001" if one and one[2] else None
+        def take(name, place, process, entry, deep):
+            one = layout.unit_of(place)
+            units = [Path(one[0]) / one[1]] if one else [t for base in layout.bases(place) for t in layout.titles(base)] if deep else []
 
-            if path and path.is_dir() and not any(self.touches(path, f["path"]) for f in found):
-                found.append({"name": shown(name), "title": one[2].lower(), "path": path, "process": process, "entry": entry})
+            for unit in units:
+                path = unit / layout.inner
+
+                if path.is_dir() and not any(self.touches(path, f["path"]) for f in found):
+                    found.append({"name": shown(name), "title": unit.name.lower(), "path": path, "process": process, "entry": entry})
 
         for game in self.raw:
             if steamsetup.emulator_entry(game) or game.get("Locations") or game["Name"] in self.away or self.platform in (game.get("SkipOn") or []):
                 continue
 
             source = self.sm.resolve_source(game, self.settings, self.platform)
+            port = re.search(r"(?i)/ports/([^/]+)/", str(source or "").replace("\\", "/"))
+            deep = port[1].lower() == layout.system.lower() if port else steamsetup.recomp_like(game)
 
-            if source and quiver.TITLES_3DS.match(str(source)):
-                take(game["Name"], source, self.programs(source, game), game["Name"])
+            if source and (deep or layout.unit_of(source)):
+                take(game["Name"], source, self.programs(source, game), game["Name"], deep)
 
         for port in self.ports():
             for place, there, _ in port["places"]:
                 if there:
-                    take(port["name"], place, [port["exe"]] if port["exe"] else [], None)
+                    take(port["name"], place, [port["exe"]] if port["exe"] else [], None, port["system"].lower() == layout.system.lower())
 
         return found
 
-    def of_3ds(self):
-        emulators = self.emulators_3ds()
+    def of_titles(self):
+        import quiver
 
-        for recomp in self.recomps_3ds() if emulators else ():
-            title, inner = recomp["title"], Path("data") / "00000001"
-            mine = [(name, base / title / inner, process) for name, base, process in emulators if (base / title / inner).is_dir()]
+        for layout in quiver.LAYOUTS:
+            self.of_system(layout)
 
-            if (not mine or title in self.held_3ds or any(self.touches(recomp["path"], p) for _, p, _ in mine)
+    def of_system(self, layout):
+        recomps = self.title_recomps(layout)
+        emulators = self.title_emulators(layout) if recomps else []
+
+        for recomp in recomps if emulators else ():
+            title, held = recomp["title"], (layout.system, recomp["title"])
+            mine = [(name, unit / layout.inner, process) for name, base, process in emulators for unit in layout.titles(base) if unit.name.lower() == title]
+
+            if (not mine or held in self.held_titles or any(self.touches(recomp["path"], p) for _, p, _ in mine)
                     or any(self.touches(recomp["path"], p) for places in self.linked.values() for _, p in places)):
                 continue                                    # not in an emulator here, linked already, or the second recomp of one game: that one at the next look
 
             # The link of this game, also when only another device has places in it; never the set of all titles
-            group = next((g for g in self.groups if not g.get("PerFolder") and any(
-                isinstance(text, str) and quiver_title(text) == title
-                for c in g.get("Copies") or [] for key, text in (c.items() if isinstance(c, dict) else ()) if key.startswith("Path"))), None)
+            group, rest = next(((g, one[2]) for g in self.groups if not g.get("PerFolder") for c in g.get("Copies") or [] for key, text in (c.items() if isinstance(c, dict) else ())
+                                if key.startswith("Path") and isinstance(text, str) for one in [layout.unit_of(text)] if one and one[1].lower() == title), (None, ""))
 
             if group and group.get("Off"):
+                continue
+
+            if group and rest.lower() != layout.inner:      # made by hand, for one folder in the save: another level would mix them up
+                self.never(str(group["Name"]), f"{group['Name']}: linked for one folder of that save only, so {recomp['name']} cannot join by itself")
                 continue
 
             here = list(self.linked.get(group["Name"], [])) if group else []
@@ -639,8 +675,9 @@ class Finder:
 
             name = str(group["Name"]) if group else self.group_name({"names": [recomp["name"]]}, recomp)
 
-            if self.add(name, "", group is None, here, adds, "", f"the same 3DS title ({title.upper()})", recomp["entry"], (group or {}).get("Exclude") or []):
-                self.held_3ds.add(title)
+            if self.add(name, "", group is None, here, adds, "", f"the same {layout.system} title ({title.upper()})", recomp["entry"],
+                        (group.get("Exclude") or []) if group else layout.exclude):
+                self.held_titles.add(held)
 
     def fit(self, game, recomp, how, doubt):
         """The two places, when their saves are of one kind: {"game", "label", "place", "path", "own", "how", "doubt"}."""
@@ -674,13 +711,14 @@ class Finder:
         spots = [fit["place"]] + [Path(p) for p in [game["game"].get("Source" + self.suffix)] + [c.get("path") for c in game["game"].get("SwitchCopies") or []] if p]
         group = next((g for g in self.groups if game["title"] and str(g.get("SwitchTitle") or "").upper() == game["title"]
                       or any(self.touches(p, spot) for _, p in self.linked.get(g["Name"], []) for spot in spots)), None)
-        emulator = {"copy": fit["label"], "path": str(fit["place"]), "process": sm.process_names(game["game"]), "entry": game["entry"]}
+        listed = game.get("listed", game["entry"]) or recomp["entry"]      # 16.5: RetroArch is one entry for all its games, which is not this game
+        emulator = {"copy": fit["label"], "path": str(fit["place"]), "process": sm.process_names(game["game"]), "entry": game.get("listed", game["entry"])}
         second = {"copy": recomp["name"], "path": str(fit["path"]), "process": recomp["process"], "entry": recomp["entry"]}
 
         if group is None:
             name = self.group_name(game, recomp)
             second["copy"] += " (recomp)" if second["copy"].lower() == fit["label"].lower() else ""
-            self.add(name, game["title"], True, [], [emulator, second], fit["doubt"], fit["how"], game["entry"], fit["own"])
+            self.add(name, game["title"], True, [], [emulator, second], fit["doubt"], fit["how"], listed, fit["own"])
             return
 
         if group.get("Off") or group.get("PerFolder") or any(o["group"] == group["Name"] for o in self.offers):
@@ -703,18 +741,28 @@ class Finder:
         exclude = group.get("Exclude") or []
         left = [n for n in fit["own"] if sm.is_wanted(n, [], exclude)]
         doubt = "; ".join(d for d in (fit["doubt"], f"the recomp keeps files of its own in it ({', '.join(left[:2])})" if left else "") if d)
-        self.add(str(group["Name"]), game["title"], False, here, adds, doubt, fit["how"], game["entry"], exclude)
+        self.add(str(group["Name"]), game["title"], False, here, adds, doubt, fit["how"], listed, exclude)
 
     def group_name(self, game, recomp):
         used, base = {str(g["Name"]).lower() for g in self.groups} | {o["group"].lower() for o in self.offers}, re.sub(r"_\d+$", "", game["names"][0]) if game["names"] else recomp["name"]
         return next(n for n in [base] + [f"{base} {number}" for number in range(2, 99)] if n.lower() not in used)
 
 
-def quiver_title(text):
-    """16.4: the 3DS title of a save folder, as any device writes it, or ""."""
+SYSTEMS = {"gcn": "GameCube", "nds": "DS", "x360": "Xbox 360", "gameboy": "Game Boy"}      # Quiver's names of the folders
+
+
+def system_of(group):
+    """16.5: the system of a linked game, for a list: by its Switch title, Quiver's folder of a port, or the emulator's folder. "" = not known."""
     import quiver
-    one = quiver.TITLES_3DS.match(text)
-    return one[2].lower() if one and one[2] else ""
+    title = str(group.get("SwitchTitle") or "")
+
+    if title:
+        return "Switch 2" if title.startswith("04") else "Switch"
+
+    texts = [text.replace("\\", "/") for c in group.get("Copies") or [] if isinstance(c, dict) for key, text in c.items() if key.startswith("Path") and isinstance(text, str)]
+    port = next((found[1] for found in (re.search(r"(?i)/ports/([^/]+)/", text) for text in texts) if found), "")
+    return SYSTEMS.get(port.lower(), port) or next((one.system for one in quiver.LAYOUTS for text in texts if one.unit_of(text)), "") or (
+        "GameCube" if any(re.search(r"(?i)/gc/[a-z]{3}/card [ab]", text) for text in texts) else "")
 
 
 def find(sm, config, platform):
@@ -729,7 +777,7 @@ def find(sm, config, platform):
 
     look = Finder(sm, config, platform)
 
-    for part in (look.like_the_others, look.new_ones, look.of_3ds):
+    for part in (look.like_the_others, look.new_ones, look.of_titles):
         try:
             part()
         except Exception as error:                          # it only proposes something: never a reason to stop

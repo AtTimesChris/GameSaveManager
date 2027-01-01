@@ -5,7 +5,7 @@ nothing real is touched): the panel opens over a running game and asks again eve
 3     The overview: the save that waits opens its page, the one that is not on the NAS has its button, what happened here and on the PC, the other two devices as they told it, new games and games that can be linked, the settings.
 4     The choice page: hearts and play time per slot, the further ones green, a slot that only one save has; a press with its words settles it, a second press on that old screen replaces nothing.
 5     A game is open: "theirs" cannot be pressed on the page, and a press that comes anyway changes nothing. The third side ("before") is on the page and can be chosen.
-6     Linked games in step, on three devices: every program with its hearts, "in step", all green; the page is read from notes, no save is opened. After a play one device is behind: not the same, newest green.
+6     Linked games in step, on three devices: since 16.5 one green line with every program, every device and the hearts, which opens the copies; the page is read from notes, no save is opened. After a play one device is behind: not the same, newest green.
 7     Two programs played apart: the row leads to the choice of the two programs, and the press makes them equal. While a program is open: "not in step yet". Only one program here: "the only copy".
 8     The copies of one game are read at that moment: a save made after the last look is on the page, and "Bring in step now" does it; it is refused while something is open.
 9     Back up now: only what changed is backed up and it reaches the NAS; nothing changed = it says so; with a game open the save is backed up and no other emulator's copy is written.
@@ -119,8 +119,8 @@ def t6():
     l, files = zelda_linked("six"); print_ = mod("instep").linked_to_tell(l.pc.sm, "PC")["Alpha"][0]["print"]; phone(l, {"Alpha": [{"name": "Azahar", "print": print_, "newest": int(clock()), "facts": []}], "Nobody knows it": [{"name": 5}], "Alpha 2": "x"}, text=""); tell(l.pc, l.deck)
     with Counted() as c: d = page(l.deck, "linked")
     opened = [p for p in c.opened if fwd(p).startswith(fwd(l.base / "Deck"))]; SEEN["linked"] = d; t, over = table_of(d), row(page(l.deck), "linked programs"); l.pc.names.clear(); CLOCK.offset += 600; bytes_put(l.pc, slots((9 * H, 40)), folder=l.pc.emu); hush(l.pc.sm.step_now, l.pc.conf()["Settings"], l.pc.plat, "test"); tell(l.pc, l.deck)
-    e = page(l.deck, "linked"); SEEN["differ"] = e; u = table_of(e); lone = row(page(l.deck), "Linked games: ")
-    return (t[0][:3] == ["Program", "Play time", "Hearts"] and sorted(x[0] for x in t[1:]) == ["Azahar (Phone)", "Emulator (Deck)", "Emulator (PC)", "Recomp (Deck)", "Recomp (PC)"] and all(x[2] == "9.5" and x[-1] == "in step" for x in t[1:]) and level(d, "in step") == "ok" and opened == [] and over["text"] == "All linked programs are in step" and over["page"] == "linked"
+    calm = row(d, "Alpha"); full = page(l.deck, calm.get("page", "")); e = page(l.deck, "linked"); SEEN["differ"] = e; u = table_of(e); lone = row(page(l.deck), "Linked games: ")
+    return (not t and calm["level"] == "ok" and calm["page"] == "copies Alpha" and all(x in calm["small"] for x in ("(Deck)", "(PC)", "Azahar (Phone)", "Emulator", "Recomp", "Hearts 9.5")) and len([x for x in said(d).split('"') if x == "Alpha"]) == 1 and row(d, "In step").get("kind") == "head" and u[0][:3] == ["Program", "Play time", "Hearts"] and opened == [] and over["text"] == "All linked programs are in step" and over["page"] == "linked"
             and {x[2] for x in u[1:] if "(PC)" in x[0]} == {"10"} and {x[2] for x in u[1:] if "(Deck)" in x[0]} == {"9.5"} and row(e, "Not the same on every device") and "(PC)" in row(e, "Not the same")["small"] and "not the same on every device" in lone["text"]), (d, opened, over, e, lone)
 check("6 linked games in step, and one device behind", t6)
 def t7():
@@ -128,12 +128,12 @@ def t7():
     bytes_put(d, slots((7 * H + 60, 42)), folder=d.emu); d.names.clear(); d.command("instep", "--yes"); d.sm.note_linked_facts(d.conf(), d.plat); two = page(d, "linked"); ask = row(two, "Two different saves on this device"); over = row(page(d), "need"); v = page(d, ask.get("page", "")); SEEN["linked_choice"] = v
     words = next((x["do"] for x in v.get("buttons", []) if "Recomp" in x["text"]), ["none"]); r = press(d, *words); after = page(d, "linked"); equal = read_bytes(d.emu) == read_bytes(d.port) == slots((8 * H, 38)); m, _ = zelda_linked("sevenb", deck_emu=False, link=True); one = page(m.deck, "linked")
     return (row(late, "Not in step yet") and ask.get("page") == "linked Alpha" and over.get("page") in ("linked", "linked Alpha") and len(v["buttons"]) == 2 and any("hearts" in x[0].lower() for x in table_of(v)) and r["ok"] and equal and not row(after, "Two different") and level(after, "the only copy") is None
-            and any(x[0] == "Recomp (Deck)" and x[-1] == "the only copy" for x in table_of(one))), (late, two, over, v, r, after, equal, one)
+            and "Recomp (Deck). " in row(one, "Alpha")["small"] and "The only copy" in row(one, "Alpha")["small"]), (late, two, over, v, r, after, equal, one)
 check("7 played apart; a program open; one program only", t7)
 def t8():
     l, _ = zelda_linked("eight"); d = l.deck; b = page(d, "copies Alpha"); bytes_put(d, slots((8 * H, 40)), folder=d.port); noted, now = page(d, "linked"), page(d, "copies Alpha"); d.names.add("talegame"); shut = page(d, "copies Alpha"); no = press(d, "instep"); same = read_bytes(d.emu) != read_bytes(d.port); d.names.clear()
     r = press(d, *now["buttons"][0]["do"]); after = page(d, "copies Alpha"); gone = page(d, "copies Nobody"); SEEN["copies"] = now
-    return (row(b, "All the same save") and not b["buttons"] and row(b, "Recomp (Deck)")["level"] == "ok" and "9.5" in row(b, "Recomp (Deck)")["small"] and "in step" in said(noted) and "10" in row(now, "Recomp (Deck)")["small"] and row(now, "Recomp (Deck)")["level"] == "ok" and row(now, "Emulator (Deck)")["level"] == "warn"
+    return (row(b, "All the same save") and not b["buttons"] and row(b, "Recomp (Deck)")["level"] == "ok" and "9.5" in row(b, "Recomp (Deck)")["small"] and "In step" in said(noted) and "10" in row(now, "Recomp (Deck)")["small"] and row(now, "Recomp (Deck)")["level"] == "ok" and row(now, "Emulator (Deck)")["level"] == "warn"
             and row(now, "Not in step yet") and "open" in shut["buttons"][0]["off"] and no["result"] == "open" and same and r["ok"] and read_bytes(d.emu) == read_bytes(d.port) and row(after, "All the same") and PORT in said(now) and "not linked" in said(gone)), (b, noted, now, shut, no, r, after, gone)
 check("8 the copies as they are now", t8)
 def t9():
@@ -183,7 +183,7 @@ def t14():
         def f():
             with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()): d.sm.big_menu(d.conf(), d.plat, keys=["pick:CHECKS", "pick:LINKED GAMES", "down", "back", "pick:WHAT HAPPENED", "down", "back", *["back"] * 4])
         d.asks_here(f); text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", o.getvalue().replace("\x1b[H", "\n")); tools = [name for name, _ in d.sm.tools_items(d.conf(), d.plat)]; plain = {k: dp.as_text(page(d, k)) for k in (*PAGES, "events")}
-        out[d.name] = ("Emulator (Deck)" in text or "Emulator (PC)" in text, "in step" in text, max(map(len, text.splitlines())) <= 88, any(t.startswith("Linked games") for t in tools), max(len(x) for v in plain.values() for x in v) <= 88, "Press A" not in json.dumps(plain["linked"]))
+        out[d.name] = ("Emulator, Recomp (" in text, "In step" in text, max(map(len, text.splitlines())) <= 88, any(t.startswith("Linked games") for t in tools), max(len(x) for v in plain.values() for x in v) <= 88, "Press A" not in json.dumps(plain["linked"]))
     return all(all(v) for v in out.values()), (out, plain["linked"], text[-1200:])
 check("14 as text, on the PC and in gaming mode", t14)
 SCENES = r'''

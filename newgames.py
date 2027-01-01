@@ -179,8 +179,8 @@ class Look:
         keys = {key for base in bases if base for key in (key_of(base), os.path.normcase(os.path.realpath(base)))}
         return Path(path).parent == Path(path) or any(key == one or key.startswith(one + os.sep) for key in keys for one in mine)
 
-    def fits(self, path, install=None):
-        """"" or why this place cannot be the save place of a new game."""
+    def fits(self, path, install=None, emulator=False):
+        """"" or why this place cannot be the save place of a new game. emulator (16.5): another entry of an emulator may lie in it or around it, as on the PC."""
         keys = {key_of(path), os.path.normcase(os.path.realpath(path))}
 
         if self.broad(path, install):
@@ -189,10 +189,11 @@ class Look:
         if any(touch(key, own) for key in keys for own in self.ours):
             return "a backup folder, or this program's own"
 
-        owner = next((name for place, name in self.taken.items() if any(touch(key, place) for key in keys)), None)
+        shared = {g["Name"] for g in self.raw if g.get("Platform") == "Emulators"} if emulator else ()
+        owner = next((name for place, name in self.taken.items() if any(touch(key, place) for key in keys) and (name not in shared or place in keys)), None)
         return f"it belongs to {owner}" if owner else ""
 
-    def offer(self, name, paths, why, fields, sure=True, doubt="", entry=None, install=None, program=""):
+    def offer(self, name, paths, why, fields, sure=True, doubt="", entry=None, install=None, program="", emulator=False):
         """Adds one proposal, when nothing speaks against it."""
         sm, key = self.sm, name_key(entry or name)
         paths = [Path(p) for p in paths]
@@ -200,7 +201,7 @@ class Look:
         if key in self.refused or any(key == p["key"] for p in self.found) or not self.time_left():
             return
 
-        no = next((no for no in (self.fits(p, install) for p in paths) if no), "")
+        no = next((no for no in (self.fits(p, install, emulator) for p in paths) if no), "")
 
         if not entry and sm.safe_name(name).lower() in self.names:      # two games with one backup folder
             no = no or "a game with that name is in the list"
@@ -368,6 +369,45 @@ class Look:
                 fields = {"SteamAppID": int(by_name)} if by_name.isdigit() else {}
                 self.offer(game["Name"], places[:1], "in your list already; the folder of your other device, as it is on this one", fields,
                            doubt="" if len(places) == 1 else f"it is in {len(places)} places here", entry=game["Name"])
+
+        if self.platform != "Windows":
+            self.emudeck()
+
+    def emudeck(self):
+        """16.5: the emulators of your list that have no place on this Deck, where EmuDeck keeps their saves: the same folder in them as on the PC. Only what is there."""
+        import steamsetup
+        home, sm, used = Path.home(), self.sm, set()
+        texts = [str(v) for g in self.raw for k, v in g.items() if k.endswith(self.platform) and isinstance(v, str)]
+        roots = [Path(m[1]) for m in (re.match(r"(.+/Emulation)(?:/|$)", sm.expand_path(t, self.settings, self.platform).replace("\\", "/")) for t in texts) if m] + [home / "Emulation"]
+        roots += [Path(e.path) / "Emulation" for top in EMUDECK_CARDS if os.path.isdir(top) for e in self.entries(top)]
+        roots = list(dict.fromkeys(r for r in roots if (r / "saves").is_dir()))
+
+        for game in self.raw if roots else ():
+            if not steamsetup.emulator_entry(game) or game.get("Locations") or self.place_here(game) or self.platform in (game.get("SkipOn") or []) or game["Name"] in sm.put_away(self.settings, self.platform):
+                continue
+
+            for kind in ("Source", "PerFileSource"):
+                theirs, words = str(game.get(kind) or "").replace("\\", "/").rstrip("/"), sm.safe_name(f"{game['Name']} {game.get('Process')}").lower()
+
+                for word, anchor, in_emulation, at_home in EMUDECK:
+                    inner = re.search(rf"(?i){anchor}(/.*)?$", theirs) if theirs and word in words else None
+
+                    if not inner:
+                        continue
+
+                    places = [self.right_case(base, inner[1] or "") for base in [r / one for r in roots for one in in_emulation] + [home / one for one in at_home] if base.is_dir()]
+                    place = next((p for p in places if p and os.path.realpath(p) not in used), None)
+
+                    if place:
+                        used.add(os.path.realpath(place))
+                        known = len(self.found)
+                        self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, entry=game["Name"], emulator=True)
+
+                        if kind != "Source" and len(self.found) > known:
+                            label = game.get("PerFileLabel") or game["Name"]
+                            self.found[-1].update(place=kind + self.platform, games=[f"{label} - {p.stem}" for p in sorted(Path(place).glob(game.get("PerFileGlob") or "*")) if p.is_file()])
+
+                    break
 
     def places_of_the_other(self, game):
         """([the folder of the other device's entry, where it is on this device], the Steam number when it was found by the name)."""
@@ -553,6 +593,25 @@ def leave_to_steam(look):
     look.found = [p for p in look.found if p["entry"] or p["key"] not in kept]
 
 
+# 16.5: where EmuDeck keeps the saves of an emulator: (a word of the entry, the same folder in the PC's path, places in Emulation, places in the home folder). Azahar, Dolphin, RPCS3, PPSSPP and Cemu
+# as EmuDeck's own pages name them (2027-01-01); the others from the emulators. Each is only taken when it is there.
+EMUDECK_CARDS = ("/run/media", "/run/media/deck")
+EMUDECK = (
+    ("azahar", "/sdmc", ("saves/azahar/saves", "storage/azahar/sdmc"), (".local/share/azahar-emu/sdmc", ".var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc")),
+    ("citra", "/sdmc", ("saves/citra/saves",), (".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),
+    ("rpcs3", "/dev_hdd0/home/00000001/savedata", ("saves/rpcs3/saves", "storage/rpcs3/dev_hdd0/home/00000001/savedata"),
+     (".config/rpcs3/dev_hdd0/home/00000001/savedata", ".var/app/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata")),
+    ("shadps4", "/user/home", (), (".local/share/shadPS4/home", ".var/app/net.shadps4.shadPS4/data/shadPS4/home")),
+    ("ppsspp", "/PSP/SAVEDATA", ("saves/ppsspp/saves",), (".var/app/org.ppsspp.PPSSPP/config/ppsspp/PSP/SAVEDATA", ".config/ppsspp/PSP/SAVEDATA")),
+    ("dolphin", "/Wii", ("saves/dolphin/Wii",), (".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/Wii", ".local/share/dolphin-emu/Wii")),
+    ("dolphin", "/GC", ("saves/dolphin/GC",), (".var/app/org.DolphinEmu.dolphin-emu/data/dolphin-emu/GC", ".local/share/dolphin-emu/GC")),
+    ("cemu", "/usr/save", ("saves/Cemu/saves", "saves/cemu/saves", "roms/wiiu/mlc01/usr/save"), (".local/share/Cemu/mlc01/usr/save",)),
+    ("duckstation", "/memcards", ("saves/duckstation/saves",), ()),
+    ("pcsx2", "/memcards", ("saves/pcsx2/saves",), ()),
+    ("retroarch", "/saves", ("saves/retroarch/saves",), ()),
+)
+
+
 def find(sm, config, platform, tell=None):
     """(the proposals, the Look itself). Each source on its own: one that cannot be read never hides the others. tell(text) (16.4): what is looked at now."""
     look = Look(sm, config, platform)
@@ -635,6 +694,7 @@ def seen(sm, config, platform):
             return dict(none, when=str(notes.get("when") or ""))
 
         here = {str(g.get("Name", "")).lower() for g in config.get("Games", []) if sm.resolve_source(g, settings, platform)}
+        here |= {str(g["EntryName"]).lower() for g in config.get("Games", []) if g.get("EntryName") and sm.resolve_source(g, settings, platform)}      # 16.5: an entry of memory cards
         found = [p for p in found if p["name"].lower() not in here and p["key"] not in refused(settings)]
         names = [p["name"] for p in found]
         text = f"{len(names)} new game{'' if len(names) == 1 else 's'} found: {', '.join(names[:3])}{' ...' if len(names) > 3 else ''}" if names else ""
@@ -844,11 +904,12 @@ def change_for(sm, picks, platform):
         change.done = []
 
         for one in picks:
-            fields = {**{key: where(sm, platform, one["path"])}, **one["fields"]}
+            field_here = one.get("place") or key            # 16.5: an entry with one game for each file
+            fields = {**{field_here: where(sm, platform, one["path"])}, **one["fields"]}
             game = sm.find_raw_game(data, one["name"])
 
             if one["entry"]:
-                if game is None or game.get(key) or game.get("Locations"):
+                if game is None or game.get(field_here) or game.get("Locations"):
                     continue
 
                 for field, value in fields.items():
@@ -892,10 +953,11 @@ def add(sm, config, platform, picks):
     says, no save there is replaced because a game was added; it waits for your choice (sm.ADDED_HERE), noted before the entry is there, so that no watcher is
     faster. Returns the keys that are new no more.
     """
-    settings, names = config.get("Settings", {}), [p["name"] for p in picks]
+    settings, stands = config.get("Settings", {}), {p["name"]: p.get("games") or [p["name"]] for p in picks}      # 16.5: an entry of memory cards stands for a game for each
+    names = [name for some in stands.values() for name in some]
     device, there = sm.get_device_name(settings, platform), on_the_nas(sm, config, platform, names)
     entries = {g["Name"]: g for g in config.get("Games", [])}
-    by_date = {p["name"] for p in picks if sm.conflict_policy({**entries.get(p["name"], {}), **p["fields"]}, settings) in ("AutoNewest", "AlwaysLocal")}
+    by_date = {name for p in picks for name in stands[p["name"]] if sm.conflict_policy({**entries.get(p["name"], {}), **p["fields"]}, settings) in ("AutoNewest", "AlwaysLocal")}
     waits = set(sm.load_conflicts(device))
     hold = [n for n in names if (there[n] or there[n] is None and n in by_date) and n not in waits]      # not asked now: the other policies ask by themselves later
 
@@ -906,7 +968,7 @@ def add(sm, config, platform, picks):
     copy = sm.edit_games_json(change)
     done = change.done if copy else []
 
-    for name in set(hold) - set(done):
+    for name in set(hold) - {name for entry in done for name in stands[entry]}:
         sm.note_conflict(device, name, None)
 
     if not done:
@@ -922,6 +984,8 @@ def add(sm, config, platform, picks):
     config.clear()
     config.update(fresh)
     saved, failed, games = [], [], {g["Name"]: g for g in config["Games"]}
+
+    added, done = done, [name for entry in done for name in stands[entry]]
 
     for name in [n for n in done if not there[n]]:
         try:
@@ -943,7 +1007,7 @@ def add(sm, config, platform, picks):
     if any(there[n] is None for n in done):
         print("\nThe NAS cannot be asked now: these backups are on this device, and go there by themselves later.")
 
-    print("\n" + f"Done: {len(done)} added" + (f", {len(saved)} backed up" if saved else "") + (f", {len(failed)} not backed up yet" if failed else "") + (
+    print("\n" + f"Done: {len(added)} added" + (f", {len(saved)} backed up" if saved else "") + (f", {len(failed)} not backed up yet" if failed else "") + (
         f", {len(waiting)} to choose" if waiting else "") + ".")
 
     if waiting:

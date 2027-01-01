@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.4
+# Session Handoff — Game Save Manager 16.5
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -35,9 +35,9 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.4 (installed 2027-01-01 15:55; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+- **Versions:** PC 16.5 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
   version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.2 since 18:38; 16.3 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more, for the last time.
-- **Git:** `main` holds everything up to 16.4, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Git:** `main` holds everything up to 16.5, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -50,7 +50,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next task
-What the user finds with TESTING 13zw (first), 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
+What the user finds with TESTING 13zx (first), 13zw, 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
 window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
@@ -73,6 +73,21 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2027-01-01, evening: 16.5 (links for more systems, a tidier list, EmuDeck)
+**What was done**
+- `quiver.LAYOUTS` (PS3, PS4, PSP, Wii, Wii U, PS2 folder cards beside 3DS) and RetroArch's files in `linking`; the page of the linked games with one line for what is in step; `newgames.emudeck` for the Deck.
+- Tried on the real lists of this PC, only looking, with six hand-made links left out: Bloodborne, Crash 2, Melee, Majora and Minish Cap are found again. Nothing new to link today: no other port has a save that an emulator has too.
+
+**Decisions made**
+- The user: "All three" in one version. The same ID = certain; RetroArch (a name only) = never certain unless both hold the same save.
+- EmuDeck's folders: Azahar, Dolphin, RPCS3, PPSSPP and Cemu from EmuDeck's own pages, Citra and ShadPS4 from memory; each only counts when it is there. Not looked at on the user's Deck.
+
+**Open threads**
+- TESTING 13zx. The Deck needs 16.5 first. TODO 367 (several save folders of one PS3 game).
+
+**Errors**
+- None in the program so far.
 
 ### 2027-01-01, afternoon: Majora linked, and 16.4 (3DS links, a quick search for new games)
 **What was done**

@@ -193,7 +193,7 @@ def t14():
     try: many = page("linked")
     finally: x.new.links_seen = real
     ok = {"none": "not linked" in json.dumps(none["rows"]), "overview": row(first, "1 game can be linked: Alpha Quest").get("page") == "linked", "listed": "Can be linked" in heads(listed) and row(listed, "Alpha Quest").get("page") == "copies Alpha Quest",
-          "two": [r["text"] for r in two["rows"]] == ["Ryujinx (Deck)", "Alpha Quest Recomp (Deck)", "Two different saves, not linked yet"] and not two["buttons"], "equal": bool(row(equal, "The same save in both, not linked yet")), "quiet": quiet_, "after": "Can be linked" not in heads(after) and "in step" in json.dumps(after["rows"]) and not row(page(), "can be linked"),
+          "two": [r["text"] for r in two["rows"]] == ["Ryujinx (Deck)", "Alpha Quest Recomp (Deck)", "Two different saves, not linked yet"] and not two["buttons"], "equal": bool(row(equal, "The same save in both, not linked yet")), "quiet": quiet_, "after": "Can be linked" not in heads(after) and "In step" in json.dumps(after["rows"]) and not row(page(), "can be linked"),
           "there": bool(row(there, "All the same save")) and "ADD A GAME" not in json.dumps(there), "many": len([r for r in many["rows"] if str(r.get("page", "")).startswith("copies Game")]) == 8 and "... and 3 more" in json.dumps(many["rows"]), "text": all(len(l) <= 84 for l in text) and not any("Press A" in l or "NEEDS YOU" in l for l in text) and any("ADD A GAME" in l for l in text)}
     return all(ok.values()), ([k for k, v in ok.items() if not v], [r["text"] for r in two["rows"]], listed["rows"], after["rows"], there["rows"], text)
 check("14 the panel shows what can be linked, and both saves", t14)
