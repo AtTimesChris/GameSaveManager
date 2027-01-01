@@ -77,6 +77,7 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 ### 2027-01-01, night: 16.7 built (TODO 371 to 375; TESTING 13zz)
 **What was done:** PS2 file card in step with the folder card (`memcards.Ps2Card`, `instep.on_card` / `write_card`) · a backup for each game of PS3, PS4, PSP, Wii, Wii U (`PerGameGroup`, `newgames.SPLITS`) · names out of the
 saves, 12 of 13 3DS names · the Deck: EmuDeck first, Azahar's own folder, Lichii · Steam Cloud games of the list left out · RomM links as on the other device · N64 compared in one form. A list of every rule for the user: `Testing/16.7/RULES_REVIEW.md`.
+Installed on the PC and pushed; split and the PS2 set on the real list: 34 first backups, 519 save files the same before and after, both PS2 cards in step (12 games), nothing waits (`docs/DATA_CHANGES.md`).
 **Decisions made:** the user's one request covers build, install, push, Games.json and the new folders on the NAS. The test of 16.4 that wanted a list game that Steam Cloud keeps to be proposed was turned round (the user's new wish).
 **Open threads:** the user's answer to the rules list; no rule was changed. Tales of Graces f (TODO 377): yes or no. Majora's Mask 3D on the Deck: after 16.7 is installed there. The Steam RetroArch on the Deck: one command to the user.
 Sonic Frontiers' parts in RomM. No AutoTester step was added for 16.7 (as for 16.4 to 16.6).

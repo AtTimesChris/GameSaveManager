@@ -4,6 +4,17 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2027-01-01 22:41 - The two PS2 cards in step (the user: "keep the game folders in Mcd001_converted.ps2 and the same games inside Mcd001.ps2 in step, both ways")
+
+`Games.json`, `Settings.StepGroups`: new group `PS2` (the folder card and `Mcd001.ps2`, the console's own SYSTEM saves left out). Both cards held the same 12 games, so nothing was written into either.
+Undo: take out the group. Before: `Backups/Games.json/Games.json.bak-20270101-224121`.
+
+## 2027-01-01 22:31 - A backup for each game of PS3, PS4, PSP, Wii and Wii U (the user's request for 16.7)
+
+`Games.json`, with `newgames --split`: six entries added (`zEmu_PS3 - RPCS3 games`, `zEmu_PS4 - ShadPS4 games`, `zEmu_PS4 - ShadPS4 other files`, `zEmu_PSP - PPSSPP games`, `zEmu_Wii - Dolphin games`, `zEmu_WiiU - Cemu games`). The five
+whole entries stay in the list and rest on the PC (`SkipOn: ["Windows"]`). No save was changed (519 files compared before and after), the old backups stay. On the NAS: new folders `Emu/PS3`, `Emu/PS4`, `Emu/PSP`, `Emu/Wii`, `Emu/Wii U`;
+every save file is in them. Left out on purpose: the Wii's `content/title.tmd` and the Wii U's `meta` (no saves). Undo: take out the new entries and the `SkipOn`. Before: the copy of 22:31 or later in `Backups/Games.json`.
+
 ## 2027-01-01 20:23 - Majora's Mask (N64) linked: RetroArch and Zelda64Recompiled, the recomp's save goes on (the user: "Use the recomp's")
 
 `Games.json`, `Settings.StepGroups`: new group `Legend of Zelda, The - Majora's Mask (U)` (`Form` "n64 flash" for RetroArch). RetroArch's file holds the recomp's save now; the rest of that file and the recomp's own file are unchanged.
