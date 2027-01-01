@@ -525,7 +525,7 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zz.1** PC: Save once in a PS2 game, close PCSX2, wait a minute, then put `Mcd001.ps2` in slot 1 and open that game → *The same save is on both cards, and the other games are still there.* %%t 13zz.1%%
 - [ ] **13zz.2** PC: Play and save one PS3 game, close RPCS3, wait a minute → *Only that game has a new backup, with its real name in brackets.* %%t 13zz.2%%
 - [ ] **13zz.3** Deck: Install 16.7, then ADD A GAME, New games found on this device → *Azahar, RPCS3, PPSSPP, Dolphin, Cemu and Lichii are found; Halo MCC is not.* %%t 13zz.3%%
-- [ ] **13zz.4** Deck: Add Azahar, then look at Majora's Mask 3D in NEEDS YOU → *It shows how far both saves are, and nothing is replaced before you choose.* %%t 13zz.4%%
+- [ ] **13zz.4** Deck: Add Azahar, then look at Majora's Mask 3D in NEEDS YOU → *Both saves are shown with their dates (the program cannot read how far this game is, TODO 378), and nothing is replaced before you choose.* %%t 13zz.4%%
 - [ ] **13zz.5** Deck: Sync all, then look at RomM in the panel → *The games that the PC had linked are linked; only Sonic Frontiers is named.* %%t 13zz.5%%
 
 ### 13zy. 16.6: a backup for each game

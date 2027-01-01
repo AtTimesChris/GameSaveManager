@@ -206,7 +206,7 @@
 {"id": "13zz.1", "where": "PC", "say": "two PS2 cards in step", "ask": "After a PS2 save: does the other memory card have it too, with all other games still there?", "after": "16.7", "topic": "16.7"},
 {"id": "13zz.2", "where": "PC", "say": "one PS3 game, one backup", "ask": "After one PS3 game: has only that game a new backup, with its real name?", "after": "16.7", "topic": "16.7"},
 {"id": "13zz.3", "where": "Deck", "say": "the emulators of EmuDeck are found", "ask": "New games found on the Deck: were Azahar, RPCS3, PPSSPP, Dolphin, Cemu and Lichii there, and Halo MCC not?", "after": "16.7", "topic": "16.7"},
-{"id": "13zz.4", "where": "Deck", "say": "Majora's Mask 3D on the Deck", "ask": "Did it show how far both saves are, and wait for your choice?", "after": "16.7", "topic": "16.7"},
+{"id": "13zz.4", "where": "Deck", "say": "Majora's Mask 3D on the Deck", "ask": "Did it show both saves and wait for your choice?", "after": "16.7", "topic": "16.7"},
 {"id": "13zz.5", "where": "Deck", "say": "RomM on the Deck", "ask": "Is only Sonic Frontiers left to fix for RomM on the Deck?", "after": "16.7", "topic": "16.7"},
 {"id": "13zy.1", "where": "PC", "say": "one RetroArch game, one backup", "ask": "After one RetroArch game: has only that game a new backup?", "after": "16.6", "topic": "16.6"},
 {"id": "13zy.2", "where": "Deck", "say": "the Deck's games one by one", "ask": "New games found on the Deck: were RetroArch and the 3DS games there, and could you add them?", "after": "16.6", "topic": "16.6"},
