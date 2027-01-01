@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.3
+# To do — Game Save Manager 16.4
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -10,6 +10,7 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+365. [x] (built in 16.4, the user's test 13zw waits) **3DS recomps can be linked with Citra and Azahar; "New games found" quick, with its progress, and without the games that Steam Cloud keeps** (the user, 2027-01-01).
 364. [x] (built in 16.3, the user's test 13zv waits) **Sync all quick while a game is open, backups during play, one version of each day, a Decky page that renews itself, installing while playing** (the user, 2026-12-27).
 363. [x] (built in 16.2, the user's test 13zu waits) **How far Sync all is, in both panels; an update button and Sync all, then sleep in Decky** (the user, 2026-12-27).
 362. [x] (built in 16.1, the user's test 13zt waits) **16.1: the panel on the PC** (M, the user, 2026-12-27; plan with pictures: `docs/PC_PANEL_PLAN.md`). Left click on the icon by the clock opens a small window with the same page as the Deck's quick menu; right click keeps

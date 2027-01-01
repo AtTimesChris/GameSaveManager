@@ -148,7 +148,7 @@ def t8():
     x = Rig("eight", titles=ids)
     for n, (t, name) in enumerate(ids.items()): x.ryujinx(t, st(f"e{n}"), n + 1); x.port(re.sub(r"[^\w ]", "", name), [t], st(f"p{n}"), program=f"port{n}")
     hush(x.new.run, x.sm, x.conf(), x.plat, argparse.Namespace(look=True, list=False)); book = (x.d / "Games.json").read_bytes(); x.new.not_proposed(x.sm, x.conf(), []); real = x.new.find; notes = x.new.read_notes(x.sm, "Deck")
-    top, bad = screens(x, "back"); first = top[0][1]; x.new.find = lambda sm, c, p: ([], argparse.Namespace(cut="", stamps={}))      # the ports would be proposed as new games first: that is test_16_newgames
+    top, bad = screens(x, "back"); first = top[0][1]; x.new.find = lambda *a: ([], argparse.Namespace(cut="", short="", cloud=[], stamps={}))      # the ports would be proposed as new games first: that is test_16_newgames
     seen, bad2 = screens(x, "pick:ADD A GAME", "back", "back", "back"); page = next((s for s in seen if any(l.startswith("GO ON") for l in s[1])), ("", [], "")); none = not x.raw()["Settings"].get("StepGroups")
     seen, bad3 = screens(x, "pick:ADD A GAME", "pick:" + long(0)[:20], "pick:GO ON", "back", "back", "back", "back", "back", "back"); one = x.raw()["Settings"].get("StepGroups", []); need = x.sm.step_waiting("Deck"); x.new.find = real
     return any("ADD A GAME  (7 NEW GAMES FOUND, 7 TO LINK)" in l for l in first) and not (bad + bad2 + bad3) and none and len(page[1]) >= 7 and len(one) == 1 and len(need) == 1, (bad, bad2, bad3, none, len(page[1]), len(one), need, len(notes.get("links") or []), first, page)

@@ -141,7 +141,14 @@ def groups(sm, settings, platform):
             found.append({"name": str(group["Name"]), "title": str(group.get("SwitchTitle") or "").upper(),
                           "exclude": group.get("Exclude") or [], "copies": copies})
 
-    return found
+    # 16.4: one title of a set (3DS) that has a link of its own, with a recomp: that link keeps its emulators in step as well. Two links for the same folders would work against each other
+    own = [path_key(c["path"]) for g in found if not g.get("set") for c in g["copies"]]
+
+    def has_own(group):
+        places = [path_key(c["path"]) for c in group["copies"]]
+        return sum(any(key == place or key.startswith(place + os.sep) for key in own) for place in places) > 1
+
+    return [g for g in found if not (g.get("set") and has_own(g))]
 
 
 OWN = {"games": None, "found": []}                           # 16.0: own_programs, for one list of games

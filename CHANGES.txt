@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+16.4
+  NEW     A 3DS game that you have in Citra or Azahar and as a recomp is found and can be linked: Add a game, New games found on this device. Only when it is the same title ID (same region).
+  NEW     The save of a 3DS recomp of Quiver Launcher is found by itself, also when the recomp does not say where it is.
+  FIXED   "New games found on this device" took a minute and a half on the PC and never got further than Quiver's recomps: the ready-made entries, the games of the Deck and Steam were not
+          looked at. It takes seconds now, looks at all of them, and shows what it is looking at.
+  BETTER  A game whose save Steam Cloud keeps is not proposed any more. It says how many were left out. Setting: "Propose games that Steam Cloud keeps too" (off).
+
 16.3
   Deck: install the file for Decky once more (More tools, "Panel for the Deck's quick menu"). It is the last time: from then on the page renews itself with each new version of the program.
   FIXED   Sync all in the panel took minutes while a game was open: it looked at every backup on the NAS one by one. It takes seconds now; nothing is replaced under an open game, as before.

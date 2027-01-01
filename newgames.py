@@ -2,6 +2,7 @@
 16.0  New games: games on this device that have a save and no place in Games.json yet are found and proposed; your one yes adds them.
     python savemanager.py newgames          looks, shows what was found, and asks (a yes adds the games and makes their first backup)
     python savemanager.py newgames --list   only shows it
+    python savemanager.py newgames --cloud  also the games whose save Steam Cloud keeps (16.4: left out otherwise; setting NewGamesSteamCloud)
     python savemanager.py newgames --look   used by the watcher: looks and remembers what was found, asks nothing and changes nothing
 Where it looks: only where something is known already, never through a drive, and never on the internet or the NAS:
   1  Quiver Launcher's ports that are in no entry of Games.json (quiver.check)
@@ -16,7 +17,7 @@ that has a save on the NAS already gets no first backup: that save is not replac
 16.0 also: a game of an emulator that is here as a recomp too, and is not linked (linking.py), is shown after the new games.
 What was found is kept in State/<device>-newgames.json, so the menus, the watcher and the Deck's panel only read a small file: seen().
 """
-import json, os, re, time
+import json, os, re, sys, time
 from datetime import datetime
 from pathlib import Path
 
@@ -79,6 +80,7 @@ class Look:
         self.sm, self.config, self.platform, self.settings = sm, config, platform, config.get("Settings", {})
         self.key, self.found, self.cut, self.folders = sm.source_key(platform), [], "", LIMITS["folders"]
         self.until = time.monotonic() + LIMITS["seconds"]
+        self.short, self.cloud, self.tell = "", [], lambda text: None      # 16.4: a part that was not finished; the games left out because Steam Cloud keeps them; how far it is
         self.raw = [g for g in sm.read_games_json()[0].get("Games") or [] if isinstance(g, dict) and g.get("Name")]
         self.refused, self.stamps = refused(self.settings), {}
 
@@ -263,7 +265,14 @@ class Look:
 
         self.watch(root / "Ports", root, *quiver._folders(root / "Ports"))      # a new port makes a folder in the one of its system
 
-        for kind, port, name, _, _ in quiver.check(self.sm, {"Settings": self.settings, "Games": self.raw}, self.platform, root):
+        until = time.monotonic() + LIMITS["seconds"] / 2    # 16.4: it took all the time, and nothing after it was ever looked at
+
+        def go_on(number, of):
+            self.tell(f"{number} of {of}") if number % 10 == 0 or number == of else None
+            self.short = self.short or ("" if time.monotonic() < until else f"{number - 1} of {of} ports of Quiver")
+            return not self.short
+
+        for kind, port, name, _, _ in quiver.check(self.sm, {"Settings": self.settings, "Games": self.raw}, self.platform, root, go_on):
             place = next((p[0] for p in port["places"] if p[1]), None)
             name = f"yRecomp_{port['name']}" if kind == "missing" else name
             entry = self.sm.find_raw_game({"Games": self.raw}, name or "")
@@ -441,7 +450,14 @@ class Look:
             if how in ("same", "like"):
                 continue
 
-            place, why, doubt = self.cloud_place(number, app) or self.own_prefix(number, app) or (None, "", "")
+            in_cloud = self.cloud_place(number, app)
+            place, why, doubt = in_cloud or self.own_prefix(number, app) or (None, "", "")
+
+            if place and (in_cloud or self.cloud_list(number)) and not self.settings.get("NewGamesSteamCloud", False):
+                if name_key(app["name"]) not in self.refused:
+                    self.cloud.append(app["name"])          # 16.4 (the user's wish): Steam looks after that one
+
+                continue
 
             if place:
                 program = self.program(app)
@@ -523,30 +539,74 @@ class Look:
                 pass
 
 
-def find(sm, config, platform):
-    """(the proposals, the Look itself). Each source on its own: one that cannot be read never hides the others."""
-    look = Look(sm, config, platform)
+def leave_to_steam(look):
+    """16.4: a new game of another source (the catalogue) whose save Steam Cloud keeps too is left out as well. Games of your list are never: you chose those."""
+    import healthcheck
+    new = [p for p in look.found if not p["entry"]]
 
-    for source in (look.quiver, look.catalogue, look.known_here, look.steam_games):
+    if look.settings.get("NewGamesSteamCloud", False) or not new or not look.user:
+        return
+
+    games = [{"Name": p["key"], look.key: path} for p in new for path in [p["path"], *p["more"]]]
+    kept = set(healthcheck.steam_cloud_games(look.sm, {"Settings": look.settings, "Games": games}, look.platform) or ())
+    look.cloud += [p["name"] for p in new if p["key"] in kept]
+    look.found = [p for p in look.found if p["entry"] or p["key"] not in kept]
+
+
+def find(sm, config, platform, tell=None):
+    """(the proposals, the Look itself). Each source on its own: one that cannot be read never hides the others. tell(text) (16.4): what is looked at now."""
+    look = Look(sm, config, platform)
+    parts = ((look.quiver, "Quiver Launcher's ports"), (look.catalogue, "the ready-made entries"), (look.known_here, "games of your other device"), (look.steam_games, "the games of Steam"))
+
+    for number, (source, what) in enumerate(parts, start=1):
         try:
             if look.time_left():
+                if tell:
+                    look.tell = lambda more, head=f"{number} of {len(parts) + 1}  {what}": tell(f"{head}{': ' + more if more else ''}")
+                    look.tell("")
+
                 source()
         except Exception as error:
             sm.plog.info("NEWGAMES %s could not be looked at (%s: %s)", source.__name__, error.__class__.__name__, error)
+
+    try:
+        leave_to_steam(look)
+    except Exception as error:
+        sm.plog.info("NEWGAMES what Steam Cloud keeps could not be looked at (%s: %s)", error.__class__.__name__, error)
 
     look.found.sort(key=lambda p: (not p["sure"], -p["newest"]))
     return look.found, look
 
 
-def look_and_note(sm, config, platform):
+def look_and_note(sm, config, platform, tell=None, left=None):
     """Looks, and keeps what was found for seen(), the menus and the watcher."""
     began, device = time.monotonic(), sm.get_device_name(config.get("Settings", {}), platform)
-    found, look = find(sm, config, platform)
+    found, look = find(sm, config, platform, tell)
+    tell("5 of 5  games that can be linked") if tell else None
     links = links_here(sm, config, platform)
+    cut = " and ".join(text for text in (look.short, look.cut) if text)
+    left.extend(look.cloud) if left is not None else None
     notes = read_notes(sm, device)
     write_notes(sm, device, {"when": datetime.now().isoformat(timespec="seconds"), "found": found, "links": links, "told": notes.get("told") or [], "folders": look.stamps})
-    sm.plog.info("NEWGAMES %d found, %d certain, %d to link, in %.1f s%s", len(found), sum(p["sure"] for p in found), len(links), time.monotonic() - began, f"; stopped at {look.cut}" if look.cut else "")
-    return found, look.cut
+    sm.plog.info("NEWGAMES %d found, %d certain, %d to link, %d left to Steam Cloud, in %.1f s%s", len(found), sum(p["sure"] for p in found), len(links), len(look.cloud), time.monotonic() - began, f"; stopped at {cut}" if cut else "")
+    return found, cut
+
+
+def progress(sm):
+    """16.4: tell() for find: one line on the screen that says what is looked at. Gaming mode makes its choices of the lines, so nothing there; to a file or the log a line for each part."""
+    if sm.BIG_STATE.get("ask"):
+        return None, lambda: None
+
+    live, last = sys.stdout.isatty(), [0]
+
+    def tell(text):
+        if live:
+            print("\r  " + text.ljust(last[0]), end="", flush=True)
+            last[0] = len(text)
+        elif ": " not in text:
+            print("  " + text, flush=True)
+
+    return tell, lambda: print("\r" + " " * (last[0] + 2) + "\r", end="", flush=True) if live else None
 
 
 def links_here(sm, config, platform):
@@ -901,11 +961,20 @@ def run(sm, config, platform, args):
         look_and_note(sm, config, platform)
         return 0
 
+    if getattr(args, "cloud", False):                       # 16.4: for this look only
+        config = dict(config, Settings=dict(config.get("Settings", {}), NewGamesSteamCloud=True))
+
     print("\nLooking for games that are not in your list yet ...")
-    found, cut = look_and_note(sm, config, platform)
+    (tell, clear), cloud = progress(sm), []
+    found, cut = look_and_note(sm, config, platform, tell, cloud)
+    clear()
 
     if cut:
         print(f"(Stopped after {cut}: there may be more. The next look goes on with what is still new.)")
+
+    if cloud:                                               # 16.4
+        print(f"Left out, because Steam Cloud keeps their save already: {len(cloud)} ({', '.join(name[:30] for name in cloud[:2])}{' ...' if len(cloud) > 2 else ''}).")
+        print('To see them too: Settings, "Propose games that Steam Cloud keeps too".')
 
     links = read_notes(sm, sm.get_device_name(config.get("Settings", {}), platform)).get("links") or []
 

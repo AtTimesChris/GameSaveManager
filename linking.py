@@ -72,6 +72,8 @@ class Finder:
                     place = Path(sm.expand_path(copy["Path" + self.suffix], self.settings, platform))
                     self.linked.setdefault(group["Name"], []).append((str(copy.get("Name") or "copy"), instep.ryujinx_now(sm, group.get("SwitchTitle"), place)))
 
+        import quiver
+        self.inside, self.held_3ds = quiver.Inside(), set()  # 16.4
         self.titles = {}                                    # {title ID: its games here}
 
         for game in config.get("Games", []):
@@ -157,8 +159,10 @@ class Finder:
             self.known_ports, root = [], quiver.quiver_folder(self.settings, self.platform, self.raw)
 
             try:
+                apps = quiver.saved_apps(root) if root else []      # 16.4: once
+
                 for install in quiver.ports(root) if root else []:
-                    port = quiver.describe(root, install, self.platform)
+                    port = quiver.describe(root, install, self.platform, apps)
                     folders = [p.name for p in install.parents]
                     port["system"] = install.parent.name if len(folders) > 1 and folders[1].lower() == "ports" else ""
                     port["names"] = [port["name"], install.name.split("-")[0]]
@@ -170,8 +174,7 @@ class Finder:
 
     def port_of(self, path):
         """The port that has this save place, or None."""
-        import quiver
-        return next((p for p in self.ports() if quiver.inside(path, p["install"]) or any(self.touches(path, q[0]) for q in p["places"])), None)
+        return next((p for p in self.ports() if self.inside(path, p["install"]) or any(self.touches(path, q[0]) for q in p["places"])), None)
 
     def programs(self, path, entry=None):
         """The program names that are known for a save place: those of its entry, and Quiver's."""
@@ -525,7 +528,8 @@ class Finder:
 
     # ---- 2: linked nowhere, or without this recomp
     def new_ones(self):
-        games, recomps = self.emulated(), self.recomps()
+        import quiver
+        games, recomps = self.emulated(), [r for r in self.recomps() if not all(quiver.TITLES_3DS.match(str(p)) for p in r["places"])]      # 16.4: those of a 3DS game: of_3ds
 
         for recomp in recomps:
             if any(self.touches(place, p) for places in self.linked.values() for _, p in places for place in recomp["places"]):
@@ -550,6 +554,93 @@ class Finder:
                 self.never(recomp["name"], f"{recomp['name']}: more than one save of the emulators here can be the same game ({', '.join(f['game']['entry'] for f in fits[:3])})")
             elif fits:
                 self.offer_pair(fits[0], recomp)
+
+    # ---- 3 (16.4): a 3DS game. Citra, Azahar and the recomps made with them keep it in a folder named by its title ID, which is another one for each region
+    def emulators_3ds(self):
+        """[(name, its title/00040000 folder, its programs)] of the 3DS emulators here: those of a set that is kept in step, and the emulators of your list."""
+        import quiver, steamsetup
+        found, seen = [], set()
+        spots = [(str(c.get("Name") or "copy"), c["Path" + self.suffix], text_of(c.get("Process")) + (text_of(c.get("Process" + self.suffix)) if self.suffix else []))
+                 for g in self.groups if g.get("PerFolder") and not g.get("Off") for c in g.get("Copies") or [] if isinstance(c, dict) and isinstance(c.get("Path" + self.suffix), str)]
+        spots += [(shown(g["Name"]).rsplit(" - ", 1)[-1], g["Source" + self.suffix], self.sm.process_names(g)) for g in self.raw
+                  if steamsetup.emulator_entry(g) and isinstance(g.get("Source" + self.suffix), str) and g["Name"] not in self.away and self.platform not in (g.get("SkipOn") or [])]
+
+        for name, text, process in spots:
+            path = Path(self.sm.expand_path(text, self.settings, self.platform))
+            one = quiver.TITLES_3DS.match(str(path))
+
+            if one and not one[2] and self.step.path_key(path) not in seen and path.is_dir():
+                seen.add(self.step.path_key(path))
+                found.append((name, path, process))
+
+        return found
+
+    def recomps_3ds(self):
+        """[{"name", "title", "path", "process", "entry"}]: the 3DS saves that are in no emulator: of your list, then of Quiver's ports."""
+        import quiver, steamsetup
+        found = []
+
+        def take(name, path, process, entry):
+            one = quiver.TITLES_3DS.match(str(path))
+            path = Path(one[1]) / one[2] / "data" / "00000001" if one and one[2] else None
+
+            if path and path.is_dir() and not any(self.touches(path, f["path"]) for f in found):
+                found.append({"name": shown(name), "title": one[2].lower(), "path": path, "process": process, "entry": entry})
+
+        for game in self.raw:
+            if steamsetup.emulator_entry(game) or game.get("Locations") or game["Name"] in self.away or self.platform in (game.get("SkipOn") or []):
+                continue
+
+            source = self.sm.resolve_source(game, self.settings, self.platform)
+
+            if source and quiver.TITLES_3DS.match(str(source)):
+                take(game["Name"], source, self.programs(source, game), game["Name"])
+
+        for port in self.ports():
+            for place, there, _ in port["places"]:
+                if there:
+                    take(port["name"], place, [port["exe"]] if port["exe"] else [], None)
+
+        return found
+
+    def of_3ds(self):
+        emulators = self.emulators_3ds()
+
+        for recomp in self.recomps_3ds() if emulators else ():
+            title, inner = recomp["title"], Path("data") / "00000001"
+            mine = [(name, base / title / inner, process) for name, base, process in emulators if (base / title / inner).is_dir()]
+
+            if (not mine or title in self.held_3ds or any(self.touches(recomp["path"], p) for _, p, _ in mine)
+                    or any(self.touches(recomp["path"], p) for places in self.linked.values() for _, p in places)):
+                continue                                    # not in an emulator here, linked already, or the second recomp of one game: that one at the next look
+
+            # The link of this game, also when only another device has places in it; never the set of all titles
+            group = next((g for g in self.groups if not g.get("PerFolder") and any(
+                isinstance(text, str) and quiver_title(text) == title
+                for c in g.get("Copies") or [] for key, text in (c.items() if isinstance(c, dict) else ()) if key.startswith("Path"))), None)
+
+            if group and group.get("Off"):
+                continue
+
+            here = list(self.linked.get(group["Name"], [])) if group else []
+            adds = [{"copy": name, "path": str(path), "process": process, "entry": None} for name, path, process in mine if not any(self.touches(path, p) for _, p in here)]
+            second = {"copy": recomp["name"], "path": str(recomp["path"]), "process": recomp["process"], "entry": recomp["entry"]}
+            second["copy"] += " (recomp)" if second["copy"].lower() in {name.lower() for name, _, _ in mine} else ""
+            adds.append(second)
+
+            if group:
+                taken = {n for n, _ in here}
+                waiting = next((c for c in group.get("Copies") or [] if isinstance(c, dict) and not c.get("Path" + self.suffix) and alike(c.get("Name"), second["copy"])), None)
+                second["copy"] = str(waiting["Name"]) if waiting else second["copy"]
+
+                for one in adds:
+                    one["copy"] = self.free_name(one["copy"], group, taken)
+                    taken.add(one["copy"])
+
+            name = str(group["Name"]) if group else self.group_name({"names": [recomp["name"]]}, recomp)
+
+            if self.add(name, "", group is None, here, adds, "", f"the same 3DS title ({title.upper()})", recomp["entry"], (group or {}).get("Exclude") or []):
+                self.held_3ds.add(title)
 
     def fit(self, game, recomp, how, doubt):
         """The two places, when their saves are of one kind: {"game", "label", "place", "path", "own", "how", "doubt"}."""
@@ -619,6 +710,13 @@ class Finder:
         return next(n for n in [base] + [f"{base} {number}" for number in range(2, 99)] if n.lower() not in used)
 
 
+def quiver_title(text):
+    """16.4: the 3DS title of a save folder, as any device writes it, or ""."""
+    import quiver
+    one = quiver.TITLES_3DS.match(text)
+    return one[2].lower() if one and one[2] else ""
+
+
 def find(sm, config, platform):
     """
     (offers, [why something that looks alike is not offered]). Reads only. An offer: {"key", "group", "title", "new", "exclude", "adds", "copies": all places here with
@@ -631,7 +729,7 @@ def find(sm, config, platform):
 
     look = Finder(sm, config, platform)
 
-    for part in (look.like_the_others, look.new_ones):
+    for part in (look.like_the_others, look.new_ones, look.of_3ds):
         try:
             part()
         except Exception as error:                          # it only proposes something: never a reason to stop

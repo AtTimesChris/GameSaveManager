@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.3
+# Session Handoff — Game Save Manager 16.4
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -35,9 +35,9 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.3 (installed 2026-12-27 19:16, while a game was open; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+- **Versions:** PC 16.4 (installed 2027-01-01 15:55; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
   version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.2 since 18:38; 16.3 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more, for the last time.
-- **Git:** `main` holds everything up to 16.3, pushed (2026-12-27). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Git:** `main` holds everything up to 16.4, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
@@ -50,7 +50,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next task
-What the user finds with TESTING 13zv (first), 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
+What the user finds with TESTING 13zw (first), 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
 window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
@@ -73,6 +73,57 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2027-01-01, afternoon: Majora linked, and 16.4 (3DS links, a quick search for new games)
+**What was done**
+- `Zelda Majora's Mask 3D` is linked on the PC: Citra, Azahar, Majora ReMasked (docs/DATA_CHANGES.md). All three saves were the same file; they are kept as `BeforeLink`.
+- 16.4: `linking.of_3ds` finds a recomp with the same 3DS title ID as an emulator; Quiver's 3DS ports that do not say where they save are searched (`quiver.places_3ds`); `quiver.check` asks the disk once for each path; each source of
+  `newgames` gets its time and the screen says what is looked at; games that Steam Cloud keeps are left out (setting `NewGamesSteamCloud`, off).
+- Measured on the real lists of this PC, only looking: the search 98 s before, 10 s now, and it reaches Steam (58 games left to Steam Cloud). New there: Mario Kart World Recompiled and the Professor Layton recomp.
+
+**Decisions made**
+- The user: "Link and fix", one version. A 3DS link is offered for the same title ID only, never by a name.
+
+**Open threads**
+- TESTING 13zw (PC). 3DS saves are in step on the PC only: no Deck folder for Citra or Azahar is in `Games.json`.
+- The architecture review of 31 December still waits for a choice (`architecture-review-20261231-145048.html`, not committed).
+
+**Errors**
+- None in the program. One older test had a stand-in without the new argument (`tests/test_16_linking.py`, check 8): corrected.
+
+### 2027-01-01: why a 3DS recomp cannot be linked, and why "New games found" is slow (only looked, nothing changed)
+**What was done**
+- The user added `Majora ReMasked (Majora's Mask 3D)` by hand (N, 3) and found no way to link it with Citra / Azahar. Cause: `linking.Finder.emulated` knows Switch titles and single-file cards only, never a 3DS title folder; and there is
+  no menu to link by hand. The save in Citra, Azahar and the recomp is the same file now (same MD5; title 00125600).
+- N, 5 (`newgames`): 98 s in a timing, 97.5 s of it in `quiver.check`, which resolves the paths of 129 ports against all games again and again. The 20 second limit is only looked at between the sources, so the catalogue, the other
+  device's games and Steam were never looked at on this PC: every logged look since 27 Dec that was read says "0 found; stopped at 20 seconds".
+- `findsaves.py` is N, 2: another thing (a snapshot before and after playing).
+
+**Decisions made**
+- None yet.
+
+**Open threads**
+- Proposed: link Majora now (own StepGroup with the three folders, `Skip` 00125600 in the group `3DS`); a version with 3DS in the link finder, a quick `quiver.check`, progress on the screen, and Steam Cloud games not proposed by default.
+- `Games.json` has no Deck folder for Citra or Azahar: 3DS saves are in step on the PC only.
+
+**Errors**
+- None.
+
+### 2026-12-31: a review of the architecture (report only, no program file changed)
+**What was done**
+- Read where the program changed most (`savemanager.py`, `pcwatch.py`, `solving.py`) and wrote six candidates to `%TEMP%\architecture-review-20261231-145048.html`: 1 one verdict on a save against the NAS, 2 one sender of a local
+  backup, 3 settling a save gives an outcome instead of a sentence, 4 one watch over a game that opens, 5 one place for the notes in `State` (TODO 308), 6 "this device" as one value.
+- Tried on made-up saves in a scratch folder: `pre_launch_check` (:6023) still judges an upload marker by this device's clock and takes this device's own failed upload for "busy"; `analyze_for_pull` does not since 15.9.27 / 16.1. `solving.py`
+  (:267) misses the second rule. Hard to reach in daily use; no lost save was shown. After the same failure `push_to_nas` leaves its marker and `sync_game_folder` removes it, so `give_up_upload` has nothing to note there.
+
+**Decisions made**
+- None. Recommended: candidate 1 first. Splitting `savemanager.py` was not proposed again (TODO 306 is closed).
+
+**Open threads**
+- The user chooses which candidate to talk through; then the design, then a separate yes to build.
+
+**Errors**
+- None.
 
 ### 2026-12-27, 19:40: the Deck went back to sleep several times (not solved, no code yet)
 **What was done**

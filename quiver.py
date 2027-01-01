@@ -106,12 +106,10 @@ def expand(template, install):
     return out
 
 
-def zip_places(root, install, name):
-    """Save places from Quiver's own newest save backup of this app (matched by its app/ files or its name)."""
-    saves = Path(root) / "Saves"
+def saved_apps(root):
+    """[(name of the app, its templates)] from Quiver's own newest save backup of each app. 16.4: read once for all ports; it was opened again for each of them."""
+    saves, out = Path(root) / "Saves", []
     saves = Path(root).parent / "Saves" if not saves.is_dir() and Path(root).name.lower() == "apps" else saves      # 16.0: the Deck
-    _, roaming, local = homes()
-    out = []
 
     if not saves.is_dir():
         return out
@@ -123,13 +121,24 @@ def zip_places(root, install, name):
             continue
 
         try:
-            info = json.loads(zipfile.ZipFile(zips[-1]).read("quiver-save.json"))
+            with zipfile.ZipFile(zips[-1]) as packed:
+                info = json.loads(packed.read("quiver-save.json"))
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
             continue
 
-        templates = [p.get("template", "") for p in info.get("places", [])]
+        out.append((app.name, [p.get("template", "") for p in info.get("places", [])]))
+
+    return out
+
+
+def zip_places(root, install, name, apps=None):
+    """Save places from Quiver's own newest save backup of this app (matched by its app/ files or its name). apps: saved_apps, when it was read already."""
+    _, roaming, local = homes()
+    out = []
+
+    for app, templates in saved_apps(root) if apps is None else apps:
         here = sum(1 for t in templates if t.startswith("app/") and (install / t[4:]).exists())
-        mine = here >= 2 or alike(app.name.split(" (")[0], name)          # one shared folder name ("etc") is not enough
+        mine = here >= 2 or alike(app.split(" (")[0], name)          # one shared folder name ("etc") is not enough
 
         if not mine:
             continue
@@ -142,6 +151,23 @@ def zip_places(root, install, name):
                 out.append(base / rest.replace("/", os.sep))
 
     return out
+
+
+TITLES_3DS = re.compile(r"(?i)^(.*[\\/]nintendo 3ds[\\/][0-9a-f]{32}[\\/][0-9a-f]{32}[\\/]title[\\/]00040000)(?:[\\/]([0-9a-f]{8})(?:[\\/]data(?:[\\/]00000001)?)?)?[\\/]*$")
+
+
+def places_3ds(install):
+    """16.4: [<title>/data/00000001] of a port of a 3DS game. Those keep the memory card of Citra in their own folder (user/sdmc/...), mostly without saying so."""
+    found = []
+
+    for above in ("", "*/"):
+        for card in ("sdmc", "user/sdmc"):
+            try:
+                found += [p for p in Path(install).glob(f"{above}{card}/Nintendo 3DS/*/*/title/00040000/*/data/00000001") if p.is_dir() and TITLES_3DS.match(str(p))]
+            except OSError:
+                continue
+
+    return sorted(set(found))
 
 
 def too_broad(path, install, root):
@@ -175,7 +201,7 @@ def newest(path):
         return 0
 
 
-def describe(root, install, platform=None):
+def describe(root, install, platform=None, apps=None):
     """{name, install, exe, ids, places: [(path, exists, newest)] best first}. platform (16.0): a port for Linux has a program without .exe."""
     try:
         info = json.loads((install / "recomplauncher.json").read_text(encoding="utf-8"))
@@ -195,7 +221,7 @@ def describe(root, install, platform=None):
         exe = next((n for n in (str(p).replace("\\", "/").rsplit("/", 1)[-1] for p in program) if re.fullmatch(r"[\w .+-]+", n)), "")
 
     ids = {i.upper() for x in info.get("inputs") or [] for i in ((x.get("check") or {}).get("ids") or [])}
-    candidates = [p for t in (info.get("saves") or []) for p in expand(t, install)] + zip_places(root, install, name)
+    candidates = [p for t in (info.get("saves") or []) for p in expand(t, install)] + zip_places(root, install, name, apps)
     places, seen = [], set()
 
     for path in candidates:
@@ -206,6 +232,9 @@ def describe(root, install, platform=None):
 
         seen.add(key)
         places.append((path, path.exists(), newest(path) if path.exists() else 0))
+
+    if install.parent.name.lower() == "3ds" and not any(p[1] for p in places):      # 16.4
+        places += [(path, True, newest(path)) for path in places_3ds(install) if str(path).lower() not in seen]
 
     places.sort(key=lambda p: (not p[1], not SAVE_WORDS.search(str(p[0])), -p[2]))
     return {"name": name, "install": install, "exe": exe, "ids": ids, "places": places}
@@ -220,17 +249,44 @@ def inside(path, folder):
         return False
 
 
-def check(sm, config, platform, root):
-    """[(kind, port, entry name or None, text, change)] - change(data) edits Games.json, or None."""
+class Inside:
+    """16.4: inside() for many questions in one go: each path is asked of the disk once. 129 ports against 340 games took a minute and a half. Keep it for one look only."""
+    def __init__(self):
+        self.keys = {}
+
+    def key(self, path):
+        text = str(path)
+
+        if text not in self.keys:
+            try:
+                self.keys[text] = os.path.normcase(str(Path(path).resolve()))
+            except (ValueError, OSError):
+                self.keys[text] = None
+
+        return self.keys[text]
+
+    def __call__(self, path, folder):
+        one, other = self.key(path), self.key(folder)
+        return one is not None and other is not None and (one == other or one.startswith(other.rstrip(os.sep) + os.sep))
+
+
+def check(sm, config, platform, root, go_on=None):
+    """
+    [(kind, port, entry name or None, text, change)] - change(data) edits Games.json, or None.
+    go_on(number, of how many) (16.4): asked before each port; False ends the look there.
+    """
     settings = config.get("Settings", {})
     key = "Source" if platform == "Windows" else "Source" + platform
     entries = [g for g in config["Games"] if g.get(key) or g.get("Source")]
     suffix = "" if platform == "Windows" else platform
     grouped = [(gr.get("Name", ""), [c.get("Path" + suffix) or c.get("Path", "") for c in gr.get("Copies", [])]) for gr in settings.get("StepGroups") or []]
-    out = []
+    out, inside, apps, installs = [], Inside(), saved_apps(root), ports(root)
 
-    for install in ports(root):
-        port = describe(root, install, platform)
+    for number, install in enumerate(installs, start=1):
+        if go_on and not go_on(number, len(installs)):
+            break
+
+        port = describe(root, install, platform, apps)
         known = [p for p in port["places"] if p[1]]
         best = known[0][0] if known else None
         mine = [g for g in entries if inside(g.get(key) or g.get("Source"), install)

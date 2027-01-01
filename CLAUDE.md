@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.3
+# CLAUDE.md — Game Save Manager 16.4
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -192,6 +192,9 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
   from before the backup. Versions: `trim_versions(days=)` / `one_a_day`; whoever trims passes `version_days`.
 - Installing while a game is open (16.3): the watcher and a launch load every part at their start (`load_parts`), so a new program file must be importable without doing anything. An Upgrade takes the turn "backup". Our own
   release rule: a game may be open, a backup may not run.
+- 3DS links (16.4): `linking.of_3ds` offers a recomp only for the same title ID (`quiver.TITLES_3DS`), and links the folder `<title>/data/00000001`, never the title folder (its `.metadata` differs for each program). `instep.groups`
+  leaves a title out of a `PerFolder` set when a link of its own holds two of its copies. Many questions "does this lie in that folder" go through one `quiver.Inside()` for a look.
+- New games (16.4): each source of `newgames.find` ends in time (Quiver gets half of the seconds), or the next ones are never looked at. What Steam Cloud keeps is left out (`NewGamesSteamCloud`, off), never a game of the list.
 - `GameSaveManager.sh` is what Steam starts on the Deck: nothing in it may wait. `selfupdate.by_button` = the update button. RomM: a game is one file or one folder; loose `.partN.rar` files are games of their own there (`is_part`).
 - Menus (16.0): `MENU_FIRST` = the first screen, `other_letters` = V; `tools_menu(short=True)` only from T; `TOOLS_FIRST` by how a line begins; a new tool goes at the end and needs a heading in `TOOLS_SECTIONS`.
 - A test that restores or chooses as the Deck on Windows gives `pcwatch.proc_commands` a made-up list. `GSM_ONLY=3,7` runs single checks of the 16.0 files; random days: also `bells`, `shrinks`, `forget`, `twins`, `apart`, `late`, `press`, `onelist`.

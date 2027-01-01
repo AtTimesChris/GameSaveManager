@@ -4,6 +4,12 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2027-01-01 15:34 - Majora's Mask 3D linked: Citra, Azahar and Majora ReMasked (the user's yes: "Link Majora now")
+
+`Games.json`, `Settings.StepGroups`: new group `Zelda Majora's Mask 3D` with the save folder `00125600/data/00000001` of the three programs, and `Skip: ["00125600"]` in the group `3DS`, so that two links never work on the same folders.
+Nothing was removed and no save was changed: all three were the same file (same MD5). Made with the program's own `linking.link`, which kept the saves first (`BeforeLink`).
+Undo: take out the group and the `Skip`. Before: `Backups/Games.json/Games.json.bak-20270101-153429`.
+
 ## 2026-12-23 17:44 - Sonic 4 ep2 is back on the NAS; one Call of Duty entry instead of two (the user's yes: "yes bring back the normal save", "merge any missing info together but keep the (2026) one")
 
 NAS, `Sonic 4 ep2/Current`: it was empty; `Sonic_save.dat` was copied into it from the version `2026-10-19__14-49-42__PC` (exactly the save that its record describes). Nothing was removed; the version stays. The game is

@@ -1,5 +1,5 @@
 """16.0 checks: new games are found and proposed, and one yes adds them (newgames.py, the user's wish for version 16).
-What and why (a made-up home folder, Steam, Quiver library, catalogue, NAS and games in temporary folders; nothing real is touched): a game that nobody wrote into Games.json was never backed up,
+What and why (a made-up home folder, Steam (with the setting of 16.4 that also proposes what Steam Cloud keeps: test_16_4_links.py has the other way), Quiver library, catalogue, NAS and games in temporary folders; nothing real is touched): a game that nobody wrote into Games.json was never backed up,
 and nothing said so. Now the places that are known already are looked at. A wrong folder would become a backup on the NAS, so what is proposed must be right, and nothing happens without a yes.
 1     The PC: a Quiver port, a ready-made entry, what Steam Cloud lists for a game, and a game's "remote" folder are each found with the right folder, program and "certain". A game without a save is not.
 2     The Deck: the folder of the PC's entry in the game's own Proton folder, by its Steam number and by its name; that of a Quiver port; a new game's own folder there, also below the studio's name and in Unreal's Saved.
@@ -28,7 +28,7 @@ def rig(tag, plat="Windows", games=(), catalogue=(), **settings):
     """One made-up device: x.home, x.steam, x.quiver and the program with these games."""
     home = w / tag / "home"; os.environ.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"))
     for f in ("AppData/Roaming", "AppData/Local", "AppData/LocalLow", "Documents/My Games", "Saved Games"): (home / f).mkdir(parents=True)
-    d, sm, pcwatch = device(tag, [dict(g) for g in games], plat, **{"QuiverFolder": fwd(home / "Quiver"), "DeckWatchFetch": False, **settings})
+    d, sm, pcwatch = device(tag, [dict(g) for g in games], plat, **{"QuiverFolder": fwd(home / "Quiver"), "DeckWatchFetch": False, "NewGamesSteamCloud": True, **settings})
     for m in ("newgames", "quiver", "moved", "steamsetup", "healthcheck", "findsaves", "instep", "sendwaiting"): sys.modules.pop(m, None)
     import newgames
     assert str(Path(newgames.__file__)).startswith(str(d))

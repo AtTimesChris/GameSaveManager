@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.3"
+__version__ = "16.4"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -8084,7 +8084,7 @@ def new_games(config, platform):
 
 
 def find_new_games(config, platform):
-    return run_module("newgames", config, platform, argparse.Namespace(look=False, list=False))
+    return run_module("newgames", config, platform, argparse.Namespace(look=False, list=False, cloud=False))
 
 
 def add_game_menu(config, platform):
@@ -8172,12 +8172,13 @@ SETTING_ITEMS = [
     ("Deck: how long a new version must be out before that", None, "DeckSelfUpdateAfter", ("At once", "1 day", "3 days", "7 days"), "default 1 day; counted from when the PC runs it"),
     ("Look for new games now and then (the watcher)", None, "FindNewGames", "bool", "default on; it only proposes them"),      # 16.0
     ("Besides these, one version of each of the last N days (0 = off)", None, "VersionDays", "int", "default 30; at most 1 GB for each game"),      # 16.3
+    ("Propose games that Steam Cloud keeps too", None, "NewGamesSteamCloud", "bool", "default off; new games whose save Steam looks after are left out"),      # 16.4
 ]
 # 16.0: by key, never by number. FIRST: under "Most used" in the settings menu. RARE: gaming mode's SETTINGS > RARELY NEEDED, so that its first
 # list keeps room. A setting in neither is under "The rest" and in gaming mode's first list.
 SETTINGS_FIRST = ("ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "HolidayMode", "KeepInStep", "RommAutoSync", "PlayingWarning", "PcWatch",
                   "DeckWatchFetch", "GamingTextSize")
-SETTINGS_RARE = ("VersionThinAfterDays", "NasPushSeconds", "SlowNasSeconds", "NasReachableSeconds", "WaitAfterGameExitSeconds", "ProgressAfterSeconds",
+SETTINGS_RARE = ("VersionThinAfterDays", "NewGamesSteamCloud", "NasPushSeconds", "SlowNasSeconds", "NasReachableSeconds", "WaitAfterGameExitSeconds", "ProgressAfterSeconds",
                  "StaleBackupDays", "KeepLogDays", "BackupRoots", "FallbackRoots")
 
 
@@ -8210,7 +8211,7 @@ def cmd_settings(args, config, platform):
             plain = setting_default(note) if value == "(default)" else value
             return ("on" if plain is True else "off" if plain is False else str(plain)) + ("  (default)" if value == "(default)" and plain is not None else "")
 
-        print(f"\n {'The rest' if rest else 'Most used'}")
+        print(' The rest' if rest else '\n Most used')             # 16.4: no empty line there, or the last settings scroll it out of a window of 30 lines
 
         for number, (title, section, key, kind, note) in others if rest else first:
             print(f" {number:>2}  {title}: {short_value(section, key, note)}" if rest else f" {number:>2}  {title}\n       now: {value_of(section, key)}    ({note})")
@@ -10925,7 +10926,7 @@ KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
     "SkipLaunchChecks", "SteamSetupDefaults", "SteamSetupRenameDiscs", "SteamSetupSkip", "SwitchRyujinxAutoLink",
     "SwitchRyujinxOtherSaves", "SwitchUnify", "SwitchUnifyHold", "KeepInStep", "StepGroups", "PutAway", "NoProgram", "PcWatch", "PcWatchTray", "DeckWatchFetch", "HoldSmallerSave", "ProveRestores", "DeckSelfUpdate", "DeckSelfUpdateAfter", "QuiverFolder", "Variables", "DeviceName", "NasReachableSeconds", "CheckThreads",
-    "FindNewGames", "NotProposed", "DeckNotices"]
+    "FindNewGames", "NewGamesSteamCloud", "NotProposed", "DeckNotices"]
 KEY_SUFFIXES = ("SteamDeck", "Linux", "Windows")
 
 
@@ -19001,6 +19002,7 @@ def run():
 
     p_ng = sub.add_parser("newgames", help="games with a save on this device that are not in your list yet: shows them, and adds the ones you choose")
     p_ng.add_argument("--list", action="store_true", help="only show them, ask nothing")
+    p_ng.add_argument("--cloud", action="store_true", help="also the games whose save Steam Cloud keeps already")
     p_ng.add_argument("--look", action="store_true", help="used by the watcher: only remember what is found, for the menus")
     p_ng.set_defaults(func=lambda a, c, p: run_module("newgames", c, p, a) or 0)
 
