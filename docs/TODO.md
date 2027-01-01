@@ -10,6 +10,11 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+375. [ ] **RomM: 7 games to fix on the Deck, 2 on the PC** (the user, 2027-01-01): find out which and why.
+374. [ ] (16.7) **Lichii on the Deck** (`Emulation/saves/switch2/lichii/user/save`) is not in the list and is not found; and item 370.
+373. [ ] (16.7) **Names**: PS3 and PSP from `PARAM.SFO` (TITLE), PS4, Wii, Wii U where they can be read; 13 of 34 3DS games have no readable ROM here.
+372. [ ] (16.7) **A backup for each game of PS3, PS4, PSP, Wii and Wii U** as in 16.6, PS3 and PSP put together by game (Tales of Graces f has 46 save folders), which also settles 367.
+371. [ ] (16.7) **PS2: the game folders and `Mcd001.ps2` in step, both ways** (`Form` of 16.6): needs a writer for file cards (ECC, free clusters), PCSX2 closed, a copy of the card first.
 370. [ ] **The comparison of an N64 recomp with RetroArch is misleading** (S): it compares the whole files and says "not one file name in common: another game's save?". Compare the part that is the save (`instep.contents`), and read Majora's Mask N64 (hearts, rupees, masks, songs, day).
 369. [ ] **Xenia saves in recomps** (S): links are offered by title ID, never certain: the user's Xenia has no game save yet, so nobody has seen one go into a recomp. Look at a real one when there is one.
 368. [x] (built in 16.6, the user's test 13zy waits) **A backup for each game of 3DS, RetroArch and the PS2 card; N64 saves of another form; a look inside before linking; Xenia** (the user, 2027-01-01). Open: Smash 64's recomp has a form of its own (3036 bytes).

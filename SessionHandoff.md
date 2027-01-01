@@ -74,6 +74,18 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 ## Journal
 
+### 2027-01-01, late: 16.7 decided, nothing built yet (goes on in a new chat)
+**What was done:** the Deck's folder list read (`_GameSaveManager/logs/Deck/folders.txt` on the NAS, four folders deep). Nothing changed.
+**Decisions made (the user):** 16.7 = all four, one version, TODO 371 to 374. The Deck has 16.6 now (the user; not checked in its log).
+**Open threads**
+- Facts for 371: PCSX2 on the PC plays from the folder card `Mcd001_converted.ps2` (slot 1); `Mcd001.ps2` (8650752 bytes, with ECC) holds the same 14 folders and is in no slot; the Deck has both, its slot is not known. `memcards.ps2` reads a card, nothing writes one.
+- 3DS on the Deck: the user opened Majora's Mask and Fire Emblem Fates in Azahar; the saves are in `Emulation/storage/azahar/sdmc/...`, which `newgames.EMUDECK` knows as the second place. `saves/azahar/saves` also has a `Nintendo 3DS` folder: find out whether it is a link to
+  the same one or a second, older copy. Opening Citra there starts Azahar. How far that Majora save is was not compared with the PC's.
+- "RetroDECK" was a misunderstanding: the user means RetroArch from Steam on the Deck, beside EmuDeck's. They think they play the EmuDeck one and ask whether both must be linked: see whether Steam's has saves of its own.
+- RomM: the Deck shows 7 games to fix, the PC 2 (the user; not looked at).
+- Asked: can a PS3 save go on in the Steam version of that game? The user was able to carry on once; which game is not said.
+**Errors:** none.
+
 ### 2027-01-01, night: Majora's Mask (N64) linked
 **What was done:** both saves compared for the user, linked, the recomp's save put into RetroArch's file (checked: the same save, the rest of the file unchanged), both games equal to the NAS.
 **Decisions made:** the recomp's save goes on (the user).
