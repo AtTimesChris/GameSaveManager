@@ -10,6 +10,7 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+370. [ ] **The comparison of an N64 recomp with RetroArch is misleading** (S): it compares the whole files and says "not one file name in common: another game's save?". Compare the part that is the save (`instep.contents`), and read Majora's Mask N64 (hearts, rupees, masks, songs, day).
 369. [ ] **Xenia saves in recomps** (S): links are offered by title ID, never certain: the user's Xenia has no game save yet, so nobody has seen one go into a recomp. Look at a real one when there is one.
 368. [x] (built in 16.6, the user's test 13zy waits) **A backup for each game of 3DS, RetroArch and the PS2 card; N64 saves of another form; a look inside before linking; Xenia** (the user, 2027-01-01). Open: Smash 64's recomp has a form of its own (3036 bytes).
 367. [ ] **A PS3 or PSP game with several save folders is one link for each folder** (S): a new slot needs a new yes. A link with a list of folders (a `PerFolder` set with `Only`) would do it once.

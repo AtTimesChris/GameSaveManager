@@ -74,6 +74,12 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 
 ## Journal
 
+### 2027-01-01, night: Majora's Mask (N64) linked
+**What was done:** both saves compared for the user, linked, the recomp's save put into RetroArch's file (checked: the same save, the rest of the file unchanged), both games equal to the NAS.
+**Decisions made:** the recomp's save goes on (the user).
+**Open threads:** TESTING 13zy.4: whether RetroArch opens an owl statue save that the recomp made. TODO 370.
+**Errors:** none; the backup of RetroArch's side had to be started by hand after the link, because it was linked from a script.
+
 ### 2027-01-01, night: 16.6 (a backup for each game of 3DS and RetroArch, N64 forms, a look inside before linking, Xenia)
 **What was done**
 - The rule "PCSX2 memcards read only" taken out of `CLAUDE.md`, the memory and `docs/DESIGN_NOTES.md`: it contradicted what the user allows. Only the Manic Emu iCloud folder is read only now.

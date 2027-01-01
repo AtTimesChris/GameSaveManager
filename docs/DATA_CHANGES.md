@@ -4,6 +4,11 @@ Every edit that removes or replaces something in `Games.json`, `MyIDs.json`, the
 listed here: date, file, what went, why, and where the copy from before is. Newest first. Changes the program makes
 by itself (shared settings, pasted-path repair) are in `Logs/<device>/Program-YYYY-MM.log`, not here.
 
+## 2027-01-01 20:23 - Majora's Mask (N64) linked: RetroArch and Zelda64Recompiled, the recomp's save goes on (the user: "Use the recomp's")
+
+`Games.json`, `Settings.StepGroups`: new group `Legend of Zelda, The - Majora's Mask (U)` (`Form` "n64 flash" for RetroArch). RetroArch's file holds the recomp's save now; the rest of that file and the recomp's own file are unchanged.
+RetroArch's old save (a new game without progress) is kept in `Versions` (`BeforeLink-RetroArch`) and in `Backups/Keep in step`. Before: `Backups/Games.json/Games.json.bak-20270101-202330`.
+
 ## 2027-01-01 19:48 - A backup for each game of RetroArch and 3DS, the PS2 folder rests, Xenia added (the user: "16.6 should cover all")
 
 `Games.json`, with `newgames --split`: four entries added (`zEmu_Retroarch srm games`, `sav games`, `other files`, `zEmu_3DS - Azahar games`). `zEmu_Retroarch`, `zEmu_3DS - Azahar`, `zEmu_3DS - Citra` and `zEmu_PS2 - PCSX2` stay in the list and
