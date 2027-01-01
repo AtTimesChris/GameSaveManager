@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.6"
+__version__ = "16.7"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -4513,8 +4513,11 @@ def apply_restore(game, settings, platform, device_name, save_set,
     capitals_in_save(save_set, [target for _, target, _ in ready])
 
     if remove_extra:
-        for folder in save_set.folders():
+        for folder in group_folders(game) or save_set.folders():      # 16.7: not the empty folders of the other games beside it
             remove_empty_folders(folder)
+
+            if game.get("PerGameBase") and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
 
     after_put(game, settings, platform, device_name, save_set, shared_meta, newer, by_hand, active_root)
 
@@ -8734,8 +8737,8 @@ def step_groups_of(settings, platform, game):
         import instep
         title = str(game.get("SwitchTitleID", "")).upper()
         source = resolve_source(game, settings, platform)
-        source = Path(source) if source else None
-        inside = lambda path: source is not None and (path == source or source in path.parents or path in source.parents)
+        sources = group_folders(game) or ([Path(source)] if source else [])      # 16.7: only the folders of this game, not the whole folder that they lie in
+        inside = lambda path: any(path == source or source in path.parents or path in source.parents for source in sources)
         return [g for g in instep.groups(sys.modules[__name__], settings, platform)
                 if (title and g["title"] == title) or (not title and any(inside(c["path"]) for c in g["copies"]))]
     except Exception as error:
@@ -10929,7 +10932,7 @@ KNOWN_GAME_KEYS = [
     "Favourite", "Pinned", "LastBackup", "BackupCount", "PlayCount", "Launcher", "SteamAppID", "SteamSetup", "SkipOn",
     "ConflictPolicy", "VersionCount", "BackupIntervalMinutes", "ForceNAS", "PlayingWarning", "SkipLaunchChecks",
     "PerFileSource", "PerFileGlob", "PerFileLabel", "PerGameSource", "PerGameFilter", "PerGameFolder", "PerGameLabel",
-    "PerGameInner", "PerFileDeep", "InsteadOf", "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
+    "PerGameInner", "PerGameGroup", "PerFileDeep", "InsteadOf", "SwitchSource", "SwitchRyujinxSource", "SwitchEmulator", "SwitchEmulators", "SwitchNameSuffix", "SwitchOtherSaves",
     "SwitchTitleID", "HoldSmallerSave"]
 KNOWN_SETTING_KEYS = [
     "BackupRoot", "BackupTimeoutSeconds", "GlobalExclude", "GroupCheckSeconds", "NasVersionSeconds", "PreLaunchMaxSeconds",
@@ -16645,12 +16648,32 @@ def pergame_name(names, folder):
     return names.get(folder) or names.get(folder[:9]) or names.get(folder[:16])
 
 
+def pergame_code(together, folder):
+    """16.7: the game that a folder belongs to: what PerGameGroup finds at the start of its name, else the folder is a game of its own."""
+    found = re.match(together, folder)
+    return found[0] if found else folder
+
+
+def group_folders(game):
+    """16.7: the folders on this device of a game that has one for each of its saves (PS3, PSP), as they are now; [] = any other game."""
+    if not game or not game.get("PerGameBase"):
+        return []
+
+    try:
+        with os.scandir(game["PerGameBase"]) as listing:
+            return [Path(e.path) for e in sorted(listing, key=lambda e: e.name) if fnmatch.fnmatch(e.name.lower(), game["Include"][0][:-2].lower()) and e.is_dir()]
+    except OSError:
+        return []
+
+
 def expand_pergame(config, platform):
     """
     A Games.json entry with  PerGameSource  (and PerGameSourceSteamDeck ...) and  PerGameLabel  turns
     into one game per sub folder: 'RPCS3 - <name>'. Names come from EmulatorTitles.json; anything
     not named yet shows its folder name (name it with: python savemanager.py library).
     Optional: PerGameFilter (a regular expression the folder name must match); PerGameInner (16.6: the save folder inside it, "data/00000001").
+    PerGameGroup (16.7): the start of the folder name that says which game it is ("[A-Z]{4}[0-9]{5}"): a PS3 or PSP game makes a folder for each save, and those are one game and one backup.
+    Its Source is the whole folder, and Include names the folders of this game, so that a new save of it comes along by itself.
     16.6: a game that only the backups have (played on another device) is in the list too, as with the memory cards, so that it can be fetched.
     """
     settings = config.get("Settings", {})
@@ -16679,7 +16702,12 @@ def expand_pergame(config, platform):
         if not base.is_dir():
             continue
 
-        inner, here = game.get("PerGameInner") or "", [d for d in sorted(base.iterdir()) if re.fullmatch(pattern, d.name) and d.is_dir()]
+        inner = game.get("PerGameInner") or ""
+        here = [d for d in sorted(base.iterdir()) if re.fullmatch(pattern, d.name) and (d / inner).is_dir()]
+        together = game.get("PerGameGroup")
+
+        if together:
+            here = [base / code for code in dict.fromkeys(pergame_code(together, d.name) for d in here)]
         codes = {safe_name(f"{label} - {name}"): code for code, name in names.items()}
         known = {safe_name(f"{label} - {pergame_name(names, d.name) or d.name}") for d in here}
 
@@ -16693,6 +16721,11 @@ def expand_pergame(config, platform):
             virtual = {k: v for k, v in game.items() if not k.startswith("PerGame")}
             virtual["Name"] = f"{label} - {pergame_name(names, folder.name) or folder.name}"
             virtual["Source" + suffix] = str(folder / inner)
+
+            if together:
+                virtual["Source" + suffix], virtual["PerGameBase"] = str(base), str(base)
+                virtual["Include"] = [re.sub(r"([\[*?])", r"[\1]", folder.name) + ("*/*" if re.fullmatch(together, folder.name) else "/*")]
+
             virtual["Category"] = label
             virtual["Virtual"] = True
             virtual["PerGameLabel"] = label

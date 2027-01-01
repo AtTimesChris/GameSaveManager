@@ -1,5 +1,16 @@
 GAME SAVE MANAGER - CHANGES
 
+16.7
+  NEW     PS2: a memory card in one file (Mcd001.ps2) can be kept in step with a card that is a folder, both ways, game by game. Only while PCSX2 is closed; the whole card is kept first, in
+          Backups/Keep in step/Memory cards.
+  NEW     PS3, PS4, PSP, Wii and Wii U can have a backup for each game: python savemanager.py newgames --split shows it and asks. All save folders of one PS3 or PSP game are one backup. The old ones stay.
+  NEW     The names of PS3, PSP, PS4, Wii and Wii U games are read from their own saves. Twelve more 3DS games have a name.
+  FIXED   Deck: the emulators of EmuDeck (Azahar, RPCS3, PPSSPP, Dolphin, Cemu) were never found: the other sources used up the time before them. They come first now.
+  NEW     Deck: Lichii (Switch) is found in EmuDeck's folder. When Azahar has two folders with saves, the one that Azahar itself names is taken, or it says "not certain".
+  FIXED   A game of your list that Steam Cloud keeps is not proposed any more on a device without a folder for it (Halo MCC on the Deck). What is in your list is not called a new game.
+  FIXED   RomM: games that one device linked are linked by themselves on the other one. It asked again about each of them. A game that RomM has in loose .part files says what to do.
+  FIXED   N64: the comparison of a recomp's save with RetroArch's file said "another game's save?" about the same game.
+
 16.6
   NEW     3DS and RetroArch can have a backup for each game, as Switch has, in place of one for the whole emulator: python savemanager.py newgames --split shows it and asks. The old backups stay. On the Deck
           the same games are then found in EmuDeck's folder: Add a game, New games found on this device.

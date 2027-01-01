@@ -1,4 +1,4 @@
-# CLAUDE.md — Game Save Manager 16.6
+# CLAUDE.md — Game Save Manager 16.7
 
 Game Save Manager: a Python 3.11 program (standard library only, text menus) that backs up, versions and syncs game saves between
 a Windows PC and a Steam Deck through a Synology NAS (local fallback), including emulator and recomp saves, with conflict handling,
@@ -196,12 +196,16 @@ from 260 on. In the morning: the user reads the report, then says whether to mer
 - Links by title ID (16.4 for the 3DS, 16.5: PS3, PS4, PSP, Wii, Wii U, PS2 folder cards): one table, `quiver.LAYOUTS`, read by `linking.of_titles`; a new system is one line there. Offered only for the same ID, and the folder is `<title>/<inner>`,
   never the title folder (3DS: its `.metadata` differs for each program). RetroArch's files have a name only (`Finder.emulated`, "listed": None): never certain, and RetroArch's entry is not the game of the link. `instep.groups`
   leaves a title out of a `PerFolder` set when a link of its own holds two of its copies. Many questions "does this lie in that folder" go through one `quiver.Inside()` for a look.
-- New games (16.4): each source of `newgames.find` ends in time (Quiver gets half of the seconds), or the next ones are never looked at. What Steam Cloud keeps is left out (`NewGamesSteamCloud`, off), never a game of the list.
+- New games (16.4): each source of `newgames.find` ends in time (Quiver gets half of the seconds), or the next ones are never looked at. What Steam Cloud keeps is left out (`NewGamesSteamCloud`, off), since 16.7 also a game of the list, never an emulator. On the Deck `emudeck` is the first source.
 - A backup for each game (16.6): `newgames --split` turns the entry of a whole emulator into `PerGameSource` (+ `PerGameInner`) or `PerFileSource` (+ `PerFileDeep`: `core ~ game`) entries with `InsteadOf: [whole entry]`; the whole one rests
   (`SkipOn`) on a device only when all that take its place are there (`newgames.rest`). Old backups stay. A game that only the NAS has is in the list (`backed_up_names`, asked once). `perfile_files` is the one listing of files. `re:` in Exclude = a regular expression.
 - Another form of the same save (16.6): a copy of a link with `Form` (`quiver.FORMS`, N64: the recomp's own memory inside RetroArch's file of 296960 bytes). `instep.contents` compares only that part, `bring_form` writes it and keeps the
   rest; a new form is one line in `FORMS`, tried on a real save first. `Finder.other_kind`: the same ID is not enough, the files must be alike.
-- PS2: PCSX2's slot 1 is a folder card, so its game folders are the card; nothing has to be written into the old `Mcd001.ps2`. 3DS names come out of the ROM files (`gameids.roms_3ds`).
+- PS2 cards in one file (16.7): a copy of a `PerFolder` set with `"Card": true`; `instep.on_card` gives its games as files in a temporary folder, `write_card` keeps the whole card and writes through `memcards.Ps2Card.put` (reads
+  everything back and compares before anything is saved). Nothing else writes into a card. Its copy has a `path` that does not exist: use `c.get("card") or c["path"]` for dates.
+- PS3 / PSP (16.7): several folders are one game (`PerGameGroup`): where its folders are is `group_folders(game)`; its `Source` is every game's folder. Splitting: one line in `newgames.SPLITS`.
+- Names from saves (16.7): `gameids.name_in_save`, asked only without a name, kept in `GameIDs.json`. RomM: `linked_by_another` = another device's save in our slot with the same file name proves the ROM.
+- 3DS names come out of the ROM files (`gameids.roms_3ds`).
 - EmuDeck (16.5): `newgames.EMUDECK` = where its emulators keep saves; only for entries of emulators without a place on this Deck, only folders that are there, the same inner folder as on the PC. An entry with a game for each file is
   offered with `place` and `games`. The linked page: one line (`short_row`) for what is in step, a table (`linked_rows`) only for what is not.
 - `GameSaveManager.sh` is what Steam starts on the Deck: nothing in it may wait. `selfupdate.by_button` = the update button. RomM: a game is one file or one folder; loose `.partN.rar` files are games of their own there (`is_part`).

@@ -323,7 +323,8 @@ def look_at_copies(sm, config, platform, key, name):
     same = len({one["digest"] for _, one in seen}) == 1
     runs = something_runs(sm, config, platform, entry_of(config, group))
     off = f"{runs} is open: close it first" if runs else ""
-    sides = [side(copy, copy, f"Use the save of {copy}", one["files"], {"saved": one["newest"]}, off) for copy, one in seen]
+    by_name = {copy["name"]: copy for copy in group["copies"]}
+    sides = [side(copy, copy, f"Use the save of {copy}", instep.readable(sm, by_name[copy], one["files"], group["copies"], same=True), {"saved": one["newest"]}, off) for copy, one in seen]
     found = answer("same", "All programs of this game have the same save now: there is nothing to choose.") if same else answer("choose", instep.reason(sm, device, name, entry))
     found = dict(found[0], token=make_token(name, *sorted(f"{copy}:{one['digest']}" for copy, one in seen)), sides=[one[0] for one in sides])
     return found, game, group, [one[1] for one in sides], [one[2] for one in sides]

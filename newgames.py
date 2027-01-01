@@ -9,6 +9,7 @@ Where it looks: only where something is known already, never through a drive, an
   2  the ready-made entries of Games.catalogue.json whose save folder is here
   3  games of your list without a save folder on this device: the folder of the other device, in the place where it is on this one (Proton's little
      Windows on the Deck, your user folder on the PC, Steam's userdata)
+     16.7: first of all, on the Deck, the emulators of your list where EmuDeck keeps their saves
   4  the games Steam has installed here, by their Steam number: the files that Steam Cloud lists for it, its userdata/<you>/<number>/remote folder, and
      on the Deck the game's own Proton folder
 Nothing is added without a yes. "Not certain" is never part of "add all certain ones". "Never ask about it" is remembered for all devices
@@ -370,9 +371,6 @@ class Look:
                 self.offer(game["Name"], places[:1], "in your list already; the folder of your other device, as it is on this one", fields,
                            doubt="" if len(places) == 1 else f"it is in {len(places)} places here", entry=game["Name"])
 
-        if self.platform != "Windows":
-            self.emudeck()
-
     def emudeck(self):
         """16.5: the emulators of your list that have no place on this Deck, where EmuDeck keeps their saves: the same folder in them as on the PC. Only what is there."""
         import steamsetup
@@ -399,18 +397,71 @@ class Look:
                         continue
 
                     places = [self.right_case(base, inner[1] or "") for base in [r / one for r in roots for one in in_emulation] + [home / one for one in at_home] if base.is_dir()]
+                    places, unsure = self.azahar_here(places) if word == "azahar" else (places, "")
                     place = next((p for p in places if p and (replaces(game) or os.path.realpath(p) not in used)), None)
 
                     if place:
                         used.add(os.path.realpath(place))
                         known = len(self.found)
-                        self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, doubt=self.other_card(place) if word == "pcsx2" and kind == "PerGameSource" else "", entry=game["Name"],
+                        self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, doubt=self.other_card(place) if word == "pcsx2" and kind == "PerGameSource" else unsure, entry=game["Name"],
                                    emulator="same" if replaces(game) else True)
 
                         if kind != "Source" and len(self.found) > known:
                             self.found[-1].update(place=kind + self.platform, games=games_of(sm, game, place))
 
                     break
+
+        self.switch_emulators(roots, used)
+
+    def azahar_here(self, places):
+        """16.7: (these places with the one that Azahar itself names first, the doubt): EmuDeck's "saves" can be a link to its storage, or an older copy beside it."""
+        home, named = Path.home(), []
+
+        for ini in (home / ".config/azahar-emu/qt-config.ini", home / ".var/app/org.azahar_emu.Azahar/config/azahar-emu/qt-config.ini"):
+            try:
+                text = ini.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+
+            own = re.search(r"(?mi)^(?:\w+\\)?sdmc_directory\s*=\s*(.+?)\s*$", text)
+            named += [Path(own[1].strip('"'))] if own and re.search(r"(?mi)^(?:\w+\\)?use_custom_storage\s*=\s*true", text) else []
+
+        first = [p for p in places if p and any(str(p).startswith(str(n).rstrip("/") + os.sep) for n in named)]
+        places = first + [p for p in places if p and p not in first]
+        real = {os.path.realpath(p) for p in places if "azahar" in str(p).lower()}
+        return places, "" if len(real) < 2 or first else f"Azahar has {len(real)} folders with saves here: is this the one it plays with"
+
+    def switch_emulators(self, roots, used):
+        """16.7: Lichii on this Deck: its folder of a player in EmuDeck's saves, for the entry that your PC has."""
+        import copy
+        sm, away = self.sm, sm_away(self)
+
+        for game in self.raw:
+            words = f"{game['Name']} {game.get('Process')}".lower()
+            row = next((places for word, places in SWITCH_DECK if word in words), ())
+
+            if not row or not isinstance(game.get("SwitchSource"), str) or self.place_here(game) or self.platform in (game.get("SkipOn") or []) or game["Name"] in away:
+                continue
+
+            players = [Path(e.path) for root in roots for one in row if (root / one).is_dir() for e in self.entries(root / one) if re.fullmatch("[0-9A-Fa-f]{32}", e.name) and e.is_dir()]
+            players = [p for p in players if os.path.realpath(p) not in used and any(re.fullmatch("[0-9A-Fa-f]{16}", e.name) for e in self.entries(p))]
+
+            if not players:
+                continue
+
+            place = max(players, key=lambda p: self.measure(p)["newest"])
+            before = {g["Name"] for g in self.config.get("Games", [])}
+
+            with_it = dict(copy.deepcopy({k: v for k, v in self.config.items() if not k.startswith("_")}), Games=[dict(copy.deepcopy(game), **{"SwitchSource" + self.platform: str(place)})])
+            games = [g["Name"] for g in sm.expand_switch(with_it, self.platform)["Games"] if any((place / e).is_dir() for e in [str(g.get("SwitchTitleID") or "-")])]
+            shared, known = [n for n in games if n in before], len(self.found)
+            doubt = "two players have saves in it: the one that saved last was taken" if len(players) > 1 else (
+                f"{len(shared)} of its games are in another Switch emulator here too, and those are kept in step: the newest save goes to both") if shared else ""
+            used.add(os.path.realpath(place))
+            self.offer(game["Name"], [place], "the emulator's save folder on this Deck (EmuDeck)", {}, doubt=doubt, entry=game["Name"], emulator=True)
+
+            if len(self.found) > known:
+                self.found[-1].update(place="SwitchSource" + self.platform, games=[n for n in games if n not in before])
 
     def other_card(self, place):
         """"" or the doubt: PCSX2 on this Deck plays with another memory card than this folder."""
@@ -604,9 +655,13 @@ class Look:
 
 
 def leave_to_steam(look):
-    """16.4: a new game of another source (the catalogue) whose save Steam Cloud keeps too is left out as well. Games of your list are never: you chose those."""
+    """
+    16.4: a new game of another source (the catalogue) whose save Steam Cloud keeps too is left out as well. 16.7 (the user's wish, Halo MCC on the Deck): a game of your list that has no
+    folder on this device too. Never an emulator.
+    """
     import healthcheck
-    new = [p for p in look.found if not p["entry"]]
+    emulators = {g["Name"] for g in look.raw if g.get("Platform") == "Emulators"}
+    new = [p for p in look.found if p["entry"] not in emulators]
 
     if look.settings.get("NewGamesSteamCloud", False) or not new or not look.user:
         return
@@ -614,14 +669,14 @@ def leave_to_steam(look):
     games = [{"Name": p["key"], look.key: path} for p in new for path in [p["path"], *p["more"]]]
     kept = set(healthcheck.steam_cloud_games(look.sm, {"Settings": look.settings, "Games": games}, look.platform) or ())
     look.cloud += [p["name"] for p in new if p["key"] in kept]
-    look.found = [p for p in look.found if p["entry"] or p["key"] not in kept]
+    look.found = [p for p in look.found if p["entry"] in emulators or p["key"] not in kept]
 
 
 # 16.5: where EmuDeck keeps the saves of an emulator: (a word of the entry, the same folder in the PC's path, places in Emulation, places in the home folder). Azahar, Dolphin, RPCS3, PPSSPP and Cemu
 # as EmuDeck's own pages name them (2027-01-01); the others from the emulators. Each is only taken when it is there.
 EMUDECK_CARDS = ("/run/media", "/run/media/deck")
 EMUDECK = (
-    ("azahar", "/sdmc", ("saves/azahar/saves", "storage/azahar/sdmc"), (".local/share/azahar-emu/sdmc", ".var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc", ".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),      # Citra when Azahar has nothing
+    ("azahar", "/sdmc", ("storage/azahar/sdmc", "saves/azahar/saves"), (".local/share/azahar-emu/sdmc", ".var/app/org.azahar_emu.Azahar/data/azahar-emu/sdmc", ".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),      # Citra when Azahar has nothing
     ("citra", "/sdmc", ("saves/citra/saves",), (".var/app/org.citra_emu.citra/data/citra-emu/sdmc", ".local/share/citra-emu/sdmc")),
     ("rpcs3", "/dev_hdd0/home/00000001/savedata", ("saves/rpcs3/saves", "storage/rpcs3/dev_hdd0/home/00000001/savedata"),
      (".config/rpcs3/dev_hdd0/home/00000001/savedata", ".var/app/net.rpcs3.RPCS3/config/rpcs3/dev_hdd0/home/00000001/savedata")),
@@ -634,16 +689,25 @@ EMUDECK = (
     ("pcsx2", "/memcards", ("saves/pcsx2/saves",), ()),
     ("retroarch", "/saves", ("saves/retroarch/saves",), ()),
 )
+SWITCH_DECK = (("lichii", ("saves/switch2/lichii/user/save/0000000000000000", "saves/lichii/saves/0000000000000000")),)      # 16.7: the folder with the players in it
+
+
+def sm_away(look):
+    return look.sm.put_away(look.settings, look.platform)
 
 
 def find(sm, config, platform, tell=None):
     """(the proposals, the Look itself). Each source on its own: one that cannot be read never hides the others. tell(text) (16.4): what is looked at now."""
     look = Look(sm, config, platform)
     parts = ((look.quiver, "Quiver Launcher's ports"), (look.catalogue, "the ready-made entries"), (look.known_here, "games of your other device"), (look.steam_games, "the games of Steam"))
+    parts = (((look.emudeck, "the emulators of EmuDeck"),) if platform != "Windows" else ()) + parts      # 16.7: it came last, and the others had used up the time: no emulator was ever found
+    late = []
 
     for number, (source, what) in enumerate(parts, start=1):
         try:
-            if look.time_left():
+            if look.folders > 0:
+                look.until = time.monotonic() + LIMITS["seconds"] / 2      # 16.7: each source its own time
+
                 if tell:
                     look.tell = lambda more, head=f"{number} of {len(parts) + 1}  {what}": tell(f"{head}{': ' + more if more else ''}")
                     look.tell("")
@@ -651,6 +715,13 @@ def find(sm, config, platform, tell=None):
                 source()
         except Exception as error:
             sm.plog.info("NEWGAMES %s could not be looked at (%s: %s)", source.__name__, error.__class__.__name__, error)
+
+        if look.cut and look.folders > 0:
+            late.append(what)
+            look.cut = ""
+
+    look.cut = look.cut or (f"{LIMITS['seconds'] // 2} seconds for {' and '.join(late)}" if late else "")
+    look.until = time.monotonic() + LIMITS["seconds"]
 
     try:
         leave_to_steam(look)
@@ -665,7 +736,7 @@ def look_and_note(sm, config, platform, tell=None, left=None):
     """Looks, and keeps what was found for seen(), the menus and the watcher."""
     began, device = time.monotonic(), sm.get_device_name(config.get("Settings", {}), platform)
     found, look = find(sm, config, platform, tell)
-    tell("5 of 5  games that can be linked") if tell else None
+    tell(f"{'5 of 5' if platform == 'Windows' else '6 of 6'}  games that can be linked") if tell else None
     links = links_here(sm, config, platform)
     cut = " and ".join(text for text in (look.short, look.cut) if text)
     left.extend(look.cloud) if left is not None else None
@@ -721,11 +792,23 @@ def seen(sm, config, platform):
         here |= {str(g["EntryName"]).lower() for g in config.get("Games", []) if g.get("EntryName") and sm.resolve_source(g, settings, platform)}      # 16.5: an entry of memory cards
         found = [p for p in found if p["name"].lower() not in here and p["key"] not in refused(settings)]
         names = [p["name"] for p in found]
-        text = f"{len(names)} new game{'' if len(names) == 1 else 's'} found: {', '.join(names[:3])}{' ...' if len(names) > 3 else ''}" if names else ""
-        return {"count": len(names), "sure": sum(bool(p.get("sure")) for p in found), "names": names, "text": text, "when": str(notes.get("when") or "")}
+        text = said_of(found)
+        return {"count": len(names), "new": sum(not p.get("entry") for p in found), "sure": sum(bool(p.get("sure")) for p in found), "names": names, "text": text, "when": str(notes.get("when") or "")}
     except Exception as error:                              # it only tells something: a menu never stops for it
         sm.plog.info("NEWGAMES what was found could not be shown (%s: %s)", error.__class__.__name__, error)
         return none
+
+
+def said_of(found):
+    """"2 new games found: A, B". 16.7: what is in your list already is not new: "1 game of your list is on this device too: C"."""
+    parts = []
+
+    for names, one, more in (([p["name"] for p in found if not p.get("entry")], "new game found", "new games found"),
+                             ([p["name"] for p in found if p.get("entry")], "game of your list is on this device too", "games of your list are on this device too")):
+        if names:
+            parts.append(f"{len(names)} {one if len(names) == 1 else more}: {', '.join(names[:3])}{' ...' if len(names) > 3 else ''}")
+
+    return "; ".join(parts)
 
 
 def links_seen(sm, config, platform):
@@ -743,8 +826,9 @@ def links_seen(sm, config, platform):
 
 def how_many(sm, config, platform):
     """' (2 new games found, 1 to link)' for a line of a menu, or ''."""
-    count, links = seen(sm, config, platform)["count"], links_seen(sm, config, platform)["count"]
-    said = [f"{count} new game{'' if count == 1 else 's'} found"] * bool(count) + [f"{links} to link" if count else f"{links} game{'' if links == 1 else 's'} to link"] * bool(links)
+    what, links = seen(sm, config, platform), links_seen(sm, config, platform)["count"]
+    count, new = what["count"], what.get("new", what["count"])
+    said = [f"{new} new game{'' if new == 1 else 's'} found"] * bool(new) + [f"{count - new} of your list here too"] * bool(count - new) + [f"{links} to link" if count else f"{links} game{'' if links == 1 else 's'} to link"] * bool(links)
     return f" ({', '.join(said)})" if said else ""
 
 
@@ -846,7 +930,9 @@ def ask_about(sm, config, platform, found):
         shown, first = found[start:start + page], start + 1
         sure, only = [p for p in shown if p["sure"]], len(found) == 1
         print("\n" + "=" * 60)
-        print(f" New games found on this device: {len(found)}{f'   ({first} to {start + len(shown)})' if len(found) > len(shown) else ''}")
+        new = sum(not p["entry"] for p in found)            # 16.7: what is in your list is not a new game
+        head = "New games found on this device" if new == len(found) else "Games of your list that are on this device too" if not new else f"Found on this device ({new} new, {len(found) - new} of your list)"
+        print(f" {head}: {len(found)}{f'   ({first} to {start + len(shown)})' if len(found) > len(shown) else ''}")
         print("=" * 60)
         print(said) if said else None
         show(sm, platform, shown, first)
@@ -979,12 +1065,27 @@ def games_of(sm, entry, place):
         return [f"{entry.get('PerFileLabel') or entry['Name']} - {name}" for name in sm.perfile_files(entry, place)]
 
     label = entry.get("PerGameLabel") or entry["Name"]
-    names = sm.load_emulator_titles().get(label, {})
-    return [f"{label} - {sm.pergame_name(names, d.name) or d.name}" for d in sorted(Path(place).iterdir()) if d.is_dir() and re.fullmatch(entry.get("PerGameFilter") or ".+", d.name)]
+    names, inner = sm.load_emulator_titles().get(label, {}), entry.get("PerGameInner") or ""
+    folders = [d.name for d in sorted(Path(place).iterdir()) if (d / inner).is_dir() and re.fullmatch(entry.get("PerGameFilter") or ".+", d.name)]
+    folders = list(dict.fromkeys(sm.pergame_code(entry["PerGameGroup"], name) for name in folders)) if entry.get("PerGameGroup") else folders      # 16.7
+    return [f"{label} - {sm.pergame_name(names, name) or name}" for name in folders]
+
+
+# 16.7: emulators with a folder for each game, or for each save of a game: (a word of the entry, label, the folder of the games, as the path of the entry ends or what has to be added to it,
+# what the entry gets). A PS3 and a PSP game makes a folder for each save: PerGameGroup makes them one game; any other folder there is a game of its own, so nothing is left out.
+BY_ID = r"[A-Z]{4}[0-9]{5}"
+SPLITS = (
+    ("rpcs3", "PS3", r"(?i)/(savedata|saves)$", "", {"PerGameFilter": "[^.$].*", "PerGameGroup": BY_ID}),
+    ("ppsspp", "PSP", r"(?i)/(savedata|saves)$", "", {"PerGameFilter": "[^.$].*", "PerGameGroup": BY_ID}),
+    ("shadps4", "PS4", r"(?i)/(user/)?home/[0-9]+$", "savedata", {"PerGameFilter": BY_ID}),
+    ("dolphin", "Wii", r"(?i)/title/00010000$", "", {"PerGameFilter": "[0-9a-fA-F]{8}", "PerGameInner": "data"}),
+    ("cemu", "Wii U", r"(?i)/save/00050000$|/saves/00050000$", "", {"PerGameFilter": "[0-9a-fA-F]{8}", "PerGameInner": "user"}),
+)
 
 
 def parts_of(sm, config, platform):
-    """16.6: [(entry to add, its place here, its games)] for the whole emulators of the list that can have a backup for each game: RetroArch, and the 3DS (Azahar; Citra is kept in step with it)."""
+    """16.6: [(entry to add, its place here, its games)] for the whole emulators of the list that can have a backup for each game: RetroArch, and the 3DS (Azahar; Citra is kept in step with it).
+    16.7: PS3, PS4, PSP, Wii and Wii U too (SPLITS)."""
     found, raw = [], [g for g in sm.read_games_json()[0].get("Games") or [] if isinstance(g, dict) and g.get("Name")]
     settings, done = config.get("Settings", {}), {name for g in raw for name in replaces(g)}
     whole = {g["Name"]: Path(p) for g in raw if g.get("Platform") == "Emulators" and not g.get("Locations") and g["Name"] not in done for p in [sm.resolve_source(g, settings, platform)] if p and Path(p).is_dir()}
@@ -1013,6 +1114,25 @@ def parts_of(sm, config, platform):
         take("zEmu_3DS - Azahar games" if "azahar" in main.lower() else f"{main} games", whole[main], "PerGameSource",
              {"Process": names[0], **({"ProcessOther": names[1:]} if names[1:] else {}), "InsteadOf": in_step, "PerGameLabel": "3DS", "PerGameFilter": "[0-9a-fA-F]{8}", "PerGameInner": "data/00000001"})
 
+    labels = {g.get("PerGameLabel") for g in raw}
+
+    for name, path in whole.items():                        # 16.7
+        word, label, like, below, fields = next((row for row in SPLITS if row[0] in f"{name} {process(name)}".lower() and re.search(row[2], fwd_(path))), (None,) * 5)
+
+        if not word or label in labels or not (path / below).is_dir():
+            continue
+
+        labels.add(label)
+        same = {"Process": process(name), "InsteadOf": [name]}
+        take(f"{name} games", path / below, "PerGameSource", {**same, "PerGameLabel": label, **fields})
+
+        if below and found[-1][3]:                          # what lies beside the games (who plays, trophies)
+            take(f"{name} other files", path, "Source", {**same, "Exclude": [f"re:{below}/{BY_ID}/.+"]})
+        elif found[-1][3]:                                  # a folder that is no save: said, for the old backup had it
+            took = {n[len(label) + 3:] for n in found[-1][3]}
+            left = [d.name for d in path.iterdir() if d.is_dir() and d.name not in took and not any(d.name.startswith(t) for t in took)]
+            sm.plog.info("NEWGAMES %s: no save in %s", label, ", ".join(sorted(left)) or "no other folder") if left else None
+
     return [one for one in found if one[3]]
 
 
@@ -1033,7 +1153,7 @@ def split(sm, config, platform):
     parts, cards = parts_of(sm, config, platform), cards_of(sm, config, platform)
 
     if not parts and not cards:
-        print("Nothing to do: 3DS, RetroArch and the PS2 card have a backup for each game already, or are not in your list.")
+        print("Nothing to do: your emulators have a backup for each game already, or are not in your list.")
         return 0
 
     print("A backup for each game, in place of one for the whole emulator:\n")
@@ -1111,7 +1231,7 @@ def add(sm, config, platform, picks):
     says, no save there is replaced because a game was added; it waits for your choice (sm.ADDED_HERE), noted before the entry is there, so that no watcher is
     faster. Returns the keys that are new no more.
     """
-    settings, stands = config.get("Settings", {}), {p["name"]: p.get("games") or [p["name"]] for p in picks}      # 16.5: an entry of memory cards stands for a game for each
+    settings, stands = config.get("Settings", {}), {p["name"]: p["games"] if "games" in p else [p["name"]] for p in picks}      # 16.5: an entry of memory cards stands for a game for each
     names = [name for some in stands.values() for name in some]
     device, there = sm.get_device_name(settings, platform), on_the_nas(sm, config, platform, names)
     entries = {g["Name"]: g for g in config.get("Games", [])}

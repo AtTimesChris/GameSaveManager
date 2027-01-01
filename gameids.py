@@ -6,19 +6,23 @@ be mixed up, each system writes them its own way):
     Switch / Switch 2   0100646009FBE000   sixteen letters and digits (a title ID)
     PS1 / PS2           SLUS-21191         a disc code (a PS2 card folder is called BASLUS-21191...)
     GameCube            GZLE               four letters (a .gci save is called 01-GZLE-...)
+    PS3 / PSP / PS4     BLUS30903          four letters and five digits (16.7); Wii 00010000 and Wii U 00050000 with eight more
 
 Where a name comes from, first one that knows it:
     1  GameIDs.json, "Yours": the names you gave        python savemanager.py gameid 0100646009FBE000 "Dead Cells"
     2  NAMES below
     3  the game lists that come with the emulators on this device: PCSX2 (every PS2 disc), DuckStation (PS1), Dolphin (GameCube).
+       16.7: PS3, PSP, PS4, Wii and Wii U: the name that stands in the save itself.
        Names found there are kept in GameIDs.json, "Found", so the other device knows them too. No internet is used.
 A Switch game has one more source: the ROM files' names in the emulators' game folders (savemanager.switch_names).
 
 A name is only shown, searched and used to look for a ROM in RomM. Backups keep their folder names.
 """
+import html
 import json, time
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -55,10 +59,15 @@ NAMES = {
     "GRSE": "Soulcalibur II", "GM2P": "Super Monkey Ball 2", "GM2E": "Super Monkey Ball 2",
     "G4SE": "The Legend of Zelda: Four Swords Adventures", "GMSE": "Super Mario Sunshine", "GMSP": "Super Mario Sunshine",
     "GM8E": "Metroid Prime", "G2ME": "Metroid Prime 2: Echoes", "GPIE": "Pikmin", "GLME": "Luigi's Mansion",
+    # 16.7: 3DS games of another region than the ROM files (looked up by ID in the public lists of Nintendo's shop)
+    "00040000000D9000": "Mario & Luigi: Dream Team Bros.", "00040000000EDF00": "Super Smash Bros. for Nintendo 3DS", "00040000000FC500": "Bravely Default",
+    "00040000000FC600": "Bravely Default", "0004000000100500": "Professor Layton vs. Phoenix Wright: Ace Attorney", "0004000000133300": "Phoenix Wright: Ace Attorney Trilogy",
+    "0004000000147B00": "Dedede's Drum Dash Deluxe", "00040000001B5100": "Pokemon Ultra Moon", "00040000001BD200": "Apollo Justice: Ace Attorney",
+    "00040000001C7600": "Mighty Gunvolt Burst", "00040000001D1900": "Luigi's Mansion", "00040000001D1C00": "WarioWare Gold",
     "GXSE": "Sonic Adventure DX", "GSNE": "Sonic Adventure 2: Battle", "GKLE": "The Lord of the Rings: The Return of the King"}
 
-SYSTEMS = {"switch": "Switch", "disc": "PS1 / PS2", "gc": "GameCube", "3ds": "3DS"}
-STATE = {"lists": None, "file": None, "new": {}}              # read once per run
+SYSTEMS = {"switch": "Switch", "disc": "PS1 / PS2", "gc": "GameCube", "3ds": "3DS", "sony": "PS3 / PSP / PS4", "wii": "Wii", "wiiu": "Wii U"}
+STATE = {"lists": None, "file": None, "new": {}, "saves": (None, {})}              # read once per run
 
 
 def clean_id(text):
@@ -70,6 +79,14 @@ def clean_id(text):
 
     if re.fullmatch(r"(?:00040000)?[0-9A-F]{8}", text):      # 16.6: as the emulators name the folder, or whole
         return "3ds", "00040000" + text[-8:]
+
+    if re.fullmatch(r"0001000[0-9A-F]{9}|00050000[0-9A-F]{8}", text):      # 16.7: whole only: eight letters alone are taken as 3DS
+        return "wii" if text[3] == "1" else "wiiu", text
+
+    sony = re.fullmatch(r"((?:B[CL]|NP|UC|UL|CU|PC)[A-Z]{2})-?(\d{5})", text)      # 16.7: PS3, PSP, PS4
+
+    if sony:
+        return "sony", sony.group(1) + sony.group(2)
 
     disc = re.fullmatch(r"(?:B[A-Z])?([A-Z]{4})[-_ ]?(\d{3})\.?(\d{2})", text)
 
@@ -98,6 +115,15 @@ def id_of(game):
 
     if title:
         return "3ds", "00040000" + title.group(1).upper()
+
+    sony = re.match(r"^(?:PS3|PSP|PS4) - ([A-Z]{4}\d{5})$", name)      # 16.7
+    wii = re.match(r"^Wii( U)? - ([0-9A-Fa-f]{8})$", name)
+
+    if sony:
+        return "sony", sony.group(1)
+
+    if wii:
+        return ("wiiu", "00050000" + wii.group(2).upper()) if wii.group(1) else ("wii", "00010000" + wii.group(2).upper())
 
     gci = re.match(r"^Dolphin GC \w+ - [0-9A-Za-z]{2}-([0-9A-Z]{4})-", name)
     return ("gc", gci.group(1)) if gci else (None, "")
@@ -254,6 +280,81 @@ def roms_3ds(homes=None):
     return names
 
 
+# ---------------------------------------------------------------- 16.7: the name that stands in the save itself
+def sfo(path):
+    """{key: text} of a PARAM.SFO (PS3, PSP) or param.sfo (PS4); {} = none."""
+    try:
+        raw = Path(path).read_bytes()
+
+        if raw[:4] != b"\0PSF" or len(raw) > 1 << 20:
+            return {}
+
+        keys, data, count = struct.unpack_from("<III", raw, 8)
+        found = {}
+
+        for n in range(min(count, 200)):
+            key, kind, length, _, at = struct.unpack_from("<HHIII", raw, 20 + 16 * n)
+
+            if kind in (0x204, 4):
+                found[raw[keys + key:raw.index(b"\0", keys + key)].decode("ascii", "replace")] = raw[data + at:data + at + length].split(b"\0")[0].decode("utf-8", "replace")
+
+        return found
+    except (OSError, ValueError, struct.error):
+        return {}
+
+
+def name_in_save(game, source):
+    """The name of the game that its own save tells: PS3, PSP and PS4 (param.sfo), Wii (banner.bin), Wii U (meta.xml). "" = it does not say."""
+    label, source, text = game.get("PerGameLabel"), Path(source), ""
+
+    try:
+        if label in ("PS3", "PSP", "PS4"):
+            start = str(game["Name"])[6:]
+            places = sorted(d for d in source.iterdir() if d.name.startswith(start)) if game.get("PerGameBase") else [d / "sce_sys" for d in sorted(source.iterdir())] + [source, source / "sce_sys"]
+
+            for place in places:
+                about = next((found for one in ("PARAM.SFO", "param.sfo") for found in [sfo(place / one)] if found), {})
+                text = about.get("TITLE") or about.get("MAINTITLE") or ""
+
+                if text.strip():
+                    break
+        elif label == "Wii":
+            with open(source / "banner.bin", "rb") as f:
+                head = f.read(0x60)
+
+            text = head[0x20:0x60].decode("utf-16-be", "replace").split("\0")[0] if head[:4] == b"WIBN" else ""
+        elif label == "Wii U":
+            found = re.search(r"(?s)<longname_en[^>]*>(.*?)</", (source.parent / "meta" / "meta.xml").read_text(encoding="utf-8", errors="replace"))
+            text = html.unescape(found[1]) if found else ""
+    except (OSError, ValueError):
+        return ""
+
+    text = re.sub(r"(?i)\s+save ?data\s*$", "", text)
+    return " ".join(re.sub("[\u2122\u00ae\u00a9\ufffd\x00-\x1f]", " ", text).split())[:80]
+
+
+def saved_names(sm):
+    """{ID: name} from the saves on this device, of the games that are called by their ID and have no name yet. Read once for each list of games."""
+    games = next(reversed(sm.KNOWN_GAMES.values()), []) if getattr(sm, "KNOWN_GAMES", None) else []
+
+    if STATE["saves"][0] is not games:
+        names, known = {}, load(sm)
+        STATE["saves"] = games, names
+
+        for game in games:
+            if game.get("PerGameLabel") not in ("PS3", "PSP", "PS4", "Wii", "Wii U"):
+                continue
+
+            code = id_of(game)[1]
+            source = next((v for k, v in game.items() if k.startswith("Source") and isinstance(v, str) and os.path.isdir(v)), None) if code and not known["Yours"].get(code) and not known["Found"].get(code) else None
+            name = name_in_save(game, source) if source else ""
+
+            if name:
+                names[code] = name
+
+    return STATE["saves"][1]
+
+
 # ---------------------------------------------------------------- GameIDs.json
 def load(sm):
     if STATE["file"] is None:
@@ -307,7 +408,8 @@ def name_of(sm, code):
     if code[:2] in ("01", "04") and len(code) == 16:
         return "", ""                                       # no emulator has a list of Switch games
 
-    name = emulator_names().get(code, "")
+    name, source = saved_names(sm).get(code, ""), "its save"
+    name, source = (name, source) if name else (emulator_names().get(code, ""), "emulator list")
 
     if name:
         if not STATE["new"]:
@@ -316,7 +418,7 @@ def name_of(sm, code):
 
         STATE["new"][code] = data["Found"][code] = name
 
-    return name, "emulator list" if name else ""
+    return name, source if name else ""
 
 
 # ---------------------------------------------------------------- command

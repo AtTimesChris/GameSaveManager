@@ -233,6 +233,10 @@ def games_in(sm, place, folder, titles):
         elif place["key"].startswith("PerGame"):
             label, names = entry.get("PerGameLabel") or entry["Name"], sm.load_emulator_titles()
             wanted = [d for d in folder.iterdir() if d.is_dir() and re.fullmatch(entry.get("PerGameFilter") or r".+", d.name)]
+
+            if entry.get("PerGameGroup"):                   # 16.7: a game has several folders here: its files lie in the whole one (see group_start)
+                return {f"{label} - {sm.pergame_name(names.get(label, {}), code) or code}": folder for code in {sm.pergame_code(entry["PerGameGroup"], d.name) for d in wanted}}
+
             return {f"{label} - {sm.pergame_name(names.get(label, {}), d.name) or d.name}": d / (entry.get("PerGameInner") or "") for d in wanted}
         else:
             return {f"{entry.get('PerFileLabel') or entry['Name']} - {name}": p for name, p in sm.perfile_files(entry, folder).items()}
@@ -610,6 +614,11 @@ class Search:
 
         for name, save in both[:40]:
             files = self.files(save) or {}
+
+            if place["entry"].get("PerGameGroup") and place["key"].startswith("PerGame"):      # 16.7: only the folders of this game
+                start = name[len(str(place["entry"].get("PerGameLabel") or place["entry"]["Name"])) + 3:].lower()
+                files = {n: p for n, p in files.items() if n.lower().startswith(start)}
+
             mine, own = newest(files), self.known.own_newest(name)
             latest = max(latest, mine)
 

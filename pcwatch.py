@@ -689,19 +689,21 @@ class Watcher:
             import instep
             titles = {str(g.get("SwitchTitleID", "")).upper(): n for n, g in self.games.items() if g.get("SwitchTitleID")}
 
+            own = {n: sm.group_folders(g) or self.paths[n][:1] for n, g in self.games.items()}      # 16.7: a PS3 game has several folders, and the one around them is every game's
+
             for group in instep.with_entries(sm, instep.groups(sm, self.settings, self.platform), self.settings, self.platform):
                 programs = {plain(p) for c in group["copies"] for p in c["process"]}
                 game = titles.get(group["title"]) if group["title"] else None
                 inside = lambda a, b: a == b or a in b.parents or b in a.parents
                 entries = {n for n, g in self.games.items() if not g.get("SwitchTitleID")
-                           and any(inside(c["path"], p) for c in group["copies"] for p in self.paths[n][:1])}
+                           and any(inside(c["path"], p) for c in group["copies"] for p in own[n])}
                 along = {n for n, goes in group["entries"] if goes and n in self.games}      # 16.0
                 members = {game} | along if game else entries       # the shared Switch entry and the recomp's own, else the entries with these folders
-                self.named |= {n for n in entries | along for c in group["copies"] if c["process"] and any(inside(c["path"], p) for p in self.paths[n][:1])}
+                self.named |= {n for n in entries | along for c in group["copies"] if c["process"] and any(inside(c["path"], p) for p in own[n])}
 
                 for program in programs:
                     self.friends.setdefault(program, set()).update(programs)
-                    self.linked.setdefault(program, []).extend(c["path"] for c in group["copies"])     # 15.1.1
+                    self.linked.setdefault(program, []).extend(c.get("card") or c["path"] for c in group["copies"])     # 15.1.1; 16.7: a game on a memory card: the card
                     self.programs.setdefault(program, set()).update(members)
 
                 for name in entries | along:                # 'launch' of a recomp's own entry looks after the Switch entry too, 16.0: and the reverse
@@ -795,7 +797,10 @@ class Watcher:
     def newest(self, name, paths=None):
         newest = 0
 
-        for path in self.paths.get(name, ()) if paths is None else paths:
+        mine = self.paths.get(name, ()) if paths is None else paths
+        base = self.games[name].get("PerGameBase") if paths is None and name in self.games else None      # 16.7: of a game with a folder for each save only its own ones, also a new one
+
+        for path in [p for p in mine if str(p) != base] + self.sm.group_folders(self.games[name]) if base else mine:
             try:
                 newest = max(newest, self.sm.newest_time(path) if path.exists() else 0)
             except OSError:
@@ -1804,8 +1809,8 @@ class Watcher:
                 names = newgames.to_tell(self.sm, self.config, self.platform)
 
                 if names:
-                    self.log(f"new games found: {', '.join(names)}")
-                    self.notice("Game Save Manager", f"New games found: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}. Open the program, N Add a game, to add them.")
+                    self.log(f"games found on this device: {', '.join(names)}")
+                    self.notice("Game Save Manager", f"Found on this device: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}. Open the program, N Add a game, to add them.")
 
                 links = newgames.links_to_tell(self.sm, self.config, self.platform)
 

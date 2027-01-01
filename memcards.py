@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Game Save Manager 15.6.0: looks inside memory cards. PS1 (.mcd .mcr .srm .gme .vmp), PS2 (.ps2, a folder card, one game's folder) and
-GameCube (.gci, .raw). Only reads. saveread.py asks facts(files); what each format looks like is in docs/SAVE_FORMATS.md.
+GameCube (.gci, .raw). Only reads, but for Ps2Card (16.7), which puts one game on a PS2 card in memory; instep.py writes it. saveread.py asks facts(files); what each format looks like is in docs/SAVE_FORMATS.md.
 
 Every game on a card becomes one fact: the play time, percent or level that the game itself writes in the name of its save (what the
 console's own card screen shows), or hearts for two Zelda games. A game that writes nothing of the kind gets a fingerprint ("unread"):
@@ -12,6 +12,7 @@ import hashlib
 import re
 import struct
 import unicodedata
+from datetime import datetime, timedelta, timezone
 
 PS1_SIZE = 131072
 PS2_MAGIC = b"Sony PS2 Memory Card Format"
@@ -314,3 +315,241 @@ def facts(files, found=None):
 
 
     return rows, unread
+
+
+# ---------------------------------------------------------------- 16.7: one game on a PS2 card that is a file, read whole and written (keep in step with a card that is a folder)
+def _masks():
+    odd = lambda b: bin(b).count("1") & 1
+    return [sum(odd(b & m) << i for i, m in enumerate((0x55, 0x33, 0x0f, 0x00, 0xaa, 0xcc, 0xf0))) for b in range(256)], [odd(b) for b in range(256)]
+
+
+MASKS, ODD = _masks()
+PS2_DIR, PS2_FILE, FREE, LAST = 0x8427, 0x8497, 0x7fffffff, 0xffffffff
+
+
+def ecc(page):
+    """The 16 bytes behind a page of 512 on a card: three control bytes for each 128."""
+    out = bytearray()
+
+    for at in range(0, 512, 128):
+        columns, one, two = 0x77, 0x7f, 0x7f
+
+        for n, byte in enumerate(page[at:at + 128]):
+            columns ^= MASKS[byte]
+
+            if ODD[byte]:
+                one ^= ~n & 0x7f
+                two ^= n
+
+        out += bytes((columns, one, two))
+
+    return bytes(out) + bytes(4)
+
+
+def ps2_time(raw):
+    """The date of a file on a card (the clock of a PS2 is Japan's) as seconds; 0 = none."""
+    try:
+        return datetime(raw[6] | raw[7] << 8, raw[5], raw[4], raw[3], raw[2], raw[1], tzinfo=timezone(timedelta(hours=9))).timestamp()
+    except ValueError:
+        return 0
+
+
+def ps2_date(seconds):
+    d = datetime.fromtimestamp(seconds, timezone(timedelta(hours=9)))
+    return bytes((0, d.second, d.minute, d.hour, d.day, d.month, d.year & 255, d.year >> 8))
+
+
+class Ps2Card:
+    """
+    A PS2 card in one file, in memory. games() = its saves; put(name, files) replaces one of them, and nothing else. What is written is read back from the new card and compared,
+    also every other game on it, before anybody gets it (image()). A card of another shape, or one that is full, raises OSError and nothing was written.
+    """
+    def __init__(self, raw):
+        self.raw = bytearray(raw)
+
+        if not raw.startswith(PS2_MAGIC):
+            raise OSError("this is no PS2 memory card in one file")
+
+        page, self.per = struct.unpack_from("<HH", raw, 0x28)
+        clusters, self.first, self.count, self.root = struct.unpack_from("<IIII", raw, 0x30)
+        self.tables, self.size = struct.unpack_from("<32I", raw, 0x50), 512 * self.per
+
+        if page != 512 or not 1 <= self.per <= 16 or not 0 < clusters <= 1 << 20 or len(raw) < clusters * self.size:
+            raise OSError("a memory card of another shape")
+
+        self.step, self.each = 528 if len(raw) >= clusters * self.per * 528 else 512, self.size // 4
+        self.count = min(self.count, clusters - self.first)
+
+    # ---- clusters
+    def read(self, n):
+        return b"".join(self.raw[(n * self.per + i) * self.step:(n * self.per + i) * self.step + 512] for i in range(self.per))
+
+    def write(self, n, data):
+        for i in range(self.per):
+            at, page = (n * self.per + i) * self.step, data[i * 512:i * 512 + 512]
+            self.raw[at:at + self.step] = page + (ecc(page) if self.step == 528 else b"")
+
+    def spot(self, n):
+        """(cluster, place in it) of the entry for n in the table of clusters."""
+        block = n // self.each
+        return struct.unpack_from("<I", self.read(self.tables[block // self.each]), block % self.each * 4)[0], n % self.each * 4
+
+    def after(self, n):
+        where, at = self.spot(n)
+        return struct.unpack_from("<I", self.read(where), at)[0]
+
+    def link(self, n, value):
+        where, at = self.spot(n)
+        table = bytearray(self.read(where))
+        struct.pack_into("<I", table, at, value)
+        self.write(where, bytes(table))
+
+    def chain(self, n):
+        found = []
+
+        while n != LAST & 0x7fffffff and n != LAST:
+            if n in found or n >= self.count:
+                raise OSError("the list of this memory card is damaged")
+
+            found.append(n)
+            n = self.after(n)
+
+            if n != LAST and not n & 0x80000000:
+                raise OSError("the list of this memory card is damaged")
+
+            n = n if n == LAST else n & 0x7fffffff
+
+        return found
+
+    def data(self, n, length):
+        return b"".join(self.read(self.first + one) for one in self.chain(n))[:length] if length else b""
+
+    def store(self, data):
+        """Writes this on free places of the card: the first one."""
+        need, found = max(1, -(-len(data) // self.size)), []
+
+        for n in range(self.count):
+            if len(found) == need:
+                break
+
+            if not self.after(n) & 0x80000000:
+                found.append(n)
+
+        if len(found) < need:
+            raise OSError("the memory card is full")
+
+        for number, n in enumerate(found):
+            self.write(self.first + n, data[number * self.size:(number + 1) * self.size].ljust(self.size, b"\0"))
+            self.link(n, found[number + 1] | 0x80000000 if number + 1 < need else LAST)
+
+        return found[0]
+
+    # ---- folders
+    def entries(self, n, count):
+        table = self.data(n, count * 512)
+        return [table[at:at + 512] for at in range(0, len(table), 512)]
+
+    @staticmethod
+    def about(entry):
+        mode, _, length = struct.unpack_from("<HHI", entry)
+        return mode, length, struct.unpack_from("<I", entry, 16)[0], entry[64:96].split(b"\0")[0].decode("latin-1")
+
+    def top(self):
+        return self.entries(self.root, struct.unpack_from("<I", self.read(self.first + self.root), 4)[0])
+
+    def games(self):
+        """{name of the save: {file: (bytes, date)}}"""
+        found = {}
+
+        for entry in self.top()[2:]:
+            mode, count, where, name = self.about(entry)
+
+            if not mode & 0x8000 or not mode & 0x20:
+                continue
+
+            files = found[name] = {}
+
+            for inner in self.entries(where, count)[2:]:
+                kind, length, at, file = self.about(inner)
+
+                if kind & 0x8000 and kind & 0x20:
+                    raise OSError(f"{name} has a folder in it")
+
+                if kind & 0x8000:
+                    files[file] = self.data(at, length), ps2_time(inner[24:32])
+
+        return found
+
+    def put(self, name, files):
+        """files {name: (bytes, date)}: this save is made exactly these files. The entry of a file that was there keeps its kind and place."""
+        if not files or any(not 0 < len(n.encode("latin-1", "replace")) < 32 or "/" in n or "?" in n.encode("latin-1", "replace").decode("latin-1") for n in [name, *files]):
+            raise OSError("these files cannot be on a PS2 memory card")
+
+        before, top = self.games(), self.top()
+        place = next((i for i, e in enumerate(top) if i > 1 and self.about(e)[0] & 0x8000 and self.about(e)[3] == name), None)
+        date, old, folder = ps2_date(max(when for _, when in files.values()) or 946684800), [], None
+
+        if place is not None:
+            _, count, where, _ = self.about(top[place])
+            folder = top[place]
+            old = self.entries(where, count)
+
+            for inner in old[2:]:
+                mode, length, at, _ = self.about(inner)
+
+                if mode & 0x8000 and length:
+                    self.free(at)
+
+            self.free(where)
+        else:
+            place = next((i for i, e in enumerate(top) if i > 1 and not self.about(e)[0] & 0x8000), len(top))
+
+        def entry(mode, length, where, called, like=None, when=date):
+            made = bytearray(like or struct.pack("<HHI", mode, 0, length) + when + bytes(48) + called.encode("latin-1").ljust(32, b"\0") + bytes(416))
+            struct.pack_into("<I", made, 4, length)
+            struct.pack_into("<I", made, 16, where)
+            made[24:32] = when
+            return bytes(made)
+
+        known = {self.about(e)[3]: e for e in old[2:] if self.about(e)[0] & 0x8000}
+        rows = [entry(PS2_DIR, 0, 0, "."), entry(PS2_DIR, 0, 0, "..")] if len(old) < 2 else old[:2]
+        first = bytearray(rows[0])
+        struct.pack_into("<II", first, 16, self.root, place)
+        rows[0] = bytes(first)
+
+        for file in [n for n in known if n in files] + sorted(n for n in files if n not in known):
+            data, when = files[file]
+            rows.append(entry(PS2_FILE, len(data), self.store(data) if data else LAST, file, known.get(file), ps2_date(when) if when else date))
+
+        mine = entry(PS2_DIR, len(rows), self.store(b"".join(rows)), name, folder)
+
+        if place == len(top):                               # one more line in the list of the card
+            top.append(mine)
+            count = bytearray(top[0])
+            struct.pack_into("<I", count, 4, len(top))
+            top[0] = bytes(count)
+            spots = self.chain(self.root)
+
+            if len(top) * 512 > len(spots) * self.size:
+                self.link(spots[-1], self.store(mine) | 0x80000000)
+
+        else:
+            top[place] = mine
+
+        table = b"".join(top)
+
+        for number, n in enumerate(self.chain(self.root)):
+            if table[number * self.size:]:
+                self.write(self.first + n, table[number * self.size:(number + 1) * self.size].ljust(self.size, b"\0"))
+
+        now = Ps2Card(bytes(self.raw)).games()
+
+        if {f: d for f, (d, _) in now.pop(name, {}).items()} != {f: d for f, (d, _) in files.items()} or now != {n: f for n, f in before.items() if n != name}:
+            raise OSError("the memory card was not right after the change: it was left as it is")
+
+    def free(self, n):
+        for one in self.chain(n):
+            self.link(one, FREE)
+
+    def image(self):
+        return bytes(self.raw)

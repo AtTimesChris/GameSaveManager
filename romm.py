@@ -1004,6 +1004,27 @@ def sure_by_name(sm, api, data, game, rom, roms):
         return f"RomM did not say whether it has a save: {error}"
 
 
+def linked_by_another(api, data, payload, roms):
+    """
+    16.7: the save in RomM that another device of yours sent for this very game: made by this program, in its slot, with the name that this device gives the file too. Then the ROM was
+    chosen there, and no name has to be compared (the Deck asked about seven games that the PC had linked long ago; RomM.json is never shared). Every such save must belong to one ROM.
+    None = there is none. Linking puts nothing in place: two saves that differ are asked about, as always.
+    """
+    stem = payload["stem"]
+    ids = {rom["id"] for rom in roms}
+
+    if getattr(api, "all_saves", None) is None:
+        read_all_saves(api)
+
+    found = [s for s in api.all_saves or [] if s["rom_id"] in ids and str(s.get("slot") or "").split(" - ")[0] == SLOT and s.get("emulator") == SLOT and not s.get("missing_from_fs")
+             and re.sub(r"\s*\[\d{4}-\d\d-\d\d[^\]]*\]$", "", Path(str(s.get("file_name") or "")).stem) == stem]
+
+    if len({(s["rom_id"], s["slot"]) for s in found}) != 1 or any(link.get("rom_id") == found[0]["rom_id"] and slot_of(link) == found[0]["slot"] for link in data["links"].values()):
+        return None
+
+    return found[0]
+
+
 def sure_links(sm, api, data, games, settings, platform):
     """
     15.3.0: links by itself the games whose ROM in RomM is certain: the same Switch title ID or GameCube game code. 16.1: also by the name alone, when nothing can
@@ -1031,10 +1052,19 @@ def sure_links(sm, api, data, games, settings, platform):
     for rom in (all_roms(api, slugs) if slugs else []):
         by_platform.setdefault(rom.get("platform_slug"), []).append(rom)
 
-    linked, maybe, unsure = [], 0, []
+    linked, maybe, unsure, parts = [], 0, [], []
 
     for game, payload in todo:
         roms = [r for slug in own(game) for r in by_platform.get(slug, [])]
+        theirs = linked_by_another(api, data, payload, roms)      # 16.7
+
+        if theirs:
+            add_link(data, game, payload, next(rom for rom in roms if rom["id"] == theirs["rom_id"]))
+            data["links"][game["Name"]].update({"slot": theirs["slot"]} if theirs["slot"] != SLOT else {})
+            linked.append(game["Name"])
+            sm.plog.info("ROMM     linked as on another device: %s", game["Name"])
+            continue
+
         rom, score, how = suggest(game, roms, known_name(sm, game))
 
         if not rom:
@@ -1048,13 +1078,14 @@ def sure_links(sm, api, data, games, settings, platform):
         else:
             maybe += 1
             unsure.append(known_name(sm, game) or game["Name"])
+            parts += [unsure[-1]] if is_part(rom) else []
             sm.plog.info("ROMM     not linked by itself: %s -> %s (%s)", known_name(sm, game) or game["Name"], rom.get("name"), why)
 
     if linked:
         save(sm, data)
 
     try:                                                    # 16.2: the panels say that something waits here; it stood only in the log
-        sm.write_json_atomic(sm.SCRIPT_DIR / "State" / "romm-maybe.json", {"games": unsure}, ensure_ascii=False)
+        sm.write_json_atomic(sm.SCRIPT_DIR / "State" / "romm-maybe.json", {"games": unsure, "parts": parts}, ensure_ascii=False)
     except Exception:
         pass
 

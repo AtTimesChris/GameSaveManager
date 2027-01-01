@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.6
+# To do — Game Save Manager 16.7
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -10,15 +10,18 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
-375. [ ] **RomM: 7 games to fix on the Deck, 2 on the PC** (the user, 2027-01-01): find out which and why.
-374. [ ] (16.7) **Lichii on the Deck** (`Emulation/saves/switch2/lichii/user/save`) is not in the list and is not found; and item 370.
-373. [ ] (16.7) **Names**: PS3 and PSP from `PARAM.SFO` (TITLE), PS4, Wii, Wii U where they can be read; 13 of 34 3DS games have no readable ROM here.
-372. [ ] (16.7) **A backup for each game of PS3, PS4, PSP, Wii and Wii U** as in 16.6, PS3 and PSP put together by game (Tales of Graces f has 46 save folders), which also settles 367.
-371. [ ] (16.7) **PS2: the game folders and `Mcd001.ps2` in step, both ways** (`Form` of 16.6): needs a writer for file cards (ECC, free clusters), PCSX2 closed, a copy of the card first.
-370. [ ] **The comparison of an N64 recomp with RetroArch is misleading** (S): it compares the whole files and says "not one file name in common: another game's save?". Compare the part that is the save (`instep.contents`), and read Majora's Mask N64 (hearts, rupees, masks, songs, day).
+377. [ ] **Tales of Graces f: the PS3 save into the Steam version** (M): both hold the same block of 79,104 bytes, the numbers in the opposite byte order; Steam's file is packed and locked with the game's own key. The PS3 save is further in
+     the story, the Steam one has the higher level. Needs the user's yes, a map of every number, and a new free slot; both saves stay. Metal Gear Solid 4: the same is likely possible, but the PS3 save there is only 17 minutes.
+376. [ ] **3DS 00082400 has no name** (S): not in the public lists; one file `savedata`.
+375. [x] (built in 16.7, the user's test 13zz waits) **RomM: 7 games to fix on the Deck, 2 on the PC**: RomM.json is never shared, so the Deck asked about games that the PC had linked. Sonic Frontiers is only loose `.part` files in RomM: the user puts them in one folder.
+374. [x] (built in 16.7, the user's test 13zz waits) **Lichii on the Deck** (`Emulation/saves/switch2/lichii/user/save`) is not in the list and is not found; and item 370.
+373. [x] (built in 16.7; 12 of the 13, see 376) **Names**: PS3 and PSP from `PARAM.SFO` (TITLE), PS4, Wii, Wii U where they can be read; 13 of 34 3DS games have no readable ROM here.
+372. [x] (built in 16.7, the user's test 13zz waits) **A backup for each game of PS3, PS4, PSP, Wii and Wii U** as in 16.6, PS3 and PSP put together by game (Tales of Graces f has 46 save folders), which also settles 367.
+371. [x] (built in 16.7, the user's test 13zz waits) **PS2: the game folders and `Mcd001.ps2` in step, both ways** (`Form` of 16.6): needs a writer for file cards (ECC, free clusters), PCSX2 closed, a copy of the card first.
+370. [ ] (the comparison is right since 16.7; reading Majora's Mask N64 is open) **The comparison of an N64 recomp with RetroArch is misleading** (S): it compares the whole files and says "not one file name in common: another game's save?". Compare the part that is the save (`instep.contents`), and read Majora's Mask N64 (hearts, rupees, masks, songs, day).
 369. [ ] **Xenia saves in recomps** (S): links are offered by title ID, never certain: the user's Xenia has no game save yet, so nobody has seen one go into a recomp. Look at a real one when there is one.
 368. [x] (built in 16.6, the user's test 13zy waits) **A backup for each game of 3DS, RetroArch and the PS2 card; N64 saves of another form; a look inside before linking; Xenia** (the user, 2027-01-01). Open: Smash 64's recomp has a form of its own (3036 bytes).
-367. [ ] **A PS3 or PSP game with several save folders is one link for each folder** (S): a new slot needs a new yes. A link with a list of folders (a `PerFolder` set with `Only`) would do it once.
+367. [ ] (16.7: one backup for all folders of a game; a link is still one for each folder) **A PS3 or PSP game with several save folders is one link for each folder** (S): a new slot needs a new yes. A link with a list of folders (a `PerFolder` set with `Only`) would do it once.
 366. [x] (built in 16.5, the user's test 13zx waits) **Links found for PS3, PS4, PSP, Wii, Wii U, PS2 folder cards and RetroArch; the linked games tidier; EmuDeck's folders on the Deck** (the user, 2027-01-01).
      Not possible: a shared PS2 card (`.ps2`, all games in one file), Xbox / Xbox 360 (no emulator in the list), N64 and DS ports whose file is another size than RetroArch's. The Switch emulators of EmuDeck are not in it (a folder for each user).
 365. [x] (built in 16.4, the user's test 13zw waits) **3DS recomps can be linked with Citra and Azahar; "New games found" quick, with its progress, and without the games that Steam Cloud keeps** (the user, 2027-01-01).

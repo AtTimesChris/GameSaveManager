@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.6
+# Session Handoff — Game Save Manager 16.7
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
@@ -35,13 +35,13 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 
 ## Current state
 
-- **Versions:** PC 16.6 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 16.0 (the user, 2026-12-27 16:08; watcher on, Decky panel installed and showing); 16.2 since 18:38; 16.3 waits in `_GameSaveManager\updates`, and its Decky file must be installed once more, for the last time.
-- **Git:** `main` holds everything up to 16.6, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
+- **Versions:** PC 16.7 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
+  version by itself. Deck: 16.6 (its log on the NAS); 16.7 waits in `_GameSaveManager\updates`.
+- **Git:** `main` holds everything up to 16.7, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
   history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
 - **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
   two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 2096 checks (16.1) (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 16.0. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
+- **Tests:** `python -B -I tests/run_all.py` = 2169 checks (16.7) (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 16.0. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
   Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
   15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
@@ -50,7 +50,7 @@ single implements too quick for me to test"). No workflows, no ultracode: at mos
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next task
-What the user finds with TESTING 13zx (first), 13zw, 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
+What the user finds with TESTING 13zz (first), 13zy, 13zx, 13zw, 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
 window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
 
 ### Waiting on the user
@@ -73,6 +73,14 @@ window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below)
 - Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
 
 ## Journal
+
+### 2027-01-01, night: 16.7 built (TODO 371 to 375; TESTING 13zz)
+**What was done:** PS2 file card in step with the folder card (`memcards.Ps2Card`, `instep.on_card` / `write_card`) · a backup for each game of PS3, PS4, PSP, Wii, Wii U (`PerGameGroup`, `newgames.SPLITS`) · names out of the
+saves, 12 of 13 3DS names · the Deck: EmuDeck first, Azahar's own folder, Lichii · Steam Cloud games of the list left out · RomM links as on the other device · N64 compared in one form. A list of every rule for the user: `Testing/16.7/RULES_REVIEW.md`.
+**Decisions made:** the user's one request covers build, install, push, Games.json and the new folders on the NAS. The test of 16.4 that wanted a list game that Steam Cloud keeps to be proposed was turned round (the user's new wish).
+**Open threads:** the user's answer to the rules list; no rule was changed. Tales of Graces f (TODO 377): yes or no. Majora's Mask 3D on the Deck: after 16.7 is installed there. The Steam RetroArch on the Deck: one command to the user.
+Sonic Frontiers' parts in RomM. No AutoTester step was added for 16.7 (as for 16.4 to 16.6).
+**Errors:** the Deck's emulators were never found since 16.5, because that source came last and the time was used up; the test had only quick sources.
 
 ### 2027-01-01, late: 16.7 decided, nothing built yet (goes on in a new chat)
 **What was done:** the Deck's folder list read (`_GameSaveManager/logs/Deck/folders.txt` on the NAS, four folders deep). Nothing changed.

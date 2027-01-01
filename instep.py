@@ -8,6 +8,7 @@ Settings in Games.json:
                     "SwitchTitle": "0100E95004038000",        the Switch game that is backed up after a change (optional)
                     "Exclude": ["sce_sys/*"],                 files that belong to one program only (optional)
                     "PerFolder": true, "Skip": ["..."],       every sub folder is a game of its own (optional)
+                    "Form": "...", "Card": true               in a copy: the save in another form (16.6, quiver.FORMS); with PerFolder, a PS2 memory card in one file (16.7)
                     "Copies": [ {"Name": "Lichii", "Path": "D:\\...", "Process": ["lichii"]},
                                 {"Name": "XC2 Recomp", "Path": "D:\\...", "PathSteamDeck": "/home/..."} ] } ]
 Path is a folder or one file. A copy without a path for this device does not count here. ProcessSteamDeck: what the program is called on that device, beside Process.
@@ -105,13 +106,14 @@ def groups(sm, settings, platform):
                 process = [n for key in dict.fromkeys(("Process", "Process" + suffix)) for n in ([copy[key]] if isinstance(copy.get(key), str) else copy.get(key) or [])]
                 written = Path(sm.expand_path(text, settings, platform))
                 place = ryujinx_now(sm, group.get("SwitchTitle"), written)
-                copies.append({"name": str(copy.get("Name") or "copy"), "path": place, "process": process, **({"moved": True} if place != written else {}), **({"form": copy["Form"]} if copy.get("Form") else {})})
+                copies.append({"name": str(copy.get("Name") or "copy"), "path": place, "process": process, **({"moved": True} if place != written else {}), **({"form": copy["Form"]} if copy.get("Form") else {}), **({"card": place} if copy.get("Card") and place.is_file() else {})})
 
         if group.get("PerFolder"):                          # e.g. one folder per 3DS title
-            copies = [c for c in copies if c["path"].is_dir()]
+            copies = [c for c in copies if c["path"].is_dir() or c.get("card") and on_card(sm, c["card"]) is not None]
             skip = {str(s).lower() for s in group.get("Skip") or []}
-            names = sorted({d.name for c in copies for d in c["path"].iterdir() if d.is_dir() and d.name.lower() not in skip})
-            found += [{"name": f"{group['Name']} - {name}", "title": "", "exclude": group.get("Exclude") or [],
+            names = sorted({name for c in copies for name in (on_card(sm, c["card"]) if c.get("card") else [d.name for d in c["path"].iterdir() if d.is_dir()]) if name.lower() not in skip})
+            own = ["_pcsx2_*"] if any(c.get("card") for c in copies) else []      # 16.7: PCSX2's list of a folder card is no part of the save
+            found += [{"name": f"{group['Name']} - {name}", "title": "", "exclude": list(group.get("Exclude") or []) + own,
                        "copies": [dict(c, path=c["path"] / name) for c in copies], "set": str(group["Name"])} for name in names] if len(copies) > 1 else []
             continue
 
@@ -179,7 +181,104 @@ def path_key(path):
     return os.path.normcase(os.path.normpath(str(path)))
 
 
+# ---------------------------------------------------------------- 16.7: a PS2 memory card in one file as a copy: each save on it against the folder of that name in a card that is a folder
+CARDS = {}                                                  # {card: (its date and size, {save: {file: Path}})}: its files, read once for each state of the card
+CARD_KEPT, KEEP_CARDS = {}, 10
+
+
+def on_card(sm, card):
+    """{save: {file: a copy of it in a temporary folder}} of a PS2 card in one file; None = it cannot be read now (said once in the log). Everything that reads a copy works on files."""
+    import atexit, memcards, struct, tempfile
+    stamp = None
+
+    try:
+        info = os.stat(card)
+        stamp = info.st_mtime_ns, info.st_size
+
+        if CARDS.get(str(card), (None,))[0] == stamp:
+            return CARDS[str(card)][1]
+
+        found, games = {}, memcards.Ps2Card(Path(card).read_bytes()).games()
+
+        if "folder" not in CARD_KEPT:
+            CARD_KEPT["folder"] = Path(tempfile.mkdtemp(prefix="gsm-card-"))
+            atexit.register(shutil.rmtree, CARD_KEPT["folder"], True)
+
+        here = Path(tempfile.mkdtemp(dir=CARD_KEPT["folder"]))
+
+        for name, files in games.items():
+            if any(re.search(r'[\\/:*?"<>|\x00-\x1f]|[. ]$', one) for one in (name, *files)):
+                continue                                    # a name that no folder can have: that save stays where it is
+
+            found[name] = {}
+
+            for file, (data, when) in files.items():
+                path = here / name / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                os.utime(path, (when or info.st_mtime,) * 2)
+                found[name][file] = path
+    except (OSError, ValueError, IndexError, KeyError, ArithmeticError, struct.error) as error:
+        sm.plog.info("INSTEP   the memory card %s cannot be read: %s", Path(card).name, error)
+        found = None
+
+    CARDS[str(card)] = stamp, found
+    return found
+
+
+def write_card(sm, copy, files):
+    """Puts one save on a PS2 card in one file. The whole card is kept first (Backups/Keep in step/Memory cards), and the new one takes its place in one go."""
+    import memcards, struct
+    card, name = Path(copy["card"]), copy["path"].name
+    raw = card.read_bytes()
+
+    try:
+        made = memcards.Ps2Card(raw)
+        made.put(name, {file: (path.read_bytes(), path.stat().st_mtime) for file, path in files.items()})      # raises before anything is written
+    except (ValueError, IndexError, KeyError, struct.error) as error:
+        raise OSError(f"{card.name} cannot be changed ({error})")
+
+    if CARD_KEPT.get(str(card)) != (len(raw), hashlib.sha256(raw).hexdigest()):
+        folder = sm.SCRIPT_DIR / "Backups" / "Keep in step" / "Memory cards"
+        folder.mkdir(parents=True, exist_ok=True)
+        kept, number = folder / f"{datetime.now():%Y-%m-%d__%H-%M-%S}__{card.name}", 1
+
+        while kept.exists():
+            number += 1
+            kept = folder / f"{datetime.now():%Y-%m-%d__%H-%M-%S}-{number}__{card.name}"
+
+        kept.write_bytes(raw)
+
+        if kept.read_bytes() != raw:
+            raise OSError(f"the safety copy of {card.name} is not the same")
+
+        for old in sorted(folder.glob("*__" + card.name))[:-KEEP_CARDS]:
+            old.unlink(missing_ok=True)
+
+    if card.read_bytes() != raw:
+        raise OSError(f"{card.name} was changed just now")
+
+    half = card.with_name(f"{card.name}.{os.urandom(3).hex()}{sm.COPY_TEMP}")
+
+    try:
+        half.write_bytes(made.image())
+        sm.copy_atomic(half, card)
+    finally:
+        half.unlink(missing_ok=True)
+
+    CARDS.pop(str(card), None)
+    CARD_KEPT[str(card)] = len(raw), hashlib.sha256(made.image()).hexdigest()      # the next save of this step: that state is ours, the one from before is kept
+
+
 def files_of(sm, copy, exclude):
+    if copy.get("card"):                                    # 16.7
+        found = on_card(sm, copy["card"])
+
+        if found is None:
+            raise OSError(f"the memory card {copy['card'].name} cannot be read now")
+
+        return {name: path for name, path in found.get(copy["path"].name, {}).items() if sm.is_wanted(name, [], exclude)}
+
     if copy["path"].is_file():
         return {"": copy["path"]}
 
@@ -305,6 +404,16 @@ def bring(sm, group, winner, copy, seen, begins=lambda name, place: None):
 
     left_out = sm.left_out_in_the_way(lambda name: target_of(copy["path"], name), source["files"], old["files"]) if copy["path"].is_dir() else {}      # kept as well
     place = keep_safe(sm, group, copy, dict(old["files"], **left_out)) if old["files"] or left_out else None
+
+    if copy.get("card"):                                    # 16.7: written whole or not at all, so there is nothing to put back
+        begins(copy["name"], place)
+        write_card(sm, copy, source["files"])
+
+        if look(sm, copy, group["exclude"])["digest"] != source["digest"]:
+            raise OSError("the save on the memory card is not the same as the original")
+
+        return
+
     # One of the programs' folders may be chosen by date elsewhere (Switch emulators): the winner must look like the newest.
     touch = source["newest"] <= max([old["newest"]] + [sm.newest_time(place) for place in copy.get("others") or ()])      # 16.0: also newer than an emulator that the group does not name
     begins(copy["name"], place)
@@ -645,7 +754,7 @@ def copies_of(sm, config, platform, name, facts=False):
         if facts and seen["digest"]:
             try:
                 import saveread
-                files = {n or place["path"].name: p for n, p in seen["files"].items()}
+                files = readable(sm, place, seen["files"], places)
                 about = {"Name": group["name"] if group else name, "SwitchTitleID": group["title"]} if group else game or {"Name": name}
                 far = saveread.short(saveread.read_game(sm, about, files), 40)
             except Exception:                               # a save that cannot be read has no facts
@@ -676,16 +785,46 @@ def copies_of(sm, config, platform, name, facts=False):
     return said
 
 
+def readable(sm, copy, files, copies, same=False):
+    """
+    16.7: {name: Path} for the comparison. A save in another form (16.6: N64 in RetroArch's bigger file) is taken out of it and gets the name of the other copy: the whole files were
+    compared, of other sizes and names, so it said "another game's save?" about the same game. same: single files get one name on all sides, for they are one game.
+    """
+    if set(files) != {""}:
+        return files
+
+    if not any(c.get("form") for c in copies):
+        return {(copies[0] if same else copy)["path"].name: files[""]}
+
+    import atexit, tempfile
+
+    if "folder" not in CARD_KEPT:
+        CARD_KEPT["folder"] = Path(tempfile.mkdtemp(prefix="gsm-card-"))
+        atexit.register(shutil.rmtree, CARD_KEPT["folder"], True)
+
+    name = next((c["path"].name for c in copies if not c.get("form")), copy["path"].name)
+    path = Path(tempfile.mkdtemp(dir=CARD_KEPT["folder"])) / name
+    path.write_bytes(contents(files[""], copy.get("form")))
+    shutil.copystat(files[""], path)
+    return {name: path}
+
+
 def comparison(sm, settings, platform, group_name):
     """15.5.0: the copies of a group that waits for a choice, next to each other (lines; [] = cannot be shown)."""
     group = next((g for g in groups(sm, settings, platform) if g["name"] == group_name), None)
-    copies = [c for c in (group or {}).get("copies", []) if c["path"].exists()]
+    copies = [c for c in (group or {}).get("copies", []) if c["path"].exists() or c.get("card")]
 
     if len(copies) < 2:
         return []
 
     exclude = list(settings.get("GlobalExclude", [])) + list(group["exclude"])
-    files = [sm.list_files(c["path"], [], exclude) for c in copies]
+
+    try:
+        files = [readable(sm, c, files_of(sm, c, exclude), group["copies"], same=True) for c in copies]
+    except OSError:
+        return []
+
+    files = [f for f in files if f] if len(copies) > 2 else files
     game = {"Name": group_name, "SwitchTitleID": group["title"]}
 
     if len(copies) == 2:
@@ -811,7 +950,7 @@ def places_of(sm, settings, platform):
 
         save_set = sm.get_save_set(game, settings, platform)
 
-        for _, path in save_set.locations if save_set else ():
+        for path in sm.group_folders(game) or [path for _, path in (save_set.locations if save_set else ())]:      # 16.7: a PS3 game has several folders
             places = [game] + [one for one in game.get("Locations") or [] if isinstance(one, dict)]
             goes = any(key.startswith("Source") and key != "Source" + suffix and key[6:] in ("", "SteamDeck", "Linux") and value for one in places for key, value in one.items())
             found.append((path_key(path), game["Name"], goes))
@@ -1367,7 +1506,7 @@ def note_facts(sm, settings, platform, most=FACTS_AT_ONCE):
         if (seen["digest"] or "")[:12] == copy["print"]:     # else it was played since: the next step tells
             try:
                 import saveread
-                files = {n or place["path"].name: path for n, path in seen["files"].items()}
+                files = readable(sm, place, seen["files"], group["copies"])
                 found = saveread.read_game(sm, {"Name": name, "SwitchTitleID": group["title"]}, files) or {}
                 facts[copy["print"]] = [[fact["label"].split(" [")[0], str(fact["shown"])[:40]] for fact in found.get("facts", [])[:3]]
             except Exception:                               # it cannot be read: not tried again

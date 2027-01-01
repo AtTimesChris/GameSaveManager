@@ -52,7 +52,8 @@ Shared code must not assume path syntax, process launch, permissions or mounts a
   0x20: 1 = game save, 3 = device save, 2 = download cache) in `ryujinx_detect` / `add_detected_ryujinx` (off with
   `SwitchRyujinxAutoLink: false`); manual links in `SwitchTitles.json` are the fallback. Unmapped Ryujinx folders go to
   `Switch - Ryujinx other saves (<device>)`.
-- `PerGameSource` → one game per sub folder (names in EmulatorTitles.json).
+- `PerGameSource` → one game per sub folder (names in EmulatorTitles.json). With `PerGameGroup` (16.7, PS3 and PSP) all folders that begin with the same ID are one game: its `Source` is the whole folder and `Include`
+  names its own (`BLUS30903*/*`), `PerGameBase` marks it. Ask `group_folders(game)` where its folders are, never its `Source`.
 - `PerFileSource` + `PerFileGlob` → one game per file (each DuckStation `.mcd`, each Dolphin `.gci`), so different
   cards changed on different devices never conflict.
 

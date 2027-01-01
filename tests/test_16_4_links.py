@@ -10,7 +10,7 @@ looked at nothing but Quiver. A wrong link would copy one game over another, so 
 7     A title that is in one emulator only is linked with that one; the set still brings it to the other emulator.
 8     quiver.check gives the same answers as the slow question did, asks the disk for each path once and opens each backup of Quiver once.
 9     Quiver takes too long: the other places are looked at all the same, and it says what was not finished.
-10    Steam Cloud: a game of Steam and a ready-made entry that Steam keeps are left out and counted; with the setting or --cloud they are proposed. A game of the list that only the other device has a folder of is still proposed.
+10    Steam Cloud: a game of Steam and a ready-made entry that Steam keeps are left out and counted; with the setting or --cloud they are proposed. 16.7 (the user: Halo MCC on the Deck): a game of the list that only the other device has a folder of is left out too.
 11    The screen says what is looked at; gaming mode gets none of those lines."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -114,11 +114,11 @@ def t9():
     x.qv.describe = slow; x.new.LIMITS["seconds"] = 1; x.linking.find = lambda *a: ([], [])
     try: said = x.run(x.new)
     finally: x.qv.describe = real; x.new.LIMITS["seconds"] = 20
-    return "No Cloud" in said and "Of The Deck" in said and "of 30 ports of Quiver" in said and "Stopped after" in said, said
+    return "No Cloud" in said and "of 30 ports of Quiver" in said and "Stopped after" in said, said
 check("9 a slow Quiver does not hide the rest", t9)
 def t10():
     x = cloudy("ten"); names = lambda c: {p["name"] for p in hush(x.new.find, x.sm, c, "Windows")[0][0]}; c = x.conf(); off = names(c); said = x.run(x.new); more = x.run(x.new, cloud=True); on = names(dict(c, Settings=dict(c["Settings"], NewGamesSteamCloud=True))); book = x.raw()["Settings"]
-    return off == {"No Cloud", "Of The Deck"} and on == off | {"Cloud Runner", "Hollow Plum"} and "keeps their save already: 2 (" in said and "Cloud Runner" in more and "Left out" not in more and "NewGamesSteamCloud" not in book and any(i[2] == "NewGamesSteamCloud" for i in x.sm.SETTING_ITEMS) and "NewGamesSteamCloud" in x.sm.KNOWN_SETTING_KEYS, (off, on, said)
+    return off == {"No Cloud"} and on == off | {"Cloud Runner", "Hollow Plum", "Of The Deck"} and "keeps their save already: 3 (" in said and "Cloud Runner" in more and "Left out" not in more and "NewGamesSteamCloud" not in book and any(i[2] == "NewGamesSteamCloud" for i in x.sm.SETTING_ITEMS) and "NewGamesSteamCloud" in x.sm.KNOWN_SETTING_KEYS, (off, on, said)
 check("10 what Steam Cloud keeps is left to Steam", t10)
 def t11():
     x = cloudy("eleven"); said = x.run(x.new); x.sm.BIG_STATE["ask"] = lambda *a, **k: ""

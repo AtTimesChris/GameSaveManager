@@ -958,8 +958,11 @@ def overview(now):
     new = newgames.seen(sm, now.config, now.platform)
     new = [{"text": new["text"], "small": "Open Game Save Manager to look at them: ADD A GAME"}] * bool(new["count"]) + links_row(now)
     rows += [head("New games"), *new] if new else []
-    maybe = otherdevices.read_json(sm.SCRIPT_DIR / "State" / "romm-maybe.json").get("games") or []      # 16.2: it stood only in the log
+    unsure = otherdevices.read_json(sm.SCRIPT_DIR / "State" / "romm-maybe.json")      # 16.2: it stood only in the log
+    parts = unsure.get("parts") or []                       # 16.7: nothing here can link these: what to do in RomM is said instead
+    maybe = [name for name in unsure.get("games") or [] if name not in parts]
     rows += [head("RomM"), {"text": f"{len(maybe)} game{'' if len(maybe) == 1 else 's'} could be linked, but it is not certain", "small": f"{', '.join(map(str, maybe[:3]))}{' ...' if len(maybe) > 3 else ''}. More tools > RomM asks you"}] if maybe else []
+    rows += [head("RomM")] * (bool(parts) and not maybe) + [{"text": f"{', '.join(map(str, parts[:3]))}: RomM has this game only in loose parts", "small": "Put its .part1.rar, .part2.rar ... in one folder there and scan again; then it is linked by itself"}] * bool(parts)
     rows += [head("Now"), watcher_row(now)]
     rows += [{"text": "Holiday mode is on", "small": f"Backups stay on {here_is(now.platform)}, nothing is fetched", "level": "warn"}] if now.holiday else []
     watcher = otherdevices.read_json(sm.SCRIPT_DIR / "State" / f"{sm.safe_name(now.device)}-pcwatch.json")
