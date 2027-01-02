@@ -49,6 +49,7 @@ Points 3 and 4 were written down on 2026-12-23 and not looked at again since: ch
 - AutoTester: `display.py` from SesshKeeper, a step with 600 files (13zze.1), what went wrong is said in the line itself, the program's log is part of the proof.
 **Decisions made:** the user asked what belongs in the record: both, the fingerprints and which files count; in a file of its own, not in `meta.json` (a list that comes late must not put an old record over a new one). No note "this one is the furthest": it is wrong as soon as the other device plays.
 **Open threads:** the first backup of a very large save still copies its files one after another (once for each game). The Deck writes lists from 16.12 on.
+**On screen:** the four panel steps played with the real mouse on made-up saves, all ok (2.9 s, 3.7 s, 2.5 s). Not the user's own test.
 **Errors:** the new step first said 0.0 s, because the picture was counted as the last thing done; put right before it was believed.
 
 ### 2027-01-02, late evening: the other consoles, compacting, the panel in the AutoTester (no program file changed)

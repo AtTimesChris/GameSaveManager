@@ -842,7 +842,7 @@ def log_since(mark):
 
 
 def shown(ctx, name):
-    return [f"panel_{name}.png"] if ctx.onscreen and (ctx.pictures / f"panel_{name}.png").is_file() else []
+    return [one.name for one in sorted(ctx.pictures.glob(f"panel_{name}.*"))] if ctx.onscreen else []      # .bmp without Pillow
 
 
 def other_program(ctx, prog, *words):
