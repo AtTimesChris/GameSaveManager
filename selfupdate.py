@@ -97,7 +97,7 @@ def status_lines(sm, settings, device):
         return ["  New versions: you install them (menu U). Settings can let the Deck do it by itself"]
 
     try:
-        text = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8")).get("update")
+        text = json.loads(sm.state_path("pcwatch.json", device).read_text(encoding="utf-8")).get("update")
     except (OSError, ValueError, AttributeError):
         text = ""
 

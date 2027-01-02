@@ -161,7 +161,7 @@ def end(base):
         if (g / ".push-in-progress.json").exists(): bad.append(f"{n}: an upload marker is left on the NAS")
         for root in ("nas", "localPC", "localDeck"):
             for v in (base / root / n / "Versions").iterdir() if (base / root / n / "Versions").is_dir() else []:
-                if ident(v) == "MIX": bad.append(f"{n}: a mixed version {root}/{v.name}: {[p.read_text()[:12] for p in v.rglob('*') if p.is_file()]}")
+                if ident(v) == "MIX" and not v.name.endswith("__NotWhole"): bad.append(f"{n}: a mixed version {root}/{v.name}: {[p.read_text()[:12] for p in v.rglob('*') if p.is_file()]}")
     for dev, _ in DEVICES:                                  # 16.0: each device rang, and nothing of it is left half written
         there = sorted(p.name for p in (base / "nas" / "_GameSaveManager" / "settings" / dev).glob("*"))
         if "last-upload.json" not in there or any(n.startswith("last-upload.json.") for n in there) and not (base / "kill").exists(): bad.append(f"the bell of {dev}: {there}")

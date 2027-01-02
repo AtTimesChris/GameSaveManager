@@ -36,7 +36,7 @@ RIVALS = "another device saved both of them, and they are different there"
 
 
 def state_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-instep.json"
+    return sm.state_path("instep.json", device)
 
 
 def load_state(sm, device):
@@ -702,7 +702,7 @@ def choose(sm, settings, platform, group_name, copy_name):
         sm.note_event(device, "linked", group_name, copy_name)
 
     sm.plog.info("INSTEP   %s: chosen %s: %s %s", group_name, copy_name, what, why)
-    return {"copy": f"Done: {group_name} carries on from {copy_name} everywhere. The other save is kept in Backups\\Keep in step.",
+    return {"copy": sm.Said("kept", f"Done: {group_name} carries on from {copy_name} everywhere. The other save is kept in Backups\\Keep in step."),
             "open": f"Close this first, then choose again: {why}."}.get(what, f"Not done: {why or what}.")
 
 
@@ -1014,7 +1014,7 @@ def digests_of(sm, group):
 
 # ---- the notes
 def todo_file(sm, device, name):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-linked-{sm.safe_name(name)}.todo"
+    return sm.state_path(f"linked-{sm.safe_name(name)}.todo", device)
 
 
 def todo_notes(sm, device, name=None):
@@ -1022,7 +1022,7 @@ def todo_notes(sm, device, name=None):
     found = {}
 
     try:
-        files = [todo_file(sm, device, name)] if name else sorted((sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-linked-*.todo"))
+        files = [todo_file(sm, device, name)] if name else sorted(sm.state_files("linked-*.todo", device))
     except OSError:
         files = []
 
@@ -1415,7 +1415,7 @@ FACTS_AT_ONCE = 4                                           # saves to read at t
 
 
 def linked_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-linked.json"
+    return sm.state_path("linked.json", device)
 
 
 def read_linked(sm, device):

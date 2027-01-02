@@ -173,12 +173,6 @@
   "when": "2026-12-23 02:11:02",
   "note": "🖥️ off screen (no picture): After F Details says Finished: yes; after A it is automatic again: yes."
  },
- "6.3": {
-  "result": "ok",
-  "version": "15.9.2",
-  "when": "2026-12-23 02:11:02",
-  "note": "🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797991683-2'; after undo: 'alpha before the restore'."
- },
  "7.2": {
   "result": "ok",
   "version": "15.9.2",
@@ -323,12 +317,6 @@
   "when": "2026-12-23 02:11:05",
   "note": "🖥️ off screen (no picture): New save on the NAS before: no, after: yes. LAST 23-12 02:10 1 backup(s) are only on this PC, sending: Alpha / 23-12 02:10 1 waiting backup(s) sent to the NAS /"
  },
- "13s.1": {
-  "result": "ok",
-  "version": "15.9.2",
-  "when": "2026-12-23 02:11:06",
-  "note": "🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'made without the NAS 1797991842', on the NAS 'alpha shared 1797991844'. The NAS holds another save of this game. Your"
- },
  "13t.2": {
   "result": "ok",
   "version": "15.9.2",
@@ -342,9 +330,21 @@
   "note": "🖥️ off screen (no picture): [6/8] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save"
  },
  "13t.4": {
+  "result": "fail",
+  "version": "16.9",
+  "when": "2027-01-02 03:09:53",
+  "note": "🖥️ off screen (no picture): The step itself failed: FileNotFoundError: [WinError 2] The system cannot find the file specified: 'D:\\\\Program Files - Mine\\\\GameSaveManager\\\\AutoTester\\\\sandb"
+ },
+ "13s.1": {
   "result": "ok",
-  "version": "15.9.2",
-  "when": "2026-12-23 02:11:06",
-  "note": "🖥️ off screen (no picture): Backup made without the NAS: [WARN] 1 game(s) saved locally are not on the NAS yet Alpha (menu Y or the next launch sends them). After a newer backup on the NAS"
+  "version": "16.9",
+  "when": "2027-01-02 03:10:00",
+  "note": "🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1798859395-2', on the NAS 'alpha shared 1798859396'. The NAS holds another save of this game. Your other "
+ },
+ "6.3": {
+  "result": "ok",
+  "version": "16.9",
+  "when": "2027-01-02 03:10:11",
+  "note": "🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1798859408-2'; after undo: 'alpha before the restore'."
  }
 }

@@ -13,7 +13,7 @@ The marks on each step say what you have tried. Begin with the list below; the s
 
 ## What to test now, in this order (after 16.8)
 
-0. **16.8 first:** 13zza.1 and 13zza.2 (PC), 13zza.3 (Deck): nothing may look different.
+0. **16.8 and 16.9 first:** 13zza.1 and 13zza.2 (PC), 13zza.3 (Deck), with 16.9 installed; then 13zzb.1 (PC). Nothing may look different.
 0. **Then 16.7:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
@@ -521,11 +521,15 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 - [x] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
 
+### 13zzb. 16.9: one way to send a backup (nothing may look different)
+
+- [ ] **13zzb.1** PC: Play and save a game on the PC, close it, wait a minute, then open Restore for that game → *The save of just now is there on the NAS, and the one from before is in the list.* %%t 13zzb.1%%
+
 ### 13zza. 16.8: one answer to "which save is newer" (nothing may look different)
 
 - [ ] **13zza.1** PC: Play and save a game on the Deck, close it, wait a minute, then start the same game on the PC from Steam → *It goes on where the Deck stopped, without a question.* %%t 13zza.1%%
 - [ ] **13zza.2** PC: Sync all → *It ends as always; no game asks for a choice that you did not expect.* %%t 13zza.2%%
-- [ ] **13zza.3** Deck: Install 16.8, then play and save a game on the PC, close it, and start it on the Deck in gaming mode → *It goes on where the PC stopped.* %%t 13zza.3%%
+- [ ] **13zza.3** Deck: Install 16.9, then play and save a game on the PC, close it, and start it on the Deck in gaming mode → *It goes on where the PC stopped.* %%t 13zza.3%%
 
 ### 13zz. 16.7: PS2 cards in step, PS3 to Wii U game by game, the Deck's emulators
 
@@ -674,9 +678,9 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13h.5** Desktop main menu, type `?` → *One line for each letter on the screen. Is any of them unclear?* %%t 13h.5%%
 - [~] 🤖 ✅ **13h.6** Start the PC's menu while the Deck still runs an older version (two releases behind) → *A line: "Deck still runs ..., N versions behind".* %%t 13h.6%%
 - [~] 🤖 ✅ **13h.7** While NEEDS YOU lists a game: desktop menu > A All games → *That game has `[NEEDS YOU]` after its name.*
-- [~] 🤖 ✅ **13h.8** `python savemanager.py --safe` → *"SAFE START" at the top; the menu opens at once even with the NAS switched off.* %%t 13h.8%%
+- [x] **13h.8** `python savemanager.py --safe` → *"SAFE START" at the top; the menu opens at once even with the NAS switched off.* %%t 13h.8%%
 - [x] **13h.9** `python savemanager.py --timing` → *Before the menu: the time of each start step; the slow one is the one to tell Claude.* %%t 13h.9%%
-- [~] 🤖 ✅ **13h.10** Start a game through its launch option and close it at once (within 15 s), then the game's Details (4) → *"Short starts: 1 ..."; the log has `SHORT`.* %%t 13h.10%%
+- [x] **13h.10** Start a game through its launch option and close it at once (within 15 s), then the game's Details (4) → *"Short starts: 1 ..."; the log has `SHORT`.* %%t 13h.10%%
 - [~] 🤖 ✅ **13h.11** Desktop main menu: R (Recent backups), Enter, then Z → *Z shows "Again (R)" and does R once more.*
 - [~] 🤖 ✅ **13h.12** While a local backup waits for the NAS: T More tools > Status → *"Send the 1 waiting backup(s) to the NAS now?" - y sends it.*
 - [~] 🤖 ✅ **13h.13** `python savemanager.py health` with your own Steam account logged in → *"Steam is logged in with the account your save paths use".*

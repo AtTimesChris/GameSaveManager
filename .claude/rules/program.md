@@ -21,4 +21,6 @@ How the parts fit together; for every change to a program file.
 - Work that writes saves or backups from a new place takes `save_turn("backup")` / `save_turn("instep")` (`@in_turn`); Games.json edits
   take `save_turn("settings")`: two programs of this folder never do it at once; never hold a turn while a game runs. Temporary copies end
   in `.gsm-part`; never delete a `.part` / `.tmp` that `is_our_temp` does not call ours.
+- A file in `State` (16.9): its name and what it is for stand in `STATE_FILES`; its path comes from `state_path` / `state_files`. Only parts that run without `sm` build it themselves.
+- An error that may be passed over: catch the kind you expect, or `passed_over(what)` (one line in the program log). Never `except Exception: pass`.
 - Whoever writes Games.json keeps its `#` note lines (`with_notes`, 15.9.28); the copy on the NAS has none.

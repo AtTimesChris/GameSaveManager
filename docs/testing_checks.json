@@ -203,6 +203,7 @@
 {"id": "13zu.5", "where": "Deck", "say": "the message after a game", "ask": "Did the message come that the save is on the NAS?", "after": "16.2", "topic": "16.2"},
 {"id": "13zu.6", "where": "Deck", "say": "Sync all, then sleep", "ask": "Did the Deck go to sleep after Sync all?", "after": "16.2", "topic": "16.2"},
 {"id": "13zu.7", "where": "Deck", "say": "the update button", "ask": "Did the button in the panel install the new version?", "after": "16.2", "topic": "16.2"},
+{"id": "13zzb.1", "where": "PC", "say": "a save is sent after a game and the one before it is kept", "ask": "Played and saved on the PC with 16.9: is the save of just now on the NAS, and the one from before in the list of Restore?", "after": "16.9", "topic": "16.9"},
 {"id": "13zza.1", "where": "PC", "say": "the Deck's save is there when the game starts on the PC", "ask": "Played on the Deck, then started on the PC from Steam: did it go on where the Deck stopped, without a question?", "after": "16.8", "topic": "16.8"},
 {"id": "13zza.2", "where": "PC", "say": "Sync all as always", "ask": "Sync all with 16.8: did it end as always, without a choice that you did not expect?", "after": "16.8", "topic": "16.8"},
 {"id": "13zza.3", "where": "Deck", "say": "the PC's save is there when the game starts on the Deck", "ask": "Played on the PC, then started on the Deck: did it go on where the PC stopped?", "after": "16.8", "topic": "16.8"},

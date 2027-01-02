@@ -34,7 +34,7 @@ def read_json(path):
 
 # ---------------------------------------------------------------- what went wrong here, remembered
 def trouble_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-trouble.json"
+    return sm.state_path("trouble.json", device)
 
 
 def read_trouble(sm, device):
@@ -167,7 +167,7 @@ def send_list(sm, config, platform, primary):
         settings = config.get("Settings", {})
         device = sm.safe_name(sm.get_device_name(settings, platform))
         mine = {"problems": one_for_each(found_here(sm, config, platform)), "last_sync": read_trouble(sm, device).get("synced", ""), "events": sm.load_events(device, EVENTS), "linked": linked_here(sm, settings, device)}
-        note_file = sm.SCRIPT_DIR / "State" / f"{device}-problems-sent.json"
+        note_file = sm.state_path("problems-sent.json", device)
         before = read_json(note_file)
 
         if before.get("problems") == mine["problems"] and (before.get("events") or []) == mine["events"] and (before.get("linked") or {}) == mine["linked"] and 0 <= time.time() - (before.get("at") or 0) < AGAIN:
@@ -219,7 +219,7 @@ def bells(sm, settings, platform, primary, names):
 
 # ---------------------------------------------------------------- the other devices' lists
 def others_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-others.json"
+    return sm.state_path("others.json", device)
 
 
 def usable(data):

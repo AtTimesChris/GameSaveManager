@@ -207,7 +207,7 @@ def bring_records(at, name):
     wanted, copy = [], last_copy(sm, at.root, name)
 
     if copy:
-        wanted.append((copy / "State" / f"{leaf}-playtime.json", sm.SCRIPT_DIR / "State"))
+        wanted.append((copy / "State" / f"{leaf}-playtime.json", sm.state_path("")))
 
     try:
         for path in (at.root / sm.NAS_PROGRAM_DIR / "logs" / leaf).iterdir():
@@ -471,13 +471,14 @@ def fetch_saves(at, plan):
                     return False
 
                 text = sm.pull_now(game, at.config, at.platform)
-                fetched += text.startswith("Fetched")
+                came = sm.did_what(text)
+                fetched += came == "fetched"
                 print(f"  [{number}/{len(todo)}] {sm.shown_name(game)}: {text.split('.')[0]}")
 
-                if text.startswith("Fetched") or "already has" in text:
+                if came in ("fetched", "same"):
                     continue
 
-                if text.startswith(("Both devices", "This device's save")):      # a save that came meanwhile (a linked program's copy): it waits like the others
+                if came in ("both", "waits", "newer_here"):      # a save that came meanwhile (a linked program's copy): it waits like the others
                     if game["Name"] not in sm.load_conflicts(at.device):
                         sm.note_conflict(at.device, game["Name"], sm.NEVER_IN_STEP)
 

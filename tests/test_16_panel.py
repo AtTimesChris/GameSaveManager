@@ -75,7 +75,9 @@ check("3 the command panel --zip", t3)
 PROGRAM = '''import json, os, sys, time
 from pathlib import Path
 here = Path(__file__).parent; words = sys.argv[1:]; plan = json.loads((here / "plan.json").read_text())
-with open(here / "starts.jsonl", "a") as f: f.write(json.dumps({"words": words, "env": dict(os.environ), "cwd": os.getcwd(), "pipe": __import__("stat").S_ISFIFO(os.fstat(1).st_mode), "file": __import__("stat").S_ISREG(os.fstat(1).st_mode)}) + "\\n")
+one = here / "starts" / f"{time.time_ns()}-{os.getpid()}"; one.parent.mkdir(exist_ok=True)      # 16.9: each start its own file: two at once broke a line of one file on Windows
+with open(one.with_suffix(".new"), "w") as f: f.write(json.dumps({"words": words, "env": dict(os.environ), "cwd": os.getcwd(), "pipe": __import__("stat").S_ISFIFO(os.fstat(1).st_mode), "file": __import__("stat").S_ISREG(os.fstat(1).st_mode)}))
+one.with_suffix(".new").rename(one.with_suffix(".json"))
 while (here / "hold").exists() and "--json" not in words: time.sleep(0.02)
 time.sleep(plan.get("wait", 0)); print("a line before"); print(plan.get("say", ""), flush=True)
 '''
@@ -87,7 +89,7 @@ def backend(tag, say='{"format": 1, "rows": []}', wait=0, uid=1000):
     sys.modules["decky"] = types.SimpleNamespace(DECKY_PLUGIN_LOG_DIR=str(at / "logs"), emit=emit); os.getuid = lambda: 1000; os.geteuid = lambda: uid
     space = {"__file__": str(at / "plugin" / "back.py"), "__name__": "_"}; exec(compile((at / "plugin" / "back.py").read_text(encoding="utf-8"), "back.py", "exec"), space)      # 16.3: the half that works; main.py loads it (test_16_3_play.py)
     x = argparse.Namespace(at=at, told=told, space=space, plugin=space["Plugin"](), plan=lambda **k: (at / "plan.json").write_text(json.dumps(k)))
-    x.plan(say=say, wait=wait); x.starts = lambda: [json.loads(line) for line in (at / "starts.jsonl").read_text().splitlines()] if (at / "starts.jsonl").exists() else []
+    x.plan(say=say, wait=wait); x.starts = lambda: [json.loads(one.read_text()) for one in sorted((at / "starts").glob("*.json"))]
     return x
 real = {k: getattr(os, k, None) for k in ("getuid", "geteuid")}
 async def ended(x):

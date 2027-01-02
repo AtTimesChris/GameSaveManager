@@ -618,7 +618,7 @@ def do_download(sm, api, data, game, details, settings, platform, device_name):
     try:
         sm.post_game_backup(game, settings, platform, device_name)       # the fetched save reaches the NAS and the other device
     except Exception:
-        pass
+        sm.plog.exception("ROMM     the save fetched from RomM could not be backed up now")
 
     extra = ""
 
@@ -1085,9 +1085,9 @@ def sure_links(sm, api, data, games, settings, platform):
         save(sm, data)
 
     try:                                                    # 16.2: the panels say that something waits here; it stood only in the log
-        sm.write_json_atomic(sm.SCRIPT_DIR / "State" / "romm-maybe.json", {"games": unsure, "parts": parts}, ensure_ascii=False)
+        sm.write_json_atomic(sm.state_path("romm-maybe.json"), {"games": unsure, "parts": parts}, ensure_ascii=False)
     except Exception:
-        pass
+        sm.passed_over("the uncertain RomM games were not written down")
 
     return linked, maybe
 

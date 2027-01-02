@@ -4,27 +4,27 @@ What is tested, and why:
 2     The program's folders on the NAS are found with nas_dir(primary, NAS_SETTINGS | SHARED_FOLDER | NAS_UPDATES), never primary / NAS_SETTINGS. Looking whether one is there is allowed.
 3     Python standard library only: the Deck has nothing else.
 4     Every question goes through ask(): gaming mode cannot answer a bare input().
-5     No new place that hides every error (`except Exception:` with only `pass` or `continue`). The ones of 2027-01-02 are in HIDES, each still to be looked at (TODO 380); the list may only get shorter.
+5     No place that hides every error (`except Exception:` with only `pass` or `continue`), but for the four in HIDES. passed_over(text) writes one line in the program log.
 6     No new wait (sleep) without a comment that says what it waits for: a wait can hide a fault instead of ending it. The old ones are counted in WAITS, which may only go down.
 7     A save is settled or fetched, and an upload marked, only from the places that were made for it (CALLERS).
 8     Batch files: Windows line endings, and no brackets in an echo inside an if ( ... ) block.
 9     The rule documents: CLAUDE.md stays short, its table names the rule files that exist, and every file that a rule file is meant for exists.
 10    Each check above really finds its fault: a made-up program with that fault in it does not pass.
     11 The two switches GAME_OPENED and ONLY_THE_SAVE are set only in solving.py (watch_games, only_the_save): set by hand, one watch switched off another (16.8).
+    12 A file in State is named with state_path or state_files only, and its name is in the list STATE_FILES (16.9, TODO 308).
+    13 The answer of a fetch, choice or restore is read by its word (did_what), never by the first words of its sentence (16.9).
+    14 The age of a marker on the NAS is asked with age_there or old_marker, never by this device's clock (16.9).
 What should happen: no finding. A finding names the file, the line and what to do instead."""
 import ast, re, sys
 from functools import lru_cache
 from collections import Counter
+from fnmatch import fnmatchcase
 from pathlib import Path
 prog, repo = Path(sys.argv[1]), Path(__file__).resolve().parent.parent; res = []
 def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(map(str, detail))[:900] if isinstance(detail, list) else detail}")
 
 # Functions by name, not by file: they may move to another file.
-HIDES = Counter({"_key_reader": 1, "_pad_reader": 1, "check_damage": 1, "copy_to_clipboard": 1, "do_download": 1, "end": 1, "keep_package": 1, "leave_now": 1,
-                   "load_config": 1, "main": 2, "menu_needs": 1, "never_backed_up": 1, "newer_on_nas": 1, "note_version_on_nas": 1, "notify": 1,
-                   "overlapping_saves": 1, "package_versions": 1, "prefix_names": 1, "read_games_json": 1, "restore_missing_program_files": 1, "romm_auto_sync": 1, "run": 2,
-                   "ryujinx_folders_changed": 1, "show_notice": 1, "show_whats_new": 1, "start": 1, "status_screen": 3, "steam_root": 1, "sure_links": 1, "switch_names": 1,
-                   "tell_panel": 1, "tell_work": 1, "write": 1})
+HIDES = Counter({"end": 1, "leave_now": 1, "main": 1, "write": 1})          # the end of the program, and the log itself: there is nobody left to tell
 WAITS = Counter({"__enter__": 2, "_key_reader": 1, "_xinput_reader": 1, "action_timed": 1, "after_launch": 1, "big_pause": 2, "check_copies": 1, "close_steam": 2,
                    "cmd_launchwatch": 1, "copy_whole": 1, "events_turn": 1, "hand_over": 1, "held_open": 1, "keep_shared_version": 1, "launch_owned": 2, "launchgroup_owned": 1,
                    "main": 1, "monitor_game": 1, "own_list": 1, "read_meta": 1, "remove_empty_folders": 1, "remove_lock": 1, "replace_retry": 1, "run": 3, "unlink_retry": 1,
@@ -112,10 +112,22 @@ if (repo / "CLAUDE.md").is_file() and rules.is_dir():
     report("9 the rule documents fit together", not bad, bad)
 def switches(files): return [f"{f}:{n}" for f, text in files.items() if Path(f).name != "solving.py" for n, line in enumerate(text.splitlines(), 1) if re.search(r"(GAME_OPENED|ONLY_THE_SAVE)\[[^]]+\]((,[^=(]*)? = |\s*[|+&-]= )", line.split("#")[0])]
 bad = switches(files); report("11 the watch over a game that opens is set in solving.py only", not bad, bad)
+STATE_ELSEWHERE = {"deckpanel.py", "pcpanel.py", "pcwatch.py", "playtime.py", "newdevice.py"}      # parts that run without the program (Decky, the panel's window, the one watcher of a folder), or read the copy of a State folder on the NAS
+def state_places(files): return [f"{f}:{n}: use state_path" for f, text in files.items() for n, line in enumerate(text.splitlines(), 1) if re.search(r'/ "State"', line.split("#")[0]) and (re.search(r'SCRIPT_DIR / "State"', line) and "return" not in line or f not in STATE_ELSEWHERE | {"savemanager.py"})]
+def state_names(files, known):
+    """The names given to state_path and state_files that the list does not have. A part that differs ({...} or *) fits any <...> of the list."""
+    shape = lambda name: re.sub(r"<[^>]*>|\{.*\}|\*", "*", name); have = {shape(k.replace("<device>-", "")) for k in known}
+    fits = lambda name: shape(name) in have or any(fnmatchcase(h, shape(name)) or fnmatchcase(shape(name), h) for h in have if not h.startswith("*"))
+    return [f"{f}: {name} is not in STATE_FILES" for f, text in files.items() for name in re.findall(r'state_(?:path|files)\(f?"([^"]+)"', text) if not fits(name)]
+def sentences(files): return lines_with(files, r'\.startswith\(\(?"(Fetched|Both devices|This device|Kept this|Settled|Done)')
+def own_clock(files): return lines_with(files, r"time\.time\(\) *- *\(?(marker|playing)\b")
+known = re.findall(r'^\s+"([^"]+)": "|, "([^"]+)": "', (re.search(r"^STATE_FILES = \{(.*?)\}$", main, re.S | re.M) or [0, ""])[1], re.M); known = [a or b for a, b in known]
+bad = state_places(files) + state_names(files, known); report("12 one place for the names of the State files", len(known) > 45 and not bad, bad or len(known))
+report("13 what happened is read from its word", not sentences(files), sentences(files)); report("14 the age of a marker by the clock of the NAS", not own_clock(files), own_clock(files))
 fault = lambda text: {"made_up.py": text}
 found = {"1": game_folders(fault("x = root / safe_name(name)\n")), "2": nas_folders(fault("x = primary / sm.NAS_SETTINGS / 'a'\n")), "3": strangers(fault("import requests\n")), "4": questions(fault("def f():\n    input('x')\n")),
          "5": more(hidden(fault("def new():\n    try: x()\n    except Exception:\n        pass\n")), HIDES, ""), "6": more(waits(fault("import time\n\ndef new():\n    time.sleep(1)\n")), WAITS, ""),
-         "7": strangers_call(fault("def new():\n    sm.pull_now(1)\n")), "11": switches(fault("sm.GAME_OPENED['ask'], x = None, 1\n")), "8 ends": batch("a.bat", b"echo a\n"), "8 echo": batch("a.bat", b"if exist x (\r\necho a (b)\r\n)\r\n")}
-fine = [switches(fault("x = f(on=sm.ONLY_THE_SAVE['on'])\nif sm.ONLY_THE_SAVE['on'] == 1: pass\n")), batch("a.bat", b"if exist x (\r\necho a\r\n)\r\necho a (b)\r\n"), nas_folders(fault("if (root / sm.NAS_SETTINGS).is_dir(): pass\n")), more(waits(fault("import time\n\ndef new():\n    time.sleep(1)   # the NAS needs it\n")), WAITS, "")]
+         "7": strangers_call(fault("def new():\n    sm.pull_now(1)\n")), "12": state_places(fault('x = sm.SCRIPT_DIR / "State" / "a.json"\n')), "12 name": state_names(fault('x = state_path("new.json", device)\n'), known), "13": sentences(fault('if text.startswith(("Fetched", "x")): pass\n')), "14": own_clock(fault("x = time.time() - marker.stat().st_mtime\n")), "11": switches(fault("sm.GAME_OPENED['ask'], x = None, 1\n")), "8 ends": batch("a.bat", b"echo a\n"), "8 echo": batch("a.bat", b"if exist x (\r\necho a (b)\r\n)\r\n")}
+fine = [state_names(fault('x = state_path(f"launch-{leaf}.lock", d)\n'), known), switches(fault("x = f(on=sm.ONLY_THE_SAVE['on'])\nif sm.ONLY_THE_SAVE['on'] == 1: pass\n")), batch("a.bat", b"if exist x (\r\necho a\r\n)\r\necho a (b)\r\n"), nas_folders(fault("if (root / sm.NAS_SETTINGS).is_dir(): pass\n")), more(waits(fault("import time\n\ndef new():\n    time.sleep(1)   # the NAS needs it\n")), WAITS, "")]
 report("10 each check finds its own made-up fault, and lets the right form pass", all(found.values()) and not any(fine), [k for k, v in found.items() if not v] + [f for f in fine if f])
 print("\n".join(res))

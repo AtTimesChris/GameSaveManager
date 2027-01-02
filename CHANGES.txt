@@ -1,5 +1,15 @@
 GAME SAVE MANAGER - CHANGES
 
+16.9
+  BETTER  A backup goes to the NAS in one way, after a game and in Sync all, with one rule when it fails. There were two, and they did not do the same.
+  FIXED   An upload that failed halfway left files of two saves on the NAS, and the next upload kept those in Versions as if they were one save. It is kept as "NotWhole" now. Your real saves were always kept.
+  FIXED   A backup straight to the NAS that was cut off at its very end could be replaced by an older one without a copy being kept. It is kept now.
+  FIXED   When somebody put the NAS back to an older state, a game that you closed without playing on sent its save over it. That older save is fetched now, as Sync all did.
+  FIXED   A fetch was cut off, and the game got another save folder before the program ran again: the save in the new folder was never sent, or went over the other device's without a question.
+  FIXED   A save folder that is renamed to its own name with something behind it ("Tale", "Tale 2") is seen as another folder now.
+  FIXED   When the clock of the NAS is not that of this device, an old upload could count as still going on, or a running one as old (repair, the check of the program, grouping of the folders).
+  BETTER  Errors that were passed over in silence leave one line in the program log.
+
 16.8
   BETTER  "Which save is newer" has one answer for Sync all, the watcher, a game that starts and the buttons. The start of a game had rules of its own, and repairs did not always reach it.
   FIXED   Start of a game: after an upload of this device that failed, the newer save of the other device was not fetched for two hours. It is now, as Sync all did.

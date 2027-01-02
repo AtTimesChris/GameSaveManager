@@ -497,7 +497,9 @@ def check_pending(sm, config, platform):
         if less:
             say("info", f"{len(less)} save(s) hold much less than before: not sent, they wait for your choice (NEEDS YOU, main menu X)", some(less))
 
-    stuck = [name for name, (_, _, marker) in seen.items() if marker is not None and time.time() - marker > 7200]
+    markers = {name: marker for name, (_, _, marker) in seen.items() if marker is not None}
+    now = sm.clock_there(primary) if markers else 0         # 16.9: the clock of the NAS, asked once for all of them
+    stuck = [name for name, marker in markers.items() if now - marker > 7200]
 
     if stuck:
         say("warn", f"{len(stuck)} upload(s) look stuck (marker older than 2 hours)", ", ".join(stuck[:4]))
@@ -1031,6 +1033,7 @@ def check_damage(sm, config, platform):
             source = sm.resolve_source(game, settings, platform)
             damaged = romm.wrapped_saves(source) if source and sm.Path(source).is_dir() else []
         except Exception:
+            sm.passed_over("the save could not be looked at for damage")
             continue
 
         if damaged:
@@ -1372,7 +1375,7 @@ def dashboard(sm, config, platform):
 # VERIFY
 # ----------------------------------------------------------------------
 def checked_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-checked.json"
+    return sm.state_path("checked.json", device)
 
 
 def read_checked(sm, device):
@@ -1614,7 +1617,7 @@ def proof_line(sm, device, settings):
 
 def once_a_month(sm, device, settings):
     """The first daily look of a month says in the log how it stands. The first one ever only begins to count. Returns the text or ""."""
-    file, month = sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-proof.json", f"{datetime.now():%Y-%m}"
+    file, month = sm.state_path("proof.json", device), f"{datetime.now():%Y-%m}"
 
     try:
         before = str(json.loads(file.read_text(encoding="utf-8"))["month"])

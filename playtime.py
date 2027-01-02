@@ -252,7 +252,7 @@ class Counter:
         self.clocks = clocks if watcher.clock is time.time else lambda: (watcher.clock(), watcher.clock())
 
     def file(self):
-        return self.w.sm.SCRIPT_DIR / "State" / f"{self.w.sm.safe_name(self.w.device)}-playing.now"
+        return self.w.sm.state_path("playing.now", self.w.device)
 
     def careful(self, work, *args):
         """An error in the counting never holds up a backup."""
@@ -411,7 +411,7 @@ def send(sm, config, platform, primary):
     """This device's list goes to the NAS (which answers) when it is another one than last time. Returns True when it was written. Never raises."""
     try:
         device = sm.safe_name(sm.get_device_name(config.get("Settings", {}), platform))
-        file, note = sm.playtime_file(device), sm.SCRIPT_DIR / "State" / f"{device}-playtime.sent"
+        file, note = sm.playtime_file(device), sm.state_path("playtime.sent", device)
         target = sm.nas_dir(primary, sm.NAS_SETTINGS) / device / "playtime.json"
         before, same = read_json(note), linked(sm, config, platform)
         state = lambda: [f"{file.stat().st_mtime_ns} {file.stat().st_size} {target}" if file.is_file() else "", same]
@@ -501,7 +501,7 @@ def of_device(folder):
 
 
 def others_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-playtime.others"
+    return sm.state_path("playtime.others", device)
 
 
 def remembered(sm, device):

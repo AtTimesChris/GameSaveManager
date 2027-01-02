@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.8
+# Session Handoff — Game Save Manager 16.9
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`; a release: `docs/RELEASING.md`. Journal entries before 2026-12-22, and this top part as it was until 2027-01-02: `docs/HANDOFF_ARCHIVE.md`.
@@ -8,9 +8,9 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 ## Current state
 
 ### Facts
-- **Versions:** PC 16.8 (installed 2027-01-02). Deck: 16.6 at the last look (2027-01-01); 16.8 waits for it in `_GameSaveManager\updates`.
+- **Versions:** PC 16.9 (installed 2027-01-02). Deck: 16.6 at the last look (2027-01-01); 16.9 waits for it in `_GameSaveManager\updates`.
 - **Git:** `main` = `origin/main`. Not tracked on purpose: the user's lists, `RomM.json`, `Save folders.md`, `Testing/`.
-- **Tests:** 2191 checks in 16.8, all passed. GitHub runs them on Windows and Linux at every push of `main`.
+- **Tests:** 2204 checks in 16.9, all passed. GitHub runs them on Windows and Linux at every push of `main`.
 - **Old worktrees** still there: `Testing/wt-16.1`, `wt-16.2`, `wt-16.3`, and three under `.claude/worktrees` (`faults-15-9-0-4f9de2`, `game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`). All looked at on 2027-01-02: nothing uncommitted, every commit is in `main`. `Testing/` is 540 MB; the user has not said yet what may go.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
@@ -18,11 +18,11 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next
-1. What the user finds with TESTING 13zza (16.8) and 13zz (16.7), then the older lists in the order at the top of `docs/TESTING.md`.
-2. The architecture, agreed by the user: TODO 381, `docs/ARCHITECTURE_PLAN.md`: part 1 is built (16.8), part 2 next, in a new chat. Not agreed yet: 377, 378.
+1. What the user finds with TESTING 13zza and 13zzb (16.8, 16.9) and 13zz (16.7), then the older lists in the order at the top of `docs/TESTING.md`.
+2. The architecture, agreed by the user: TODO 381, `docs/ARCHITECTURE_PLAN.md`: parts 1 and 2 are built (16.8, 16.9); part 3 (the program in parts and sub folders) next, in a new chat. Not agreed yet: 377, 378.
 
 ### Waiting on the user
-1. **The Deck:** Upgrade to 16.8 (menu U), then Sync all. Majora's Mask 3D there after that.
+1. **The Deck:** Upgrade to 16.9 (menu U), then Sync all. Majora's Mask 3D there after that.
 2. **The PC:** `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); `LaunchHandsOver` if wanted (13u.1, 13u.2).
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
    copy is empty and there is no save on the PC, but the version of 2026-10-19 on the NAS holds the save: Restore puts it back) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
@@ -33,6 +33,15 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 Points 3 and 4 were written down on 2026-12-23 and not looked at again since: check each before acting on it.
 
 ## Journal
+
+### 2027-01-02, late night: 16.9, one sender (TODO 381, part 2; 308, 380; TESTING 13zzb)
+**What was done:** `push_to_nas` is the one sender (Sync puts its answer into its own words), with one rule for a failure; what a failed upload left goes to Versions as `NotWhole`; an answer carries its word (`did_what`); `STATE_FILES` and `state_path`;
+marker ages by the NAS's clock (`old_marker`, `clock_there`); 33 of the 37 places that hid every error are gone (`passed_over`). Three new checks in `tests/test_rules.py`, `tests/test_16_9_sender.py` with 216 states both ways, the states shared in `tests/states_lab.py`.
+Suite on the package: 2204 passed. Random days: about 1,800 worlds; the last run of each kind fine. `together.py`: 3 groups fine. AutoTester off screen: ten steps pass. Preview of Sync all on the real list: 452 the same, 3 to send, no conflict (as 16.8). Installed on the PC; the package is on the NAS for the Deck.
+**Decisions made:** where the two senders differed: `docs/ARCHITECTURE.md`, "One sender" (43 of 432 answers changed, in rare states). Four faults that were in 16.8 as well, found by random days, were repaired along, because they can lose or mix up a save: see CHANGES.
+**Open threads:** part 3. The user's tests 13zza and 13zzb; nothing was tried on their screen or on the Deck. The 35 waits without a reason (TODO 380).
+**Errors:** the first release stopped on six checks: the joint sender sent a save over a NAS that had been put back to an older state, where Sync fetches that older one. That state was missing in the table; it is in it now. GitHub's Windows run had failed on
+two tests (`test_16_panel.py` 7, `test_16_7_together.py` 11): a stand-in program and a time limit of one second that were too tight for a slow machine, not the program; both tests repaired. The AutoTester's steps share one sandbox: never run two at the same time in one folder.
 
 ### 2027-01-02, night: 16.8, one answer to "which save is newer" (TODO 381, part 1; TESTING 13zza)
 **What was done:** first a table of 135 states asked of six askers, on 16.7 and on the new version (`tests/test_16_8_verdict.py`); then the start of a game asks `analyze_for_pull` (`verdict`) as Sync all does, with its own copy of the rules gone;

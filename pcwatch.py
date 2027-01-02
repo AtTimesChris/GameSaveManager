@@ -330,7 +330,7 @@ def show_notice(title, text):
     try:
         hidden(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout=40,
                env=dict(os.environ, GSM_TITLE=title[:60], GSM_TEXT=text[:200]))
-    except Exception:
+    except (OSError, ValueError, subprocess.SubprocessError):
         pass
 
 
@@ -729,7 +729,7 @@ class Watcher:
                 self.problem("settings", f"Games.json could not be read, the games known before are still watched ({error}).")
 
     def launch_file(self, leaf):
-        return self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-launch-{leaf}.lock"
+        return self.sm.state_path(f"launch-{leaf}.lock", self.device)
 
     @staticmethod
     def holder(lock):
@@ -742,7 +742,7 @@ class Watcher:
     def launched(self, numbers):
         """{name in the lock file} of every 'launch' that is busy now (its process number is in use)."""
         start = self.launch_file("").name[:-5]
-        return {lock.name[len(start):-5] for lock in (self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(start) + "*.lock") if self.holder(lock) in numbers}
+        return {lock.name[len(start):-5] for lock in self.sm.state_files("launch-*.lock", self.device) if self.holder(lock) in numbers}
 
     def owned_by_launch(self, program, launched):
         """The games of this program that 'launch' looks after itself."""
@@ -888,9 +888,9 @@ class Watcher:
             return
 
         try:
-            self.sm.write_json_atomic(self.sm.SCRIPT_DIR / "State" / "panel-notice.json", {"id": f"{time.time():.3f}", "ok": ok, "text": text}, ensure_ascii=False)
+            self.sm.write_json_atomic(self.sm.state_path("panel-notice.json"), {"id": f"{time.time():.3f}", "ok": ok, "text": text}, ensure_ascii=False)
         except Exception:
-            pass
+            self.sm.passed_over("a message for the panel was not written")
 
     def save(self, program, games, step, *words):
         """Returns the games that are backed up now."""
@@ -1009,7 +1009,7 @@ class Watcher:
     # ---- 15.9.1 (TODO 324): what 'launch' leaves here after the game (setting LaunchHandsOver, savemanager.hand_over)
     def notes_of_launch(self, ending):
         start = self.launch_file("").name[:-5]
-        return [(note.name[len(start):-len(ending)], note) for note in sorted((self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(start) + "*" + ending))]
+        return [(note.name[len(start):-len(ending)], note) for note in sorted(self.sm.state_files(f"launch-*{ending}", self.device))]
 
     def handed_work(self, now, numbers):
         """
@@ -1338,7 +1338,7 @@ class Watcher:
 
     def first_day(self):
         """15.9.35: since when a watcher looks here (its first start), so a restart forgets no game that was never backed up before."""
-        note = self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-watch-since.json"
+        note = self.sm.state_path("watch-since.json", self.device)
 
         try:
             return float(json.loads(note.read_text(encoding="utf-8"))["since"])
@@ -1584,9 +1584,7 @@ class Watcher:
         the save itself is backed up: a game that nobody knows may be open, so no emulator's copy is written. The same save is tried once when that
         went well, else again after an hour. Returns True when there is more to do.
         """
-        waiting = self.launch_file("").name[:-5]
-
-        for lock in (self.sm.SCRIPT_DIR / "State").glob(self.sm.glob_name(waiting) + "*.lock"):
+        for lock in self.sm.state_files("launch-*.lock", self.device):
             pid = self.holder(lock)
 
             if pid in numbers or (pid and self.helper(pid)):
@@ -1658,7 +1656,7 @@ class Watcher:
                 self.near.pop(name, None)
 
     def file(self, ending):
-        return self.sm.SCRIPT_DIR / "State" / f"{self.sm.safe_name(self.device)}-pcwatch.{ending}"
+        return self.sm.state_path(f"pcwatch.{ending}", self.device)
 
     def waiting_here(self, primary):
         """{game: fingerprint} of the backups that are only on this PC and newer than the NAS copy. A save that waits for your choice is not one."""
@@ -1695,16 +1693,15 @@ class Watcher:
     def to_solve(self, now):
         """16.0: this device's problems that have a button, for the icon's menu. From files here, and only when one of them changed (or after ten minutes): it is asked every minute."""
         sm, stamp = self.sm, []
-        state = sm.SCRIPT_DIR / "State"
 
         for name in ("conflicts", "instep", "trouble", "pcwatch-problems", "recent", "sendwaiting"):
             try:
-                stat = os.stat(state / f"{sm.safe_name(self.device)}-{name}.json")
+                stat = os.stat(sm.state_path(f"{name}.json", self.device))
                 stamp.append((stat.st_mtime_ns, stat.st_size))
             except OSError:
                 stamp.append(None)
 
-        stamp.append(sorted(lock.name for lock in state.glob(sm.glob_name(sm.safe_name(self.device)) + "-launch-*.lock")))
+        stamp.append(sorted(lock.name for lock in sm.state_files("launch-*.lock", self.device)))
 
         if stamp != self.solve_stamp or now >= self.next_solve:
             sys.path.insert(0, str(sm.SCRIPT_DIR)) if str(sm.SCRIPT_DIR) not in sys.path else None
@@ -1895,15 +1892,17 @@ class Watcher:
                     with sm.own_part("solving").watch_games(sm, self.config, self.platform, ask=self.now_open) as opened:
                         text = sm.pull_now(sm.newest_switch_copy(game, self.platform), self.config, self.platform)
 
-                if any(opened) and not text.startswith("Fetched"):      # 15.9.36: started while the save was on its way here: nothing was changed
+                came = sm.did_what(text)               # 16.9: what happened, not how it is said
+
+                if any(opened) and came != "fetched":      # 15.9.36: started while the save was on its way here: nothing was changed
                     self.log(f"{name}: {opened[-1]} was opened: the newer save is fetched later")
                     self.next_fetch = 0
                     return True
 
-                if text.startswith(("Fetched", "Both devices", "This device already")):
+                if came in ("fetched", "both", "same"):
                     self.solved("fetch " + name)            # 16.0
 
-                if text.startswith("Fetched"):
+                if came == "fetched":
                     fetched += 1
                     self.log(f"{name}: {text.split('.')[0]}")
                     late = self.now_open()                  # 16.0: started between the last question and this moment: it may have read the save from before
@@ -1911,7 +1910,7 @@ class Watcher:
                     if late and name in self.programs.get(late, {name}):
                         self.problem("newer " + name, f"{self.called(name)}: a newer save was fetched at the moment that {late} was started. If the game shows your old save, "
                                      "close it without saving and start it again.")
-                elif text.startswith("Could not fetch"):
+                elif came == "failed":
                     folder = sm.game_dir(primary, name)
                     times = self.tried[name][1] + 1 if self.tried.get(name, ("",))[0] == meta["digest"] else 1
                     self.tried[name] = (meta["digest"], times, self.clock() + RETRY)
@@ -1930,9 +1929,9 @@ class Watcher:
                         self.problem("fetch " + name, f"{self.called(name)}: the newer save on the NAS could not be fetched. More tools > Check the NAS copies shows why.")
                     else:
                         self.log(f"{name}: the newer save could not be fetched, nothing was changed: again in an hour")
-                elif text.startswith("Both devices") and name in sm.linked_pending(self.device):
+                elif came == "both" and name in sm.linked_pending(self.device):
                     self.log(f"{name}: the other device is still sending the same game: looked at again in a few minutes")      # 16.0
-                elif text.startswith("Both devices") and name not in sm.waiting_conflicts(self.device):      # 15.9.36: or a restore of yours lost its own reason
+                elif came == "both" and name not in sm.waiting_conflicts(self.device):      # 15.9.36: or a restore of yours lost its own reason
                     sm.note_conflict(self.device, name, "changed on both devices")
             except Exception as error:
                 self.log(f"problem: {name} could not be checked ({error})", True)
@@ -1957,7 +1956,7 @@ KEPT = ("backup", "after", "instep", "settings", "watcher", "damaged", "profile"
 
 
 def problems_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch-problems.json"
+    return sm.state_path("pcwatch-problems.json", device)
 
 
 def read_problems(sm, device):
@@ -2024,7 +2023,7 @@ def start_hidden(sm):
 def status(sm, device):
     """(does it run, text)"""
     try:
-        data = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8"))
+        data = json.loads(sm.state_path("pcwatch.json", device).read_text(encoding="utf-8"))
         age = (datetime.now() - datetime.fromisoformat(data["beat"])).total_seconds()
     except (OSError, ValueError, KeyError):
         return False, "not running (More tools > PC watcher, or: pcwatch --install)" if on_windows() else "not running (switch it on: pcwatch --install)"
@@ -2043,11 +2042,9 @@ def status(sm, device):
 
 def takes_launches(sm, device):
     """15.9.1: does a watcher run that understands the note of 'launch' (handed_work)? One from before 15.9.1 does not say that it does."""
-    start = sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch"
-
     try:
-        data = json.loads(start.with_name(start.name + ".json").read_text(encoding="utf-8"))
-        return ("launch" in data.get("takes", ()) and not start.with_name(start.name + ".stop").exists() and status(sm, device)[0]
+        data = json.loads(sm.state_path("pcwatch.json", device).read_text(encoding="utf-8"))
+        return ("launch" in data.get("takes", ()) and not sm.state_path("pcwatch.stop", device).exists() and status(sm, device)[0]
                 and lives(sm.SCRIPT_DIR) is not False)
     except (OSError, ValueError, AttributeError, TypeError):
         return False
@@ -2325,7 +2322,7 @@ def quiver_programs(sm, config, platform, data):
 
 
 def names_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch-names.json"
+    return sm.state_path("pcwatch-names.json", device)
 
 
 def remembered_programs(sm, device):
@@ -2507,7 +2504,7 @@ def show_status(sm, config, platform, device):
     settings = config.get("Settings", {})
 
     try:                                                    # 15.7.0
-        did = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.json").read_text(encoding="utf-8")).get("history") or []
+        did = json.loads(sm.state_path("pcwatch.json", device).read_text(encoding="utf-8")).get("history") or []
     except (OSError, ValueError, AttributeError):
         did = []
 
@@ -2575,7 +2572,7 @@ def run(sm, config, platform, args):
         return add_names(sm, config, platform)
 
     if not windows:
-        code = run_linux_command(sm, config, platform, args, device, sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.stop")
+        code = run_linux_command(sm, config, platform, args, device, sm.state_path("pcwatch.stop", device))
 
         if code is not None:
             return code
@@ -2593,7 +2590,7 @@ def run(sm, config, platform, args):
             print("The shortcut in the Startup folder could not be made.")
             return 1
 
-        (sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.stop").unlink(missing_ok=True)
+        sm.state_path("pcwatch.stop", device).unlink(missing_ok=True)
         start_hidden(sm)
         sm.plog.info("PCWATCH  starts with Windows from now on")
         print(f"Done: the watcher starts with Windows and is started now.\n  {startup_link()}\nTake it away with: pcwatch --remove")
@@ -2601,7 +2598,7 @@ def run(sm, config, platform, args):
 
     if getattr(args, "remove", False):
         startup_link().unlink(missing_ok=True)
-        (sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-pcwatch.stop").write_text("stop", encoding="utf-8")
+        sm.state_path("pcwatch.stop", device).write_text("stop", encoding="utf-8")
         switch(sm, False)
         sm.plog.info("PCWATCH  removed from the Windows start")
         print("Done: it does not start with Windows any more, and a running one ends within a few seconds.")

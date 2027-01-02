@@ -106,8 +106,8 @@ def t10():
 check("10 N64 compared in one form", t10)
 src = (Path(__file__).parent / "test_16_5_links.py").read_text(encoding="utf-8"); exec(src[src.index('CARD = f"Nin'):src.index("def t9():")])
 def t11():
-    x = deck("eleven7"); real, x.new.LIMITS["seconds"] = x.new.Look.quiver, 1
-    def slow(self): time.sleep(1.2); self.time_left()
+    x = deck("eleven7"); real = x.new.Look.quiver
+    def slow(self): self.until = time.monotonic() - 1; self.time_left()      # the time is up here, not after a real second: on a slow machine the emulators took longer than that
     x.new.Look.quiver = x.new.Look.catalogue = slow; found = {p["name"]: p for p in hush(x.new.find, x.sm, x.conf(), "SteamDeck")[0][0]}; x.new.LIMITS["seconds"] = 20; az = found.get("zEmu_3DS - Azahar") or {}; store = x.em / "storage/azahar/sdmc" / CARD; save(store / ONE / IN / "save0.bin", "another one", 50)
     y = lambda: next(p for p in hush(x.new.find, x.sm, x.conf(), "SteamDeck")[0][0] if p["name"] == "zEmu_3DS - Azahar"); two = y(); ini = x.home / ".config/azahar-emu/qt-config.ini"; save(ini, "[Data%20Storage]\nuse_custom_storage=true\nsdmc_directory=" + fwd(x.em / "saves/azahar/saves") + "/\n", 5); said = y(); same = lambda a, b: os.path.normcase(os.path.realpath(a)).lower() == os.path.normcase(os.path.realpath(b)).lower()
     return len(found) == 5 and az.get("sure") and same(two["path"], store) and not two["sure"] and "2 folders" in two["doubt"] and same(said["path"], x.em / "saves/azahar/saves" / CARD) and said["sure"], (sorted(found), two, said)

@@ -8,16 +8,9 @@ Source: the review of 2026-12-31 (`architecture-review-20261231-145048.html`, on
 `analyze_for_pull` / `verdict`, `upload_runs`, `waits_by_date`; the two switches only through `solving.watch_games` / `only_the_save`. What differed and what was decided: `docs/ARCHITECTURE.md`, "One verdict"; every state: `tests/test_16_8_verdict.py`.
 Which save is further, when both changed, stays a question of its own (`saveread.settles`, different for each game).
 
-## 2. Sending and settling (review 2, 3, 5)
+## 2. Sending and settling (review 2, 3, 5): built in 16.9
 
-- One sender of a local backup instead of `push_to_nas` and `sync_game_folder`, with one rule for a failure: today one leaves the marker and the other removes it.
-- A fetch or choice gives back an outcome beside its sentence. Today `pcwatch`, `newdevice` and `solving` read the first words of the text ("Fetched", "Both devices", "This device already").
-- **A half upload becomes an ordinary version (found 2027-01-02, in 16.7 as well, by `together.py` under a heavy load; shown by a made-up failure at the second file):** the copy on the NAS then holds files of two saves, and the next
-  upload of this device keeps it in Versions as if it were whole (`keep_shared_version` in `push_to_nas` and `sync_game_folder`; `backup_one_game` calls such a one `NotWhole`). The half copy is never fetched (`nas_copy_complete`), and both real saves are
-  kept; but Restore shows a version that is none. Goes with the one rule for a failure.
-- `keep_mine` and `note_conflict` are done (16.8). The other names in `HIDES` of `tests/test_rules.py`, one by one.
-- Four places still ask the age of a marker by this device's clock (`layout_moves`, two in `repair`, `healthcheck`): `age_there`, never `time.time()`.
-- One place for the names of the State files (TODO 308).
+`push_to_nas` is the one sender, `did_what` the word of an answer, `NotWhole` for what a failed upload left, `old_marker`, `state_path`, `passed_over`. What differed and what was decided: `docs/ARCHITECTURE.md`, "One sender"; every state: `tests/test_16_9_sender.py`.
 
 ## 3. savemanager.py in parts, program files in sub folders
 

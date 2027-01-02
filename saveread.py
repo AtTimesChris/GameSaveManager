@@ -1620,13 +1620,13 @@ def one_game(sm, game, config, platform, roots, look):
         with solving.replacing(sm, config, platform, game, solving.typed(sm)) as why:      # 16.0: not while the game is open
             result = why or use_copy(sm, game, chosen, config, platform)
 
-            if chosen["use"][0] == "step" and str(result).startswith("Done"):
+            if chosen["use"][0] == "step" and sm.did_what(result) == "kept":
                 sm.finish_linked(config, platform)          # 16.0: its entries go to the NAS at once, as after a choice in NEEDS YOU
 
     print(result)
     sm.plog.info("FURTHEST %s: chose %s: %s", game["Name"], chosen["label"], result)
 
-    if chosen["use"][0] not in ("here", "step") and str(result).startswith("Done"):      # 15.9.4: a restore, so the same question as after one
+    if chosen["use"][0] not in ("here", "step") and sm.did_what(result) == "restored":      # 15.9.4: a restore, so the same question as after one
         sm.choose_after_restore(game, settings, platform, sm.get_device_name(settings, platform))
 
     return 0

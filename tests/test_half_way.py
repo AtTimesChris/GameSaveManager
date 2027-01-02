@@ -9,7 +9,10 @@ that is part old, part new; a game could start with that. Found by random days. 
 6     A restore by hand that was cut off is finished, and waits for your choice about the other devices: it is not sent by itself.
 7     A fetch that ends normally, and one that ends with an error, leave no note.
 8     A note that cannot be read stops nothing, and nothing is done without a note.
-9     The program itself does it at its start, also before 'launch'."""
+9     The program itself does it at its start, also before 'launch'.
+10    (16.9, found by random days 469, 439 and 1434) Between the cut and the next start the game got another save folder, and you played there. The fetch is finished in the old folder, but the save in
+      the new one did not come from it: it was noted as a part of the NAS copy and never sent nor asked about. Another device's save on the NAS: you are asked, whether the cut was before or after the
+      local backup followed. This device's own save on the NAS: the newer one is sent."""
 import argparse, contextlib, io, json, os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import load, quiet, fresh
@@ -21,7 +24,7 @@ def check(name, test):
     try: report(name, *test())
     except Exception as error: report(name, False, f"{type(error).__name__}: {error}")
 os.environ["GSM_GAME_LISTS"] = os.environ["GSM_SWITCH_GAMES"] = os.pathsep
-fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["Cut0", "Cut1", "Cut2", "Cut3", "Played", "Gone", "Busy", "Hand", "Fine", "Error", "Start"]
+fwd = lambda p: str(p).replace("\\", "/"); NAMES = ["Cut0", "Cut1", "Cut2", "Cut3", "Played", "Gone", "Busy", "Hand", "Fine", "Error", "Start", "Moved", "Moved late", "Moved own"]
 MINE = "Windows" if sys.platform.startswith("win") else "Linux"             # 9 starts the real program: its own platform
 for dev, plat in (("PC", MINE), ("Deck", "SteamDeck")):
     d = w / dev; shutil.copytree(progdir, d); (w / f"local{dev}").mkdir(); key = "Source" + ("" if plat == "Windows" else plat)
@@ -40,9 +43,9 @@ conf = lambda dev="PC": D[dev][0].load_config(); game = lambda n, dev="PC": next
 def after(dev, n): s, p = D[dev]; return hush(s.post_game_backup, game(n, dev), conf(dev)["Settings"], p, dev)
 def syncall(dev, n): s, p = D[dev]; hush(s.cmd_syncall, argparse.Namespace(yes=True, only=n, skip="", preview=False), conf(dev), p); quiet(s)
 notes = lambda: list((sm.SCRIPT_DIR / "State").glob("*-halfway-*")); ways = lambda: [p for p in (w / "savePC").iterdir() if p.name.startswith("gsm-fetch-")]
-def ready(n):
+def ready(n, more=("extra.sav",)):
     """The PC has the old save (with one file more), the NAS the Deck's newer one."""
-    play("PC", n, "old", ("a.sav", "b.sav", "sub/c.sav", "extra.sav")); after("PC", n); syncall("Deck", n); play("Deck", n, "new"); after("Deck", n); return cur(n)
+    play("PC", n, "old", ("a.sav", "b.sav", "sub/c.sav", *more)); after("PC", n); syncall("Deck", n); play("Deck", n, "new"); after("Deck", n); return cur(n)
 def cut(n, number, work_=None):
     """Runs the fetch; the program is gone before file `number` is put in place (number 3 = before the extra file is removed)."""
     count, real, tidy, unlink = [0], sm.put_in_place, shutil.rmtree, Path.unlink
@@ -94,4 +97,22 @@ def t9():
     n = "Start"; new = ready(n); cut(n, 1); r = subprocess.run([sys.executable, "-B", "-I", str(sm.SCRIPT_DIR / "savemanager.py"), "list"], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     return live(n) == new and not notes(), (live(n), (r.stdout + r.stderr)[-200:])
 check("9 the program does it when it starts", t9)
+def t10():
+    out = {}; real = sm.write_json_atomic
+    def late(path, data, *a, **k):
+        if Path(path).name == "meta.json" and data.get("of_fetch") and not data.get("seeded"): raise Cut()
+        return real(path, data, *a, **k)
+    def fetch_late():
+        sm.write_json_atomic = late
+        try: syncall("PC", "Moved late")
+        finally: sm.write_json_atomic = real
+    for n in ("Moved", "Moved late", "Moved own"):
+        if n == "Moved own": play("PC", n, "own"); after("PC", n); new = cur(n); shutil.rmtree(w / "savePC" / n); was = cut(n, 1)
+        else: new = ready(n, ()) if n == "Moved late" else ready(n); was = cut(n, 99, fetch_late) if n == "Moved late" else cut(n, 1)
+        record = sm.game_dir(w / "localPC", n) / "meta.json"; n == "Moved late" and record.write_text(json.dumps(json.loads(record.read_text()) | {"last_device": "Deck"}))      # as in world 1434: this backup was first made from the copy on the NAS
+        left = len(notes()); play("PC", n + " there", "elsewhere"); clock[0] += 100; path = sm.SCRIPT_DIR / "Games.json"; text = path.read_text(); old = json.dumps(fwd(w / "savePC" / n)); assert old in text
+        path.write_text(text.replace(old, json.dumps(fwd(w / "savePC" / (n + " there"))))); finish(); syncall("PC", n); mine = live(n + " there"); waits = n in sm.load_conflicts("PC")
+        out[n] = (was, left == 1, not notes(), live(n) == new, mine["a.sav"].startswith("elsewhere"), (cur(n) == mine and not waits) if n == "Moved own" else (cur(n) == new and waits))
+    return all(all(v) for v in out.values()), out
+check("10 the game has another save folder since the cut", t10)
 print("\n".join(res))

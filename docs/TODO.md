@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.8
+# To do — Game Save Manager 16.9
 
 Planned and requested work. Tick with the version when built; never delete an unfinished item. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it
@@ -10,8 +10,8 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
-381. [ ] (part 1 built in 16.8, the user's test 13zza waits; parts 2 and 3 open) **The architecture** (L, three versions; the user, 2027-01-02: to be done after the rules): one answer to "which save is newer", one sender, `savemanager.py` in parts and sub folders. Plan: `docs/ARCHITECTURE_PLAN.md`.
-380. [~] 🤖 ✅ (`tests/test_rules.py`, 11 checks) **Rules that a script can check are a test.** Open: the 37 places that hide every error and the 35 waits without a reason are counted there and may only get fewer; look at them one by one
+381. [ ] (part 1 built in 16.8, part 2 in 16.9; the user's tests 13zza and 13zzb wait; part 3 open) **The architecture** (L, three versions; the user, 2027-01-02: to be done after the rules): one answer to "which save is newer", one sender, `savemanager.py` in parts and sub folders. Plan: `docs/ARCHITECTURE_PLAN.md`.
+380. [~] 🤖 ✅ (`tests/test_rules.py`, 14 checks) **Rules that a script can check are a test.** Open: the 35 waits without a reason are counted there and may only get fewer; look at them one by one. The 37 places that hid every error are done (16.9): four are left on purpose
      (`keep_mine` and `note_conflict` are done, 16.8).
 379. [ ] **Program files in sub folders** (L): part 3 of `docs/ARCHITECTURE_PLAN.md`. A package with a sub folder on the Deck's 16.6 leaves that file out without a word (tried on a copy), so the moved version must put itself right.
 378. [ ] **Read how far a Majora's Mask 3D save is** (S to M): `save0.bin` begins with "MJR" and no reader knows it, so the Deck's save and the PC's are compared by date and files only. The user wants to see it before choosing.
@@ -605,7 +605,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
        (screenshots or a crash dump inside the save folder).
 154. [x] (14.8.7) **Friendly message on an old Python** (S, item 33): one line naming the Python version needed,
        instead of a traceback.
-155. [~] 🤖 ✅ (15.2.0; the backup after it already does nothing when nothing changed) **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history %%t 13h.10%%
+155. [x] (15.2.0; the backup after it already does nothing when nothing changed) **Short sessions** (S): a launch that ends within 15 seconds is marked "probably crashed" in the play history %%t 13h.10%%
        and the backup after it is skipped when nothing changed.
 156. [x] (14.8.8) **Restore drill** (S): pick one random game, unpack its newest NAS version into a temporary folder and compare
        it with its record: proves the backups can really be restored.
@@ -632,7 +632,7 @@ Grouped by what they help with; S/M/L = size. None of these repeat items 1-145.
 169. [x] (14.8.8) **Weekly play report** (S): `playtime --week` / `--month`.
 170. [x] (14.8.8) **Pinned versions list** (S): every pinned version of every game in one list.
 171. [ ] **Dates in your own format** (S): one setting for day/month order and 12/24 hours.
-172. [~] 🤖 ✅ (15.2.0) **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs. %%t 13h.8%%
+172. [x] (15.2.0) **Safe start** (S): `--safe` starts with no NAS, no RomM and no shared-settings merge, for when something hangs. %%t 13h.8%%
 
 ### Backups and space
 173. [x] (14.8.8) **Exclude suggestions** (S): `testrules` points out large files that look like logs, shader caches or crash
@@ -985,7 +985,7 @@ holds only two `version.json` files and the user may delete it by hand.
 305. [~] 🤖 ✅ (15.7.0, `tests/test_repo_docs.py`) **Commands doc in the test** (S): a test fails when `docs/COMMANDS.md` is older than the commands.
 306. [~] 🤖 ✅ (15.9.34, only its first step: the safer Upgrade and rollback, `put_program_files`, `tests/test_safe_upgrade.py`; closed: splitting makes the file shorter but changes nothing for the user, and a missing part could stop the program from starting) **Split savemanager.py** (L): it has passed 12,000 lines; move status, menus and launch into their own files (the installer copies flat files).
 307. [ ] **Type hints on the module interface `sm`** (M): what pcwatch, instep, healthcheck may use.
-308. [ ] **One place for every State file name** (S): today each function builds its own path.
+308. [x] 🤖 ✅ (16.9) **One place for every State file name** (S): `STATE_FILES`, `state_path`, `state_files`; `tests/test_rules.py` check 12.
 309. [~] 🤖 ✍️ (not needed now: December's program log is 0.2 MB after three weeks with the watcher) **Log rotation by size** (S): a month's program log can grow big with the watcher; start a second file past 10 MB.
 310. [~] 🤖 ✅ (15.9.0) **Find and fix moved games** (M, 2026-12-15): Steam shortcuts, Games.json sources and `StepGroups` whose folder is gone, matched to the new place and asked
        one by one. `quiver --fix` found 2 of 14 moved games and offered `profile` instead of `save` for Lost Odyssey; it never looks at `StepGroups`.

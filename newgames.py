@@ -30,7 +30,7 @@ WINDOWS_BASES = ("AppData/Local", "AppData/Roaming", "AppData/LocalLow", "Docume
 
 
 def notes_file(sm, device):
-    return sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-newgames.json"
+    return sm.state_path("newgames.json", device)
 
 
 def read_notes(sm, device):

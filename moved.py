@@ -109,7 +109,7 @@ def drive_of(path, platform):
 def made_again(sm, device):
     """{folder: when}: folders that were gone and were made again by a fetch or restore (written by savemanager.apply_restore)."""
     try:
-        data = json.loads((sm.SCRIPT_DIR / "State" / f"{sm.safe_name(device)}-madeagain.json").read_text(encoding="utf-8"))
+        data = json.loads(sm.state_path("madeagain.json", device).read_text(encoding="utf-8"))
         return {str(k): str(v) for k, v in data.items()}
     except (OSError, ValueError, AttributeError):
         return {}

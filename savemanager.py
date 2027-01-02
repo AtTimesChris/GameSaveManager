@@ -59,10 +59,62 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.8"
+__version__ = "16.9"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+
+# 16.9 (TODO 308): every file that the program writes in State, by its name there, and what it is for. "<device>-" in front = one for each device (State can be a copied folder).
+# A path is made with state_path, a search with state_files, nowhere else; tests/test_rules.py reads this list.
+STATE_FILES = {
+    "<device>.json": "the save that was last in step with the NAS, for each game (the base)",
+    "<device>-conflicts.json": "saves that wait for your choice (NEEDS YOU)", "<device>-smaller.json": "how much smaller a save may be: what you accepted",
+    "<device>-halfway-<game>.json": "a fetch or restore between its first and its last file (a power cut)", "<device>-madeagain.json": "save folders that a fetch made anew",
+    "<device>-undo.json": "the last restore, for Undo", "<device>-versions-sent.json": "games whose versions are all on the NAS", "<device>-checked.json": "the daily check of the backups",
+    "<device>-proof.json": "the monthly proof that a backup can be restored", "<device>-recent.json": "the last save changes", "<device>-events.jsonl": "what happened here, for the other device",
+    "<device>-launch-<game>.lock": "a game that launch runs now", "<device>-launch-<game>.note": "what launch leaves to the watcher", "<device>-launch-<game>.taken": "the watcher has taken it",
+    "launch-watch-<number>.json": "the helper that waits for the end of a game",
+    "<device>-instep.json": "Keep in step: the saves that were last the same", "<device>-linked-<group>.todo": "a linked game whose entries still have to go to the NAS", "<device>-linked.json": "links found here",
+    "<device>-newgames.json": "new games: what was looked at, and no to", "<device>-trouble.json": "what went wrong here and is not solved", "<device>-problems-sent.json": "what the other devices were told of it",
+    "<device>-others.json": "what the other devices told", "<device>-sendwaiting.json": "the timer that sends waiting backups",
+    "<device>-pcwatch.json": "the watcher: that it runs, and what it did last", "<device>-pcwatch.stop": "asks the watcher to stop", "<device>-pcwatch.<anything>": "the watcher's other notes",
+    "<device>-pcwatch-problems.json": "problems that stay until they are solved", "<device>-pcwatch-names.json": "program names that were proposed", "<device>-watch-since.json": "since when the watcher looks at saves of unknown programs",
+    "<device>-playing.now": "the game that is played now, for the play time", "<device>-playtime.json": "play time", "<device>-playtime.sent": "what was sent of it", "<device>-playtime.others": "play time of the other devices",
+    "<device>-menu.json": "favourites and the last game", "<device>-progress.cache": "how far a save is, as it was read", "<device>-ryujinx-folders.json": "which folder Ryujinx used for which game",
+    "<device>-logs-sent.json": "logs that are on the NAS", "<device>-settings-sent.json": "settings that are on the NAS", "shared-base": "a folder: the shared settings as they were last in step",
+    "panel-work.json": "how far an action of a panel is", "panel-notice.json": "a message of the watcher for the panel", "panel-last-run.txt": "what the last action of the PC's panel said",
+    "gaming-screen.json": "the page of gaming mode that was open", "gaming-left.txt": "that gaming mode was left", "romm-auto.json": "the last automatic RomM sync", "romm-maybe.json": "RomM games that are not certain",
+    "shortcuts.json": "shortcuts that were made", "switch-names.json": "names of Switch games", "half-copy-<title>.json": "a copy between two emulators that stopped halfway", "crash-seen.txt": "the last crash that was told",
+    "last-seen-version.txt": "the version whose news was shown", "upgrade-<what>.json": "an update that is tried or passed over", "upgrade-halfway.txt": "an Upgrade between its first and its last file", "<turn>.turn": "whose turn it is: one program at a time"}
+
+
+def state_path(leaf, device=None):
+    """16.9: a file in State by the last part of its name (see STATE_FILES); device: this device's own one."""
+    return SCRIPT_DIR / "State" / (leaf if device is None else f"{safe_name(device)}-{leaf}")
+
+
+def state_files(pattern, device=None):
+    """16.9: the files in State that fit a pattern (a * for the part that differs); device: only its own ones."""
+    return (SCRIPT_DIR / "State").glob(pattern if device is None else f"{glob_name(safe_name(device))}-{pattern}")
+
+
+class Said(str):
+    """
+    16.9: a sentence for the user that also says, in one word (did), what happened: whoever acts on the answer of a fetch, choice or restore reads that word, never the sentence.
+      fetched, restored (the save here was replaced), kept (this device's save was chosen), same (nothing to choose: one save), newer_here, both, waits (not without your choice),
+      changed (no choice any more: nothing was done), busy, linked, offline, nothing, nopath, later, failed
+    """
+    def __new__(cls, did, text):
+        sentence = super().__new__(cls, text)
+        sentence.did = did
+        return sentence
+
+
+def did_what(answer):
+    """The word of a Said; "" for anything else."""
+    return getattr(answer, "did", "")
+
+
 CONFIG_PATH = SCRIPT_DIR / "Games.json"
 
 # Everything the program keeps "just in case" lives under Backups/
@@ -103,6 +155,17 @@ plog.addHandler(logging.NullHandler())      # until the log file is open: never 
 PROBLEM_WORDS = re.compile(
     r"\b(error|errors|failed|fails|missing|could not|couldn't|cannot|can't|not reachable|not found|refused|"
     r"conflict|warning|crash|crashed|denied|timed out|too slow|traceback|exception)\b", re.IGNORECASE)
+
+
+PASSED_OVER = set()
+
+
+def passed_over(what):
+    """16.9: in an `except` that goes on without the thing that failed: one line in the program log for each text in a run. It was hidden, so nobody ever knew."""
+    if what not in PASSED_OVER:
+        PASSED_OVER.add(what)
+        kind, error, _ = sys.exc_info()
+        plog.info("PASSED   %s (%s: %s)", what, getattr(kind, "__name__", "?"), str(error)[:200])
 
 
 # ----------------------------------------------------------------------
@@ -255,8 +318,8 @@ class save_turn:
             return True
 
         try:
-            (SCRIPT_DIR / "State").mkdir(parents=True, exist_ok=True)
-            file = open(SCRIPT_DIR / "State" / f"{self.name}.turn", "a+b")
+            state_path("").mkdir(parents=True, exist_ok=True)
+            file = open(state_path(f"{self.name}.turn"), "a+b")
         except OSError:
             return True
 
@@ -302,7 +365,7 @@ WORK = {"what": "", "part": 0, "stages": {}, "told": 0.0}      # what: the butto
 
 
 def work_file():
-    return SCRIPT_DIR / "State" / "panel-work.json"
+    return state_path("panel-work.json")
 
 
 def tell_work(text, part=None):
@@ -318,7 +381,7 @@ def tell_work(text, part=None):
     try:
         write_json_atomic(work_file(), {"what": what, "text": str(text)[:200], "part": WORK["part"]}, ensure_ascii=False)
     except Exception:
-        pass
+        passed_over("how far this is could not be written for the panel")
 
 
 def tell_count(label, count, total):
@@ -355,7 +418,7 @@ def load_config():
     try:
         ONLY_LOOK["on"] or repair_pasted_paths()          # 14.7.2
     except Exception:
-        pass
+        passed_over("Games.json was not looked at for pasted paths")
 
     # utf-8-sig quietly removes the invisible "BOM" mark that
     # PowerShell's Set-Content -Encoding UTF8 puts at the start of files.
@@ -1726,7 +1789,7 @@ def is_safety_snapshot(folder):
     return "__PreRestore" in folder.name or "__Unify-" in folder.name or "__BeforeLink-" in folder.name      # 16.0: linking.py
 
 
-HALF_VERSION = "NotWhole"      # 15.9.35: <date>__<device>__NotWhole: what a backup that was cut off left, files of two moments. Kept, but never as an ordinary version
+HALF_VERSION = "NotWhole"      # 15.9.35: <date>__<device>__NotWhole: what a backup or upload (16.9) that was cut off left, files of two moments. Kept, but never as an ordinary version
 
 
 def is_not_whole(folder):
@@ -1977,7 +2040,7 @@ def same_as_base(base, digest, backups, save_folders=()):
 # "the other device changed it" (safe to pull) from "both changed it" (conflict).
 # Stored next to the script in State/<device>.json - never inside the shared folder.
 def state_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}.json"
+    return state_path(f"{safe_name(device_name)}.json")
 
 
 def read_state(device_name):
@@ -2045,7 +2108,7 @@ def keep_shortcut(link, folder):
     a move in Games.json it went on opening the old place. State/shortcuts.json (on this device) says for which folder it was made;
     without a note there (made before 15.9.1) the shortcut itself says it.
     """
-    note = SCRIPT_DIR / "State" / "shortcuts.json"
+    note = state_path("shortcuts.json")
 
     try:
         known = json.loads(note.read_text(encoding="utf-8"))
@@ -2176,7 +2239,7 @@ def tell_others(nas_game, device_name, game_name, digest):
 
 def conflicts_file(device_name):
     """14.8.12: State/<device>-conflicts.json - the saves waiting for your choice on this device."""
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-conflicts.json"
+    return state_path("conflicts.json", device_name)
 
 
 def load_conflicts(device_name):
@@ -2219,7 +2282,7 @@ def holds_less(entry):
 
 
 def accepted_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-smaller.json"
+    return state_path("smaller.json", device_name)
 
 
 def smaller_accepted(device_name, name, sizes, add=False):
@@ -2465,7 +2528,7 @@ def keep_this_save(game, settings, platform, device_name):
 
 def kept_text(noted, then):
     """16.8: what you hear after "keep this device's save"; then: what happens next. Not "kept" as if all were well when the choice could not be written down."""
-    return f"Kept this device's save. {then}" if noted else f"Kept this device's save, but your choice {NOT_NOTED} (the log says why). When the game still waits in NEEDS YOU, choose again."
+    return Said("kept", f"Kept this device's save. {then}" if noted else f"Kept this device's save, but your choice {NOT_NOTED} (the log says why). When the game still waits in NEEDS YOU, choose again.")
 
 
 def how_far_line(total, text):
@@ -2483,9 +2546,10 @@ def how_far_line(total, text):
     return one_more
 
 
-def keep_shared_version(nas_game, tell=None):
-    """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1). tell: called after each file."""
-    author = safe_name(read_meta(nas_game).get("last_device") or "unknown")
+def keep_shared_version(nas_game, tell=None, whole=True):
+    """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1). tell: called after each file.
+    whole=False (16.9): it holds files of two saves, or a damaged one (half_there): kept under a name that says so."""
+    author = safe_name(read_meta(nas_game).get("last_device") or "unknown") + ("" if whole else f"__{HALF_VERSION}")
     stamp = make_stamp(author)
 
     while (nas_game / "Versions" / stamp).exists():
@@ -2547,6 +2611,11 @@ def upload_settled(device_name, name, pushed, nas_game):
             loosen_copies(nas_game, device_name)            # 16.0
 
 
+def place_in(place, described):
+    """16.9: is this folder one of the places that SaveSet.describe names, or above one? "Tale" is not in "Tale 2": as a piece of text it was, and a save of the new place went over the fetched one unasked."""
+    return re.search(re.escape(same_path_key(place)) + r"(?=$|;|[\\/])", same_path_key(described)) is not None
+
+
 def from_new_place(game, settings, platform, device_name, save_set, files):
     """
     15.9.23: the save folder of this game is another one than at the last backup here (a moved game, Edit, Games.json by hand), and the save in it does not go on
@@ -2588,14 +2657,14 @@ def from_new_place(game, settings, platform, device_name, save_set, files):
 
         # 15.9.27: the old folder is still there with the save that was fetched last: what is in the new one did not come from that
         for place in [own["source"]] if own.get("of_fetch") else made if not own.get("source") else []:
-            if base and same_path_key(place) not in here and Path(place).is_dir() and any(
+            if base and not place_in(place, here) and Path(place).is_dir() and any(
                     folder_digest(list_files(folder, [], [])) == base for folder in [Path(place), *(p for p in sorted(Path(place).glob("*")) + sorted(Path(place).glob("*/*")) if p.is_dir())][:30]):
                 return True
 
         if not own.get("source"):
             return False
 
-        made = [place for place in made if same_path_key(place) in same_path_key(own["source"])]
+        made = [place for place in made if place_in(place, own["source"])]
 
         if made and own.get("of_fetch"):
             return True
@@ -2701,10 +2770,10 @@ def settle_one(game, config, platform, choose, only_choice=False):
     primary, _ = get_roots(settings, platform)
 
     if not primary or not reachable(primary):
-        return "The NAS is not reachable."
+        return Said("offline", "The NAS is not reachable.")
 
     if linked_hold(device_name, name):                      # 16.0: its programs here first
-        return f"Nothing was changed: {linked_hold(device_name, name)}."
+        return Said("linked", f"Nothing was changed: {linked_hold(device_name, name)}.")
 
     details, meta = held_details(game, settings, platform, device_name, primary)
     folder = details["game_folder"]
@@ -2713,14 +2782,14 @@ def settle_one(game, config, platform, choose, only_choice=False):
         renew_local_backup(game, settings, platform, device_name, meta)      # 15.8.1: two equal saves were shown to choose from
         set_base(device_name, name, meta["digest"])
         note_conflict(device_name, name, None)
-        return "Settled: this device already has the same save as the NAS."
+        return Said("same", "Settled: this device already has the same save as the NAS.")
 
     pick = choose(game, details) if choose else None
 
     if pick == "before" and details["before"]:              # 16.0: put back, and then it is this device's save that you chose
         result = restore_version(game, details["before"]["path"], config, platform)
 
-        if not str(result).startswith("Done"):
+        if did_what(result) != "restored":
             return result
 
         pick, game = "mine", newest_switch_copy(game, platform)
@@ -2737,7 +2806,7 @@ def settle_one(game, config, platform, choose, only_choice=False):
     if pick == "nas":
         result = restore_version(game, folder / "Current", config, platform)
 
-        if str(result).startswith("Done"):
+        if did_what(result) == "restored":
             loosen_copies(folder, device_name)
             set_base(device_name, name, meta.get("digest"))
             note_conflict(device_name, name, None)
@@ -2746,7 +2815,7 @@ def settle_one(game, config, platform, choose, only_choice=False):
 
         return result
 
-    return "Left for later."
+    return Said("later", "Left for later.")
 
 
 def layout_clash(source_files, backup_files):
@@ -3082,7 +3151,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
     # nothing changed - and nothing has to be read from the (maybe slow) backup folder.
     halfway = is_fallback and (game_folder / PUSH_MARKER).exists()      # 15.9.0: the last backup to this folder did not finish
 
-    cut_off = halfway or (not is_fallback and own_marker(game_folder, device_name))      # 15.9.35: straight to the NAS as well
+    cut_off = halfway or (not is_fallback and (game_folder / PUSH_MARKER).exists())      # 15.9.35: straight to the NAS as well; 16.9: also what another device left
 
     damaged = not is_fallback and known_damaged(device_name, game_folder.name)      # 15.9.12: then the files themselves are compared
 
@@ -3548,7 +3617,7 @@ def switch_names():
     if _SWITCH_NAMES is not None:
         return _SWITCH_NAMES
 
-    cache = SCRIPT_DIR / "State" / "switch-names.json"
+    cache = state_path("switch-names.json")
 
     try:
         data = json.loads(cache.read_text(encoding="utf-8"))
@@ -3588,7 +3657,7 @@ def switch_names():
     try:
         write_json_atomic(cache, {"made": time.time(), "names": names})
     except Exception:
-        pass
+        passed_over("the names of Switch games were not kept")
 
     return names
 
@@ -4033,7 +4102,7 @@ def fetch_folder(home):
     while not beside.is_dir() and beside.parent != beside:
         beside = beside.parent
 
-    for base in (beside, Path(home), SCRIPT_DIR / "State"):
+    for base in (beside, Path(home), state_path("")):
         try:
             if base.is_dir():
                 for old in base.glob(FETCH_FOLDER + "*" + COPY_TEMP):      # one that a power cut left behind
@@ -4167,14 +4236,14 @@ def same_stamp(one, other):
     return one == other or bool(one and other) and one[0] == other[0] and abs(one[1] - other[1]) <= TIME_TOLERANCE_SECONDS
 
 
-def note_half_way(device_name, name, ready, removes, by_hand, shared_meta, newer):
+def note_half_way(device_name, name, ready, removes, by_hand, shared_meta, newer, source=None):
     """
     15.9.18 (TODO 337): written when all files of a fetch or restore are on this device and before the first is put in place. A power cut between two of
     them left a save that is part old, part new. With this note the next start finishes it (finish_half_way).
     """
-    note = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-halfway-{safe_name(name)}.json"
+    note = state_path(f"halfway-{safe_name(name)}.json", device_name)
     places = [[str(copy), str(target.resolve() if target.is_symlink() else target)] for _, target, copy in ready]
-    write_json_atomic(note, {"game": name, "when": datetime.now().isoformat(timespec="seconds"), "by_hand": by_hand, "shared": shared_meta, "newer": newer,
+    write_json_atomic(note, {"game": name, "when": datetime.now().isoformat(timespec="seconds"), "by_hand": by_hand, "shared": shared_meta, "newer": newer, "source": source,
                              "files": [[copy, target, file_stamp(target), file_stamp(copy)] for copy, target in places],
                              "remove": [[str(path), file_stamp(path)] for path in removes]}, ensure_ascii=False)
     return note
@@ -4249,6 +4318,20 @@ def with_source_at(game, targets, platform):
     return game
 
 
+def in_this_save(save_set, targets):
+    """16.9: does one of these files lie in the save of this game as its entry names it now? (A file that is a link was noted by the place where it really is.)"""
+    homes = [Path(base) for _, base in save_set.locations]
+    return any(base == target or base in target.parents for target in targets for base in homes) or not {path.resolve() for path in save_set.files([], []).values()}.isdisjoint(targets)
+
+
+def noted_as_fetched(folder, shared, source, device_name):
+    """16.9: the local backup in this folder is a save that another device made and that was fetched to this place (source): from_new_place must know it, or the save in the new place goes over it unasked."""
+    own = read_meta(folder)
+
+    if shared and shared.get("digest") and shared.get("last_device") != device_name and shared["digest"] in (own.get("digest"), own.get("part_of")):
+        write_json_atomic(folder / "meta.json", dict(own, of_fetch=True, **({"source": source} if source else {})))
+
+
 def finish_half_way(config, platform):
     """
     15.9.18: a fetch or restore that a power cut stopped between two files is finished: all its files are on this device already. Only when nothing
@@ -4259,7 +4342,7 @@ def finish_half_way(config, platform):
     device_name = get_device_name(settings, platform)
 
     try:
-        notes = sorted((SCRIPT_DIR / "State").glob(f"{glob_name(safe_name(device_name))}-halfway-*.json"))
+        notes = sorted(state_files("halfway-*.json", device_name))
     except OSError:
         return done
 
@@ -4305,6 +4388,16 @@ def finish_half_way(config, platform):
 
                 if not whole:
                     plog.warning("HALFWAY  %s: a fetch or restore was cut off at %s, and its files changed since: left as they are", name, info.get("when"))
+                    continue
+
+                if not in_this_save(save_set, [target for _, target, _, _, _ in here]):
+                    fallback = get_roots(settings, platform)[1]
+
+                    if fallback:
+                        noted_as_fetched(game_dir(fallback, name), info.get("shared"), info.get("source"), device_name)
+
+                    note.unlink(missing_ok=True)            # 16.9: the game has another save folder since: the save there did not come from that fetch. It was noted as a part of the NAS copy, and never sent
+                    plog.warning("HALFWAY  %s: finished in the folder of then; the save folder of this game is another one now", name)
                     continue
 
                 after_put(game, settings, platform, device_name, save_set, info.get("shared"), info.get("newer"), info.get("by_hand"))
@@ -4497,7 +4590,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
 
     try:
         try:
-            halfway = note_half_way(device_name, game["Name"], ready, list(goes.values()), by_hand, shared_meta, newer)      # 15.9.18
+            halfway = note_half_way(device_name, game["Name"], ready, list(goes.values()), by_hand, shared_meta, newer, save_set.describe())      # 15.9.18
         except OSError as error:
             log.warning("%s: no note could be written for a power cut (%s).", game["Name"], error)
 
@@ -4518,7 +4611,7 @@ def apply_restore(game, settings, platform, device_name, save_set,
 
     if gone and copied and get_base(device_name, game["Name"]):      # 15.9.0: it was here before, so was the game moved? "moved" still asks
         try:
-            note = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-madeagain.json"
+            note = state_path("madeagain.json", device_name)
             known = json.loads(note.read_text(encoding="utf-8")) if note.exists() else {}
             known.update({str(folder): datetime.now().isoformat(timespec="seconds") for folder in gone if folder.exists()})
             write_json_atomic(note, known, ensure_ascii=False)
@@ -4590,7 +4683,7 @@ def pin_version_menu(game, config, platform):
 
 
 def undo_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-undo.json"
+    return state_path("undo.json", device_name)
 
 
 def read_undo(device_name, name):
@@ -5067,37 +5160,6 @@ def cmd_backup(args, config, platform):
     return 1 if failed else 0
 
 
-def copy_missing(src_dir, dst_dir, leave=()):
-    """Copies files that do not exist on the other side yet. Never deletes or overwrites. leave: as in mirror_folder."""
-    copied = 0
-
-    for relative, src in not_in(list_files(src_dir, [], []), leave).items():
-        target = Path(dst_dir) / relative
-
-        if not target.exists():
-            copy_atomic(src, target)                        # 15.9.0: was written in place: half a file counted as there ever after
-            copied += 1
-
-    return copied
-
-
-def copy_game_data(local_game, main_game, leave=()):
-    """Current + Versions + meta + info only (NOT this device's shortcut / launcher files)."""
-    if (local_game / "Current").exists():
-        copy_missing(local_game / "Current", main_game / "Current", leave)
-
-    main_game.mkdir(parents=True, exist_ok=True)
-
-    for extra in ("Save Information.txt", "meta.json"):          # meta.json right after Current: it says the copy is complete
-        if (local_game / extra).exists():
-            copy_atomic(local_game / extra, main_game / extra)
-
-    try:
-        push_versions(local_game, main_game)                    # older versions last: a problem here must not undo the save
-    except OSError as error:
-        log.warning("The older versions were not copied to the NAS (%s). They follow next time.", error)
-
-
 def current_digest(game_folder, game_name):
     """
     Digest of a game's Current backup. Folders made by v12 have no meta.json, so it is
@@ -5132,25 +5194,38 @@ def current_digest(game_folder, game_name):
 PUSH_MARKER = ".push-in-progress.json"
 
 
-def age_there(path):
-    """
-    15.9.27: how many seconds ago a file was written, by the clock of the place where it is. A NAS dates its files with its own clock: on a device whose clock is
-    hours ahead the marker of an upload that had just begun was "older than 2 hours", and both devices sent the game at once. A new file beside it tells
-    that clock. Raises OSError when the file is not there.
-    """
-    path = Path(path)
-    seen, look = path.stat().st_mtime, path.with_name(f"clock-{os.urandom(3).hex()}{COPY_TEMP}")
+def clock_there(folder):
+    """What time it is by the clock of the place where this folder is: the date of a new file in it. Not allowed to write there: this device's clock is all there is."""
+    look = Path(folder) / f"clock-{os.urandom(3).hex()}{COPY_TEMP}"
 
     try:
         try:
             with open(look, "x"):
                 pass
 
-            return look.stat().st_mtime - seen
+            return look.stat().st_mtime
         finally:
             look.unlink(missing_ok=True)
-    except OSError:                                         # not allowed to write there: this device's clock is all there is
-        return time.time() - seen
+    except OSError:
+        return time.time()
+
+
+def age_there(path):
+    """
+    15.9.27: how many seconds ago a file was written, by the clock of the place where it is. A NAS dates its files with its own clock: on a device whose clock is
+    hours ahead the marker of an upload that had just begun was "older than 2 hours", and both devices sent the game at once. A new file beside it tells
+    that clock. Raises OSError when the file is not there.
+    """
+    seen = Path(path).stat().st_mtime
+    return clock_there(Path(path).parent) - seen
+
+
+def old_marker(marker):
+    """16.9: is there a marker of an upload, older than two hours by the clock of the NAS? Nothing works there any more. For whoever looks over all games (layout, repair; the doctor asks clock_there once for all of them)."""
+    try:
+        return age_there(marker) >= 7200
+    except OSError:
+        return False                                        # none there, or gone while we looked
 
 
 def unfinished_upload(nas_game, device_name):
@@ -5264,6 +5339,14 @@ def own_marker(nas_game, device_name):
         return False
 
 
+def half_there(nas_game):
+    """
+    16.9: did an upload, of whichever device, stop halfway in this copy on the NAS? Its marker is still there, and the files are not the save of the record. Such a copy went
+    into Versions as if it were a save. To be asked before claim_upload, which makes the marker ours. Without a marker nothing is read.
+    """
+    return (nas_game / PUSH_MARKER).exists() and not nas_copy_complete(nas_game, {})
+
+
 def stopped_here(nas_game, device_name, meta):
     """15.9.5: did an upload of this device stop between the last file and the record? (Its marker is still there; the turn "backup" is ours, so none runs.)"""
     if own_marker(nas_game, device_name):
@@ -5275,7 +5358,7 @@ def stopped_here(nas_game, device_name, meta):
 def replace_unfinished(local_game, nas_game, whose):
     """15.9.0: this device's whole backup takes the place of an upload that was cut off. What another device left there goes to Versions."""
     if whose == "theirs" and list_files(nas_game / "Current", [], []):
-        keep_shared_version(nas_game)
+        keep_shared_version(nas_game, whole=False)
 
     mirror_folder(local_game / "Current", nas_game / "Current")
 
@@ -5303,7 +5386,7 @@ def versions_here(local_game):
 
 
 def sent_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-versions-sent.json"
+    return state_path("versions-sent.json", device_name)
 
 
 def read_sent(device_name):
@@ -5388,22 +5471,26 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT, days=30):
     return copied
 
 
-def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False, game=None, settings=None):
+def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False, game=None, settings=None, whole_list=False):
     """
-    Copies only what changed from this device's local backup to the NAS (no old-version
-    copying, nothing read over the network). An interrupted push is harmless: files are
-    renamed into place, meta.json is written last, and a marker file tells other devices
-    to wait. Returns pushed, same, nas_changed or needs_sync.
+    The one sender of a local backup (16.9; sync_game_folder only puts its answer into the words of Sync). Copies what changed from this device's local backup to the NAS:
+    files are renamed into place, meta.json is written last, and a marker file tells other devices to wait.
+    Returns pushed, same, nas_changed (another save is there, or this one waits for your choice), stale_local, busy, unfinished, linked or needs_sync.
+    One rule for a failure: the marker stays, because the copy may hold files of two saves, and says "failed": nobody fetches it, and this device sends again at once.
     by_date (16.0): this device has no note of the save that was last in step, and yet its own name on the NAS copy is enough (never_met says why not).
     game, settings (16.0): for holds_less_there.
+    whole_list (16.9): this is Sync, which has the time: a folder of v12 is given a record, and the older versions are sent as well.
     """
+    try:
+        return send_backup(game_name, local_game, nas_game, device_name, by_date, game, settings, whole_list)
+    except BaseException:                                   # also Ctrl+C in the menu: its program lives on, and the marker would say "busy" for two hours
+        give_up_upload(nas_game / PUSH_MARKER, device_name)
+        raise
+
+
+def send_backup(game_name, local_game, nas_game, device_name, by_date, game, settings, whole_list):
+    """push_to_nas without its rule for a failure: never called by anyone else."""
     UPLOAD["stage"] = "checking the NAS copy"
-    base = get_base(device_name, game_name)
-    local_digest = read_meta(local_game).get("digest")
-    hollow = read_meta(nas_game).get("digest")              # 15.9.22: before the next question: a record without files, when Current is not there
-    has_nas = (nas_game / "Current").exists()
-    nas_meta = read_meta(nas_game) if has_nas else {}
-    nas_digest = nas_meta.get("digest")
 
     if (local_game / PUSH_MARKER).exists():
         return "unfinished"          # 15.9.0: the local backup itself stopped halfway: the next one makes it whole
@@ -5411,82 +5498,101 @@ def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False, gam
     if linked_hold(device_name, game_name):
         return "linked"              # 16.0: its programs here, or its other entry, wait for your choice
 
-    if read_meta(local_game).get("seeded"):
+    own = read_meta(local_game)
+
+    if own.get("seeded"):
         return "nas_changed"         # 15.9.0: still the NAS's own save, fetched for the history: this device's save is not in it yet
+
+    local_digest = current_digest(local_game, game_name) if whole_list else own.get("digest")
 
     if not local_digest:
         return "needs_sync"
 
+    base = get_base(device_name, game_name)
+    hollow = read_meta(nas_game).get("digest")              # 15.9.22: before the next question: a record without files, when Current is not there
+    has_nas = (nas_game / "Current").exists()
+    nas_meta = read_meta(nas_game) if has_nas else {}
+    nas_digest = nas_meta.get("digest")
     cut_off = unfinished_upload(nas_game, device_name)      # 15.9.0
 
     if cut_off == "busy" or being_uploaded(nas_game, device_name) and nas_digest != local_digest:
         return "busy"
-
-    if cut_off:
-        has_nas = False              # nothing there that counts: this backup makes it whole
-    elif has_nas and not nas_digest:
-        return "needs_sync"          # an old v12 folder: 'Sync' adopts it once
-
-    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 14.8.20
 
     if nas_digest == local_digest:
         make_whole(local_game, nas_game, device_name)
         repair_damaged(local_game, nas_game, device_name)       # 15.9.12
         set_base(device_name, game_name, local_digest)
         upload_settled(device_name, game_name, False, nas_game)
+        send_versions(local_game, nas_game) if whole_list else None
         return "same"
 
-    if nas_digest and read_meta(local_game).get("part_of") == nas_digest:
+    if cut_off:
+        has_nas, nas_digest = False, None      # nothing there that counts, whatever its record says: this backup makes it whole
+    elif has_nas and not nas_digest:
+        nas_digest = current_digest(nas_game, game_name) if whole_list else None      # an old v12 folder: Sync adopts it once
+
+        if not nas_digest:
+            return "nas_changed" if whole_list else "needs_sync"
+
+        nas_meta = read_meta(nas_game)
+
+        if nas_digest == local_digest:
+            set_base(device_name, game_name, local_digest)
+            upload_settled(device_name, game_name, False, nas_game)
+            send_versions(local_game, nas_game)
+            return "same"
+
+    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 14.8.20
+
+    if nas_digest and own.get("part_of") == nas_digest:
         return "same"                # 15.8.1: the part of the NAS copy that this device can hold, unchanged
 
     if nas_digest and nas_digest != base and record_digest(nas_game, nas_digest) == local_digest:
         set_base(device_name, game_name, nas_digest)        # 15.9.0: the same save, its record is from before 15.0
         return "same"
 
-    if nas_digest and nas_digest != base and (nas_meta.get("last_device") != device_name or base is None and not chosen and not by_date and not cut_off):
+    if nas_digest and nas_digest != base and (nas_meta.get("last_device") != device_name or base is None and not chosen and not by_date):
         return "nas_changed"         # another device saved since we last synced - launch / restore decides. 16.0: or nobody here knows that save
 
-    local_time = backup_time(read_meta(local_game))
-    nas_time = backup_time(nas_meta)
+    if nas_digest and nas_digest != base and not chosen and (same_as_base(base, local_digest, [local_game, nas_game]) or base and own.get("part_of") == base):
+        return "nas_changed"         # nothing new here since the last sync, so the NAS counts, also when it was put back to an older save of this device (16.9: here as in Sync)
 
-    # The NAS still holding exactly what this device synced last means the local copy is simply newer work - unless that
-    # save was FETCHED from another device (14.8.19): then the local backup may still be the one from before the fetch,
-    # and went back over the fetched save at the next game start.
-    fetched = nas_digest == base and nas_meta.get("last_device") != device_name
+    if has_nas:
+        local_time, nas_time = backup_time(read_meta(local_game)), backup_time(nas_meta)
 
-    # 15.9.0: this device's own newer save, backed up straight to the NAS (one clock wrote both times): the local folder is behind it
-    behind = nas_digest == base and not fetched and None not in (local_time, nas_time) and local_time < nas_time
+        # The NAS still holding exactly what this device synced last means the local copy is simply newer work - unless that save was FETCHED from another device
+        # (14.8.19): then the local backup may still be the one from before the fetch, and went back over the fetched save at the next game start.
+        # 15.9.0: nor when this device's own newer save went straight to the NAS (one clock wrote both times): the local folder is behind it.
+        last, fetched = nas_digest == base, nas_digest == base and nas_meta.get("last_device") != device_name
+        # 16.9: two backups of one second: after a game the one just made is the later one; Sync cannot know it and leaves them alone (it stays named as waiting).
+        older = nas_time is not None and local_time is not None and (local_time < nas_time if last and not fetched and not whole_list
+                                                                     else local_time <= nas_time + (0 if fetched and not whole_list else 1))
 
-    if has_nas and behind and not chosen:
-        return "stale_local"
+        if local_time is None or older and not (chosen and last):
+            return "stale_local"     # the local copy is OLDER than what is on the NAS, or nobody knows how old (16.9: here as in Sync): never pushed over it
 
-    if has_nas and not (chosen and local_time is not None and nas_digest == base) and (nas_digest != base or fetched) and (
-            local_time is None or (nas_time is not None and local_time <= nas_time + (0 if fetched else 1))):
-        return "stale_local"         # the local copy is OLDER than what is on the NAS - never push it over
+        if not chosen:                                      # 16.0: a save that lost almost everything
+            holds_less_there(game_name, device_name, local_game, nas_game, nas_digest, game, settings)
 
-    if has_nas and not chosen:                              # 16.0: a save that lost almost everything
-        holds_less_there(game_name, device_name, local_game, nas_game, nas_digest, game, settings)
-
-    if has_nas and (place_came_back(game_name, device_name, local_game, nas_game) or
-                    stop_wrong_upload(game_name, device_name, local_game, nas_game)):
-        return "nas_changed"
+        if place_came_back(game_name, device_name, local_game, nas_game) or stop_wrong_upload(game_name, device_name, local_game, nas_game):
+            return "nas_changed"
 
     UPLOAD["stage"] = "writing the in-progress marker"
-    nas_game.mkdir(parents=True, exist_ok=True)
-    marker = claim_upload(nas_game, device_name, nas_digest if has_nas else hollow)      # 15.9.22
+    half = has_nas and half_there(nas_game)                 # 16.9
+    marker = claim_upload(nas_game, device_name, nas_digest if has_nas and nas_meta.get("digest") else hollow)      # 15.9.22
 
     if marker is None:
         return "busy"
 
-    if has_nas and not cut_off and (chosen and nas_meta.get("last_device") != device_name or not held_here(local_game, nas_game)):
+    if has_nas and (half or chosen and nas_meta.get("last_device") != device_name or not held_here(local_game, nas_game)):
         # 15.8.1: "the one you do not pick is kept in Versions"; 15.9.0: also this device's own save when it was backed up straight to the NAS
         UPLOAD["stage"] = "keeping the save that is there"
-        keep_shared_version(nas_game)
+        keep_shared_version(nas_game, whole=not half)
 
     if cut_off:
         replace_unfinished(local_game, nas_game, cut_off)
     else:
-        mirror_folder(local_game / "Current", nas_game / "Current", read_meta(local_game).get("not_counted") if has_nas else ())
+        mirror_folder(local_game / "Current", nas_game / "Current", own.get("not_counted") if has_nas else ())
 
     for extra in ("Save Information.txt", "meta.json"):          # meta.json last
         if (local_game / extra).exists():
@@ -5497,14 +5603,24 @@ def push_to_nas(game_name, local_game, nas_game, device_name, by_date=False, gam
     unlink_retry(marker, must=False)
     set_base(device_name, game_name, local_digest)
     upload_settled(device_name, game_name, True, nas_game)
+    send_versions(local_game, nas_game) if whole_list else None      # older versions last: a problem here must not undo the save
     tell_others(nas_game, device_name, game_name, local_digest)      # 16.0
     return "pushed"
+
+
+def send_versions(local_game, nas_game):
+    """16.9: push_versions after a save that is on the NAS: a problem with an old version is no failure of the save. It is noted, or Sync all would never look at them again."""
+    try:
+        push_versions(local_game, nas_game)
+    except OSError as error:
+        VERSIONS_FAILED.add(local_game.name)
+        log.warning("The older versions were not copied to the NAS (%s). They follow next time.", error)
 
 
 def checked_notes(device_name):
     """15.9.12: what the daily check of the backups noted (healthcheck.verify_some): {game folder on the NAS: {"when", "bad"}}."""
     try:
-        data = json.loads((SCRIPT_DIR / "State" / f"{safe_name(device_name)}-checked.json").read_text(encoding="utf-8"))
+        data = json.loads(state_path("checked.json", device_name).read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -5524,7 +5640,7 @@ def damage_repaired(device_name, folder_name):
 
     if isinstance(notes.get(folder_name), dict) and notes[folder_name].get("bad"):
         notes[folder_name]["bad"] = ""
-        write_json_atomic(SCRIPT_DIR / "State" / f"{safe_name(device_name)}-checked.json", notes, ensure_ascii=False)
+        write_json_atomic(state_path("checked.json", device_name), notes, ensure_ascii=False)
         log.info("%s: the damaged backup on the NAS was made right again.", folder_name)
 
         try:                                                # 16.1: its line in NEEDS YOU stayed until the next daily check
@@ -5556,7 +5672,7 @@ def repair_damaged(local_game, nas_game, device_name):
 
     if there:
         log.info("    First what is there now goes to Versions: %d file(s).", len(there))
-        keep_shared_version(nas_game, how_far_line(len(there), "to Versions"))
+        keep_shared_version(nas_game, how_far_line(len(there), "to Versions"), whole=False)
 
     remove_first(nas_game / "Current", [name for name in there if name not in files], files)
     copied = how_far_line(len(files), "made right")
@@ -5586,10 +5702,16 @@ def make_whole(local_game, nas_game, device_name):
     if not read_meta(nas_game).get("digest") or read_meta(nas_game)["digest"] != read_meta(local_game).get("digest"):
         return                                              # this device's backup is not the save of that record
 
+    half = half_there(nas_game)
+
     if claim_upload(nas_game, device_name, read_meta(local_game)["digest"]) is None:      # 15.9.27
         return
 
     log.warning("%s: an upload to the NAS copy had stopped halfway - it is made whole again.", nas_game.name)
+
+    if half and list_files(nas_game / "Current", [], []):   # 16.9: only the record may have been missing, and then it is a whole save that is nowhere else
+        keep_shared_version(nas_game, whole=False)
+
     mirror_folder(local_game / "Current", nas_game / "Current")
     unlink_retry(marker, must=False)
 
@@ -5623,110 +5745,33 @@ def mark_busy(nas_game, device_name):
 
 def sync_game_folder(local_game, primary, device_name, game=None, settings=None):
     """
-    One game: push the local (fallback) backup to the NAS when that is safe. game, settings (16.0): for holds_less_there.
-    Returns (status, game name); status is pushed, same, nas_newer, stale_local, busy, unfinished or conflict.
+    One game of Sync: push_to_nas sends this device's local backup when that is safe; here its answer is only put into the words that Sync counts by.
+    Returns (status, game name); status is pushed, same, nas_newer, stale_local, busy, unfinished, linked or conflict.
     """
-    main_game = game_dir(primary, local_game.name)
+    nas_game = game_dir(primary, local_game.name)
     own = read_meta(local_game)
     game_name = own.get("game") or local_game.name
+    status = push_to_nas(game_name, local_game, nas_game, device_name, False, game, settings, whole_list=True)
 
-    if (local_game / PUSH_MARKER).exists():
-        return "unfinished", game_name           # 15.9.0: this local backup stopped halfway
+    if status == "needs_sync":
+        return "stale_local", game_name          # no files and no record here: nothing to send
 
-    if linked_hold(device_name, game_name):
-        return "linked", game_name               # 16.0: as push_to_nas
+    if status != "nas_changed":
+        return status, game_name
+
+    nas_digest, base = read_meta(nas_game).get("digest"), get_base(device_name, game_name)
 
     if own.get("seeded"):                        # 15.9.0: the NAS's save from before this device's first backup, which did not finish
-        return "same" if own.get("digest") == read_meta(main_game).get("digest") else "nas_newer", game_name
+        return "same" if own.get("digest") == nas_digest else "nas_newer", game_name
 
-    cut_off = unfinished_upload(main_game, device_name)
+    if nas_digest and nas_digest == base:
+        return "conflict", game_name             # this save waits: a place that came back, or not this game's save
 
-    if cut_off == "busy":
-        return "busy", game_name
-
-    base = get_base(device_name, game_name)
-    local_digest = current_digest(local_game, game_name)
-    hollow = read_meta(main_game).get("digest")             # 15.9.22: as in push_to_nas
-    has_main = (main_game / "Current").exists()
-    main_digest = current_digest(main_game, game_name) if has_main else None
-
-    if not has_main or cut_off:
-        marker = claim_upload(main_game, device_name, hollow)      # 15.9.22
-
-        if marker is None:
-            return "busy", game_name
-
-        if cut_off:
-            replace_unfinished(local_game, main_game, cut_off)
-
-        copy_game_data(local_game, main_game)
-        unlink_retry(marker, must=False)         # 15.9.0: only when it is whole: without a record the marker says that it is not
-
-        if local_digest:
-            set_base(device_name, game_name, local_digest)
-
-        upload_settled(device_name, game_name, True, main_game)         # 16.0: as push_to_nas: nothing was replaced and nothing is left to choose
-        tell_others(main_game, device_name, game_name, local_digest)      # 16.0
-        return "pushed", game_name
-
-    chosen = (load_conflicts(device_name).get(game_name) or {}).get("keep") == "mine"      # 15.8.1: as push_to_nas does since 14.8.20
-
-    if local_digest and local_digest == main_digest:
-        make_whole(local_game, main_game, device_name)
-        repair_damaged(local_game, main_game, device_name)      # 15.9.12
-        push_versions(local_game, main_game)
-        set_base(device_name, game_name, local_digest)
-        upload_settled(device_name, game_name, False, main_game)
-        return "same", game_name
-
-    if being_uploaded(main_game, device_name):
-        return "busy", game_name
-
-    local_time = backup_time(read_meta(local_game))
-    main_time = backup_time(read_meta(main_game))
-
-    if main_digest and main_digest == base and (local_time is None or (not chosen and main_time is not None and local_time <= main_time + 1)):
-        return "stale_local", game_name          # an older local copy: leave the NAS alone
-
-    if main_digest and main_digest == base and not chosen:  # 16.0
-        holds_less_there(game_name, device_name, local_game, main_game, main_digest, game, settings)
-
-    if main_digest and main_digest == base and (place_came_back(game_name, device_name, local_game, main_game) or
-                                                stop_wrong_upload(game_name, device_name, local_game, main_game)):
-        return "conflict", game_name
-
-    if main_digest and main_digest == base:
-        # Keep the NAS's old Current as a version first, like a normal backup does.
-        marker = claim_upload(main_game, device_name, main_digest if read_meta(main_game).get("digest") else None)
-
-        if marker is None:
-            return "busy", game_name
-
-        try:
-            keep_shared_version(main_game)
-            mirror_folder(local_game / "Current", main_game / "Current", own.get("not_counted"))
-            copy_game_data(local_game, main_game, own.get("not_counted"))
-        finally:                                            # also when it fails: Sync all sends it in its second step then, and no device waits two hours for nothing
-            unlink_retry(marker, must=False)
-
-        if local_digest:
-            set_base(device_name, game_name, local_digest)
-
-        upload_settled(device_name, game_name, True, main_game)         # 15.8.1: sent; the check for another game's save counts again
-        tell_others(main_game, device_name, game_name, local_digest)      # 16.0
-        return "pushed", game_name
-
-    if main_digest and record_digest(main_game, main_digest) == local_digest:
-        set_base(device_name, game_name, main_digest)       # 15.9.0: the same save, its record is from before 15.0
-        return "same", game_name
-
-    if not chosen and (same_as_base(base, local_digest, [local_game, main_game]) or base and own.get("part_of") == base):
+    if (load_conflicts(device_name).get(game_name) or {}).get("keep") != "mine" and (
+            same_as_base(base, read_meta(local_game).get("digest"), [local_game, nas_game]) or base and own.get("part_of") == base):
         return "nas_newer", game_name
 
-    if local_time is None:
-        return "stale_local", game_name          # an old v12 folder: nothing to decide
-
-    return "conflict", game_name
+    return "conflict" if backup_time(own) is not None else "stale_local", game_name      # without a time: an old v12 folder, nothing to decide
 
 
 def conflict_state(game, settings, platform, device_name, primary):
@@ -5830,8 +5875,7 @@ def cmd_sync(args, config, platform):
                     follow_line(by_folder[local_game.name], settings, platform, device_name)      # 16.0
 
                 status, game_name = sync_game_folder(local_game, primary, device_name, by_folder.get(local_game.name), settings)
-            except Exception as error:
-                give_up_upload(game_dir(primary, local_game.name) / PUSH_MARKER, device_name)      # 16.1
+            except Exception as error:                      # push_to_nas has noted that nothing works at it any more
                 log.exception("FAILED: %s (the other games are still being synced)", called)
                 failed.append(local_game.name)
                 reasons[by_folder.get(local_game.name, {}).get("Name") or local_game.name] = error      # 15.9.33
@@ -6256,7 +6300,7 @@ def pid_alive(pid):
 
 
 def launch_lock_path(device_name, game_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-launch-{safe_name(game_name)}.lock"
+    return state_path(f"launch-{safe_name(game_name)}.lock", device_name)
 
 
 def remove_lock(lock):
@@ -6300,7 +6344,7 @@ def playing_elsewhere(game_folder, device_name):
     marker = Path(game_folder) / PLAYING_MARKER
 
     try:
-        if time.time() - marker.stat().st_mtime > PLAYING_FRESH_SECONDS:
+        if age_there(marker) > PLAYING_FRESH_SECONDS:
             return None
 
         with open(marker, "r", encoding="utf-8") as f:
@@ -6404,7 +6448,7 @@ def game_still_running(needle, proc="/proc"):
 
 
 def watch_file(pid):
-    return SCRIPT_DIR / "State" / f"launch-watch-{int(pid)}.json"
+    return state_path(f"launch-watch-{int(pid)}.json")
 
 
 def start_launch_watcher(game_name, command, device_name, group=None):
@@ -6422,7 +6466,7 @@ def start_launch_watcher(game_name, command, device_name, group=None):
     try:
         pid = os.getpid()
 
-        for old in (SCRIPT_DIR / "State").glob("launch-watch-*.json"):
+        for old in state_files("launch-watch-*.json"):
             if time.time() - old.stat().st_mtime > 7 * 86400:
                 old.unlink(missing_ok=True)
 
@@ -6817,7 +6861,7 @@ def notify(title, message):
             subprocess.run(["notify-send", title, message], timeout=5)
         elif shutil.which("kdialog"):
             subprocess.run(["kdialog", "--title", title, "--passivepopup", message, "5"], timeout=10)
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         pass
 
 
@@ -7063,9 +7107,7 @@ def finish_handed(lock, config, platform):
 
 def handed_to_watcher(pid, config, platform):
     """'launchwatch <number> --handed', started by the PC watcher: 0 = done, 1 = it failed, 3 = there was no save folder."""
-    start = launch_lock_path(get_device_name(config.get("Settings", {}), platform), "").name[:-len(".lock")]
-
-    for note in (SCRIPT_DIR / "State").glob(glob_name(start) + "*.taken"):
+    for note in state_files("launch-*.taken", get_device_name(config.get("Settings", {}), platform)):
         if (read_note(note) or {}).get("pid") == pid:
             done = finish_handed(note.with_suffix(".lock"), config, platform)
             return {"failed": 1, "refused": 1, "missing": 3}.get(done[0], 0) if done else 0
@@ -7655,7 +7697,7 @@ def steam_root(settings, platform):
 
             if path.exists():
                 return path
-        except Exception:
+        except (ImportError, OSError, TypeError):
             pass
 
     value = settings.get("Variables", {}).get(platform, {}).get("SteamRoot", "C:/Program Files (x86)/Steam")
@@ -7800,7 +7842,7 @@ def read_games_json():
     try:
         repair_pasted_paths()          # 14.7.2
     except Exception:
-        pass
+        passed_over("Games.json was not looked at for pasted paths")
 
     with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
         text = f.read()
@@ -8420,6 +8462,7 @@ def restore_missing_program_files():
 
                         restored.append(name)
         except Exception:                                   # 15.9.34: a damaged package raises zlib.error, EOFError and others too
+            passed_over("a package could not be read")
             continue
 
         if len(restored) == len(missing):
@@ -8553,7 +8596,7 @@ def finish_linked(config, platform, played=None, step=True):
     settings = config.get("Settings", {})
 
     try:
-        if not any((SCRIPT_DIR / "State").glob(f"{glob_name(safe_name(get_device_name(settings, platform)))}-linked-*.todo")):
+        if not any(state_files("linked-*.todo", get_device_name(settings, platform))):
             return []
 
         sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
@@ -8613,7 +8656,7 @@ def linked_known(device_name):
     """
     key = [device_name]
 
-    for path in (SCRIPT_DIR / "State" / f"{safe_name(device_name)}-instep.json", conflicts_file(device_name)):
+    for path in (state_path("instep.json", device_name), conflicts_file(device_name)):
         try:
             stat = os.stat(path)
             key.append((stat.st_mtime_ns, stat.st_size, stat.st_ino))
@@ -8654,7 +8697,7 @@ def linked_hold(device_name, name):
 def linked_pending(device_name):
     """16.0: the entries that a step changed after a fetch, a moment ago (instep.pending): the device that sent the one mostly sends the other itself."""
     try:
-        if not any((SCRIPT_DIR / "State").glob(f"{glob_name(safe_name(device_name))}-linked-*.todo")):
+        if not any(state_files("linked-*.todo", device_name)):
             return set()
 
         sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
@@ -8794,7 +8837,7 @@ def romm_auto_sync(settings, platform, games, when=""):
                 write_json_atomic(romm_auto_file(), {"when": datetime.now().isoformat(timespec="seconds"),
                                                      "at": when, "result": result})
             except Exception:
-                pass
+                passed_over("the result of the RomM sync was not written down")
 
         return result
     except Exception as error:
@@ -8826,7 +8869,7 @@ def show_whats_new(lines=25):
     State/last-seen-version.txt so it is not shown again. Never stops the program if anything goes wrong.
     """
     try:
-        seen_file = SCRIPT_DIR / "State" / "last-seen-version.txt"
+        seen_file = state_path("last-seen-version.txt")
         seen = seen_file.read_text(encoding="utf-8").strip() if seen_file.exists() else ""
 
         if seen == __version__:
@@ -8870,7 +8913,7 @@ def show_whats_new(lines=25):
         seen_file.parent.mkdir(parents=True, exist_ok=True)
         seen_file.write_text(__version__, encoding="utf-8")
     except Exception:
-        pass
+        passed_over("what is new could not be shown")
 
 
 def newer_on_nas(config, platform):
@@ -8895,6 +8938,7 @@ def newer_on_nas(config, platform):
 
                     found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(name).decode("utf-8", "ignore"))
             except Exception:                               # 15.9.34: see restore_missing_program_files
+                passed_over("a package could not be read")
                 continue
 
             if found and version_key(found.group(1)) > version_key(__version__):
@@ -8935,6 +8979,7 @@ def package_versions(config, platform, with_older=True):
                     main = next((n for n in names if n.endswith("savemanager.py")), None)
                     found = re.search(r'__version__\s*=\s*"([^"]+)"', archive.read(main).decode("utf-8", "ignore")) if main else None
             except Exception:                               # 15.9.34: see restore_missing_program_files
+                passed_over("a package could not be read")
                 continue
 
             if not found:
@@ -9093,7 +9138,7 @@ def not_installed(error):
 
 def halfway_note():
     """15.9.34: names the kept version while program files are being replaced; it stays when that was cut off."""
-    return SCRIPT_DIR / "State" / "upgrade-halfway.txt"
+    return state_path("upgrade-halfway.txt")
 
 
 def kept_before_cut():
@@ -9121,7 +9166,7 @@ def upgrade_note(name):
     trial    {"version", "kept", "starts"}: a version that the watcher is installing or has installed; it counts when its own watcher has looked round once
     """
     try:
-        data = json.loads((SCRIPT_DIR / "State" / f"upgrade-{name}.json").read_text(encoding="utf-8"))
+        data = json.loads(state_path(f"upgrade-{name}.json").read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -9129,7 +9174,7 @@ def upgrade_note(name):
 
 def write_upgrade_note(name, **data):
     """Without data the note goes."""
-    path = SCRIPT_DIR / "State" / f"upgrade-{name}.json"
+    path = state_path(f"upgrade-{name}.json")
 
     if data:
         write_json_atomic(path, dict(data, when=datetime.now().isoformat(timespec="seconds")))
@@ -9264,7 +9309,7 @@ def keep_package(source):
                 if archive.testzip() is None:
                     return
         except Exception:
-            pass                                            # an earlier copy that was cut off or damaged (zlib.error, EOFError ...)
+            passed_over("the kept package is not whole: it is made again")
 
     copy_atomic(source, kept)
 
@@ -10082,9 +10127,9 @@ def layout_moves(root, groups):
 
             if target.exists():
                 why = "a folder with this name is already in the group folder (look at both)"
-            elif marker.exists() and time.time() - marker.stat().st_mtime < 7200:
+            elif marker.exists() and not old_marker(marker):
                 why = "an upload is in progress"
-            elif playing.exists() and time.time() - playing.stat().st_mtime < 600:
+            elif playing.exists() and age_there(playing) < 600:
                 why = "being played right now"
         except OSError as error:
             why = str(error)
@@ -10333,7 +10378,7 @@ def find_repairs(config, platform, deep=False):
             meta = read_meta(folder)
             digest = meta.get("digest")
             marker = folder / PUSH_MARKER
-            stale_marker = marker.exists() and time.time() - marker.stat().st_mtime >= 7200
+            stale_marker = old_marker(marker)
 
             if not digest or (marker.exists() and not stale_marker):
                 return None
@@ -10425,7 +10470,7 @@ def cmd_repair(args, config, platform):
             if nas_copy_complete(folder, in_its_places(next((g for g in config["Games"] if g["Name"] == item["game"]), None), list_files(folder / "Current", [], []))):
                 marker = folder / PUSH_MARKER
 
-                if marker.exists() and time.time() - marker.stat().st_mtime >= 7200:
+                if old_marker(marker):
                     marker.unlink()
 
                 mended += 1
@@ -11105,6 +11150,7 @@ def overlapping_saves(games, settings, platform):
                 if path and not Path(path).is_file():
                     paths.append((_path_key(path), str(path), game.get("Name", "?")))
         except Exception:
+            passed_over("the save places of a game could not be read")
             continue
 
     found, seen = [], set()
@@ -11170,6 +11216,7 @@ def never_backed_up(games, settings, platform, backed_up_names, roots):
             if SaveSet(locations).files(include, exclude):
                 found.append(game["Name"])
         except Exception:
+            passed_over("the save of a game could not be looked at")
             continue
 
     return found
@@ -11238,7 +11285,7 @@ def push_logs(settings, platform, config=None):
         cutoff = time.time() - LOG_PUSH_DAYS * 86400
         files = [f for f in source.glob("*") if f.is_file()] if source.is_dir() else []
         files += [f for f in (SCRIPT_DIR / "Logs" / "crash.log", SCRIPT_DIR / "Logs" / "launch-calls.log") if f.is_file()]
-        copied, note, now = 0, SCRIPT_DIR / "State" / f"{device}-logs-sent.json", {}
+        copied, note, now = 0, state_path("logs-sent.json", device), {}
 
         try:
             sent = json.loads(note.read_text(encoding="utf-8"))
@@ -11286,7 +11333,7 @@ def crash_hint():
     """14.8.8: once after a crash, at the next start of the menu: where the details are and how to send them."""
     try:
         crash = SCRIPT_DIR / "Logs" / "crash.log"
-        seen = SCRIPT_DIR / "State" / "crash-seen.txt"
+        seen = state_path("crash-seen.txt")
 
         if not crash.is_file():
             return False
@@ -11322,7 +11369,7 @@ def nas_answer_ms(primary):
 
 def romm_auto_file():
     """14.8.7: where the last automatic RomM sync is recorded (this device only)."""
-    return SCRIPT_DIR / "State" / "romm-auto.json"
+    return state_path("romm-auto.json")
 
 
 def warn_low_space(settings, platform, check_reachable=True):
@@ -11466,7 +11513,7 @@ def own_part(name):
 
 def progress_file(device_name):
     """What was read of old versions. Only kept to be quick (.cache: not in the copy of the settings on the NAS); without it they are read again."""
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-progress.cache"
+    return state_path("progress.cache", device_name)
 
 
 def progress_kept(device_name):
@@ -11752,7 +11799,7 @@ def put_row_back(row, config, platform, sure=None, others=None):
     finally:
         log.removeHandler(listener)
 
-    if not text.startswith("Done"):
+    if did_what(text) != "restored":
         return outcome(False, "open" if seen and seen[-1] else "failed", " ".join([text] + said))
 
     plog.info("RESTORE  %s: %s put back", name, row["id"])
@@ -12321,7 +12368,7 @@ def status_screen(args, config, platform, facts):
             if raw_root and reachable(Path(expand_path(raw_root, settings, platform))):
                 print("  The NAS answers: if you are home, switch Holiday mode off (Settings) and run Sync all.")
         except Exception:
-            pass
+            passed_over("the NAS was not asked for Holiday mode")
 
     try:                                                    # 15.1.0; the Deck: only when it is set up there
         sys.path.insert(0, str(SCRIPT_DIR))
@@ -12333,7 +12380,7 @@ def status_screen(args, config, platform, facts):
             facts["pc_watcher" if platform == "Windows" else "deck_watcher"] = {"running": running, "text": text, "problems": troubles}
             print(f"  {'PC' if platform == 'Windows' else 'Deck'} watcher: {text}" + "".join(in_colour(f"\n    not solved yet: {t}", "warn") for t in troubles))
     except Exception:
-        pass
+        passed_over("the watcher could not be asked")
 
     nas_ok = bool(primary) and reachable(primary)
     facts.update(nas={"folder": str(primary) if primary else None, "reachable": nas_ok}, local={"folder": str(fallback) if fallback else None})
@@ -12549,7 +12596,7 @@ def status_screen(args, config, platform, facts):
         tried = healthcheck.proof_line(sys.modules[__name__], device_name, settings)
         print(in_colour(f"  {tried}", "warn" if "NOT right" in tried else "ok")) if tried else None
     except Exception:
-        pass
+        passed_over("the last proof of the backups could not be read")
 
     facts.update(waiting_uploads=waiting, waiting_for_choice=sorted(set(waiting) & held), played_elsewhere=playing, unfinished_uploads=unfinished, games_json_typos=typos,
                  games_json_notes=notes, low_space=low_space, shared_save_folders=shared, never_backed_up=unsaved)
@@ -12985,7 +13032,7 @@ RECENT_KEEP = 40
 
 
 def recent_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-recent.json"
+    return state_path("recent.json", device_name)
 
 
 def load_recent(device_name):
@@ -13070,7 +13117,7 @@ EVENTS_LOCK = threading.Lock()
 
 
 def events_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-events.jsonl"
+    return state_path("events.jsonl", device_name)
 
 
 def read_events(path):
@@ -13665,7 +13712,7 @@ def start_timer_backups(game, settings, platform, device_name):
 
 # ---- menu settings that belong to THIS device (pins, favourites, hidden, recently played) ----
 def menu_state_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-menu.json"
+    return state_path("menu.json", device_name)
 
 
 def load_menu_state(device_name):
@@ -13816,7 +13863,7 @@ def _pad_reader(queue, stop):
         try:
             _xinput_reader(queue, stop)
         except Exception:
-            pass                       # no controller support here: the keyboard still works
+            passed_over("no controller here: the keyboard still works")
         return
 
     import select
@@ -13907,7 +13954,7 @@ def _key_reader(queue, stop):
             finally:
                 termios.tcsetattr(fd, termios.TCSADRAIN, saved)
     except Exception:
-        pass                           # no keyboard here (the controller reader carries on)
+        passed_over("no keyboard here: the controller still works")
 
 
 def unfinished_sessions(device_name, games):
@@ -13920,7 +13967,7 @@ def unfinished_sessions(device_name, games):
     by_leaf = {safe_name(game["Name"]): game for game in games}
 
     try:
-        locks = sorted((SCRIPT_DIR / "State").glob(glob_name(prefix) + "*.lock"))
+        locks = sorted(state_files("launch-*.lock", device_name))
     except OSError:
         return found
 
@@ -13955,7 +14002,7 @@ def back_up_unfinished(game, lock, config, platform):
     return result, nas_status
 
 
-CHANGED = "changed"                                         # 16.0: what pull_now and settle_one say with only_choice when there is nothing to choose (any more): they did nothing
+CHANGED = Said("changed", "changed")                         # 16.0: what pull_now and settle_one say with only_choice when there is nothing to choose (any more): they did nothing
 
 
 def send_kept(game, settings, platform, device_name):
@@ -13972,7 +14019,7 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
     """
     14.8.1 "Get the other device's save now" for one game. Uses the same check and the same fetch as Sync all (the
     save here is kept in Versions first). choose(game, details) is asked only when both devices changed the save and
-    answers "nas", "mine" or None. Returns a sentence saying what happened.
+    answers "nas", "mine" or None. Returns a sentence saying what happened (Said).
     only_choice (16.0): you were shown two saves and answer now. When they are no choice any more, nothing is done and the answer is CHANGED: on an old
     screen "keep mine" fetched the other save, because meanwhile that was the thing to do. (Two sides that are the same by now are still settled.)
     """
@@ -13982,7 +14029,7 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
     name, game = game["Name"], newest_switch_copy(game, platform)      # 15.9.0: with emulators kept apart, the one that was backed up
 
     if not primary or not reachable(primary):
-        return "The NAS is not reachable - nothing fetched."
+        return Said("offline", "The NAS is not reachable - nothing fetched.")
 
     if choose and shrunk(device_name, name):                # 16.0: there can be a third answer
         return settle_one(game, config, platform, choose, only_choice)
@@ -13990,7 +14037,7 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
     state, details = (analyze_for_pull if only_choice else verdict)(game, settings, platform, device_name, primary)
 
     if state == "linked":                                   # 16.0
-        return f"Nothing was changed: {details['why']}."
+        return Said("linked", f"Nothing was changed: {details['why']}.")
 
     state = waits_by_date(device_name, name, state, details)
 
@@ -14001,19 +14048,19 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
         set_base(device_name, name, details["remote_digest"])
         note_conflict(device_name, name, None)              # 15.8.1: nothing left to choose
         renew_local_backup(game, settings, platform, device_name, read_meta(details["game_folder"]))      # 15.9.0: or Sync sends that one
-        return "This device already has the same save as the NAS."
+        return Said("same", "This device already has the same save as the NAS.")
 
     if state == "local_ahead":
-        return "This device's save is the newer one - nothing fetched (Sync all or a backup sends it)."
+        return Said("newer_here", "This device's save is the newer one - nothing fetched (Sync all or a backup sends it).")
 
     if state == "nocloud":
-        return "There is no backup of this game on the NAS yet."
+        return Said("nothing", "There is no backup of this game on the NAS yet.")
 
     if state == "nopath":
-        return "This game has no save path on this device."
+        return Said("nopath", "This game has no save path on this device.")
 
     if state == "busy":
-        return "The other device is uploading this game right now - try again in a moment."
+        return Said("busy", "The other device is uploading this game right now - try again in a moment.")
 
     if state == "conflict":
         pick = choose(game, details) if choose else None
@@ -14029,10 +14076,10 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
             if name not in waiting_conflicts(device_name):
                 note_conflict(device_name, name, details["further"])
 
-            return f"This device's save is newer, but it was {details['further']}. Nothing was changed: it waits for your choice."
+            return Said("waits", f"This device's save is newer, but it was {details['further']}. Nothing was changed: it waits for your choice.")
 
         if pick != "nas":
-            return f"Both devices changed this save - nothing was changed (this device and {details['device']})."
+            return Said("both", f"Both devices changed this save - nothing was changed (this device and {details['device']}).")
 
     ok = do_pull(game, settings, platform, device_name, details)
     plog.info("PULLNOW  %s: %s", name, "fetched" if ok else "could not fetch")
@@ -14044,8 +14091,8 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
             note_event(device_name, "chosen", name, by=details.get("device") or "another device")      # 16.0
             settle_linked(game, "nas", settings, platform, device_name)                     # 16.0
 
-    return (f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it)." if ok
-            else "Could not fetch it (see the log) - your save is unchanged.")
+    return (Said("fetched", f"Fetched the save from {details['device']}. The save you had is in Versions (game menu 9 undoes it).") if ok
+            else Said("failed", "Could not fetch it (see the log) - your save is unchanged."))
 
 
 def conflict_text(game, details, device_name):
@@ -14543,7 +14590,7 @@ def restore_version(game, version_path, config, platform):
     save_set = get_save_set(game, settings, platform)
 
     if not save_set:
-        return "This game has no save path on this device."
+        return Said("nopath", "This game has no save path on this device.")
 
     include = game.get("Include", [])
     exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
@@ -14553,17 +14600,17 @@ def restore_version(game, version_path, config, platform):
     current_files = save_set.files(include, exclude)
 
     if not restore_files:
-        return "That version holds no files - nothing was changed."
+        return Said("failed", "That version holds no files - nothing was changed.")
 
     if Path(version_path).name == "Current" and not nas_copy_complete(Path(version_path).parent, restore_files):       # 15.9.5
-        return NOT_WHOLE
+        return Said("failed", NOT_WHOLE)
 
     changes = (describe_fetch(restore_files, current_files, version_path, game, save_set, settings, platform) if Path(version_path).name == "Current" else      # 15.9.0
                describe_restore(restore_files, current_files))
     copied = apply_restore(game, settings, platform, device_name, save_set, restore_files, current_files, changes, True, by_hand=True, seen=seen)
     plog.info("BIGMENU  restored %s from %s: %s", game["Name"], Path(version_path).name, copied)
-    return ("Nothing was changed." if copied is None else
-            f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back).")
+    return (Said("failed", "Nothing was changed.") if copied is None else
+            Said("restored", f"Done: {copied} file(s) restored. Your save from before is kept (UNDO THE LAST RESTORE puts it back)."))
 
 
 class BigLeave(KeyboardInterrupt):
@@ -15767,7 +15814,7 @@ def big_menu(config, platform, keys=None):
 
 
 def playtime_file(device_name):
-    return SCRIPT_DIR / "State" / f"{safe_name(device_name)}-playtime.json"
+    return state_path("playtime.json", device_name)
 
 
 def load_playtime(device_name):
@@ -16155,7 +16202,7 @@ def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix
             return
 
         device_name = get_device_name(settings, platform)
-        file = SCRIPT_DIR / "State" / f"{safe_name(device_name)}-ryujinx-folders.json"
+        file = state_path("ryujinx-folders.json", device_name)
 
         try:
             book = json.loads(file.read_text(encoding="utf-8"))
@@ -16180,7 +16227,7 @@ def ryujinx_folders_changed(ryu, titles, suffix, settings, platform, name_suffix
                 LOG_LATER.append(f"RYUJINX  {name}: Ryujinx uses folder {sub} (the program used {was} until now)")
                 note_conflict(device_name, name, f"may be {OLDER_THAN_SHARED}: Ryujinx uses folder {sub}, not {was}")
     except Exception:
-        pass
+        passed_over("the folders of Ryujinx could not be compared")
 
 
 def ryujinx_detect(ryu, own_list=True):
@@ -16457,7 +16504,7 @@ def expand_switch(config, platform):
 
 
 def half_copies_file(title_id):
-    return SCRIPT_DIR / "State" / f"half-copy-{safe_name(str(title_id).upper())}.json"
+    return state_path(f"half-copy-{safe_name(str(title_id).upper())}.json")
 
 
 def half_copies(title_id):
@@ -17636,7 +17683,7 @@ def menu_needs(config, platform, choices, problems):
     try:
         unsaved = [game["Name"] for game, _ in unfinished_sessions(device_name, config.get("Games", []))]
     except Exception:
-        pass
+        passed_over("games that did not finish could not be looked up")
 
     newer = NEWER_PROGRAM["version"]
     installed = bool(newer) and version_key(read_version(SCRIPT_DIR / "savemanager.py")) >= version_key(newer)
@@ -17908,7 +17955,7 @@ GAMING_ROWS, GAMING_COLS = 30, 88      # 14.8.16: what every gaming-mode screen 
 
 def gaming_screen_file():
     """14.8.16: what the gaming-mode window measured last time (this device only)."""
-    return SCRIPT_DIR / "State" / "gaming-screen.json"
+    return state_path("gaming-screen.json")
 
 
 def read_gaming_screen():
@@ -17978,7 +18025,7 @@ LEAVE_SECONDS = 25                                          # 16.1: the most tha
 
 
 def left_file():
-    return SCRIPT_DIR / "State" / "gaming-left.txt"
+    return state_path("gaming-left.txt")
 
 
 def leave_now(code):
@@ -18200,7 +18247,7 @@ def tidy_old_logs(settings, device_name):
 SHARED_FOLDER = "_GameSaveManager shared"
 SHARED_FILES = ["Games.json", "MyIDs.json", "Categories.json", "SwitchTitles.json", "EmulatorTitles.json", "GameIDs.json"]
 LOCAL_ONLY_SETTINGS = {"SharedConfig", "DeviceName", "HolidayMode"}        # Settings keys that never leave this device
-SHARED_BASE = SCRIPT_DIR / "State" / "shared-base"
+SHARED_BASE = state_path("shared-base")
 SHARED_HISTORY_KEEP = 20                                     # dated NAS copies kept in <shared>/history
 SHARED = {"platform": None, "busy": False}                  # filled in by run(); lets edit_games_json share at once
 _MISSING = object()
@@ -18465,7 +18512,7 @@ def note_version_on_nas(settings, platform, primary=None):
         write_json_atomic(target, {"version": __version__, "platform": platform,
                                    "when": datetime.now().isoformat(timespec="seconds")})
     except Exception:
-        pass
+        passed_over("the version here was not written on the NAS")
 
 
 def devices_lagging(settings, platform, minimum=2):
@@ -18926,8 +18973,8 @@ def backup_settings_to_nas(settings, platform):
         day = datetime.now().strftime("%Y-%m-%d")
         target = device_folder / day
         files = [SCRIPT_DIR / name for name in SETTINGS_FILES]
-        files += sorted((SCRIPT_DIR / "State").glob("*.json")) if (SCRIPT_DIR / "State").is_dir() else []
-        note, there, new_day = SCRIPT_DIR / "State" / f"{device}-settings-sent.json", set(), False
+        files += sorted(state_files("*.json")) if state_path("").is_dir() else []
+        note, there, new_day = state_path("settings-sent.json", device), set(), False
 
         try:
             before = json.loads(note.read_text(encoding="utf-8"))
@@ -19415,7 +19462,7 @@ def run():
             if back:
                 print(f"Added the program file(s) this version needs: {', '.join(back)} (from its package in Backups/Packages).")
         except Exception:
-            pass
+            passed_over("the program files could not be looked at")
 
         try:
             tidy_old_backups()
@@ -19477,7 +19524,7 @@ def run():
             for other, version, behind in lagging:          # 15.2.0
                 print(f"*** {other} still runs {version}, {behind} versions behind this one: start the manager there and press U. ***")
         except Exception:
-            pass
+            passed_over("newer versions and other devices could not be looked at")
 
         if args.timing:
             show_step_times()

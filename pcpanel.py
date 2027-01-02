@@ -648,7 +648,7 @@ def start(sm):
     try:                                                    # who was clicked may let another program come to the front
         import ctypes
         ctypes.WinDLL("user32").AllowSetForegroundWindow(child.pid)
-    except Exception:
+    except (AttributeError, OSError):
         pass
 
     return child, "The panel opens by the clock."
@@ -671,7 +671,7 @@ def main(sm, platform):
     try:
         try:
             ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)      # before the first window, or it is drawn small and blown up
-        except Exception:
+        except (AttributeError, OSError):
             pass
 
         import tkinter

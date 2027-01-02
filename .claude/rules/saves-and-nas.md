@@ -17,6 +17,8 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
   "newer here": every state goes through `analyze_for_pull` (`behind_shared` finds an older save).
 - One answer to "which side changed" (16.8): `analyze_for_pull`, and `verdict` for whoever acts on it (Sync all, `pull_now`, the start of a game); nobody compares a base, a marker or a digest beside it. Is an upload running:
   `upload_runs`. A new state or rule gets its line in the table of `tests/test_16_8_verdict.py` first. `note_conflict`, `keep_mine`, `keep_this_save` give False when nothing could be written down: say so (`kept_text`).
+- One sender (16.9): a local backup goes to the NAS only through `push_to_nas` (Sync: `sync_game_folder` translates its answer). It alone deals with a failure: nobody else calls `give_up_upload` for it. What a failed upload left
+  (`half_there`) is kept with `keep_shared_version(whole=False)` = `NotWhole`. A new state gets its line in `tests/states_lab.py`, which both tables use. An answer of a fetch, choice or restore is read with `did_what`, never by its words.
 - The local backup follows the save (15.8.1): Sync sends the local backup folder, not the save. Whatever replaces a save (fetch, restore, choice) ends in
   `renew_local_backup`; before a send `renew_before_sending`; "keep mine" goes through `keep_this_save`, never `keep_mine` alone; Sync all
   sends it in the same run (`keep_and_send`, 15.9.19).
@@ -40,7 +42,7 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
   Between those renames `State/<device>-halfway-<game>.json` stands; `finish_half_way` (15.9.18, at every start) ends what a power cut stopped, only when every file is still the old or already the new one.
 - Another save folder for an entry (15.9.23): `from_new_place` compares the save there with the last backup here (`source` and `of_fetch` in its record, the folders made anew by a fetch, the versions); not newer work
   on that one = `NEW_PLACE` in NEEDS YOU, on every way to the NAS. Random days: option `moves`.
-- The age of a marker or lock on the NAS is asked with `age_there` (the NAS's own clock, 15.9.27), never `time.time()` minus its date. A fetch or restore looks first whether a program holds a file
+- The age of a marker or lock on the NAS is asked with `age_there` or `old_marker` (the NAS's own clock, 15.9.27; for many at once `clock_there`, asked once), never `time.time()` minus its date. A fetch or restore looks first whether a program holds a file
   open (`held_open`) and puts the old save back when it fails between two files (`put_back`).
 - A save can change its layout (15.9.32: a file becomes a folder, or only capitals change, which is one file to Windows and a NAS, two to the Deck). In a backup folder the names in the way go first
   (`remove_first`, `make_room`, `right_capitals`); in a live save `what_goes` says what goes, `left_out_in_the_way` what must be kept besides the counted files. Never "copy, then remove the old names".

@@ -33,7 +33,7 @@ SAID_CLOSED = {"on": False}      # you said yourself that the game is closed (re
 
 def by_launch(sm, device, numbers, only=None):
     """Does a 'launch' run now? Its lock names a program that lives. One that cannot be read counts as yes; an old one without a number is what a power cut left. only: of these games."""
-    for lock in (sm.SCRIPT_DIR / "State").glob(f"{sm.glob_name(sm.safe_name(device))}-launch-*.lock"):
+    for lock in sm.state_files("launch-*.lock", device):
         if only is not None and lock.name not in {f"{sm.safe_name(device)}-launch-{sm.safe_name(name)}.lock" for name in only}:
             continue
 
@@ -413,7 +413,7 @@ def settle_same(sm, config, platform, key, name):
     """Both sides are the same save by now: noted, nothing is replaced."""
     game = next(g for g in config["Games"] if g["Name"] == name)
     text = sm.settle_one(game, config, platform, None, only_choice=True)
-    return told(True, "settled", "Settled: both sides have the same save now.") if text.startswith(("Settled", "This device already")) else told(False, "changed", OTHER_SAVE)
+    return told(True, "settled", "Settled: both sides have the same save now.") if sm.did_what(text) == "same" else told(False, "changed", OTHER_SAVE)
 
 
 def choose_side(sm, config, platform, key, name, side, token):
@@ -450,20 +450,20 @@ def choose_side(sm, config, platform, key, name, side, token):
     with watch_games(sm, config, platform, game) as opened:
         text = sm.settle_one(next(g for g in config["Games"] if g["Name"] == name), config, platform, pick, only_choice=True)
 
-        if text == sm.CHANGED or asked and not asked[-1]:
+        if sm.did_what(text) == "changed" or asked and not asked[-1]:
             return told(False, "changed", OTHER_SAVE)
 
-        if text.startswith("Kept") and name not in sm.waiting_conflicts(device):
+        if sm.did_what(text) == "kept" and name not in sm.waiting_conflicts(device):
             sent = sm.send_kept(game, settings, platform, device)
             sm.linked_after_game(game, config, platform, device)      # its other entries: the same choice
             return told(True, "kept", ("The save from before is back. " if side == "before" else "Kept this device's save. ")
                         + ("It is on the NAS now; the one that was there is in Versions." if sent else f"It is not on the NAS yet: the next backup or {SYNC} sends it."), sent)
 
-        if side == "theirs" and text.startswith(("Done", "Fetched")):
+        if side == "theirs" and sm.did_what(text) in ("restored", "fetched"):
             return told(True, "fetched", f"The save from {named(next(one['title'] for one in found['sides'] if one['id'] == 'theirs'))} is on this device now. The one you had is in Versions."
                         + (" It waits for another choice now." if name in sm.waiting_conflicts(device) else ""))
 
-    if not asked and text.startswith(("Settled", "This device already")):
+    if not asked and sm.did_what(text) == "same":
         return told(True, "settled", "Settled: both sides have the same save now.")
 
     if any(opened):
@@ -509,7 +509,7 @@ def choose_copy(sm, config, platform, key, name, side, token):
         with watch_games(sm, config, platform, game) as opened:
             text = instep.choose(sm, settings, platform, name, side)
 
-    if not text.startswith("Done"):
+    if sm.did_what(text) != "kept":
         return is_open(next(filter(None, opened))) if any(opened) else told(False, "failed", text)
 
     entries = [entry for entry, goes in group.get("entries") or () if goes]
@@ -675,7 +675,7 @@ def choice_on_screen(sm, game, config, platform, pick, closed=None, get=None):
 
             text = (get or sm.settle_one)(game, config, platform, pick)      # pick: another device can send one in this very moment
 
-        if text.startswith("Kept") and name not in sm.waiting_conflicts(device):
+        if sm.did_what(text) == "kept" and name not in sm.waiting_conflicts(device):
             sm.send_kept(game, settings, platform, device)
 
         return text
@@ -849,10 +849,10 @@ def work_fetch(sm, config, platform, entry, ask):
     with watch_games(sm, config, platform, game) as opened:
         text = sm.pull_now(game, config, platform)
 
-    if text.startswith(("Fetched", "This device already")):
+    if sm.did_what(text) in ("fetched", "same"):
         return told(True, "fetched", f"{entry['name']}: {text}")
 
-    if text.startswith("Both devices"):
+    if sm.did_what(text) == "both":
         return told(False, "asks", "There are two different saves now: compare them and choose one.")
 
     return is_open(next(filter(None, opened))) if any(opened) else told(False, "failed", f"{text} More tools > Check the NAS copies says whether the copy there is whole.")

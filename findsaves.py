@@ -25,6 +25,7 @@ import fnmatch
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -210,7 +211,7 @@ def prefix_names():
 
                 if appid and name:
                     names[str(appid[2])] = name
-    except Exception:
+    except (OSError, ValueError, LookupError, TypeError, struct.error):
         pass
 
     for root in all_compat_roots():
@@ -532,7 +533,7 @@ def copy_to_clipboard(text):
         try:
             subprocess.run(command, input=text.encode("utf-8"), check=True, timeout=5)
             return True
-        except Exception:
+        except (OSError, ValueError, subprocess.SubprocessError):
             continue
 
     return False

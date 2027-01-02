@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # 16.0: the longest first, in the order of the times that a run prints at its end, so that none of them runs on alone when the others are done
 SLOW = ("test_16_self_update_cuts", "test_16_linked_cuts", "test_safe_upgrade", "test_1510_more", "test_16_self_update_real", "test_16_linked_more",
-        "test_16_smaller", "test_16_choose", "test_16_linked_found", "test_16_8_verdict", "test_deck_first", "test_16_newdevice", "test_1594", "test_16_self_update",
+        "test_16_smaller", "test_16_choose", "test_16_linked_found", "test_16_8_verdict", "test_16_9_sender", "test_deck_first", "test_16_newdevice", "test_1594", "test_16_self_update",
         "test_16_bell", "test_16_linked", "test_1590", "test_16_linking_chain", "test_other_problems", "test_16_timeline", "test_16_panel_facts",
         "test_16_solve", "test_1481", "test_deck_fetch", "test_safe_upgrade_cuts", "test_safe_upgrade_back", "test_changed_layout",
         "test_locked_files", "test_16_old_screens", "test_new_place", "test_16_playtime", "test_1591", "test_16_newgames", "test_16_linking",
