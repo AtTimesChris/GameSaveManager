@@ -10,14 +10,10 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
-381. [ ] **The architecture review of 2026-12-31** (16.3, `architecture-review-20261231-145048.html`, only on this PC; not agreed yet). Still of use: 1 one verdict on a save against the NAS (M, first), 4 one watch over a game that
-     opens (S, goes along with it), 2 one sender of a local backup (M), 3 an outcome instead of a sentence (M), 5 = item 308. Its line numbers are from 16.3: look again at each place before building. It left out splitting files
-     because 306 was closed; 379 opens that again, after 1 to 3.
-380. [ ] **Rules that a script can check become a test** (S, not agreed yet): no `root / safe_name(`, no `primary / NAS_SETTINGS`, no bare `input(` outside `ask`, no new silent `except Exception: pass` without a reason (39 today,
-     to be looked at one by one), Python standard library only.
-379. [ ] **Program files in sub folders** (L, two versions; the user, 2027-01-02: allowed, perhaps better). First a version whose installer, `--rollback`, kept versions, `PROGRAM_FILES`, package, suite, AutoTester and `selfupdate` can
-     make folders; only when every device has it, a second one that moves files: the version installed on a device is the one that installs the next, and today's cannot make a folder. `savemanager.py`, `GameSaveManager.bat`
-     and `.sh` stay in the root (Steam shortcuts, the watcher). Shown to the user as a drawing first.
+381. [ ] **The architecture** (L, three versions; the user, 2027-01-02: to be done after the rules): one answer to "which save is newer", one sender, `savemanager.py` in parts and sub folders. Plan: `docs/ARCHITECTURE_PLAN.md`.
+380. [~] 🤖 ✅ (`tests/test_rules.py`, 10 checks) **Rules that a script can check are a test.** Open: the 39 places that hide every error and the 35 waits without a reason are counted there and may only get fewer; look at them one by one
+     (first `keep_mine` and `note_conflict`: a choice could be forgotten without a word).
+379. [ ] **Program files in sub folders** (L): part 3 of `docs/ARCHITECTURE_PLAN.md`. A package with a sub folder on the Deck's 16.6 leaves that file out without a word (tried on a copy), so the moved version must put itself right.
 378. [ ] **Read how far a Majora's Mask 3D save is** (S to M): `save0.bin` begins with "MJR" and no reader knows it, so the Deck's save and the PC's are compared by date and files only. The user wants to see it before choosing.
 377. [ ] **Tales of Graces f: the PS3 save into the Steam version** (M): both hold the same block of 79,104 bytes, the numbers in the opposite byte order; Steam's file is packed and locked with the game's own key. The PS3 save is further in
      the story, the Steam one has the higher level. Needs the user's yes, a map of every number, and a new free slot; both saves stay. Metal Gear Solid 4: the same is likely possible, but the PS3 save there is only 17 minutes.

@@ -12,7 +12,7 @@ The script does all log reading. Never read the logs, `docs/TESTING.md` or `docs
    "Newest log line" older than the user's testing: the Deck sends its logs when the program closes. Say so and stop.
 2. **FAILED:** for each, run `--show <id>` (at most 12 log lines). Say the cause in one or two sentences, or what is
    missing to know it. If the user asked for the fix too, go on with
-   it (in a worktree); if not, stop there and agree it first.
+   it; if not, stop there and agree it first.
 3. **ASK THE USER:** use AskUserQuestion, at most 4 questions per round, one topic at a time, with the options
    "Works", "Does not work" and "Not tried yet". Anything the user already said in this chat counts: do not ask again.
    Record each answer: `--mark <id> pass|fail "<their words, short>"`. "Not tried yet" is not recorded.

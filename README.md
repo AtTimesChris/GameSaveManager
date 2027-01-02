@@ -26,4 +26,4 @@ never uploaded (see `.gitignore`).
 | `tests/`, `tools/` | the test suite (`python -B -I tests/run_all.py`) and the package builder |
 
 For an agent that does not load these files itself (for example LM Studio Bionic), start with: "Read `CLAUDE.md`
-and the file in `.claude/rules/` for your subject. Change program files only in a git worktree: the main folder is the live program."
+and the file in `.claude/rules/` for your subject. The main folder is the live program: read `docs/RELEASING.md` before you change a program file."

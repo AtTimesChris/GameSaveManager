@@ -11,7 +11,7 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 - **Versions:** PC 16.7 (installed 2027-01-01). Deck: 16.6 at the last look (2027-01-01); 16.7 waits for it in `_GameSaveManager\updates`.
 - **Git:** `main` = `origin/main`. Not tracked on purpose: the user's lists, `RomM.json`, `Save folders.md`, `Testing/`.
 - **Tests:** 2169 checks in 16.7, all passed. GitHub runs them on Windows and Linux at every push of `main`.
-- **Old worktrees** still there: `Testing/wt-16.1`, `wt-16.2`, `wt-16.3`, and three under `.claude/worktrees` (`faults-15-9-0-4f9de2`, `game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`). Look into each before removing it.
+- **Old worktrees** still there: `Testing/wt-16.1`, `wt-16.2`, `wt-16.3`, and three under `.claude/worktrees` (`faults-15-9-0-4f9de2`, `game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`). All looked at on 2027-01-02: nothing uncommitted, every commit is in `main`. `Testing/` is 540 MB; the user has not said yet what may go.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
@@ -19,7 +19,7 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 
 ### Next
 1. What the user finds with TESTING 13zz, then the older lists in the order at the top of `docs/TESTING.md`.
-2. Not agreed yet, for the user to choose: TODO 381 (the architecture review), 380 (rules as tests), 379 (sub folders), 377, 378.
+2. The architecture, agreed by the user: TODO 381, `docs/ARCHITECTURE_PLAN.md`, part 1 first, in a new chat. Not agreed yet: 377, 378.
 
 ### Waiting on the user
 1. **The Deck:** Upgrade to 16.7 (menu U), then Sync all. Majora's Mask 3D there after that.
@@ -33,6 +33,13 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 Points 3 and 4 were written down on 2026-12-23 and not looked at again since: check each before acting on it.
 
 ## Journal
+
+### 2027-01-02, later: rules as tests, work in the live folder, a plan for the architecture
+**What was done:** `tests/test_rules.py` (10 checks, each proven with a made-up fault) · the rules changed as the user said · `docs/ARCHITECTURE_PLAN.md` · tried on made-up copies: a package with a sub folder on 16.6, and a release made in the live folder.
+**Decisions made (the user):** the rule "never change my data" is gone, here and in the global file; copies before an edit and `docs/DATA_CHANGES.md` stay. Program files are changed in the live folder, no worktrees or copies: that replaces the two
+exceptions of the entry below. `savemanager.py` is split and sub folders come, after the rules, in a new chat.
+**Open threads:** TODO 379 to 381. What may go from `Testing/`. The first release made in the live folder: tried only on a made-up one.
+**Errors:** none. Found by reading: `keep_mine` and `note_conflict` hide every error (TODO 380).
 
 ### 2027-01-02: the rules cleaned up (the user's 48 answers)
 **What was done:** `CLAUDE.md` from 34 KB to 7 KB. Its technical rules moved word for word to `.claude/rules/` (ten files by subject, loaded when a matching file is opened); two were reworded (the line count, the flat folder).

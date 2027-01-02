@@ -31,7 +31,7 @@ Safety and approval rules are in `CLAUDE.md`, the technical rules by subject in 
 - `game_dir` (15.9.8) finds a game in a grouped root without a question: `names_in_root` is read once a minute, like the groups. Several questions at a time: `at_once`.
 - Temporary files (15.2.0): `copy_atomic` writes `<name>.<6 random signs>.gsm-part` (15.9.0) (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
   skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
-- `Testing/` inside the program folder (git-ignored, never packaged): the worktrees `wt-<version>`, and `<version>/`, the files a package is made from.
+- `Testing/` inside the program folder (git-ignored, never packaged) holds the builds up to 16.7; since 2027-01-02 the work is done in the program folder itself.
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 
 ## 2. Platforms

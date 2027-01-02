@@ -12,8 +12,8 @@ python savemanager.py                 # interactive menu (GameSaveManager.bat / 
 python savemanager.py version
 python savemanager.py <command> -h    # every command: docs/COMMANDS.md
 python -B -I tests/run_all.py [folder] [--only word,word]        # suite on a temporary copy; GSM_TEST_JOBS=8 in the environment: about a minute
-python -B -I tools/release.py --overlay Testing/<version> [--install]   # the one way to a release: docs/RELEASING.md
-python savemanager.py upgrade --rollback                         # back to the version before
+python -B -I tools/release.py --install                          # the one way to a release: docs/RELEASING.md
+python savemanager.py upgrade Backups/Packages/GameSaveManager-v<old>.zip   # back to an older version
 python -B -I tools/check_testing.py                              # which of the user's screen tests the logs prove (skill /check-testing)
 python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]   # the user's test steps on a sandbox copy
 ```
@@ -23,10 +23,9 @@ Random days and the other test tools: `.claude/rules/tests.md`.
 ## Rules
 
 **The user's data**
-- Never change or remove it by hand: `Games.json`, `MyIDs.json`, the title lists, `State/`, `Logs/`, `Backups/`, the saves, the emulator folders and the NAS. Flag it and ask. The program changes them through
-  its own code (`edit_games_json` for Games.json): what the user switched on (sync, fetching, choosing the furthest save) is allowed. Every approved edit by hand is written in `docs/DATA_CHANGES.md`.
+- Games.json is changed through `edit_games_json`. An edit by hand of a save, the NAS or the user's lists: a copy first, and a line in `docs/DATA_CHANGES.md`.
 - The Manic Emu iCloud folder is read only, until sending saves back to it is built and approved.
-- PCSX2's memory cards: the program treats them like any other save. By hand only what the user asked, with PCSX2 closed and a copy of the card kept first.
+- PCSX2's memory cards: the program treats them like any other save. By hand only with PCSX2 closed and a copy of the card kept first.
 - Tests use made-up games and saves. The installed program is run for real only to look: starting it shares settings with the NAS.
 - The GitHub project is public: no addresses, Steam ids, user folders, `RomM.json`, Games.json or title lists in tracked files (`.gitignore` lists them; `Save folders.md` stays local).
 
@@ -37,11 +36,12 @@ Random days and the other test tools: `.claude/rules/tests.md`.
 - An install that touches another device, changes the user's data or carries a real risk.
 
 **Building and releasing** (steps: `docs/RELEASING.md`)
-- Program files are changed in a git worktree, never in this folder: the watcher and Steam run the program from here, on real saves. Documents and rules may be edited here.
+- Work in this folder, the live program (the user, 2027-01-02): no worktrees, no copies in `Testing/`. Git and the kept packages are the way back. The watcher and Steam run the program from here on real saves, so
+  before the first program file changes: stop the watcher (`docs/RELEASING.md`), tell the user not to start games until it is done, and let no file stand that does not compile. Tests still run on a copy in the temp folder.
 - One version for each request; only a fault that can lose or mix up a save gets its own at once.
 - The whole suite once, on the package, by `tools/release.py`; then install when ready, commit and push without asking (the user's standing yes). Never a force push.
 - Keep what works: every feature, command, default, menu number and config key stays. Menus and `SETTING_ITEMS` are numbered: new items go at the end. Python standard library only.
-- When code and documents disagree, fix the document. A correction that a script can check becomes a test, not another sentence here.
+- When code and documents disagree, fix the document. A correction that a script can check becomes a check in `tests/test_rules.py`, not another sentence here.
 
 **Inside the program, always** (each was written after a fault; detail in the rule files)
 - Nothing is linked without a yes, both saves are kept first, and a name alone is never certain.
@@ -84,7 +84,7 @@ A new technical rule goes in one of these, once, as short as it can be; its hist
 | Claude's own tests in full | `docs/TEST_NOTES.md` |
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
-| Data flow, backup layout, expansion, upgrade | `docs/ARCHITECTURE.md` |
+| Data flow, backup layout, expansion, upgrade; what is planned for it | `docs/ARCHITECTURE.md`, `docs/ARCHITECTURE_PLAN.md` |
 | Design evidence; save formats; RomM; the watcher | `docs/DESIGN_NOTES.md`, `docs/SAVE_FORMATS.md`, `docs/ROMM_PLAN.md`, `docs/WATCHER_PLAN.md` |
 | Gaming mode against the normal menu; the panel on the PC | `docs/GAMING_MODE.md`, `docs/PC_PANEL_PLAN.md` |
 | Every save folder on this PC (git-ignored) | `Save folders.md` |

@@ -11,7 +11,7 @@ How the parts fit together; for every change to a program file.
   upgrade installer. `healthcheck.py`, `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `romm.py`, `instep.py`, `pcwatch.py`, `moved.py`, `editgame.py` receive the
   main module as `sm` (`module.run(sys.modules[__name__], ...)`); keep that interface.
 - Program files: all in the root today. Sub folders are allowed (the user, 2027-01-02), but only after the installer can make them on every device: Upgrade, `--rollback`, `PROGRAM_FILES`, the package,
-  the suite and the AutoTester first, in a version of its own (TODO 379). The Steam shortcuts and the watcher start `savemanager.py` and the two start scripts in the root: those stay there. A new program file goes in
+  the suite and the AutoTester first, in a version of its own (`docs/ARCHITECTURE_PLAN.md`, 3). The Steam shortcuts and the watcher start `savemanager.py` and the two start scripts in the root: those stay there. A new program file goes in
   `PROGRAM_FILES` (the suite, the package and the AutoTester read that list; a missing file fails the suite). Pictures live base64-encoded in `artwork.py`, unpacked into `art/`.
 - Paths are relative to `SCRIPT_DIR`. Platforms `Windows` / `SteamDeck` / `Linux`; per-device keys use a suffix (`Source` / `SourceSteamDeck`).
 - `Games.json` is expanded at load into virtual games (Switch titles, per-game folders, per-file memory cards).
