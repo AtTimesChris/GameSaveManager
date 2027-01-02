@@ -21,7 +21,7 @@ paths:
   `AutoTester/sandbox` (made-up games, NAS and home folders, proven before every step). A feature gets a step there, with its TESTING id, when the AutoTester can really check it; no step only to have one
   (the user, 2027-01-02). On-screen steps take the mouse and keyboard: only with the user's yes. A run with `--only` rewrites `docs/TEST_NOTES.md` with those steps alone: put the file back.
 - The panel's window (16.11): a step gives `play_panel` a route (a list: press, wait, gone, back; `AutoTester/panel_hands.py`), played off screen, or with the real mouse in the on-screen tester. The made-up NAS there
-  answers as slowly as the real one (`SLOW_NAS`), so a slow page fails. `tools/slow_pages.py`, in the live folder: how long the panel needs on the real saves, only reading; run it after a change to reading or comparing.
+  answers as slowly as the real one (`SLOW_NAS`), so a slow page fails. On screen it takes the display that nobody watches something on (`display.py`, the same file as SesshKeeper's). A step also reads the program's log (`log_since`). `tools/slow_pages.py`, in the live folder: how long the panel needs on the real saves, only reading; run it after a change to reading or comparing.
 - After a change to backup, fetch, Sync, launch or keep in step: random days and two programs at the same moment.
   `tools/random_days/many.py 10 120 1 new,new 1 direct` (about a minute; its options stand at its top, also steps, switch, watch, sender, upgrade, drops, moves, shapes, bells, shrinks, forget, twins, apart,
   late, press, onelist) and `tools/random_days/together.py 25 2 1` (real processes, half a minute; words: steps, switch, kill).

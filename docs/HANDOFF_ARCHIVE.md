@@ -2,6 +2,14 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02, later in the morning: where the checks come from, nothing lost, this project's own switches (no program file changed)
+**What was done:** Looked at the suite: 152 files, 2214 checks; no test removed. All 3605 old lines of the handoff, TODO, TESTING and the archive compared with today's: five differ (headers and the count of checks), all in git at `1949d64`.
+Plans that stood only in old journal entries are now TODO 382 to 384 (384, the Deck that went back to sleep, closed the same day: solved, the user believes). `.claude/settings.local.json` of the live folder (not in git): plugins and skills of claude.ai and artifacts off, 17 built-in or own skills hidden from Claude (typed `/name` stays),
+auto-compact `auto` for every model. A new chat in the command line program: 32,500 tokens before, 21,800 after.
+**Decisions made:** the user asked for the switches, for this project only; `~/.claude/settings.json` was not changed. Workflows stay on, for when the user asks for one.
+**Open threads:** the whole suite takes 272 s with 16 jobs and 335 s with 8, no longer about a minute; the cause is not known. The size of a new chat in the desktop app was not measured. The app's own Browser, Chrome and computer use are switches of the user.
+**Errors:** none.
+
 ### 2027-01-02, morning: cheaper in tokens (no program file changed)
 
 **What was done**

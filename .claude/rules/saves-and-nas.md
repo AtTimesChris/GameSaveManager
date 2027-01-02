@@ -62,6 +62,8 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
 - Backups during play (16.3): `every_minute` takes a save that rested (`QUIET_OPEN`) or at the latest after `OPEN_MOST`; `kept_open` = which save of a game was taken (two programs of one game). `session["saved"]` is the time
   from before the backup. Versions: `trim_versions(days=)` / `one_a_day`; whoever trims passes `version_days`.
 - Many questions to the NAS of one kind go through `several_at_a_time` (16.11: `list_files`, `folder_digest` do it; it notices by itself that a place is slow). Two saves beside each other are read from a copy near by
+- `save-files.json` next to a large backup (16.12, `note_files`, `files_noted`): each file's fingerprint and the files that say how far the game is. Only to show something (`solving.seen_here`); what replaces a save reads the files
+  (`nas_copy_complete`, the token in `choose`). Never part of `meta.json`: a list that comes late would put an old record over a new one. It counts only while it fits the record. `SeenFile` is for one look, never kept.
   (`solving.reading_room`, `nearby`), only for showing and reading: who replaces something works with the files on the NAS. Nothing is compared again for each link of a card (`instep.only_left_out`).
 - A version or snapshot is copied with `copy_folder` / `copy_files` (16.10: big files by Windows itself, which lets the NAS do it; from eight files on four at a time), never with a loop of `copy2`. Not for a live save or Current: those go file by file through `copy_atomic`.
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).

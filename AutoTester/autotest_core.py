@@ -279,7 +279,7 @@ def run_all(script, onscreen, only=None, record=True, live=False):
             "note": f"The program stopped during this step (exit code {done.returncode}). " +
                     " | ".join([l for l in (done.stderr or "").splitlines() if "File " in l or "Error" in l][-4:])}
         results.append(r)
-        print(f"{r['id']:8} {r['result']:10} {r['title']}", flush=True)
+        print(f"{r['id']:8} {r['result']:10} {r['title']}" + ("" if r["result"] == "ok" else f"\n         {r['note'][:600]}"), flush=True)      # what went wrong, without opening the report
         if r["note"].startswith("Stopped: you pressed Esc"):
             break
     merged = save_results(results, mode)

@@ -292,5 +292,10 @@
   "what": "A game is played on, then Sync all is clicked in the panel, with the same slow NAS.",
   "why": "Sync all took almost five minutes on 2027-01-02.",
   "expected": "It is done within a minute and the new save is on the NAS."
+ },
+ "13zze.1": {
+  "what": "A made-up game with 600 pictures and one save file is played on the PC and on the Deck; in the panel the line with its two saves is clicked. Every question to the made-up NAS takes 0.07 s.",
+  "why": "On 2027-01-02 a page for a save like Zelda Tears of the Kingdom (666 files) needed 30 to 45 seconds: every file was copied from the NAS.",
+  "expected": "Both buttons are there within 10 seconds."
  }
 }

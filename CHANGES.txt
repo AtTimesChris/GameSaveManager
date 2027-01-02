@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+16.12
+  BETTER  A page with two different saves opens in a few seconds, also for a very large save. Zelda Tears of the Kingdom (666 files) needed 30 to 45 seconds: now about four. The same for whole
+          emulators (RPCS3, PCSX2, Citra, Azahar, Cemu, RetroArch), Smash Bros and others with many files.
+  NEW     A large backup has a list next to it, save-files.json: the fingerprint of each file, and which files say how far the game is. Only those, and only when they differ, are read for a page.
+          Sync all makes the list for the backups that are there already, once. Before a save is put in place its files are still read and checked themselves.
+  BETTER  Backup, fetch and Sync all read up to 16 files on the NAS at a time (8 before), also where they still read them one after another.
+
 16.11
   FIXED   Two different saves of a PCSX2 memory card could not be chosen between in the panel: "No answer in 20 seconds". The whole card on the NAS was read once for each of its games. Now it
           is read once, several files at a time, and the panel waits up to two minutes for a page with a choice (PC and Deck).

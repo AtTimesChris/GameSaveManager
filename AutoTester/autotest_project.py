@@ -815,11 +815,34 @@ def play_panel(ctx, route, name):
     put(BOX / "temp", {f"{name}.json": json.dumps(route)})
     answer = BOX / "temp" / f"{name}-answer.json"
     answer.unlink(missing_ok=True)
-    left, top, wide, high, _ = test_screen() if ctx.onscreen else (0, 0, 0, 0, False)
+    left, top, wide, high = free_screen() if ctx.onscreen else (0, 0, 0, 0)
+    shutil.rmtree(BOX / "pictures", ignore_errors=True)
+    (BOX / "temp" / f"{name}.json").write_text(json.dumps([*route, ["picture", str(ctx.pictures / f"panel_{name}.png")]]), encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(slow), GSM_TEST_NAS=str(BOX / "nas"))
     done = subprocess.run([sys.executable, "-B", str(HERE / "panel_hands.py"), str(PROG), str(BOX / "temp" / f"{name}.json"), str(answer), *(["--real", *map(str, (left, top, wide, high))] if ctx.onscreen else [])],
                           cwd=PROG, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
-    return json.loads(answer.read_text(encoding="utf-8")) if answer.is_file() else {"ok": False, "why": tail(done.stderr), "did": []}
+    got = json.loads(answer.read_text(encoding="utf-8")) if answer.is_file() else {"ok": False, "why": tail(done.stderr), "did": []}
+    return dict(got, did=[one for one in got["did"] if not one["what"].startswith("picture")])      # the last one is the last of the route: the steps read its time
+
+
+def free_screen():
+    """The display that nobody is watching something on (display.py, from SesshKeeper's tester); GSM_TEST_SCREEN decides it by hand. Without the taskbar."""
+    if os.environ.get("GSM_TEST_SCREEN"):
+        return test_screen()[:4]
+
+    import display
+    found = display.choose()
+    return (*found["at"], found["size"][0], found["size"][1] - 60)
+
+
+def log_since(mark):
+    """What the program itself wrote down since then: (its lines about the panel and the choice, its errors). The step says what should be there, the log says what was done."""
+    lines = plog()[mark:].splitlines()
+    return [" ".join(line.split()[2:]) for line in lines if " PANEL " in line or " CHOOSE " in line], [line for line in lines if " ERROR " in line or "Traceback" in line]
+
+
+def shown(ctx, name):
+    return [f"panel_{name}.png"] if ctx.onscreen and (ctx.pictures / f"panel_{name}.png").is_file() else []
 
 
 def other_program(ctx, prog, *words):
@@ -835,17 +858,18 @@ def panel_choice_opens(ctx):
     got = play_panel(ctx, [["wait", "two different saves", 30], ["press", "two different saves"], ["wait", "Use the save of", 60]], "choice")
     took = got["did"][-1]["seconds"] if got["ok"] else 0
     ok = got["ok"] and took <= 20 and sum("Use the save of" in w for w in got["did"][-1]["page"]) == 2
-    return ("ok" if ok else "fail"), f"The page with both buttons was there after {took} s (at most 20)." if got["ok"] else got["why"], []
+    return ("ok" if ok else "fail"), f"The page with both buttons was there after {took} s (at most 20)." if got["ok"] else got["why"], shown(ctx, "choice")
 
 
 @step("13zzd.2", "Panel: the Deck's PS2 save is chosen, and it is there", area="panel")
 def panel_choice_made(ctx):
     here = lambda: [(BOX / "saves" / "cardsPC" / card / "BASLUS-20003GAME" / "data0").read_text(encoding="utf-8") for card in ("One.ps2", "Two.ps2")]
-    was = here()
+    was, mark = here(), len(plog())
     got = play_panel(ctx, [["wait", "two different saves", 30], ["press", "two different saves"], ["wait", "Use the save of the Deck", 60], ["press", "Use the save of the Deck"],
                            ["wait", ["is on this device now", "Nothing was changed"], 120], ["back"], ["wait", "Needs", 20], ["gone", "PCSX2: two different saves", 30]], "chosen")
-    ok = got["ok"] and was == ["played on the PC"] * 2 and here() == ["played on the Deck"] * 2
-    return ("ok" if ok else "fail"), f"The cards held {was}, now {here()}. {got['why'] or 'The line is gone from the panel.'}", []
+    did, errors = log_since(mark)
+    ok = got["ok"] and was == ["played on the PC"] * 2 and here() == ["played on the Deck"] * 2 and any("theirs: fetched" in line for line in did) and not errors
+    return ("ok" if ok else "fail"), f"The cards held {was}, now {here()}. {got['why'] or 'The line is gone from the panel.'} The log: {' | '.join(did + errors)[:400]}", shown(ctx, "chosen")
 
 
 @step("13zzd.3", "Panel: Sync all sends a new save, on a slow NAS", area="panel")
@@ -854,9 +878,30 @@ def panel_sync_all(ctx):
         two_devices()
 
     gsm(ctx, "syncall", "--yes")
-    text = f"new {time.time():.0f}"
+    text, mark = f"new {time.time():.0f}", len(plog())
     put(BOX / "saves" / "AlphaPC", {"slot1.sav": text})
     got = play_panel(ctx, [["wait", "Sync all", 30], ["press", "Sync all"], ["wait", ["1 sent", "up to date", "waiting for your choice"], 180]], "sync")
     there = any(p.read_text(encoding="utf-8") == text for p in (BOX / "nas").rglob("Current/slot1.sav"))
     took = got["did"][-1]["seconds"] if got["ok"] else 0
-    return ("ok" if got["ok"] and there and took <= 60 else "fail"), f"Done after {took} s (at most 60); the save is on the NAS: {'yes' if there else 'NO'}. {got['why']}", []
+    errors = log_since(mark)[1]
+    return ("ok" if got["ok"] and there and took <= 60 and not errors else "fail"), f"Done after {took} s (at most 60); the save is on the NAS: {'yes' if there else 'NO'}. {got['why']}{' | '.join(errors)[:300]}", shown(ctx, "sync")
+
+
+@step("13zze.1", "Panel: two saves of a game with 600 files, on a slow NAS", area="panel")
+def panel_large_save(ctx):
+    """16.12: most of them say nothing about how far it is, and the list next to the backup says so."""
+    deck = BOX / "deckprogram" if (BOX / "deckprogram").is_dir() else two_devices()[0]
+
+    def play(who, text, when):
+        put(BOX / "saves" / f"Alpha{who}", {**{f"album{i % 6}/{i:03}.jpg": f"picture {i} " * 40 for i in range(600)}, "slot1.sav": text}, when)
+
+    now = time.time() - 9000
+    play("PC", "one", now); gsm(ctx, "syncall", "--yes")
+    noted = next((BOX / "nas").rglob("Alpha/save-files.json"))
+    noted.unlink(); [note.unlink() for note in (PROG / "State").rglob("*files-noted.json")]; gsm(ctx, "syncall", "--yes")      # as a backup from before 16.12
+    late = noted.is_file()
+    play("Deck", "one", now); other_program(ctx, deck, "syncall", "--yes")
+    play("Deck", "two, on the Deck", now + 3000); other_program(ctx, deck, "backup", "Alpha"); other_program(ctx, deck, "syncall", "--yes"); play("PC", "two, here", now + 6000); gsm(ctx, "syncall", "--yes")
+    got = play_panel(ctx, [["wait", "Alpha: two different saves", 30], ["press", "Alpha: two different saves"], ["wait", "Use the save of", 60]], "large")
+    took = got["did"][-1]["seconds"] if got["ok"] else 0
+    return ("ok" if got["ok"] and took <= 10 and late else "fail"), f"The page with both buttons was there after {took} s (at most 10). Sync all made the missing list: {'yes' if late else 'NO'}." if got["ok"] else got["why"], shown(ctx, "large")

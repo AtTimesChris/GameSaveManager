@@ -280,6 +280,41 @@ def nearby(sm, files, room):
     return near
 
 
+def seen_here(sm, files, here, folder, room):
+    """
+    16.12: the save on the NAS, as little of it read as can be, only to show it: its files are known by the note next to the backup (savemanager.files_noted). One that is the same here
+    is read here; of one that does not say how far the game is only the fingerprint counts; the others are copied to this device first. Without a note: nearby, as before.
+    """
+    noted, progress = sm.files_noted(folder, sm.read_meta(folder))
+
+    if not noted:
+        return nearby(sm, files, room)
+
+    stats, found, rest = dict(zip(files, sm.several_at_a_time(lambda path: path.stat(), files.values()))), {}, []
+
+    for name, path in files.items():
+        sha, size = noted.get(name, ("", -1))
+        known = {"seen": stats[name], "sha": sha if size == stats[name].st_size else ""}
+        mine = here.get(name)
+
+        if known["sha"] and mine and mine.stat().st_size == size and sm.file_hash(mine) == sha:
+            found[name] = sm.seen_file(mine, **known)
+        elif known["sha"] and progress is not None and name not in progress:
+            found[name] = sm.seen_file(path, **known)
+        else:
+            found[name] = path
+            rest.append(name)
+
+    if sum(stats[name].st_size for name in rest) <= NEAR_MOST:
+        for name in rest:
+            (room / name).parent.mkdir(parents=True, exist_ok=True)
+
+        sm.several_at_a_time(lambda name: shutil.copy2(files[name], room / name), rest)
+        found.update({name: room / name for name in rest})
+
+    return found
+
+
 def look_at_game(sm, config, platform, key, name, room=None):
     """(the answer of look without the comparison, the game, details as settle_one gives them, the saves of the sides, who made them). Only reads.
     room (16.11): a temporary folder: the save on the NAS is read there. Only for showing: who replaces something works with the files themselves."""
@@ -331,7 +366,7 @@ def look_at_game(sm, config, platform, key, name, room=None):
                         "linked": ("other", f"Not yet: {details.get('why')}.")}.get(state, ("other", f"Nothing to choose here now. {SYNC} settles it.")), raw=state)
 
     if room and details.get("remote_files"):
-        details["remote_files"] = nearby(sm, details["remote_files"], room)
+        details["remote_files"] = seen_here(sm, details["remote_files"], details["local_files"], folder, room)
 
     here, there, before = this_one(platform), str(details.get("device") or "the other device"), details.get("before")
     there = "The NAS" if there == device else there         # an older save of this device itself: "the PC" on both sides says nothing

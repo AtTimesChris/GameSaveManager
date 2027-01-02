@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 16.11
+# Testing — Game Save Manager 16.12
 
 Two kinds of testing:
 
@@ -11,9 +11,9 @@ Two kinds of testing:
 
 Steps that passed are in `docs/TESTING_ARCHIVE.md`. The marks on each step say what you have tried. Begin with the list below; the sections after it are older and can wait.
 
-## What to test now, in this order (after 16.11)
+## What to test now, in this order (after 16.12)
 
-0. **16.11 first:** 13zzd.1 to 13zzd.3 (PC).
+0. **16.12 first:** 13zze.1 and 13zze.2 (PC). Then 16.11: 13zzd.1 to 13zzd.3 (PC).
 0. **16.10:** 13zzc.1 to 13zzc.3 (PC).
 0. **16.8:** 13zza.1 (PC), 13zza.3 (Deck). Nothing may look different.
 0. **Then 16.7:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
@@ -424,6 +424,11 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zu.5** Deck: Close a game with a new save and wait → *Two short messages: it is being saved, then: on the NAS, the Deck can sleep.* %%t 13zu.5%%
 - [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
+### 13zze. 16.12: large saves as quick as small ones
+
+- [ ] **13zze.1** PC: Sync all once. Later, when the panel names a game with two different saves, open it → *The page is there in about five seconds, whatever the game; the same lines as before.* %%t 13zze.1%%
+- [ ] **13zze.2** PC: Play and save a game in RPCS3, PCSX2 or Azahar, close it, wait for the backup, then Sync all → *Everything as before, and nothing slower.* %%t 13zze.2%%
+
 ### 13zzd. 16.11: two different PS2 saves, and Sync all
 
 - [~] 🤖 ✅ **13zzd.1** PC: Panel, zEmu_PS2 - PCSX2: two different saves → *The page opens in about ten seconds and shows, for Dark Cloud, when each save was made and on which card.* %%t 13zzd.1%%

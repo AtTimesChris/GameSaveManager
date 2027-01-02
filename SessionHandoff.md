@@ -1,4 +1,4 @@
-# Session Handoff — Game Save Manager 16.11
+# Session Handoff — Game Save Manager 16.12
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
 `docs/DATA_CHANGES.md`; a release: `docs/RELEASING.md`. This file keeps the last five journal entries; older ones: `docs/HANDOFF_ARCHIVE.md`.
@@ -8,10 +8,10 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 ## Current state
 
 ### Facts
-- **Versions:** PC 16.11 (installed 2027-01-02). Deck: 16.6 at the last look (2027-01-01); 16.11 waits for it in `_GameSaveManager\updates`.
+- **Versions:** PC 16.12 (installed 2027-01-02). Deck: 16.6 at the last look (2027-01-01); 16.12 waits for it in `_GameSaveManager\updates`.
 - **Working copy:** `D:\Program Files - Mine\GameSaveManager-work` (git worktree, branch `work`); the live folder changes only at the install.
 - **Git:** `main` = `origin/main`. Not tracked on purpose: the user's lists, `RomM.json`, `Save folders.md`, `Testing/`.
-- **Tests:** 2232 checks (16.11), all passed on 2027-01-02. GitHub runs them on Windows and Linux at every push of `main`.
+- **Tests:** 2239 checks (16.12), all passed on 2027-01-02. GitHub runs them on Windows and Linux at every push of `main`.
 - **Old worktrees** still there: `Testing/wt-16.1`, `wt-16.2`, `wt-16.3`, and three under `.claude/worktrees` (`faults-15-9-0-4f9de2`, `game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`). All looked at on 2027-01-02: nothing uncommitted, every commit is in `main`. `Testing/` is 540 MB; the user has not said yet what may go.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
@@ -19,11 +19,11 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
 ### Next
-1. What the user finds with TESTING 13zzd (16.11), 13zzc (16.10), 13zza (16.8) and 13zz (16.7), then the older lists in the order at the top of `docs/TESTING.md`.
+1. What the user finds with TESTING 13zze (16.12), 13zzd (16.11), 13zzc (16.10), 13zza (16.8) and 13zz (16.7), then the older lists in the order at the top of `docs/TESTING.md`.
 2. The architecture, agreed by the user: TODO 381, `docs/ARCHITECTURE_PLAN.md`: parts 1 and 2 are built (16.8, 16.9); part 3 (the program in parts and sub folders) next, in a new chat. Not agreed yet: 377, 378.
 
 ### Waiting on the user
-1. **The Deck:** Upgrade to 16.11 (menu U), then Sync all. Majora's Mask 3D there after that.
+1. **The Deck:** Upgrade to 16.12 (menu U), then Sync all. Majora's Mask 3D there after that.
 2. **The PC:** `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); `LaunchHandsOver` if wanted (13u.1, 13u.2).
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
    copy is empty and there is no save on the PC, but the version of 2026-10-19 on the NAS holds the save: Restore puts it back) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
@@ -39,6 +39,17 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
 Points 3 and 4 were written down on 2026-12-23 and not looked at again since: check each before acting on it.
 
 ## Journal
+
+### 2027-01-02, night: 16.12, large saves as quick as small ones
+**What was done:**
+- Counted on a made-up save of 600 files which step asks the NAS how often, and timed it on the real one: opening files one after another is the wait (17 ms each with 8 at a time, 12 ms with 16); sizes and dates cost nothing after a list.
+- `save-files.json` next to a large backup (from 8 files or 4 MB): fingerprints, and the files that the readers opened ("progress"). A page reads only those, and only when they differ here. Sync all makes missing lists once.
+- Real saves, only reading, as if every file that counts were different: Tears of the Kingdom 4.0 s (30 to 45 before), Witchlight Notes 4.2, RPCS3 2.3, one PS3 game 1.6, Citra 4.5, RetroArch 3.9, PCSX2_Full 4.8, Cemu 3.6, Smash Bros PC 4.9, ShadPS4 3.2.
+- Backup, the furthest save, the check for a smaller save and a fetch read several files at a time, and read here what is the same here.
+- AutoTester: `display.py` from SesshKeeper, a step with 600 files (13zze.1), what went wrong is said in the line itself, the program's log is part of the proof.
+**Decisions made:** the user asked what belongs in the record: both, the fingerprints and which files count; in a file of its own, not in `meta.json` (a list that comes late must not put an old record over a new one). No note "this one is the furthest": it is wrong as soon as the other device plays.
+**Open threads:** the first backup of a very large save still copies its files one after another (once for each game). The Deck writes lists from 16.12 on.
+**Errors:** the new step first said 0.0 s, because the picture was counted as the last thing done; put right before it was believed.
 
 ### 2027-01-02, late evening: the other consoles, compacting, the panel in the AutoTester (no program file changed)
 **What was done:**
@@ -85,11 +96,3 @@ Points 3 and 4 were written down on 2026-12-23 and not looked at again since: ch
 **Open threads:** the speed fixes wait for the user's yes. Part 3 of the architecture does not solve them: it can save about 0.15 s a page.
 
 **Errors:** `panel --json` ended with OSError 22 at 12:29:06 (also 2026-12-28), when its answer could not be written; the cause was not looked into.
-
-### 2027-01-02, later in the morning: where the checks come from, nothing lost, this project's own switches (no program file changed)
-**What was done:** Looked at the suite: 152 files, 2214 checks; no test removed. All 3605 old lines of the handoff, TODO, TESTING and the archive compared with today's: five differ (headers and the count of checks), all in git at `1949d64`.
-Plans that stood only in old journal entries are now TODO 382 to 384 (384, the Deck that went back to sleep, closed the same day: solved, the user believes). `.claude/settings.local.json` of the live folder (not in git): plugins and skills of claude.ai and artifacts off, 17 built-in or own skills hidden from Claude (typed `/name` stays),
-auto-compact `auto` for every model. A new chat in the command line program: 32,500 tokens before, 21,800 after.
-**Decisions made:** the user asked for the switches, for this project only; `~/.claude/settings.json` was not changed. Workflows stay on, for when the user asks for one.
-**Open threads:** the whole suite takes 272 s with 16 jobs and 335 s with 8, no longer about a minute; the cause is not known. The size of a new chat in the desktop app was not measured. The app's own Browser, Chrome and computer use are switches of the user.
-**Errors:** none.

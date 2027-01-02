@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.11"
+__version__ = "16.12"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -70,7 +70,7 @@ STATE_FILES = {
     "<device>.json": "the save that was last in step with the NAS, for each game (the base)",
     "<device>-conflicts.json": "saves that wait for your choice (NEEDS YOU)", "<device>-smaller.json": "how much smaller a save may be: what you accepted",
     "<device>-halfway-<game>.json": "a fetch or restore between its first and its last file (a power cut)", "<device>-madeagain.json": "save folders that a fetch made anew",
-    "<device>-undo.json": "the last restore, for Undo", "<device>-versions-sent.json": "games whose versions are all on the NAS", "<device>-checked.json": "the daily check of the backups",
+    "<device>-undo.json": "the last restore, for Undo", "<device>-files-noted.json": "for which save the list of its files is on the NAS", "<device>-versions-sent.json": "games whose versions are all on the NAS", "<device>-checked.json": "the daily check of the backups",
     "<device>-proof.json": "the monthly proof that a backup can be restored", "<device>-recent.json": "the last save changes", "<device>-events.jsonl": "what happened here, for the other device",
     "<device>-launch-<game>.lock": "a game that launch runs now", "<device>-launch-<game>.note": "what launch leaves to the watcher", "<device>-launch-<game>.taken": "the watcher has taken it",
     "launch-watch-<number>.json": "the helper that waits for the end of a game",
@@ -1284,6 +1284,27 @@ class Progress:
 # ----------------------------------------------------------------------
 # Listing and comparing files
 # ----------------------------------------------------------------------
+class SeenFile(type(Path())):
+    """16.12: a file of a save of which something is known already, only to look at, never to decide what is replaced: seen = its size and date, sha = its fingerprint (file_hash asks
+    nothing then), told = is called with `called` when the file is opened. What is not known is asked as always. Only for the time of one look."""
+    seen, sha, told, called = None, "", None, ""
+
+    def stat(self, **how):
+        return self.seen or super().stat(**how)
+
+    def __fspath__(self):                                   # everything that opens a file asks this
+        if self.told:
+            self.told(self.called)
+
+        return str(self)
+
+
+def seen_file(path, **known):
+    one = SeenFile(path)
+    vars(one).update(known)
+    return one
+
+
 _HASH_CACHE = {}                      # (path, size, modified time, change time) -> sha256, for this run only
 _HASH_CACHE_LIMIT = 50000
 
@@ -1293,6 +1314,9 @@ def file_hash(path):
     SHA-256 of a file. Remembered for the rest of this run while the file's size and times stay the same, so one
     backup no longer reads the same file up to three times (fingerprint, compare, fingerprint again).
     """
+    if getattr(path, "sha", ""):                            # 16.12: SeenFile
+        return path.sha
+
     try:
         info = os.stat(path)
         key = (str(path), info.st_size, info.st_mtime_ns, getattr(info, "st_ctime_ns", 0))
@@ -1319,8 +1343,8 @@ def file_hash(path):
     return digest
 
 
-SLOW_ANSWER, ANSWERS_AT_ONCE = 0.01, 8             # 16.11: seconds for one question from which a place counts as slow (a NAS); how many questions then go at the same time
-NAS_DOORS = threading.BoundedSemaphore(16)          # all games that are looked at together never ask more than this at the same moment
+SLOW_ANSWER, ANSWERS_AT_ONCE = 0.01, 16            # 16.11: seconds for one question from which a place counts as slow (a NAS); how many questions then go at the same time
+NAS_DOORS = threading.BoundedSemaphore(32)          # all games that are looked at together never ask more than this at the same moment
 
 
 def several_at_a_time(work, things):
@@ -1434,6 +1458,7 @@ def list_files(root, include, exclude):
 def compare(source_files, backup_files):
     """Which files differ, and which side is newer. Content decides IF, time decides WHICH."""
     differences = []
+    several_at_a_time(lambda name: files_differ(source_files[name], backup_files[name]), [name for name in source_files if name in backup_files])      # 16.12: remembered by file_hash
 
     for relative, src in sorted(source_files.items()):
         bak = backup_files.get(relative)
@@ -1817,7 +1842,7 @@ def same_files(one, two):
     if sum(sizes.values()) > 4 * 1024 * 1024:
         return all(quick_same(path, two[name]) for name, path in one.items())
 
-    return all(file_hash(path) == file_hash(two[name]) for name, path in one.items())
+    return folder_digest(one) == folder_digest(two)         # 16.12: several files at a time
 
 
 def is_safety_snapshot(folder):
@@ -3096,7 +3121,7 @@ def hold_smaller(game, settings, platform, device_name, save_set, source_files, 
     try:
         sys.path.insert(0, str(SCRIPT_DIR)) if str(SCRIPT_DIR) not in sys.path else None
         import saveread
-        gone = saveread.lost(sys.modules[__name__], game, old, source_files, held, more) if old else ""
+        gone = saveread.lost(sys.modules[__name__], game, as_here(old, source_files), source_files, held, more) if old else ""      # 16.12
     except Exception as error:
         plog.info("COMPARE  %s: not compared with the last backup (%s)", name, error.__class__.__name__)
         gone, old = "", {}
@@ -3270,6 +3295,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
                 if not is_fallback:
                     set_base(device_name, name, meta["digest"])
+                    note_files_late(game, game_folder, source_files, meta["digest"], device_name)      # 16.12
 
                 ensure_helpers(game, *helper_target(settings, platform, backup_root, name, device_name), first_path, platform)
 
@@ -3547,6 +3573,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
         compared = meta.get("digest") if meta.get("digest") == base else meta.get("against")
         history = dict(history, against=compared) if compared else history
 
+    note_files(game, game_folder, source_files, held, digest)      # 16.12: before the record
     write_json_atomic(game_folder / "meta.json", dict(backup_record(name, device_name, platform, source, source_files, digest, save_set.missing(game)),
                                                       **history, **linked_mark(game, settings, platform)))
     unlink_retry(marker, must=False)                       # the backup is complete: other devices may use it
@@ -3569,6 +3596,70 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
 
     log.info("Backup complete - files updated")
     return "backed_up"
+
+
+# ---------------------------------------------------------------- 16.12: what is in a large backup, next to its record
+FILES_NOTE = "save-files.json"      # in the game's backup folder: {"format", "digest" (of meta.json then), "files": {name: [fingerprint, size]}, "progress": the files that say how far the game is, or None}
+NOTE_FROM = 8, 4 * 1024 * 1024      # a save with so many files or so many bytes gets one; a smaller one is read as quickly as the note
+
+
+def note_files(game, game_folder, files, hashes, digest):
+    """
+    Writes FILES_NOTE after a backup. It is a file of its own and not a part of meta.json: every look reads the records of all games, and a note that comes late must never put an old
+    record over a new one. It counts only while it fits the record (files_noted), so an older program, or a stop between the two, does no harm. True = written. Never an error.
+    """
+    try:
+        sizes = {name: path.stat().st_size for name, path in files.items()}
+
+        if len(sizes) < NOTE_FROM[0] and sum(sizes.values()) < NOTE_FROM[1] or digest_of(hashes) != digest or set(hashes) != set(sizes):
+            return False
+
+        try:
+            progress = own_part("saveread").opened(sys.modules[__name__], game, files)
+        except Exception as error:
+            plog.info("FILES    %s: not known which files say how far it is (%s)", game["Name"], error.__class__.__name__)
+            progress = None
+
+        write_json_atomic(Path(game_folder) / FILES_NOTE, {"format": 1, "digest": digest, "progress": progress, "files": {name: [hashes[name], sizes[name]] for name in sorted(hashes)}})
+        return True
+    except OSError as error:
+        plog.info("FILES    %s: the list of its files was not written (%s)", game["Name"], error)
+        return False
+
+
+def note_files_late(game, game_folder, files, digest, device_name):
+    """A backup on the NAS from before 16.12, or from a device that is not there yet: once for each save, known by a note here, so that nothing is asked."""
+    done, place = {}, state_path("files-noted.json", device_name)
+
+    try:
+        done = json.loads(place.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+
+    done = done if isinstance(done, dict) else {}
+
+    if done.get(game["Name"]) != digest and note_files(game, game_folder, files, {name: file_hash(path) for name, path in files.items()}, digest):
+        write_json_atomic(place, dict(done, **{game["Name"]: digest}), ensure_ascii=False)
+
+
+def files_noted(game_folder, meta):
+    """({name: (fingerprint, size)}, the files that say how far the game is or None) of the save in Current, without reading it; ({}, None) = not known. Only to show something: whatever
+    replaces a save reads the files themselves (nas_copy_complete, and the token of solving.choose)."""
+    try:
+        note = json.loads((Path(game_folder) / FILES_NOTE).read_text(encoding="utf-8"))
+        files = {name: (str(sha), int(size)) for name, (sha, size) in note["files"].items()}
+
+        if note["format"] == 1 and meta.get("digest") == note["digest"] == digest_of({name: sha for name, (sha, _) in files.items()}) and not (Path(game_folder) / PUSH_MARKER).exists():
+            return files, None if note.get("progress") is None else set(note["progress"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+
+    return {}, None
+
+
+def as_here(files, here):
+    """16.12: the same save, but a file that is the same on this device is read here and not from the NAS. For two saves whose fingerprints are known by now (file_hash)."""
+    return {name: here[name] if name in here and not files_differ(here[name], path) else path for name, path in files.items()}
 
 
 def not_in(files, folders):
@@ -4021,7 +4112,9 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
 
         if nas_copy_complete(game_folder, remote_files):
             with own_part("solving").reading_room() as room:      # 16.11: a memory card that is a folder has a hundred small files, each read more than once
-                near = own_part("solving").nearby(sys.modules[__name__], remote_files, room) if any(n.endswith("icon.sys") for n in remote_files) else remote_files
+                near = as_here(remote_files, local_files)   # 16.12: their fingerprints are known since nas_copy_complete
+                apart = {n: p for n, p in near.items() if p is remote_files[n]}
+                near.update(own_part("solving").nearby(sys.modules[__name__], apart, room) if any(n.endswith("icon.sys") for n in remote_files) else {})
                 side, why = saveread.settles(sys.modules[__name__], game, local_files, near, keep)
 
             unseen = sorted(set(list_files(Path(game_folder) / "Current", [], [])) - set(remote_files)) if side == "mine" else []
@@ -4216,7 +4309,7 @@ def bring_here(wanted, save_set):
     15.9.5: [(file, where it goes, its copy here)] of a fetch or restore, all of it on this device before anything of the game changes. File by
     file straight from the NAS left a part of the new save between the old one when the NAS went away. Raises OSError with nothing changed.
     """
-    folders, ready = {}, []
+    folders, ready, pairs = {}, [], []
 
     try:
         for number, (name, source, target) in enumerate(wanted):
@@ -4226,8 +4319,10 @@ def bring_here(wanted, save_set):
                 folders[home] = fetch_folder(home)
 
             copy = folders[home] / f"{number}{COPY_TEMP}"
-            copy_whole(source, copy)
+            pairs.append((source, copy))
             ready.append((name, target, copy))
+
+        several_at_a_time(lambda pair: copy_whole(*pair), pairs)      # 16.12
     except BaseException:
         for folder in folders.values():
             shutil.rmtree(folder, ignore_errors=True)
@@ -5686,7 +5781,7 @@ def send_backup(game_name, local_game, nas_game, device_name, by_date, game, set
     else:
         mirror_folder(local_game / "Current", nas_game / "Current", own.get("not_counted") if has_nas else ())
 
-    for extra in ("Save Information.txt", "meta.json"):          # meta.json last
+    for extra in (FILES_NOTE, "Save Information.txt", "meta.json"):          # meta.json last
         if (local_game / extra).exists():
             UPLOAD["stage"] = f"writing {extra}"
             copy_atomic(local_game / extra, nas_game / extra)
@@ -6849,7 +6944,7 @@ def seed_local_from_nas(game, settings, platform, local_game, nas_game, gate=Non
     local_game.mkdir(parents=True, exist_ok=True)
     temp = local_game / "Current.seed"
     shutil.rmtree(temp, ignore_errors=True)
-    shutil.copytree(nas_game / "Current", temp)
+    copy_folder(nas_game / "Current", temp)
     # 15.9.0: "seeded" = not this device's save. A first backup that stopped halfway left this record behind, Sync took it for "the same
     # save on both sides", and the next backup then replaced the other device's save without asking. The record goes first: without a
     # Current it says nothing.
@@ -10889,6 +10984,7 @@ def cmd_syncall(args, config, platform):
 
                     set_base(device_name, name, details["remote_digest"])
                     note_conflict(device_name, name, None)      # 14.8.12
+                    note_files_late(game, details["game_folder"], details["local_files"], details["remote_digest"], device_name)      # 16.12
 
                 continue
 

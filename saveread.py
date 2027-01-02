@@ -679,6 +679,14 @@ def to_keep(sm, game, files):
     return dict(kept, saves=reading["saves"]) if reading.get("saves") is not None else kept
 
 
+def opened(sm, game, files):
+    """16.12: the names of the files that were opened to find out how far this save is (to_keep), for the note next to a backup. Most of a large save says nothing about it: of Tears of
+    the Kingdom 24 of 666 files. Also when it cannot be read: then these are the ones that are tried each time."""
+    found = set()
+    to_keep(sm, game, {name: sm.seen_file(path, seen=path.stat(), told=found.add, called=name) for name, path in files.items()})
+    return sorted(found)
+
+
 def compare_kept(sm, kept, titles):
     """compare_copies of copies that were read before (to_keep)."""
     memcards.NAME = card_names(sm)
@@ -718,11 +726,14 @@ def copy_of(label, files, **more):
                  "newest": max((s.st_mtime for s in stats), default=None)}, **more)
 
 
-def same_file(one, two):
+def same_file(one, two, sm=None):
     a, b = one.stat(), two.stat()
 
     if a.st_size != b.st_size:
         return False
+
+    if sm:                                                  # 16.12: what is known already is not read again
+        return abs(a.st_mtime - b.st_mtime) <= 2 or sm.file_hash(one) == sm.file_hash(two)
 
     return abs(a.st_mtime - b.st_mtime) <= 2 or hashlib.sha256(one.read_bytes()).digest() == hashlib.sha256(two.read_bytes()).digest()
 
@@ -1378,7 +1389,7 @@ def compare_copies(sm, game, copies, titles, about=None, kept=None):
 
     if not kept:
         both = [name for name in copies[0] if all(name in files for files in copies[1:])]
-        same = sum(1 for name in both if all(same_file(copies[0][name], files[name]) for files in copies[1:]))
+        same = sum(1 for name in both if all(same_file(copies[0][name], files[name], sm) for files in copies[1:]))
         strange = next((text if len(copies) == 2 else f"{titles[n]}: {text}" for n, text in enumerate(odd(sm, copies[0], files) for files in copies) if n and text), "")
 
     cards, facts = card_saves(readings), []

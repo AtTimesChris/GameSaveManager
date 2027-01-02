@@ -62,7 +62,7 @@ def main(most):
         began = time.monotonic()
 
         with solving.reading_room() as room:
-            near = solving.nearby(sm, files, room)
+            near = solving.seen_here(sm, files, {}, sm.game_dir(primary, game["Name"]), room)      # as if every file were another one here
             sm.folder_digest(near)
             saveread.compare_copies(sm, game, [near, near], ["a", "b"])
 
