@@ -346,5 +346,23 @@
   "version": "16.9",
   "when": "2027-01-02 03:10:11",
   "note": "🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1798859408-2'; after undo: 'alpha before the restore'."
+ },
+ "13zzd.1": {
+  "result": "ok",
+  "version": "16.11",
+  "when": "2027-01-02 16:49:00",
+  "note": "🖥️ off screen (no picture): The page with both buttons was there after 5.3 s (at most 20)."
+ },
+ "13zzd.2": {
+  "result": "ok",
+  "version": "16.11",
+  "when": "2027-01-02 16:49:00",
+  "note": "🖥️ off screen (no picture): The cards held ['played on the PC', 'played on the PC'], now ['played on the Deck', 'played on the Deck']. The line is gone from the panel."
+ },
+ "13zzd.3": {
+  "result": "ok",
+  "version": "16.11",
+  "when": "2027-01-02 16:49:00",
+  "note": "🖥️ off screen (no picture): Done after 3.6 s (at most 60); the save is on the NAS: yes. "
  }
 }

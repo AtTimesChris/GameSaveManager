@@ -10,6 +10,9 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+385. [ ] **A route through a game for the AutoTester** (M; the user, 2027-01-02, after the panel and Sync all): start an emulator on a copy of its card from a prepared point, save, close, and look whether the
+   save is taken. Played back, not read from the screen; the save file is the proof. One game first (Dark Cloud or another that saves quickly), then a few to choose from; recording a route by playing it once.
+   Takes the mouse and keyboard: only with the user's yes. Never the real card.
 383. [ ] **What the random days do not play yet** (S; from the journal of 2026-12-23, 15.9.14): an edited entry, `launch` handing over to the watcher, the daily check. Look first at what was added since.
 382. [ ] **Three edge cases of versions** (S; from the journal of 2026-12-22, 20:15): `push_versions` sends a version whose content is on the NAS under another name (still so in the code of 16.9). Not looked at again: a place renamed in
      Games.json makes the copy "cut off"; with VersionCount 1, UNDO can find an older save after one more backup.

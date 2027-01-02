@@ -763,3 +763,100 @@ def keyboard_picture(ctx):
     gsm(ctx, "instep", "--yes")                             # a choice waits, so the line "Choose" is always there: Search is the fifth
     pic = console_run(ctx, ["w", "w", "a", "w", "w", "a", "s", "s", "s", "s", "a", "fake"], "13k.2_keyboard", command=" bigmenu")
     return "needs you", "Look at the picture: the letters in rows, [ ] around one of them, and 'fake' typed behind the >.", [pic]
+
+
+# ================================================================ 16.11: the panel's own window, on a NAS that is as slow as a real one
+SLOW_NAS = r'''"""Every question to the made-up NAS takes as long as one to the real one (measured 2027-01-02: 0.07 s). On this disk a slow page would never be noticed."""
+import builtins, io, os, time
+NAS, WAIT = os.environ.get("GSM_TEST_NAS", "").replace("/", os.sep).lower(), float(os.environ.get("GSM_TEST_WAIT", "0.07"))
+
+
+def slow(real):
+    def asked(path=".", *more, **named):
+        if NAS and isinstance(path, (str, os.PathLike)) and str(path).replace("/", os.sep).lower().startswith(NAS):
+            time.sleep(WAIT)
+        return real(path, *more, **named)
+    return asked
+
+
+os.scandir, os.listdir, builtins.open, io.open = slow(os.scandir), slow(os.listdir), slow(builtins.open), slow(io.open)
+'''
+CARD_GAMES = 13                     # as many as the user's card held when its page did not open
+
+
+def two_devices():
+    """A folder card of PCSX2 with 13 games, kept in step with a second card, on the PC and on a made-up Deck; then both play Hero. Returns the PC's save and the Deck's."""
+    deck, when = BOX / "deckprogram", time.time() - 5 * 86400
+    shutil.copytree(PROG, deck, ignore=shutil.ignore_patterns("State", "Logs", "Backups"), dirs_exist_ok=True)
+    fill = lambda card, n, text: put(card / f"BASLUS-{20000 + n}GAME", {"data0": text, **{f"part{i}": f"{n}-{i}" * 200 for i in range(6)}, "_pcsx2_index": "{$ROOT: {timeCreated: 1,timeModified: 1700000000}}"}, when)
+
+    for prog, who, cards in ((PROG, "PC", BOX / "saves" / "cardsPC"), (deck, "Deck", BOX / "saves" / "cardsDeck")):
+        for card in ("One.ps2", "Two.ps2"):
+            for n in range(CARD_GAMES):
+                fill(cards / card, n, f"game {n}")
+
+        text = json.loads((PROG / "Games.json").read_text(encoding="utf-8")) if who == "PC" else json.loads((deck / "Games.json").read_text(encoding="utf-8"))
+        text["Settings"]["DeviceNames"]["Windows"] = who
+        text["Settings"]["FallbackRoots"] = {"Windows": fwd(BOX / f"local{who}")}
+        (BOX / f"local{who}").mkdir(exist_ok=True)
+        text["Settings"]["StepGroups"] = [{"Name": "PS2", "PerFolder": True, "Exclude": ["_pcsx2_*"], "Copies": [{"Name": c, "Path": fwd(cards / c), "Process": ["madeupcsx2"]} for c in ("One.ps2", "Two.ps2")]}]
+        text["Games"] = [{"Name": "zEmu_PS2 - PCSX2", "Source": fwd(cards), "Process": "madeupcsx2", "Platform": "Emulators"}, {"Name": "Alpha", "Source": fwd(BOX / "saves" / f"Alpha{who}"), "Platform": "PC"}]
+        put(BOX / "saves" / f"Alpha{who}", {"slot1.sav": "alpha"}, when)
+        (prog / "Games.json").write_text(json.dumps(text, indent=4), encoding="utf-8")
+
+    prove()
+    return deck, lambda who, text: [put(BOX / "saves" / f"cards{who}" / card / "BASLUS-20003GAME", {"data0": text}) for card in ("One.ps2", "Two.ps2")]
+
+
+def play_panel(ctx, route, name):
+    """Plays a route in the panel of the sandbox, with the slow NAS. On screen: with the real mouse, in the corner of the test screen."""
+    slow = BOX / "slow"
+    put(slow, {"sitecustomize.py": SLOW_NAS})
+    put(BOX / "temp", {f"{name}.json": json.dumps(route)})
+    answer = BOX / "temp" / f"{name}-answer.json"
+    answer.unlink(missing_ok=True)
+    left, top, wide, high, _ = test_screen() if ctx.onscreen else (0, 0, 0, 0, False)
+    env = dict(os.environ, PYTHONPATH=str(slow), GSM_TEST_NAS=str(BOX / "nas"))
+    done = subprocess.run([sys.executable, "-B", str(HERE / "panel_hands.py"), str(PROG), str(BOX / "temp" / f"{name}.json"), str(answer), *(["--real", *map(str, (left, top, wide, high))] if ctx.onscreen else [])],
+                          cwd=PROG, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
+    return json.loads(answer.read_text(encoding="utf-8")) if answer.is_file() else {"ok": False, "why": tail(done.stderr), "did": []}
+
+
+def other_program(ctx, prog, *words):
+    return ctx.run_cli([sys.executable, "-B", str(prog / "savemanager.py"), *words], timeout=180, cwd=prog)
+
+
+@step("13zzd.1", "Panel: the choice between two PS2 saves opens, on a slow NAS", area="panel")
+def panel_choice_opens(ctx):
+    deck, play = two_devices()
+    gsm(ctx, "syncall", "--yes"); other_program(ctx, deck, "syncall", "--yes"); gsm(ctx, "syncall", "--yes")
+    play("Deck", "played on the Deck"); other_program(ctx, deck, "syncall", "--yes")
+    play("PC", "played on the PC"); gsm(ctx, "syncall", "--yes")
+    got = play_panel(ctx, [["wait", "two different saves", 30], ["press", "two different saves"], ["wait", "Use the save of", 60]], "choice")
+    took = got["did"][-1]["seconds"] if got["ok"] else 0
+    ok = got["ok"] and took <= 20 and sum("Use the save of" in w for w in got["did"][-1]["page"]) == 2
+    return ("ok" if ok else "fail"), f"The page with both buttons was there after {took} s (at most 20)." if got["ok"] else got["why"], []
+
+
+@step("13zzd.2", "Panel: the Deck's PS2 save is chosen, and it is there", area="panel")
+def panel_choice_made(ctx):
+    here = lambda: [(BOX / "saves" / "cardsPC" / card / "BASLUS-20003GAME" / "data0").read_text(encoding="utf-8") for card in ("One.ps2", "Two.ps2")]
+    was = here()
+    got = play_panel(ctx, [["wait", "two different saves", 30], ["press", "two different saves"], ["wait", "Use the save of the Deck", 60], ["press", "Use the save of the Deck"],
+                           ["wait", ["is on this device now", "Nothing was changed"], 120], ["back"], ["wait", "Needs", 20], ["gone", "PCSX2: two different saves", 30]], "chosen")
+    ok = got["ok"] and was == ["played on the PC"] * 2 and here() == ["played on the Deck"] * 2
+    return ("ok" if ok else "fail"), f"The cards held {was}, now {here()}. {got['why'] or 'The line is gone from the panel.'}", []
+
+
+@step("13zzd.3", "Panel: Sync all sends a new save, on a slow NAS", area="panel")
+def panel_sync_all(ctx):
+    if not (BOX / "deckprogram").is_dir():
+        two_devices()
+
+    gsm(ctx, "syncall", "--yes")
+    text = f"new {time.time():.0f}"
+    put(BOX / "saves" / "AlphaPC", {"slot1.sav": text})
+    got = play_panel(ctx, [["wait", "Sync all", 30], ["press", "Sync all"], ["wait", ["1 sent", "up to date", "waiting for your choice"], 180]], "sync")
+    there = any(p.read_text(encoding="utf-8") == text for p in (BOX / "nas").rglob("Current/slot1.sav"))
+    took = got["did"][-1]["seconds"] if got["ok"] else 0
+    return ("ok" if got["ok"] and there and took <= 60 else "fail"), f"Done after {took} s (at most 60); the save is on the NAS: {'yes' if there else 'NO'}. {got['why']}", []

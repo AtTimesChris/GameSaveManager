@@ -2,6 +2,24 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02, morning: cheaper in tokens (no program file changed)
+
+**What was done**
+- Measured over the 34 chats on this PC: 61% of the cost is the chat read again at every call, 25% storing, 14% output; 70% of the calls with tools used one tool; 60% of all tool text was program code read through the shell.
+- `tools/find.py`: one function, its callers and its tests (`tests/test_find_tool.py`). `run_all.py`, `release.py`, `many.py` and `together.py` print failures and one total line; the full text is in `last_run*.txt` and `last_release.txt` (git-ignored).
+- Finished to-do items, passed test steps and 61 journal entries moved word for word to `docs/TODO_ARCHIVE.md`, `docs/TESTING_ARCHIVE.md` and `docs/HANDOFF_ARCHIVE.md`; a script compared every line. `check_testing.py` writes its marks there too.
+- Rules: a separate working copy, no waiting for GitHub, several reads in one call, no helper agents (CLAUDE.md, `docs/RELEASING.md`, `docs/OVERNIGHT.md`, `tests.md`, README). This work was done in that copy already.
+
+**Decisions made**
+- The user's yes to all of it. Items marked as built whose text still names something open stayed in `docs/TODO.md`.
+
+**Open threads**
+- The install from the working copy (`release.py --install "<the live folder>"`, then the merge) was tried on made-up folders only; the next version is the first real one.
+- The user's own switches: connectors, skills and plugins that this project does not need; `autoCompactWindow` 400,000 for the models that still have 1,000,000.
+
+**Errors**
+- On Windows "no input" says it is a screen (`isatty`): `release.py` asks the output as well.
+
 ### 2027-01-02, late night: 16.9, one sender (TODO 381, part 2; 308, 380; TESTING 13zzb)
 **What was done:** `push_to_nas` is the one sender (Sync puts its answer into its own words), with one rule for a failure; what a failed upload left goes to Versions as `NotWhole`; an answer carries its word (`did_what`); `STATE_FILES` and `state_path`;
 marker ages by the NAS's clock (`old_marker`, `clock_there`); 33 of the 37 places that hid every error are gone (`passed_over`). Three new checks in `tests/test_rules.py`, `tests/test_16_9_sender.py` with 216 states both ways, the states shared in `tests/states_lab.py`.

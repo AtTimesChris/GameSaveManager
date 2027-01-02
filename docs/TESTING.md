@@ -426,9 +426,12 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 ### 13zzd. 16.11: two different PS2 saves, and Sync all
 
-- [ ] **13zzd.1** PC: Panel, zEmu_PS2 - PCSX2: two different saves → *The page opens in about ten seconds and shows, for Dark Cloud, when each save was made and on which card.* %%t 13zzd.1%%
-- [ ] **13zzd.2** PC: Choose one of the two there, then open Dark Cloud in PCSX2 → *The save you chose is there, and the line is gone from the panel.* %%t 13zzd.2%%
-- [ ] **13zzd.3** PC: Panel, Sync all → *Clearly quicker than the 4 min 48 s of 2 January, 15:08.* %%t 13zzd.3%%
+- [~] 🤖 ✅ **13zzd.1** PC: Panel, zEmu_PS2 - PCSX2: two different saves → *The page opens in about ten seconds and shows, for Dark Cloud, when each save was made and on which card.* %%t 13zzd.1%%
+    - 🤖 🖥️ off screen (no picture): The page with both buttons was there after 5.3 s (at most 20).
+- [~] 🤖 ✅ **13zzd.2** PC: Choose one of the two there, then open Dark Cloud in PCSX2 → *The save you chose is there, and the line is gone from the panel.* %%t 13zzd.2%%
+    - 🤖 🖥️ off screen (no picture): The cards held ['played on the PC', 'played on the PC'], now ['played on the Deck', 'played on the Deck']. The line is gone from the panel.
+- [~] 🤖 ✅ **13zzd.3** PC: Panel, Sync all → *Clearly quicker than the 4 min 48 s of 2 January, 15:08.* %%t 13zzd.3%%
+    - 🤖 🖥️ off screen (no picture): Done after 3.6 s (at most 60); the save is on the NAS: yes. 
 
 ### 13zzc. 16.10: less waiting
 

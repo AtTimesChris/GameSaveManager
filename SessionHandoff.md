@@ -40,6 +40,17 @@ Points 3 and 4 were written down on 2026-12-23 and not looked at again since: ch
 
 ## Journal
 
+### 2027-01-02, late evening: the other consoles, compacting, the panel in the AutoTester (no program file changed)
+**What was done:**
+- Every kind of save timed on the real NAS, only reading: of those reached, one is as slow as PCSX2 was: Zelda Tears of the Kingdom (666 files), a page with its two saves would need 30 to 45 s. That is within the 120 s of 16.11.
+  It goes by the number of files: RPCS3 (219) 7 to 13 s, one PS3 game (138) 8 s, Citra (127) 4 to 7 s, the whole PCSX2 folder (113) 5 s. RetroArch, Cemu and the recomps were not timed; all have fewer files.
+- AutoTester: 13zzd.1 to 13zzd.3 play through the panel's real window on a made-up NAS that is as slow as the real one; with the program of 16.10 the first one fails with "No answer in 20 seconds", as the user saw it.
+- `tools/slow_pages.py`: the same timing as a tool for the live folder.
+- Tokens: 36 times compacted this week; the first step after it is 5% of all use; the very same look was hardly ever made again.
+**Decisions made:** the user wanted the panel and Sync all first if it was worth it; a route through a game is TODO 385.
+**Open threads:** 16 questions at a time instead of 8 made copies of 120 files quicker in one trial (2.3 s against 3.9 s): would help Tears of the Kingdom; not built. The on-screen run with the real mouse was not tried.
+**Errors:** none in the program.
+
 ### 2027-01-02, evening: 16.11, two PS2 saves in the panel, Sync all, where the tokens go (TESTING 13zzd)
 **What was done:**
 - Cause of the page that did not open: `instep.only_left_out` read the whole PCSX2 card on the NAS for each of its 13 links (one small file about 0.07 to 0.12 s), more than 100 s; the panel stops at 20. Sync all did it twice (100 s of the 288 s on 2 January, 15:08).
@@ -82,21 +93,3 @@ auto-compact `auto` for every model. A new chat in the command line program: 32,
 **Decisions made:** the user asked for the switches, for this project only; `~/.claude/settings.json` was not changed. Workflows stay on, for when the user asks for one.
 **Open threads:** the whole suite takes 272 s with 16 jobs and 335 s with 8, no longer about a minute; the cause is not known. The size of a new chat in the desktop app was not measured. The app's own Browser, Chrome and computer use are switches of the user.
 **Errors:** none.
-
-### 2027-01-02, morning: cheaper in tokens (no program file changed)
-
-**What was done**
-- Measured over the 34 chats on this PC: 61% of the cost is the chat read again at every call, 25% storing, 14% output; 70% of the calls with tools used one tool; 60% of all tool text was program code read through the shell.
-- `tools/find.py`: one function, its callers and its tests (`tests/test_find_tool.py`). `run_all.py`, `release.py`, `many.py` and `together.py` print failures and one total line; the full text is in `last_run*.txt` and `last_release.txt` (git-ignored).
-- Finished to-do items, passed test steps and 61 journal entries moved word for word to `docs/TODO_ARCHIVE.md`, `docs/TESTING_ARCHIVE.md` and `docs/HANDOFF_ARCHIVE.md`; a script compared every line. `check_testing.py` writes its marks there too.
-- Rules: a separate working copy, no waiting for GitHub, several reads in one call, no helper agents (CLAUDE.md, `docs/RELEASING.md`, `docs/OVERNIGHT.md`, `tests.md`, README). This work was done in that copy already.
-
-**Decisions made**
-- The user's yes to all of it. Items marked as built whose text still names something open stayed in `docs/TODO.md`.
-
-**Open threads**
-- The install from the working copy (`release.py --install "<the live folder>"`, then the merge) was tried on made-up folders only; the next version is the first real one.
-- The user's own switches: connectors, skills and plugins that this project does not need; `autoCompactWindow` 400,000 for the models that still have 1,000,000.
-
-**Errors**
-- On Windows "no input" says it is a screen (`isatty`): `release.py` asks the output as well.
