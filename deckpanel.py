@@ -64,6 +64,7 @@ import decky
 HERE = Path(__file__).resolve().parent
 PLUGIN = globals().get("LOADER", 2)                         # the number of the file that Decky has (main.py gives it): the program sees whether a newer one should be installed
 LOOK_SECONDS = 20                                           # a look that takes longer is stopped: it only reads
+CHOICE_SECONDS = 120                                        # 16.11: two saves beside each other: the one on the NAS has to be read
 WORK_SECONDS = 1800                                         # after this the buttons work again; the work itself is never stopped
 
 
@@ -128,15 +129,17 @@ class Plugin:
         return {**found, "busy": self.busy}
 
     async def _look(self, page):
+        seconds = CHOICE_SECONDS if page.startswith(("choice ", "fetch ", "linked ")) else LOOK_SECONDS
+
         try:
             child = await self._start(["--json", f"--plugin={PLUGIN}"] + ([f"--page={page}"] if page else []), asyncio.subprocess.PIPE, asyncio.subprocess.DEVNULL)
 
             try:
-                out, _ = await asyncio.wait_for(child.communicate(), LOOK_SECONDS)
+                out, _ = await asyncio.wait_for(child.communicate(), seconds)
             except asyncio.TimeoutError:
                 child.kill()
                 await child.wait()
-                return {"error": f"No answer in {LOOK_SECONDS} seconds."}
+                return {"error": f"No answer in {seconds} seconds."}
 
             return last_json(out.decode("utf-8", "replace"))
         except Exception as error:

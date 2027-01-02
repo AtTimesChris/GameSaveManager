@@ -479,7 +479,7 @@ READERS = [("01008CF01BAAC000", read_echoes, False), ("01004D300C5AE000", read_k
            ("0100317013770000", read_sparks, False), ("010093801237C000", read_dread, False), ("0100152000022000", read_kart, False),
            ("0100A3D008C5C000", read_scarlet, False), ("01008F6008C5E000", read_scarlet, False), ("bloodborne", read_bloodborne, True),
            ("link to the past", read_lttp, False), ("minish cap", read_minish, False)]
-PROGRESS_FORMAT = 1                        # 16.0: one higher whenever a reader (here or in memcards.py) says something else than before: what is remembered of old versions is read again
+PROGRESS_FORMAT = 2                        # 16.0: one higher whenever a reader (here or in memcards.py) says something else than before: what is remembered of old versions is read again
 FAMILIES = [(read_zelda_table, False), (read_sfo, True), (read_named_time, True)]
 DAMAGED = (OSError, ValueError, IndexError, KeyError, struct.error, zlib.error, TypeError, RecursionError, OverflowError)
 
@@ -1291,6 +1291,23 @@ def card_row(row):
     return compared_row(row["label"], cells, differs=len({save and save["digest"] for save in row["each"]}) > 1)
 
 
+def saved_rows(sm, cards):
+    """
+    16.11: for each save on a memory card that is not the same in the copies: when the game wrote it, as the card says (PS2), and on which card it is. Most PS2 games tell nothing of
+    how far they are, and then this is what you can choose by. It never decides: no side is called best.
+    """
+    rows = []
+
+    for row in cards:
+        if len({save and save["digest"] for save in row["each"]}) > 1 and any(save and save.get("saved") for save in row["each"]):
+            places = {save["card"] for save in row["each"] if save and save.get("card")}
+            label = save_name(row["game"]) + (f", {places.pop()}" if len(places) == 1 else "") if row["several"] else row["label"]
+            when = [sm.format_time(save["saved"]) if save and save.get("saved") else "not known" if save else "-" for save in row["each"]]
+            rows.append(compared_row(f"{label}: saved", [{"number": None, "shown": text} for text in when], differs=True))
+
+    return rows
+
+
 def slot_label(name):
     """slot_00 -> Slot 1: a game counts its slots from 1, its folders from 0. Everything else as it is called."""
     name = name.split("/")[-1]
@@ -1370,6 +1387,10 @@ def compare_copies(sm, game, copies, titles, about=None, kept=None):
         each = [row for row in map(card_row, (row for row in cards if row["game"] == label and row["several"])) if row["differs"]]
         found = [next((f for f in (reading or {}).get("facts", []) if f["label"] == label), None) for reading in readings]
         facts += each or [compared_row(save_name(label) if cards else label.split(" [")[0], found)]
+
+    told = saved_rows(sm, cards)
+    dated = {row["label"] for row in cards if any(save and save.get("saved") for save in row["each"])}
+    facts = [row for row in facts if not (row["label"] in dated and row["differs"] and len(set(row["short"])) == 1)] + told      # the same words on both sides say nothing
 
     rows = slot_rows(slots)
     rows = rows if len(rows) > 1 else []

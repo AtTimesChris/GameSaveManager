@@ -24,6 +24,7 @@ For every change to a menu, a question, gaming mode, the Decky panel or the PC p
 - `pcpanel.py` (16.1): the same page in a window on the PC. It draws format 1 and loads nothing: looks and actions are programs of their own (`Work`), so whoever adds a line or button to `deckpanel.py`
   adds it for both (parity check 2 in `tests/test_16_1_pc_panel.py`). `lines_of` = what is drawn, tested without a window. A game without a program name is asked about on the PC (`is_it_closed`, "then").
 - The window shows the last known page until the new one is there (16.10: `KEEPS`, `panel --json --pages`, `State/panel-seen.json`). Only a page that just tells something goes in `KEEPS`; a choice is never shown from before.
+- A page with a choice (`choice`, `fetch`, `linked <name>`) may take `CHOICE_SECONDS`, any other `LOOK_SECONDS`, in both panels (16.11).
 - How far an action of a panel is (16.2): `told_how_far` / `WORKS` in `deckpanel.py`, `tell_work` / `tell_count` in `savemanager.py`, one file `State/panel-work.json` that is there only while it works (older than a
   minute = nothing). A new long action gets its stages in `WORKS`. Since 16.3 the file in Decky is only a small part (`MAIN_PY`, `INDEX_JS`)
   that takes `BACK_PY` and `PAGE_JS` from the installed program (`panel --code`): change those two freely; raise `PLUGIN` and `LOADER` only when the small part itself changes.

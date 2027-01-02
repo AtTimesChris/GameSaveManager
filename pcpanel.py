@@ -10,6 +10,7 @@ from pathlib import Path
 
 NAME = "Game Save Manager"
 LOOK_SECONDS, WORK_SECONDS = 20, 1800                       # as MAIN_PY in deckpanel.py
+CHOICE_SECONDS = 120                                        # 16.11: two saves beside each other: the one on the NAS has to be read
 WORKING, RESTING = 4, 60                                    # seconds between two looks
 WIDTH, MARGIN = 420, 12
 COLOUR = {"ok": "#8bc34a", "warn": "#ffc82c", "fail": "#ff6b6b", "dim": "#9aa4ad"}
@@ -183,13 +184,14 @@ class Work:
 
     def _look(self, page, turn):
         try:
+            seconds = max(self.look_seconds, CHOICE_SECONDS) if page.startswith(("choice ", "fetch ", "linked ")) and self.look_seconds == LOOK_SECONDS else self.look_seconds
             child = self.start(["--json"] + ([f"--page={page}"] if page else ["--pages"]), subprocess.PIPE)
 
             try:
-                answer = last_json(child.communicate(timeout=self.look_seconds)[0].decode("utf-8", "replace"))
+                answer = last_json(child.communicate(timeout=seconds)[0].decode("utf-8", "replace"))
             except subprocess.TimeoutExpired:
                 child.kill()
-                answer = {"format": 1, "error": f"No answer in {self.look_seconds} seconds."}
+                answer = {"format": 1, "error": f"No answer in {seconds} seconds."}
         except Exception as error:
             answer = {"format": 1, "error": str(error)}
 

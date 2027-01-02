@@ -64,10 +64,27 @@ def icon_title(icon):
     return plain(title.split(b"\0")[0])
 
 
-def ps2_save(name, files):
+class Save(tuple):
+    """16.11: one save as the readers give it, and besides: saved = when the game wrote it, by the card itself (seconds, 0 = not known); card = the card it is on."""
+    saved, card = 0, ""
+
+    @classmethod
+    def of(cls, parts, saved=0, card=""):
+        made = cls(parts)
+        made.saved, made.card = saved, card
+        return made
+
+
+def index_time(text):
+    """When the game wrote a save on a card that is a folder: PCSX2 keeps it in _pcsx2_index, by the clock of Japan. The dates of the files on a NAS are those of the upload."""
+    times = [int(n) for n in re.findall(r"timeModified: (\d{9,11})\b", text)]
+    return max(times) - 9 * 3600 if times else 0
+
+
+def ps2_save(name, files, saved=0):
     """One game's folder: (id, text, bytes). Icons and the emulator's own notes are left out."""
     keep = {k: v for k, v in files.items() if not k.startswith("_pcsx2_") and k != "icon.sys" and not k.lower().endswith((".ico", ".icn"))}
-    return name, icon_title(files.get("icon.sys", b"")), b"".join(k.encode("utf-8", "replace") + b"\0" + keep[k] for k in sorted(keep))
+    return Save.of((name, icon_title(files.get("icon.sys", b"")), b"".join(k.encode("utf-8", "replace") + b"\0" + keep[k] for k in sorted(keep))), saved)
 
 
 def ps2(raw):
@@ -118,13 +135,14 @@ def ps2(raw):
             name = table[at + 64:at + 96].split(b"\0")[0].decode("latin-1")
 
             if mode & 0x8000 and name not in (".", ".."):
-                yield name, mode, length, struct.unpack_from("<I", table, at + 16)[0]
+                yield name, mode, length, struct.unpack_from("<I", table, at + 16)[0], ps2_time(table[at + 24:at + 32])
 
     found = []
 
-    for name, mode, length, where in entries(root, struct.unpack_from("<I", read(root, 512), 4)[0]):
+    for name, mode, length, where, _ in entries(root, struct.unpack_from("<I", read(root, 512), 4)[0]):
         if mode & 0x20:
-            found.append(ps2_save(name, {n: read(c, size_) for n, m, size_, c in entries(where, length) if m & 0x10}))
+            inside = [one for one in entries(where, length) if one[1] & 0x10]
+            found.append(ps2_save(name, {n: read(c, size_) for n, _, size_, c, _ in inside}, max((one[4] for one in inside), default=0)))
 
     return found
 
@@ -171,12 +189,12 @@ def saves(files):
     """[(system, id, text, bytes)] of every card in {relative name: Path}, a GameCube save with its name on the card behind it; None when there is no card at all."""
     found, seen, folders = [], False, {}
 
-    def add(system, some):
+    def add(system, some, card=""):
         nonlocal seen
 
         if some is not None:
             seen = True
-            found.extend((system, *save) for save in some)
+            found.extend(Save.of((system, *save), getattr(save, "saved", 0), card) for save in some)
 
     for name, path in sorted(files.items()):                 # 16.0: two cards in one save: the same order in every copy
         size, low, (folder, slash, last) = path.stat().st_size, name.lower(), name.rpartition("/")
@@ -189,7 +207,7 @@ def saves(files):
             with open(path, "rb") as f:
                 card = f.read(28).startswith(PS2_MAGIC)
 
-            add("PS2", ps2(path.read_bytes()) if card else None)
+            add("PS2", ps2(path.read_bytes()) if card else None, last)
         elif low.endswith((".gci", ".raw", ".gcp")) and 8192 <= size <= BIGGEST:
             raw = path.read_bytes()
             one = gci(raw) if low.endswith(".gci") else None
@@ -200,7 +218,9 @@ def saves(files):
             icon = inside["icon.sys"].read_bytes()
 
             if icon[:4] == b"PS2D":
-                add("PS2", [ps2_save(folder.split("/")[-1] or "this game", {n: p.read_bytes() for n, p in inside.items()})])
+                raw = {n: p.read_bytes() for n, p in inside.items()}
+                above, _, own = folder.rpartition("/")
+                add("PS2", [ps2_save(own or "this game", raw, index_time(raw.get("_pcsx2_index", b"").decode("latin-1")))], above.split("/")[-1])
 
     return found if seen else None
 
@@ -266,7 +286,9 @@ def each_save(files, found=None):
     """
     each = {}
 
-    for system, code, text, data, *name in (saves(files) if found is None else found) or ():
+    for one in (saves(files) if found is None else found) or ():
+        system, code, text, data, *name = one
+
         if code[2:] == "DATA-SYSTEM":
             continue
 
@@ -277,7 +299,7 @@ def each_save(files, found=None):
             key, copy = f"{base} #{copy}", copy + 1
 
         each[key] = {"game": label_of(system, code), "kind": read[1] if read else "", "number": read[0] if read else 0, "shown": read[2] if read else text or "a save",
-                     "short": in_short(read, text), "digest": hashlib.sha256(data).hexdigest()}
+                     "short": in_short(read, text), "digest": hashlib.sha256(data).hexdigest(), "saved": getattr(one, "saved", 0), "card": getattr(one, "card", "")}
 
     return each
 

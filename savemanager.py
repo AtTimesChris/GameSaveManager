@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.10"
+__version__ = "16.11"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1319,6 +1319,35 @@ def file_hash(path):
     return digest
 
 
+SLOW_ANSWER, ANSWERS_AT_ONCE = 0.01, 8             # 16.11: seconds for one question from which a place counts as slow (a NAS); how many questions then go at the same time
+NAS_DOORS = threading.BoundedSemaphore(16)          # all games that are looked at together never ask more than this at the same moment
+
+
+def several_at_a_time(work, things):
+    """
+    16.11: [work(thing) for thing in things], in that order. Each question to a NAS is mostly waiting (a folder or a small file about 0.07 s), so when the first four were slow, the rest goes
+    several at a time; on a disk of this device nothing changes. work only reads and never calls this itself. The first error is raised.
+    """
+    things, done, began = list(things), [], time.perf_counter()
+
+    for number, thing in enumerate(things):
+        if number >= 4 and len(things) - number >= 4 and time.perf_counter() - began > SLOW_ANSWER * number:
+            break
+
+        done.append(work(thing))
+    else:
+        return done
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(thing):
+        with NAS_DOORS:
+            return work(thing)
+
+    with ThreadPoolExecutor(max_workers=ANSWERS_AT_ONCE) as pool:
+        return done + list(pool.map(one, things[len(done):]))
+
+
 def files_differ(file_a, file_b):
     """Different size = different (fast). Same size = compare hashes."""
     if file_a.stat().st_size != file_b.stat().st_size:
@@ -1371,18 +1400,25 @@ def list_files(root, include, exclude):
     if not root.exists():
         return files
 
+    def entries_of(place):
+        try:
+            with os.scandir(place[1]) as listing:
+                return list(listing)
+        except PermissionError:
+            return []
+
+    level, inside = [("", root)], {}
+
+    while level:                                            # 16.11: all folders of one depth together: a whole emulator has more than a hundred
+        inside.update(zip((above for above, _ in level), several_at_a_time(entries_of, level)))
+        level = [(f"{above}{entry.name}/", entry.path) for above, _ in level for entry in inside[above] if entry.is_dir(follow_symlinks=False)]
+
     folders = [("", root)]
 
     while folders:
         above, folder = folders.pop()
 
-        try:
-            with os.scandir(folder) as listing:
-                entries = list(listing)
-        except PermissionError:
-            continue
-
-        for entry in entries:
+        for entry in inside[above]:
             relative = above + entry.name
 
             if entry.is_dir(follow_symlinks=False):
@@ -1878,7 +1914,7 @@ def folder_digest(files):
     One fingerprint for a whole save: file names + file contents (not dates).
     files = { "relative/path": Path }.  Two saves with the same digest are identical.
     """
-    return digest_of({relative: file_hash(path) for relative, path in files.items()})
+    return digest_of(dict(zip(files, several_at_a_time(file_hash, files.values()))))
 
 
 def digest_of(hashes):
@@ -3984,7 +4020,10 @@ def furthest_side(game, local_files, remote_files, game_folder, device, behind=F
         import saveread
 
         if nas_copy_complete(game_folder, remote_files):
-            side, why = saveread.settles(sys.modules[__name__], game, local_files, remote_files, keep)
+            with own_part("solving").reading_room() as room:      # 16.11: a memory card that is a folder has a hundred small files, each read more than once
+                near = own_part("solving").nearby(sys.modules[__name__], remote_files, room) if any(n.endswith("icon.sys") for n in remote_files) else remote_files
+                side, why = saveread.settles(sys.modules[__name__], game, local_files, near, keep)
+
             unseen = sorted(set(list_files(Path(game_folder) / "Current", [], [])) - set(remote_files)) if side == "mine" else []
 
             if unseen:                                      # the next backup would take it off the NAS, and then off the other device

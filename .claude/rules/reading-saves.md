@@ -19,6 +19,7 @@ For every new or changed reader, and for names of games.
   into `SETTLES` only when it reports every slot, never only the best or the sum (six were refused in 15.9.4: `docs/SAVE_FORMATS.md`). `every_slot` is for the comparison screen only. A save put back on purpose is decided by neither (`never_by_date`). Every place where a save is chosen shows `sm.compare_lines` (one screen for all).
 - Memory cards (`memcards.py`, 15.6.0): one fact per game on a card, always `guess`; "unread" keeps fingerprints, so a game that differs and cannot be
   read stops `judge`. Only text the game writes itself; a GameCube text is a date, never a play time. Echoes: place `OP_...` = the opening (20 hearts = the start).
+- When a PS2 save was written (16.11): `memcards.Save.saved`, from the card itself (`_pcsx2_index`, or the list of a card in one file; clock of Japan), never the date of the file on the NAS. Shown by `saved_rows`, never used to decide.
 - `saveread.compare_copies` is the only source of every comparison (screen, pop-up, panel). Whoever changes a reader raises `saveread.PROGRESS_FORMAT` (`progress_of` keeps what was read). `timeline`, `restore_one`.
 - Names from saves (16.7): `gameids.name_in_save`, asked only without a name, kept in `GameIDs.json`. RomM: `linked_by_another` = another device's save in our slot with the same file name proves the ROM.
 - 3DS names come out of the ROM files (`gameids.roms_3ds`).

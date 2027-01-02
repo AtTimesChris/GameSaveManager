@@ -1188,15 +1188,21 @@ def only_left_out(sm, game, settings, platform, nas_game):
     _, fallback = sm.get_roots(settings, platform)
     own = sm.list_files(sm.game_dir(fallback, game["Name"]) / "Current", [], []) if fallback else {}
 
-    for group in groups_here:
+    for group in {tuple(g["exclude"]): g for g in groups_here}.values():      # 16.11: a memory card stands in a link for each of its games, all with the same rule: the whole card was read 13 times
         shared = [{n: p for n, p in files.items() if sm.is_wanted(n, [], group["exclude"])} for files in (here, there)]
         mine = {n: p for n, p in here.items() if n not in shared[0]}
 
-        if shared[0] and shared[0].keys() == shared[1].keys() and sm.folder_digest(shared[0]) == sm.folder_digest(shared[1]) and (
-                not own or all(n in own and not sm.files_differ(p, own[n]) for n, p in mine.items())):
+        if shared[0] and shared[0].keys() == shared[1].keys() and (not own or all(n in own and not sm.files_differ(p, own[n]) for n, p in mine.items())) and all_the_same(sm, *shared):
             return True
 
     return False
+
+
+def all_the_same(sm, here, there):
+    """16.11: the same files in both (the names are the same)? What was written last here is looked at first, so two different saves are known after a file or two, not after the whole card."""
+    names = sorted(here, key=lambda n: here[n].stat().st_mtime, reverse=True)
+    differ = lambda n: sm.files_differ(here[n], there[n])
+    return not any(map(differ, names[:4])) and not any(sm.several_at_a_time(differ, names[4:]))
 
 
 def line_goes_on(sm, game, settings, platform, shared):

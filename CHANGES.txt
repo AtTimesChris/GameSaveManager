@@ -1,5 +1,11 @@
 GAME SAVE MANAGER - CHANGES
 
+16.11
+  FIXED   Two different saves of a PCSX2 memory card could not be chosen between in the panel: "No answer in 20 seconds". The whole card on the NAS was read once for each of its games. Now it
+          is read once, several files at a time, and the panel waits up to two minutes for a page with a choice (PC and Deck).
+  BETTER  Sync all: the same reading, done twice, was most of its waiting. Folders and files on the NAS are asked for several at a time, which also helps whole emulators (Citra, Azahar).
+  NEW     PS2 saves that differ: the comparison shows when the game wrote each of them, as the card itself says, and on which card it is. Most PS2 games tell nothing of how far they are.
+
 16.10
   BETTER  The panel on the PC: a page is there at the first click. It shows the last known lines, with " ..." behind the title, until the new ones are read (about a second). A choice is always read first.
   BETTER  The button that sends a backup looks only at the games that wait. It compared every game first: more than three minutes for one game.

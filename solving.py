@@ -16,7 +16,10 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
+import tempfile
 import time
+from pathlib import Path
 
 OURS = ("savemanager.py", "gamesavemanager.sh", "gamesavemanager.bat")
 LAUNCHES = ("launch", "launchgroup", "launchwatch")
@@ -246,8 +249,40 @@ def side(number, title, button, files, about, off=""):
     return {"id": number, "title": title, "button": button, "off": off}, files, about
 
 
-def look_at_game(sm, config, platform, key, name):
-    """(the answer of look without the comparison, the game, details as settle_one gives them, the saves of the sides, who made them). Only reads."""
+NEAR_MOST, ROOM = 300 * 1024 * 1024, "gsm-look-"     # 16.11: the largest save that is copied to this device to be looked at; the temporary folder for it
+
+
+@contextlib.contextmanager
+def reading_room():
+    """16.11: an empty temporary folder, gone afterwards. One that a stopped look left behind goes when it is an hour old."""
+    for old in Path(tempfile.gettempdir()).glob(f"{ROOM}*"):
+        try:
+            if time.time() - old.stat().st_mtime > 3600:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass
+
+    with tempfile.TemporaryDirectory(prefix=ROOM, ignore_cleanup_errors=True) as folder:
+        yield Path(folder)
+
+
+def nearby(sm, files, room):
+    """16.11: the same files, copied from the NAS into `room`, several at a time: a comparison reads each of them more than once. A few files or a very large save stay where they are."""
+    if len(files) < 8 or sum(sm.several_at_a_time(lambda path: path.stat().st_size, files.values())) > NEAR_MOST:
+        return files
+
+    near = {name: room / name for name in files}
+
+    for folder in {path.parent for path in near.values()}:
+        folder.mkdir(parents=True, exist_ok=True)
+
+    sm.several_at_a_time(lambda name: shutil.copy2(files[name], near[name]), files)
+    return near
+
+
+def look_at_game(sm, config, platform, key, name, room=None):
+    """(the answer of look without the comparison, the game, details as settle_one gives them, the saves of the sides, who made them). Only reads.
+    room (16.11): a temporary folder: the save on the NAS is read there. Only for showing: who replaces something works with the files themselves."""
     settings = config.get("Settings", {})
     device, (primary, _) = sm.get_device_name(settings, platform), sm.get_roots(settings, platform)
     game = next((g for g in config.get("Games", []) if g["Name"] == name), None)
@@ -294,6 +329,9 @@ def look_at_game(sm, config, platform, key, name):
                         "pull": ("other", f"Nothing to choose: only another device changed this save. {SYNC} fetches it."),
                         "local_ahead": ("other", f"Nothing to choose: this device goes on from the save on the NAS. {SYNC} sends it."),
                         "linked": ("other", f"Not yet: {details.get('why')}.")}.get(state, ("other", f"Nothing to choose here now. {SYNC} settles it.")), raw=state)
+
+    if room and details.get("remote_files"):
+        details["remote_files"] = nearby(sm, details["remote_files"], room)
 
     here, there, before = this_one(platform), str(details.get("device") or "the other device"), details.get("before")
     there = "The NAS" if there == device else there         # an older save of this device itself: "the PC" on both sides says nothing
@@ -344,7 +382,7 @@ def entry_of(config, group):
     return next((game for game in config.get("Games", []) if game["Name"] in names), None)
 
 
-def look_closer(sm, config, platform, key):
+def look_closer(sm, config, platform, key, room=None):
     kind, _, name = key.partition(" ")
 
     if kind == "linked":
@@ -352,7 +390,7 @@ def look_closer(sm, config, platform, key):
 
     if kind in ("choice", "fetch"):
         try:
-            return look_at_game(sm, config, platform, key, name)
+            return look_at_game(sm, config, platform, key, name, room)
         except OSError as error:                            # the NAS went away between two files
             return dict(nothing_found(key, "offline", f"The saves could not be read now ({error}). Try again later."), name=sm.name_shown(name, config.get("Games", []))), None, {}, [], []
 
@@ -365,14 +403,15 @@ def look(sm, config, platform, key):
     same | busy | offline | gone | other (why says it). off: why this side cannot be chosen now, "" = it can. compare: saveread.compare_copies, a side for each of "sides", in that
     order; None when it cannot be made.
     """
-    found, game, _, saves, about = look_closer(sm, config, platform, key)
+    with reading_room() as room:
+        found, game, _, saves, about = look_closer(sm, config, platform, key, room)
 
-    if found["state"] == "choose":
-        try:
-            import saveread
-            found["compare"] = saveread.compare_copies(sm, game, saves, [one["title"] for one in found["sides"]], about) if len(saves) > 1 else None
-        except Exception as error:                          # it only helps you choose
-            sm.plog.info("COMPARE  %s: not shown (%s: %s)", found["name"], error.__class__.__name__, error)
+        if found["state"] == "choose":
+            try:
+                import saveread
+                found["compare"] = saveread.compare_copies(sm, game, saves, [one["title"] for one in found["sides"]], about) if len(saves) > 1 else None
+            except Exception as error:                      # it only helps you choose
+                sm.plog.info("COMPARE  %s: not shown (%s: %s)", found["name"], error.__class__.__name__, error)
 
     found.pop("raw", None)
     return found

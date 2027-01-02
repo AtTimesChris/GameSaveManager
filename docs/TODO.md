@@ -1,4 +1,4 @@
-# To do — Game Save Manager 16.10
+# To do — Game Save Manager 16.11
 
 Planned and requested work. An item that is built, dropped or a repeat goes word for word to `docs/TODO_ARCHIVE.md` (search it for a number); never delete an unfinished one. Design evidence:
 `docs/DESIGN_NOTES.md`. A listed item is not by itself an order to build it: the user chooses, by asking in a session or by marking it

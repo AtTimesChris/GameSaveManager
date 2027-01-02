@@ -2,6 +2,15 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02, late night: 16.9, one sender (TODO 381, part 2; 308, 380; TESTING 13zzb)
+**What was done:** `push_to_nas` is the one sender (Sync puts its answer into its own words), with one rule for a failure; what a failed upload left goes to Versions as `NotWhole`; an answer carries its word (`did_what`); `STATE_FILES` and `state_path`;
+marker ages by the NAS's clock (`old_marker`, `clock_there`); 33 of the 37 places that hid every error are gone (`passed_over`). Three new checks in `tests/test_rules.py`, `tests/test_16_9_sender.py` with 216 states both ways, the states shared in `tests/states_lab.py`.
+Suite on the package: 2204 passed. Random days: about 1,800 worlds; the last run of each kind fine. `together.py`: 3 groups fine. AutoTester off screen: ten steps pass. Preview of Sync all on the real list: 452 the same, 3 to send, no conflict (as 16.8). Installed on the PC; the package is on the NAS for the Deck.
+**Decisions made:** where the two senders differed: `docs/ARCHITECTURE.md`, "One sender" (43 of 432 answers changed, in rare states). Four faults that were in 16.8 as well, found by random days, were repaired along, because they can lose or mix up a save: see CHANGES.
+**Open threads:** part 3. The user's tests 13zza and 13zzb; nothing was tried on their screen or on the Deck. The 35 waits without a reason (TODO 380).
+**Errors:** the first release stopped on six checks: the joint sender sent a save over a NAS that had been put back to an older state, where Sync fetches that older one. That state was missing in the table; it is in it now. GitHub's Windows run had failed on
+two tests (`test_16_panel.py` 7, `test_16_7_together.py` 11): a stand-in program and a time limit of one second that were too tight for a slow machine, not the program; both tests repaired. The AutoTester's steps share one sandbox: never run two at the same time in one folder.
+
 ### 2027-01-02, night: 16.8, one answer to "which save is newer" (TODO 381, part 1; TESTING 13zza)
 **What was done:** first a table of 135 states asked of six askers, on 16.7 and on the new version (`tests/test_16_8_verdict.py`); then the start of a game asks `analyze_for_pull` (`verdict`) as Sync all does, with its own copy of the rules gone;
 `upload_runs`, `waits_by_date`; `GAME_OPENED` / `ONLY_THE_SAVE` only through `solving.py` (check 11 in `tests/test_rules.py`); `keep_mine` and `note_conflict` say in the log and in the answer when nothing could be written down.
