@@ -1,6 +1,6 @@
 # Switch save transfer and unify plan — Game Save Manager 14.8.5
 
-Status: **Proposed** (2026-12-06). Not built. Updated 2026-12-07: `switchunify.py` is back since 14.6.10. This plan completes "Switch phase 2" in `docs/TODO.md` and answers the
+Status: **history**. What came of it: all Switch emulators are kept in step (`SwitchUnify`, 14.8.19; on since 2026-12-12) and the command `switchunify`; the transfer screen of section 3 was not built as drawn here. Written 2026-12-06. Updated 2026-12-07: `switchunify.py` is back since 14.6.10. This plan completes "Switch phase 2" in `docs/TODO.md` and answers the
 open question in `docs/DESIGN_NOTES.md` ("Switch phase 2").
 
 Credit: the transfer screen builds on **Grahf Azura's "Switch Save Game Transfer Script" v1.0** for Ryujinx and Yuzu

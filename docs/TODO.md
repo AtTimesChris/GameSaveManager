@@ -10,6 +10,14 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+381. [ ] **The architecture review of 2026-12-31** (16.3, `architecture-review-20261231-145048.html`, only on this PC; not agreed yet). Still of use: 1 one verdict on a save against the NAS (M, first), 4 one watch over a game that
+     opens (S, goes along with it), 2 one sender of a local backup (M), 3 an outcome instead of a sentence (M), 5 = item 308. Its line numbers are from 16.3: look again at each place before building. It left out splitting files
+     because 306 was closed; 379 opens that again, after 1 to 3.
+380. [ ] **Rules that a script can check become a test** (S, not agreed yet): no `root / safe_name(`, no `primary / NAS_SETTINGS`, no bare `input(` outside `ask`, no new silent `except Exception: pass` without a reason (39 today,
+     to be looked at one by one), Python standard library only.
+379. [ ] **Program files in sub folders** (L, two versions; the user, 2027-01-02: allowed, perhaps better). First a version whose installer, `--rollback`, kept versions, `PROGRAM_FILES`, package, suite, AutoTester and `selfupdate` can
+     make folders; only when every device has it, a second one that moves files: the version installed on a device is the one that installs the next, and today's cannot make a folder. `savemanager.py`, `GameSaveManager.bat`
+     and `.sh` stay in the root (Steam shortcuts, the watcher). Shown to the user as a drawing first.
 378. [ ] **Read how far a Majora's Mask 3D save is** (S to M): `save0.bin` begins with "MJR" and no reader knows it, so the Deck's save and the PC's are compared by date and files only. The user wants to see it before choosing.
 377. [ ] **Tales of Graces f: the PS3 save into the Steam version** (M): both hold the same block of 79,104 bytes, the numbers in the opposite byte order; Steam's file is packed and locked with the game's own key. The PS3 save is further in
      the story, the Steam one has the higher level. Needs the user's yes, a map of every number, and a new free slot; both saves stay. Metal Gear Solid 4: the same is likely possible, but the PS3 save there is only 17 minutes.
@@ -162,7 +170,7 @@ Order = most urgent first. 311-313 are fixed in 15.8.1, which must be installed 
        decide on `exists()` of a NAS folder and trust an error to stop them. The suite passes on 3.14, so nothing is known to go wrong today.
 
 ## Overnight queue (user, 2026-12-14)
-An unattended run (CLAUDE.md, "Working overnight") takes items marked **[overnight]** first, in the order listed, then the open items
+An unattended run (`docs/OVERNIGHT.md`) takes items marked **[overnight]** first, in the order listed, then the open items
 from 260 on, then older small ones. Mark an item by writing **[overnight]** after its number. Items that need the user's screen,
 emulators, the Deck or an answer are never taken at night: they go to "Questions for you" in the status file.
 The 50 ideas 260-309 from the 13 Dec run are below (merged into `main` with 15.2.1 on 2026-12-14).
@@ -252,7 +260,7 @@ The 50 ideas 260-309 from the 13 Dec run are below (merged into `main` with 15.2
 
 ## 50 more improvements, most helpful first (added 2026-12-06, not built, none agreed yet)
 Each line: what, then why it helps. Size: S = small, M = medium, L = large. "Approval" = needs a new dependency,
-outside service or system change (AGENTS.md §2.2).
+outside service or system change (CLAUDE.md, "Ask first").
 
 ### Safer syncing between the PC and the Deck
 1. [x] (14.7.0) **One shared Games.json on the NAS, with per-device overrides** (M–L). Add a game once and both devices get it;

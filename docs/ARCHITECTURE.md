@@ -2,11 +2,11 @@
 
 Sections 1-6 and 8 checked against `savemanager.py` 14.6.8 (2026-12-06); the 14.6.9-14.7.0 additions (status,
 program log, shared settings, section 7) checked against 14.7.1 on 2026-12-07; 14.7.2 to 14.7.5 additions on 2026-12-08; 14.7.6 on 2026-12-09. The code wins: if this file and the code disagree, fix this file.
-Safety and approval rules are in `AGENTS.md`.
+Safety and approval rules are in `CLAUDE.md`, the technical rules by subject in `.claude/rules/`.
 
 ## 1. Files and modules
 
-- `savemanager.py` (~9,400 lines) is the whole program: CLI (argparse subcommands at the bottom), menu,
+- `savemanager.py` is the main program: CLI (argparse subcommands at the bottom), menu,
   backup/restore/sync, Steam launch wrapper, upgrade installer. `healthcheck.py` (health/dashboard/verify),
   `findsaves.py`, `gameinfo.py`, `steamsetup.py`, `categories.py`, `switchunify.py` receive the main module as `sm`
   (`module.run(sys.modules[__name__], ...)`); keep that interface.
@@ -31,7 +31,7 @@ Safety and approval rules are in `AGENTS.md`.
 - `game_dir` (15.9.8) finds a game in a grouped root without a question: `names_in_root` is read once a minute, like the groups. Several questions at a time: `at_once`.
 - Temporary files (15.2.0): `copy_atomic` writes `<name>.<6 random signs>.gsm-part` (15.9.0) (fsync, then rename), `write_json_atomic` `<name>.<pid>-<thread>.tmp`. `list_files`
   skips `.gsm-part`; `remove_leftovers` removes only what `is_our_temp` says is ours (never a game's own `.part` / `.tmp`).
-- `Testing/<planned version>/` inside the program folder holds test copies (git-ignored, never packaged).
+- `Testing/` inside the program folder (git-ignored, never packaged): the worktrees `wt-<version>`, and `<version>/`, the files a package is made from.
 - Device names come from `Settings.DeviceNames` (default `{"Windows": "PC", "SteamDeck": "Deck"}`).
 
 ## 2. Platforms

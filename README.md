@@ -12,18 +12,18 @@ never uploaded (see `.gitignore`).
 
 | File | For |
 |---|---|
-| `AGENTS.md` | safety and process rules for every AI agent (relaxed rules at the top; test copies in `Testing/<version>/`) |
-| `CLAUDE.md` | Claude Code: commands, short architecture, which section to read for which job |
+| `CLAUDE.md` | the rules in force for every AI agent: commands, safety, which file to read for which job |
+| `.claude/rules/` | the technical rules by subject (saves, links, watchers, screens, RomM, tests) |
 | `docs/ARCHITECTURE.md` | how the program works, checked against the code |
 | `docs/TODO.md`, `docs/DESIGN_NOTES.md` | planned work; decisions and their evidence |
-| `docs/SWITCH_UNIFY_PLAN.md` | plan for the Switch save transfer screen (proposed, not built) |
+| `docs/RELEASING.md` | how a version is built, tested and installed |
+| `docs/SWITCH_UNIFY_PLAN.md` | the first design for Switch saves in several emulators; what was built: all emulators kept in step (`SwitchUnify`, 14.8.19) and the command `switchunify` |
 | `docs/ROMM_PLAN.md` | the RomM link: calls used, what is built (14.8.1), what is still open |
 | `CHANGES.txt` | what changed in each version (shown once after an Upgrade) |
 | `SessionHandoff.md` | current state and unfinished work |
 | `docs/TESTING.md` | how to test: the automated suite and every hands-on test, step by step, with a results table |
 | `docs/DATA_CHANGES.md` | everything removed or overwritten in the user's own files, with the copy from before |
 | `tests/`, `tools/` | the test suite (`python -B -I tests/run_all.py`) and the package builder |
-| `.agents/skills/*` | step lists for staging, regression testing, review, packaging (local only) |
 
-For an agent that does not load these files itself (for example LM Studio Bionic), start with: "Read `AGENTS.md`
-(the sections you need) and treat `D:\Program Files - Mine\GameSaveManager` as the read-only live project."
+For an agent that does not load these files itself (for example LM Studio Bionic), start with: "Read `CLAUDE.md`
+and the file in `.claude/rules/` for your subject. Change program files only in a git worktree: the main folder is the live program."

@@ -1,78 +1,47 @@
 # Session Handoff — Game Save Manager 16.7
 
 Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the user tests by hand: `docs/TESTING.md`; edits to user data:
-`docs/DATA_CHANGES.md`. Journal entries before 2026-12-22: `docs/HANDOFF_ARCHIVE.md`.
+`docs/DATA_CHANGES.md`; a release: `docs/RELEASING.md`. Journal entries before 2026-12-22, and this top part as it was until 2027-01-02: `docs/HANDOFF_ARCHIVE.md`.
 
-**How this file is kept (user, 2026-12-09):** do not wait for the end of a session. Add a journal entry after every finished piece of work,
-after every decision, and whenever the task changes, with four headings: What was done / Decisions made / Open threads / Errors.
-Newest entry first. "Current state" below is rewritten each time.
-
-## Start here in a new chat
-
-1. This section and "Current state" are enough to begin. Read "Next task" when the user says to go on; the journal only for the reason behind something.
-2. `git status` and `git log -3` in the main folder: clean, and `main` = `origin/main`. `python savemanager.py version` = the version below.
-3. Work in a git worktree of its own, cut from `main` (`git worktree add -b next/<version> Testing/wt-<version> main`), never in the main folder: that is the live program.
-4. The user gave a standing yes on 2026-12-22 / 23: build what is good for the project from `docs/TODO.md`, install a version when it is ready, commit and push. Still ask before
-   anything in the "Ask first" rule of `CLAUDE.md` and before any change to the user's own data. Be sparing with tokens: small fresh chats, no agents where one session will do.
-
-### Release, step by step (as done for 15.8.1 to 16.0)
-Version in `savemanager.py` and the first line of README, CLAUDE, TODO and this file · `CHANGES.txt` · suite in the worktree · copy the changed program files to `Testing/<version>/` ·
-`python -B -I tools/build_package.py --overlay Testing/<version>` **in the main folder** (a worktree lacks three files) · suite on the unpacked package · no game open ·
-`python savemanager.py upgrade Testing/<version>/GameSaveManager-v<version>.zip` · compare every file with the package · `git reset --mixed <branch>` in the main folder (only when `main` is
-an ancestor and nothing else is changed there), then `git restore` for the documents and tests · suite again · push · look at GitHub's run.
-All of this is in two scripts for Git Bash (local, not tracked), run from inside the worktree: `Testing/release-help/step1.sh <version>` (package, both suites side by side), and when both say
-0 failed `Testing/release-help/step2.sh <version> "<commit message>"` (stops when a game is open; commit, Upgrade, compare, move `main`, suite on the installed version, push). It replaces `1326`
-in this file by the number of checks. After the commit remove the worktree and its branch.
-
-### How the chats work (user, 2026-12-23)
-One main chat plans, decides, reviews and changes the code that touches saves. All questions and reports to the user go with one short SendMessage to the questions chat
-`local_d07da19d-e5ff-43f4-9b8e-04e76471d89e` ("ANSWER HERE"): only for an installed version, a decision, or something the user must do. A yes for anything under "Ask first", the user's data, deleting
-or GitHub must be quoted there in the user's own words. Work is given out only when it is clear, separate and long enough (Sonnet, low or medium: texts, documents, menus, simple tests, searches);
-at most one attacker for a change that touches saves; one writer at a time on `savemanager.py`; 3 to 5 related items in one version. The user: "keep implementing improvments if needing permission".
-Small faults from the user's testing are collected for the next version, not given one of their own; only a fault that can lose or mix up a save gets a version at once (the user, 2026-12-23). After 15.9.36 nothing new is installed until the user has tested on the Deck and says go on ("it seems like it keeps making
-single implements too quick for me to test"). No workflows, no ultracode: at most one attacker for a change that touches saves. Never pause because the
-5-hour limit is near: work until it is hit and go on after the reset (the user, several times).
+**How this file is kept:** one journal entry for each request, at its end, newest first, with four headings: What was done / Decisions made / Open threads / Errors. "Current state" is rewritten when it changed.
 
 ## Current state
 
-- **Versions:** PC 16.7 (installed 2027-01-01; rollback `python savemanager.py upgrade --rollback`). The PC watcher starts with Windows, has an icon by the clock and changes to a new
-  version by itself. Deck: 16.6 (its log on the NAS); 16.7 waits in `_GameSaveManager\updates`.
-- **Git:** `main` holds everything up to 16.7, pushed (2027-01-01). Not tracked on purpose: `SwitchTitles.json`, `Categories.json`, `__pycache__` (since 2026-12-14; older copies are still in the public
-  history), `RomM.json`, Games.json, `Save folders.md`, `Testing/`. The user's old transfer script is in `tools/old/` (not tracked).
-- **Worktrees left:** `Testing/wt-15.9.3` is only an empty folder that Windows held on to (it can be deleted); `Testing/wt-15.9.0` (branch `next/15.9.1`, can be used again); under `.claude/worktrees`: `deck-watcher-d954e1` and `faults-15-9-0-4f9de2` (both joined, they belong to
-  two finished chats) and two older ones that are not from this work (`game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`).
-- **Tests:** `python -B -I tests/run_all.py` = 2169 checks (16.7) (about 1.7 minutes; with `GSM_TEST_JOBS=8` a good minute), all pass on the installed 16.0. GitHub Actions runs them on Windows and Linux at every push of `main`, and the
-  Deck's own parts on a real Linux (`tests/deck_real.py`, 19 checks). Random days on made-up devices: `tools/random_days/many.py` (since 15.9.14 also linked programs, Switch emulators, the watcher and the sender). AutoTester: 36 off-screen steps, all ok on
-  15.9.2 (2026-12-23), on 15.9.4 only 6.3, 13s.1 and 13t.3 again (ok; not in `TEST_NOTES.md`: a run with `--only` rewrites that file with those steps alone, so it was put back); 5 on-screen steps only take pictures that someone must look at (last run 2026-12-21). Full notes: `docs/TEST_NOTES.md`.
+### Facts
+- **Versions:** PC 16.7 (installed 2027-01-01). Deck: 16.6 at the last look (2027-01-01); 16.7 waits for it in `_GameSaveManager\updates`.
+- **Git:** `main` = `origin/main`. Not tracked on purpose: the user's lists, `RomM.json`, `Save folders.md`, `Testing/`.
+- **Tests:** 2169 checks in 16.7, all passed. GitHub runs them on Windows and Linux at every push of `main`.
+- **Old worktrees** still there: `Testing/wt-16.1`, `wt-16.2`, `wt-16.3`, and three under `.claude/worktrees` (`faults-15-9-0-4f9de2`, `game-save-manager-setup-8f081a`, `program-upgrade-features-1b2696`). Look into each before removing it.
 - **Conflicts:** nobody set a `ConflictPolicy`, so `Furthest` counts for every game since 15.9.2; it decides for five games (`saveread.SETTLES`), for all others the program asks.
 - **NAS layout:** grouped (`Emu/Switch`, `Emu/DuckStation`, `Emu/Dolphin GC USA|EUR`, `Emu/Whole emulators`, `Emu/PS2`); program folders in `_GameSaveManager\settings|shared|updates|logs`,
   layout file `_GameSaveManager\layout.json`. A stray `_GameSaveManager\_GameSaveManager settings\` is for the user to delete by hand.
 - **RomM:** PC paired with the user's RomM 5.4.1 (NAS). `RommAutoSync` is ON (Sync all runs it), 95 linked games; 6 by name wait for the user (`romm update` in More tools).
 
-### Next task
-What the user finds with TESTING 13zz (first), 13zy, 13zx, 13zw, 13zv, 13zu, 13zt and 13zs. Look at the Deck's log for the lines `LEFT` after they close the menu there twice: they say whether the end was quick, was cut off, or the
-window had to be closed. Open from the test of 16.0: `zEmu_GC - Dolphin` (below). After every change to backup, fetch, Sync or launch: random days and `together.py` (words in CLAUDE.md). **Never give a test the live folder as its program folder**; it refuses.
+### Next
+1. What the user finds with TESTING 13zz, then the older lists in the order at the top of `docs/TESTING.md`.
+2. Not agreed yet, for the user to choose: TODO 381 (the architecture review), 380 (rules as tests), 379 (sub folders), 377, 378.
 
 ### Waiting on the user
-1. **The Deck, first of all:** Upgrade to 16.0 (menu U), then Sync all (done on 15.9.27 on 2026-12-23: it worked, only Zelda Echoes of Wisdom was not sent, which 15.9.32 repairs). Then switch on the timer
-   (TESTING 13p) and the watcher (13r). Then 13d / 13e and 13c (Donkey Kong / Zelda on the Deck, `steamsetup` there).
-2. **The PC:** program names: 30 written on 2026-12-23 from the user's list, not checked against installed games; take `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); the setting `LaunchHandsOver` if wanted (13u.1, 13u.2); 13w, 13v (gaming mode), 13u, 13t, 13s.
+1. **The Deck:** Upgrade to 16.7 (menu U), then Sync all. Majora's Mask 3D there after that.
+2. **The PC:** `Witchlight Notes` and `Dragon Age 1 Mods` off the list of names (13zo.3); `LaunchHandsOver` if wanted (13u.1, 13u.2).
 3. **To decide:** which entry of Call of Duty Modern Warfare 4 may go (two point at one folder) · six Steam shortcuts whose program is gone (`moved` lists them) · `Sonic 4 ep2` (TODO 122: its NAS
    copy is empty and there is no save on the PC, but the version of 2026-10-19 on the NAS holds the save: Restore puts it back) · Parasite Eve (USA) (Disc 1): 1:36 h here, 2:04:55 in older versions · keep or delete the two mixed-up Deck conflict copies (every file in
    them is also kept under its right game) · Crash Bash and Tomb Raider PS1 cards exist only in the NAS backup · the shared test-mark writer replacing its older notes (all three projects).
 4. **RomM:** confirm Mario Kart World, FEFW ROM and Crash Tag Team Racing (ROMM > LINK NEW GAMES, or More tools). 11 ID-named Switch games and Devil May Cry 3 SE are not in RomM at all: only
    adding the ROMs there makes a link possible. The file `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" there (RomM's match is wrong; the link goes by the file).
-5. **Older screen tests:** 13o, 13m, 13n, 13l in Big Picture (does Steam's button stay on Stop, does the Steam Controller move the menu: 13l.2, not proven), 13k, 13j (flicker, controller,
-   Sync all linking), 13g (watcher: icon, menu, stop, a fetch from the Deck), 13h, sections 2-8, 12 (RomM), 15, 16; `repair --fix` (3.2); Pokopia entries (TODO 98);
-   RetroAchievements (TODO 139).
-6. Mark items for the next night run with **[overnight]** in `docs/TODO.md` (the queue at its top).
 
-### Open threads for Claude
-- After the Deck installs 16.0: check `settings\Deck\version.json` and the Deck's logs in `_GameSaveManager\logs\Deck`.
-- RomM: the user's report from TESTING 12.15 (does RomM's player read `.mcd` / `.gci`?).
-- Ideas not started: splitting shared PS1 cards (TODO 143), Manic Emu bridge (TODO 108), a Decky plugin on top of the Deck watcher (TODO 65).
+Points 3 and 4 were written down on 2026-12-23 and not looked at again since: check each before acting on it.
 
 ## Journal
+
+### 2027-01-02: the rules cleaned up (the user's 48 answers)
+**What was done:** `CLAUDE.md` from 34 KB to 7 KB. Its technical rules moved word for word to `.claude/rules/` (ten files by subject, loaded when a matching file is opened); two were reworded (the line count, the flat folder).
+New: `docs/RELEASING.md`, `docs/OVERNIGHT.md`. Corrected: README, TESTING, ARCHITECTURE, the Switch plan, DESIGN_NOTES, TODO, this file's top, the skill check-testing, the global rules and the memory notes. No program file was changed.
+Copies from before: `Testing/rules-backup-2027-01-02`.
+**Decisions made (the user):** the list of 48 answers, with two kept as Claude advised: program files are changed in a worktree, never in the live folder (1), also at night (21). To-do items only when asked for. Sub folders are
+allowed once the installer can make them (41). One journal entry for each request. An AutoTester step only where it can check something.
+**Open threads:** TODO 379 to 381. The review of 2026-12-31 need not be done again.
+**Errors:** none.
 
 ### 2027-01-01, night: 16.7 built (TODO 371 to 375; TESTING 13zz)
 **What was done:** PS2 file card in step with the folder card (`memcards.Ps2Card`, `instep.on_card` / `write_card`) · a backup for each game of PS3, PS4, PSP, Wii, Wii U (`PerGameGroup`, `newgames.SPLITS`) · names out of the

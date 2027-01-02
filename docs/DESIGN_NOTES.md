@@ -16,7 +16,9 @@ Decisions with their evidence. Planned work itself: `docs/TODO.md`.
 - Ryujinx/Eden/Suyu/Citron entries became Switch sources (39 Switch games); `SwitchUnify: false` for now.
 - Backup of the old Games.json: `Backups\Games.json\pre-emulator-split-20261123-022604`.
 
-## Switch phase 2 (answer recorded in TODO: Eden; not applied)
+## Switch phase 2 (answer recorded in TODO: Eden)
+**Since then:** `SwitchUnify` is on (2026-12-12, `docs/DATA_CHANGES.md`); the text below is how it stood on 2026-12-06.
+
 Turning `SwitchUnify` on would make the newest copy win. Eden's bulk-copy time 19/10/26 14:30 would beat Citron
 (11/07/26) for Fire Emblem Engage, Fire Emblem Three Houses, Xenoblade 2, Mario + Rabbids Kingdom Battle, though Citron
 may hold more progress. `docs/TODO.md` ("Recommended order", 2026-12-06) records the answer as Eden for all four;

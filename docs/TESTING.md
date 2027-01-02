@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 15.0.0
+# Testing — Game Save Manager 16.7
 
 Two kinds of testing:
 
@@ -9,16 +9,16 @@ Two kinds of testing:
 
 **Marks:** `[x]` works (your test) · `[x] - ❌` does not work, what went wrong in bullets under it · `[~] ~` partly tested · `[x] ✍️` works, with a note under it · `[ ]` not tried yet. **Claude's own testing, not yet yours:** `[~] 🤖 ✅` its tests pass · `[~] 🤖 ~` only partly testable (a bullet says what not) · `[~] 🤖 ❌` fails · `[~] 🤖 ✍️` Claude's note. Lines ending in a hidden `%%t <id>%%` are marked by /check-testing; mark the others yourself, notes on lines under the step.
 
-Nothing has been tried on your screen since 14.6.1. Do sections 2 to 8 first: they cover what you use every day.
+The marks on each step say what you have tried. Begin with the list below; the sections after it are older and can wait.
 
-## What to test now, in this order (2026-12-27, after 16.1)
+## What to test now, in this order (after 16.7)
 
 0. **16.7 first:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
 1. **PC:** start the program, Y (Sync all). The three old problems (DuckStation, Ocarina recomp, Sonic 4 ep2) go away.
-2. **Deck:** no game open, U, install 16.0, start again, Sync all (13zi.1, 13zp.1).
+2. **Deck:** no game open, U, install the newest version, start again, Sync all (13zi.1, 13zp.1).
 3. **Deck, once:** the panel (13zs.10).
 4. **Both, the main thing:** play on one, go on with the other (13zs.1), a few days long, also Parasite Eve (13zq.1), Three Houses from Steam (13zq.3) and Ocarina (13zs.5).
 5. **PC, one evening:** 13zs.2, 13zs.6, 13zs.7, 13zs.8, 13zs.9. **Deck, the same evening:** 13zs.7, 13zs.9, 13zs.11.
@@ -743,20 +743,6 @@ Not filled in by hand any more. `docs/TEST_RESULTS.json` holds the results; the 
 `docs/testing_checks.json`. Type `/check-testing` in Claude Code: the logs tick off what they prove and Claude asks only
 about what they cannot show. To see every result yourself: `python -B -I tools/check_testing.py --table`.
 
-## 18. For Claude: how a release is tested (keep this up to date)
+## 18. For Claude
 
-1. Patch script and copies in `Testing/<version>/`; a new `tests/test_<version>.py` with checks for every change.
-2. `python -B -I tests/run_all.py <scratch build>`: every test file, all must pass (a file that does not run counts as
-   failed since 14.8.3).
-3. Two-device flow (`tests/test_flow.py`, `tests/test_fixes.py`) compared with the previous version: no differing lines
-   after dates and timings are taken out.
-4. Read-only checks on the real setup where possible (dry runs, previews, `status`, RomM read-only calls).
-5. `python -B -I tools/release.py --overlay Testing/<version>` (builds, runs the suite on the files of the package, stops at the
-   first failure), then the same line with `--again --install`: Upgrade, compare, suite on the installed files. Only with the
-   user's yes. Do not type these steps one by one: that is how 14.8.19 was installed with two failing tests.
-5b. The AutoTester after the install: `python -B AutoTester/offscreen_tester.py` (or `AutoTester\OFFSCREEN_TEST_MINIMISED.bat`).
-   It runs the user's steps of this file on a sandbox copy and marks them `[~] 🤖 ...` through `check_testing.py --auto`; a new
-   feature adds its step to `AutoTester/autotest_project.py` with its id (and the `%%t id%%` tag here). The on-screen steps
-   (`ONSCREEN_TEST.bat`, real mouse and keyboard) only with the user's yes.
-6. Update `CHANGES.txt`, the guide, `docs/*`, `SessionHandoff.md`, this file's step list when a feature changes;
-   commit and push (standing permission).
+How a release is made and tested: `docs/RELEASING.md`. How tests and their notes are written: `.claude/rules/tests.md`.
