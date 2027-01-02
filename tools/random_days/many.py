@@ -22,6 +22,7 @@ options since 15.9.14: switch (two emulators kept in step), hold (with switch: k
 open and close and looks at the NAS), sender (the Deck's timer). switch and steps: one save place, not together. Three devices: new,new,new.
 goon (with policy=AutoNewest or AlwaysLocal, which replace a save without a question): that is no fault then, so the world goes on and shows whether one is lost.
 options: direct cuts drops outs vc=2 policy=AutoNewest steps=25 norestore nochoice nooff. One world again, step by step:  the same with 1 1 <number> ... -v
+The output is one line with the total, and for each kind of fault its number, one world and the last steps of it; the full text is in last_run.txt beside this file (2027-01-02).
 About 6 seconds of work for one world, so 160 worlds with 16 processes take a minute. A fault with "outs" may be the made-up card itself: look first.
 """
 import subprocess, sys, re, collections
@@ -38,13 +39,16 @@ for ver in set(a[0].split(",")):
         for f in (x for x in names if x.endswith(".py")): (box / ver / f).write_bytes(subprocess.run(["git", "show", f"{ver}:{f}"], capture_output=True, cwd=repo, check=True).stdout)
 ps = [subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("fuzz.py")), a[0], str(first + i * each), str(each), *a[1:]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for i in range(n)]
 outs = [p.communicate()[0] for p in ps]
-fine = sum(int(m.group(1)) for o in outs for m in re.finditer(r": (\d+) of \d+ fine", o)); print(a, fine, "of", each * n, "fine", [o.splitlines()[0][-60:] for o in outs if "{}" not in (o.splitlines() or ["{}"])[0]][:4])
+fine = sum(int(m.group(1)) for o in outs for m in re.finditer(r": (\d+) of \d+ fine", o)); log = Path(__file__).with_name("last_run.txt"); full = [f"{a}\n" + "\n".join(outs)]
 kinds = collections.OrderedDict()
 for o in outs:
-    if " fine" not in o: print("BROKEN", o[-1500:])
+    if " fine" not in o: print("BROKEN", o[-700:])
     for part in o.split("\n== ")[1:]:
         kind, num = re.match(r"(.*): (\d+)  seeds", part).groups(); kinds.setdefault(kind, []).append((len(part), int(num), part))
 for kind, l in kinds.items():
-    print(f"\n== {kind}: {sum(x[1] for x in l)}"); print(min(l)[2])
-if "-v" in a: print(outs[0])
+    part = min(l)[2].rstrip(); rows = part.splitlines(); full.append(f"== {kind}: {sum(x[1] for x in l)}\n{part}")
+    print(f"== {kind}: {sum(x[1] for x in l)}"); print("\n".join(x[:400] for x in (rows if len(rows) <= 9 else rows[1:4] + ["     ..."] + rows[-5:])))
+log.write_text("\n\n".join(full), encoding="utf-8")
+old = [o.splitlines()[0][-60:] for o in outs if "{}" not in (o.splitlines() or ["{}"])[0]][:1]      # what the older version did wrong by itself
+print(f"{fine} of {each * n} fine {a[0]} {' '.join(a[2:])}" + (f"; e.g. {old[0]}" if old else "") + f"; full text{' (every step)' if '-v' in a else ''}: {log}")
 shutil.rmtree(box, ignore_errors=True)

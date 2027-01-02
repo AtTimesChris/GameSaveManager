@@ -14,6 +14,7 @@ What is tested, and why:
     12 A file in State is named with state_path or state_files only, and its name is in the list STATE_FILES (16.9, TODO 308).
     13 The answer of a fetch, choice or restore is read by its word (did_what), never by the first words of its sentence (16.9).
     14 The age of a marker on the NAS is asked with age_there or old_marker, never by this device's clock (16.9).
+    15 The handoff keeps the last five journal entries: every chat reads it (2027-01-02).
 What should happen: no finding. A finding names the file, the line and what to do instead."""
 import ast, re, sys
 from functools import lru_cache
@@ -124,8 +125,10 @@ def own_clock(files): return lines_with(files, r"time\.time\(\) *- *\(?(marker|p
 known = re.findall(r'^\s+"([^"]+)": "|, "([^"]+)": "', (re.search(r"^STATE_FILES = \{(.*?)\}$", main, re.S | re.M) or [0, ""])[1], re.M); known = [a or b for a, b in known]
 bad = state_places(files) + state_names(files, known); report("12 one place for the names of the State files", len(known) > 45 and not bad, bad or len(known))
 report("13 what happened is read from its word", not sentences(files), sentences(files)); report("14 the age of a marker by the clock of the NAS", not own_clock(files), own_clock(files))
+def too_long(text): n = len(re.findall(r"^### 20\d\d-", text.split("\n## Journal", 1)[-1], re.M)); return [f"{n} journal entries in SessionHandoff.md: move the oldest to docs/HANDOFF_ARCHIVE.md, five stay"] if n > 5 else []
+if (repo / "SessionHandoff.md").is_file(): bad = too_long((repo / "SessionHandoff.md").read_text(encoding="utf-8")); report("15 the handoff stays short", not bad, bad)
 fault = lambda text: {"made_up.py": text}
-found = {"1": game_folders(fault("x = root / safe_name(name)\n")), "2": nas_folders(fault("x = primary / sm.NAS_SETTINGS / 'a'\n")), "3": strangers(fault("import requests\n")), "4": questions(fault("def f():\n    input('x')\n")),
+found = {"15": too_long("\n## Journal\n" + "### 2027-01-02: x\n" * 6), "1": game_folders(fault("x = root / safe_name(name)\n")), "2": nas_folders(fault("x = primary / sm.NAS_SETTINGS / 'a'\n")), "3": strangers(fault("import requests\n")), "4": questions(fault("def f():\n    input('x')\n")),
          "5": more(hidden(fault("def new():\n    try: x()\n    except Exception:\n        pass\n")), HIDES, ""), "6": more(waits(fault("import time\n\ndef new():\n    time.sleep(1)\n")), WAITS, ""),
          "7": strangers_call(fault("def new():\n    sm.pull_now(1)\n")), "12": state_places(fault('x = sm.SCRIPT_DIR / "State" / "a.json"\n')), "12 name": state_names(fault('x = state_path("new.json", device)\n'), known), "13": sentences(fault('if text.startswith(("Fetched", "x")): pass\n')), "14": own_clock(fault("x = time.time() - marker.stat().st_mtime\n")), "11": switches(fault("sm.GAME_OPENED['ask'], x = None, 1\n")), "8 ends": batch("a.bat", b"echo a\n"), "8 echo": batch("a.bat", b"if exist x (\r\necho a (b)\r\n)\r\n")}
 fine = [state_names(fault('x = state_path(f"launch-{leaf}.lock", d)\n'), known), switches(fault("x = f(on=sm.ONLY_THE_SAVE['on'])\nif sm.ONLY_THE_SAVE['on'] == 1: pass\n")), batch("a.bat", b"if exist x (\r\necho a\r\n)\r\necho a (b)\r\n"), nas_folders(fault("if (root / sm.NAS_SETTINGS).is_dir(): pass\n")), more(waits(fault("import time\n\ndef new():\n    time.sleep(1)   # the NAS needs it\n")), WAITS, "")]

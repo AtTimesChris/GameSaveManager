@@ -11,12 +11,17 @@ out of that package, and look whether it still holds the tested files; 3 only no
 program's own Upgrade (it asks as always); 5 compare every installed file with the tested ones. Ends with code 0 only when every step went well.
 16.0: the suite runs once (the user's yes): it copies the program files to a temporary folder anyway, so the same bytes give the same result.
 Tests come from the overlay when it has a tests folder.
+2027-01-02: from the working copy, --install "<the live folder>" installs there. The output is one line for each step; the full text of the steps is in last_release.txt
+(git-ignored), the tests' own in tests/last_run.txt. What Upgrade printed is shown whole when it fails, and every line that says something did not go well is always shown.
 """
-import argparse, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, os, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MINE = re.compile(rb'^(NAS_IP|SHARE|SUBPATH|MOUNT_DIR|CRED_FILE)="[^"]*"', re.M)      # your own settings in the two NAS scripts: Upgrade keeps them
+
+LOG = ROOT / "last_release.txt"                            # the full text of the last run
+TROUBLE = re.compile(r"warning|could not|cannot|damaged|missing|not now|nothing was|on the NAS|older", re.I)      # lines of Upgrade that are always shown
 
 
 class Stop(Exception):
@@ -27,17 +32,35 @@ def python(*words, **more):
     return subprocess.run([sys.executable, "-B", "-I", *map(str, words)], **more)
 
 
+def kept(title, text):
+    """The full text of a step goes to the file, not to the screen."""
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(f"== {title} ==\n{text.rstrip()}\n\n")
+
+    return text
+
+
+def quietly(title, command, **more):
+    """Runs a step; its text goes to the file, and to the screen when it fails."""
+    run = subprocess.run([str(word) for word in command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **more)
+    kept(title, run.stdout)
+
+    if run.returncode:
+        print(run.stdout.rstrip())
+
+    return run
+
+
 def suite(tests, folder, what):
-    print(f"\n== Tests on {what} ==", flush=True)
     run = python(tests / "run_all.py", folder, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
-    lines = run.stdout.splitlines()
+    lines = kept(f"Tests on {what}", run.stdout + run.stderr).splitlines()
     total = next((re.match(r"(\d+) passed, (\d+) failed", line) for line in reversed(lines) if re.match(r"\d+ passed, \d+ failed", line)), None)
 
     if run.returncode or not total or total.group(2) != "0" or total.group(1) == "0":
         print("\n".join(line for line in lines if not line.startswith("ok")) or run.stderr[-1500:])
         raise Stop(f"the tests on {what} did not all pass")
 
-    print(total.group(0))
+    print(f"Tests on {what}: {total.group(0)}", flush=True)
 
 
 def content(path):
@@ -67,9 +90,9 @@ def release(args):
     with tempfile.TemporaryDirectory(prefix="gsm-release-") as temp:
         temp = Path(temp)
         (temp / "zip").mkdir()
-        print("== Build ==", flush=True)
+        LOG.write_text("", encoding="utf-8")
 
-        if python(ROOT / "tools" / "build_package.py", "--out", temp / "zip", *(["--overlay", overlay] if overlay else [])).returncode:
+        if quietly("Build", [sys.executable, "-B", "-I", ROOT / "tools" / "build_package.py", "--out", temp / "zip", *(["--overlay", overlay] if overlay else [])]).returncode:
             raise Stop("the package could not be built")
 
         package = next((temp / "zip").glob("*.zip"))
@@ -96,7 +119,7 @@ def release(args):
             target.unlink()
             raise Stop(f"{target} was not written correctly")
 
-        print(f"\nPackage: {target}")
+        print(f"Package: {target}", flush=True)
 
         if args.install is None:
             print("Nothing was installed (--install does that).")
@@ -107,18 +130,24 @@ def release(args):
         if not (place / "savemanager.py").is_file():
             raise Stop(f"there is no savemanager.py in {place}")
 
-        print(f"\n== Upgrade of {place} ==", flush=True)
+        command = [sys.executable, str(place / "savemanager.py"), "upgrade", str(target)]
 
-        if subprocess.run([sys.executable, str(place / "savemanager.py"), "upgrade", str(target)], cwd=str(place)).returncode:
+        if sys.stdin and sys.stdin.isatty() and sys.stdout.isatty():    # you are sitting there: its question must be seen (on Windows "no input" says it is a screen too)
+            run = subprocess.run(command, cwd=str(place))
+        else:
+            run = quietly(f"Upgrade of {place}", command, cwd=str(place), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            print("".join(f"  {line.strip()}\n" for line in run.stdout.splitlines() if not run.returncode and TROUBLE.search(line)), end="")
+
+        if run.returncode:
             raise Stop("Upgrade did not finish well (back: python savemanager.py upgrade --rollback)")
 
         count = compare(files, lambda name: place / name, "installed files are not the tested ones (was Upgrade cancelled?)")
-        print(f"\nThe installed files are the tested ones: all {count} compared.")
+        print(f"The installed files are the tested ones: all {count} compared.")
 
         if args.again_installed:
             suite(tests, place, "the installed files")
 
-        print("\nInstalled and tested.")
+        print("Installed and tested.")
 
 
 def main():
@@ -132,7 +161,7 @@ def main():
     try:
         release(parser.parse_args())
     except Stop as problem:
-        print(f"\nSTOPPED: {problem}.")
+        print(f"STOPPED: {problem}. Full text: {LOG}")
         return 1
 
     return 0

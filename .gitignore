@@ -81,3 +81,7 @@ tools/old/
 
 # written by Steam at every start of its shortcut, removed by the program (15.4.1)
 steam_appid.txt
+
+# the full text of the last run of the test tools (2027-01-02)
+last_run*.txt
+last_release.txt

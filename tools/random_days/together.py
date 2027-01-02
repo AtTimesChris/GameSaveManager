@@ -10,6 +10,7 @@ that was refused must have changed nothing. Meanwhile and afterwards:
     twins (with steps, since 16.0) = the second program's folder is an entry of its own, as an emulator and a recomp have: both entries on the NAS must follow;
     kill = the menus are ended by force again and again, in the middle of anything, and start again as the program does (finish_half_way first)
     python -B tools/random_days/together.py [seconds, default 25] [groups at the same time, default 2] [first number, default 1] [steps [twins] | switch] [kill] [-k: keep the folders of a group that went wrong]
+Shown: the groups that went wrong, and one line with the total; every group is in last_run_together.txt beside this file (2027-01-02).
 Nothing real is used: every device, save and NAS is a folder in the temporary directory.
 """
 import argparse, contextlib, importlib.util, io, json, logging, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -182,5 +183,9 @@ if __name__ == "__main__":
     if a[:1] == ["calm"]: sys.exit(calm(a[1], a[2]))
     if a[:1] == ["group"]: sys.exit(not group(int(a[1]), float(a[2])))
     numbers = [x for x in a if x.isdigit()] + ["25", "2", "1"][len([x for x in a if x.isdigit()]):]; seconds, many, start = map(int, numbers)
-    runs = [subprocess.Popen([sys.executable, "-B", __file__, "group", str(start + i), str(seconds), *[x for x in a if x in ("-k", "steps", "switch", "kill", "twins")]]) for i in range(many)]
-    sys.exit(max(p.wait() for p in runs))
+    runs = [subprocess.Popen([sys.executable, "-B", __file__, "group", str(start + i), str(seconds), *[x for x in a if x in ("-k", "steps", "switch", "kill", "twins")]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"}) for i in range(many)]
+    from concurrent.futures import ThreadPoolExecutor
+    said = list(ThreadPoolExecutor(many).map(lambda p: p.communicate()[0], runs))     # all at once: a full pipe would hold a group up
+    log = Path(__file__).with_name("last_run_together.txt"); log.write_text("\n".join(said), encoding="utf-8"); bad = [s for s, p in zip(said, runs) if p.returncode]
+    for s in bad: print(s.strip()[:1500])
+    print(f"{many - len(bad)} of {many} groups fine; full text: {log}"); sys.exit(1 if bad else 0)

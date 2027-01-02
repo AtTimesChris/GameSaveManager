@@ -12,9 +12,10 @@ python savemanager.py                 # interactive menu (GameSaveManager.bat / 
 python savemanager.py version
 python savemanager.py <command> -h    # every command: docs/COMMANDS.md
 python -B -I tests/run_all.py [folder] [--only word,word]        # suite on a temporary copy; GSM_TEST_JOBS=8 in the environment: about a minute
-python -B -I tools/release.py --install                          # the one way to a release: docs/RELEASING.md
+python -B -I tools/find.py settle_one                            # one function, its callers and its tests (also Class.method, file.py:name)
+python -B -I tools/release.py --install "<the live folder>"      # from the working copy, the one way to a release: docs/RELEASING.md
 python savemanager.py upgrade Backups/Packages/GameSaveManager-v<old>.zip   # back to an older version
-python -B -I tools/check_testing.py                              # which of the user's screen tests the logs prove (skill /check-testing)
+python -B -I tools/check_testing.py                              # which of the user's screen tests the logs prove (skill /check-testing; in the live folder)
 python -B AutoTester/offscreen_tester.py [--list] [--only ID ...]   # the user's test steps on a sandbox copy
 ```
 
@@ -36,10 +37,12 @@ Random days and the other test tools: `.claude/rules/tests.md`.
 - An install that touches another device, changes the user's data or carries a real risk.
 
 **Building and releasing** (steps: `docs/RELEASING.md`)
-- Work in this folder, the live program (the user, 2027-01-02): no worktrees, no copies in `Testing/`. Git and the kept packages are the way back. The watcher and Steam run the program from here on real saves, so
-  before the first program file changes: stop the watcher (`docs/RELEASING.md`), tell the user not to start games until it is done, and let no file stand that does not compile. Tests still run on a copy in the temp folder.
+- Work only in the working copy `D:\Program Files - Mine\GameSaveManager-work` (a git worktree, branch `work`; the user, 2027-01-02). This folder is the live program: the watcher and Steam run it on real saves and the user keeps
+  playing, so it changes only at the install. Begin there with `git merge --ff-only main`. The rule files do not load by themselves for files there: read the one of your subject.
 - One version for each request; only a fault that can lose or mix up a save gets its own at once.
 - The whole suite once, on the package, by `tools/release.py`; then install when ready, commit and push without asking (the user's standing yes). Never a force push.
+- After a push, do not wait for GitHub. Look once at the start of the next chat (`gh run list -L 1`) and read only failures (`gh run view <id> --log-failed`). Wait only when Linux, Deck or installer code changed.
+- Put independent reads and commands in one call. Read a function with `tools/find.py`, not a file in pieces. No helper agents or workflows unless the user asks.
 - Keep what works: every feature, command, default, menu number and config key stays. Menus and `SETTING_ITEMS` are numbered: new items go at the end. Python standard library only.
 - When code and documents disagree, fix the document. A correction that a script can check becomes a check in `tests/test_rules.py`, not another sentence here.
 
@@ -76,11 +79,11 @@ A new technical rule goes in one of these, once, as short as it can be; its hist
 | Need | Read |
 |---|---|
 | Current state, what waits on the user, the journal | `SessionHandoff.md` (top part; older: `docs/HANDOFF_ARCHIVE.md`) |
-| Planned work and ideas | `docs/TODO.md` |
+| Planned work and ideas | `docs/TODO.md` (finished items: `docs/TODO_ARCHIVE.md`) |
 | A release, step by step | `docs/RELEASING.md` |
 | A night run (only when the user starts one) | `docs/OVERNIGHT.md` |
 | Every command (made by `tools/commands_doc.py`; run it after adding one) | `docs/COMMANDS.md` |
-| The user's screen tests | `docs/TESTING.md`, `docs/testing_checks.json` |
+| The user's screen tests | `docs/TESTING.md`, `docs/testing_checks.json` (steps that passed: `docs/TESTING_ARCHIVE.md`) |
 | Claude's own tests in full | `docs/TEST_NOTES.md` |
 | What changed per version | `CHANGES.txt` (installed with the program) |
 | Edits to the user's files | `docs/DATA_CHANGES.md` |
@@ -91,5 +94,6 @@ A new technical rule goes in one of these, once, as short as it can be; its hist
 
 ## Journal
 
-One entry in `SessionHandoff.md` for each request, at its end, newest first: What was done / Decisions made / Open threads / Errors. Rewrite "Current state" there when it changed. An off-screen run is a check, not
+One entry in `SessionHandoff.md` for each request, at its end, newest first: What was done / Decisions made / Open threads / Errors. Five entries stay, older ones go to the top of `docs/HANDOFF_ARCHIVE.md`; a to-do item that is built and a test step that passed
+go to their archives, word for word, and what is still open in them stays. Rewrite "Current state" when it changed. An off-screen run is a check, not
 the user's test: say what was not tried on their screen.

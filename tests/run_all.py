@@ -3,7 +3,8 @@ Runs every test_*.py here against a temporary copy of the program (never the pro
     python -B -I tests/run_all.py [program folder]      (default: the folder above this one)
     --only watcher,upgrade      only the test files whose name holds one of these words, for work on one thing (16.0). Before a release: always the whole suite
 Each test gets a fresh copy of the program files only (no Games.json, State, Logs or Backups) and its own work
-folder in a temporary directory. Prints one line per test file, then the slowest files (for SLOW) and the totals; ends with code 1 if any check failed.
+folder in a temporary directory. Prints only the files with a failure and one line with the totals (2027-01-02); everything else, with the whole text of every
+test, one line per test file and the slowest files (for SLOW), goes to tests/last_run.txt (or --log FILE). Ends with code 1 if any check failed.
 """
 import argparse, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,7 @@ SLOW = ("test_16_self_update_cuts", "test_16_linked_cuts", "test_safe_upgrade", 
 options = argparse.ArgumentParser(description="Runs the tests on a temporary copy of the program.")
 options.add_argument("program", nargs="?", help="the program folder (default: the folder above this one)")
 options.add_argument("--only", metavar="WORD,WORD", help="only the test files whose name holds one of these words")
+options.add_argument("--log", metavar="FILE", default=HERE / "last_run.txt", help="where the full text goes (default: last_run.txt beside this file)")
 options = options.parse_args()
 PROGRAM = Path(options.program).resolve() if options.program else HERE.parent
 NOT_IN_GIT = ("V14-GUIDE.txt", "NasMount.sh", "NasAutoMount.sh")      # local only: not on GitHub and not in a worktree
@@ -74,7 +76,7 @@ def main():
             break
 
     total_pass = total_fail = 0
-    bad_files, times = [], []
+    bad_files, times, lines, texts = [], [], [], []
 
     def run_one(test):                                      # 15.5.0: four at a time; each has its own copy and work folder
         begin = time.monotonic()
@@ -100,18 +102,26 @@ def main():
         total_pass += passed
         total_fail += failed + int(crashed)
         state = "CRASHED" if crashed else ("FAIL" if failed else "ok")
-        print(f"{state:<8} {test.name:<26} pass {passed:>3}  fail {failed:>2}  {seconds:>5.1f} s")
+        lines.append(f"{state:<8} {test.name:<26} pass {passed:>3}  fail {failed:>2}  {seconds:>5.1f} s")
+        texts.append(f"\n===== {test.name}\n{out.rstrip()}")
 
         if failed or crashed:
             bad_files.append(test.name)
-            for line in out.splitlines():
-                if line.startswith("FAIL") or "Error" in line:
-                    print(f"           {line[:200 if sys.stdout.isatty() else 900]}")
+            print(lines[-1])
+            told = [line for line in out.splitlines() if line.startswith("FAIL") or "Error" in line] or out.splitlines()[-3:]      # a crash without a name: its last lines
+            print("\n".join(f"           {line[:200 if sys.stdout.isatty() else 600]}" for line in told[:12]) + (f"\n           ... and {len(told) - 12} more lines" if len(told) > 12 else ""))
 
     shutil.rmtree(temp, ignore_errors=True)                 # before the time is told: it takes some seconds of it
-    print("\nSlowest: " + ", ".join(f"{name} {seconds:.1f} s" for seconds, name in sorted(times, reverse=True)[:5]))
-    print(f"All together: {time.monotonic() - began:.1f} s, {len(tests)} of {len(every)} test files")
-    print(f"\n{total_pass} passed, {total_fail} failed" + (f" ({', '.join(bad_files)})" if bad_files else ""))
+    lines.append("\nSlowest: " + ", ".join(f"{name} {seconds:.1f} s" for seconds, name in sorted(times, reverse=True)[:5]))
+    total = f"{total_pass} passed, {total_fail} failed" + (f" ({', '.join(bad_files)})" if bad_files else "") + f"; {len(tests)} of {len(every)} test files, {time.monotonic() - began:.1f} s"
+
+    try:
+        Path(options.log).write_text("\n".join(lines + [total] + texts) + "\n", encoding="utf-8")
+        total += f"; full text: {options.log}"
+    except OSError as error:
+        total += f"; the full text could not be written ({error})"
+
+    print(total)                                            # tools/release.py reads its first words
     return 1 if total_fail else 0
 
 if __name__ == "__main__":

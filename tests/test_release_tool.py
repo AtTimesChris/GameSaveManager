@@ -2,6 +2,7 @@
 existing package is not replaced, --install upgrades and compares every file, and each thing that goes wrong there stops it.
 16.0: the suite runs once for a release, on the files out of the package (the user's yes, 2026-12-23). That is only right when what is installed is, byte for byte, what was tested: one
 other byte in any file stops it (10 in the package, 11 while the tests ran, 12 after the installation, also in a .bat or .sh, which were passed over). Your NAS address in the two NAS scripts and other line endings are no difference (13).
+2027-01-02: one line for each step (14): a good run stays under eight lines, a warning of Upgrade is always shown, and its other lines are in last_release.txt.
 --again-installed brings the second run back (7, 8: these two asked for it before without a word)."""
 import os, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +20,7 @@ PROGRAM = '''__version__ = "%s"
 PROGRAM_FILES = ["savemanager.py", "helper.py", "CHANGES.txt", "Start.bat", "NasMount.sh"]
 REQUIRED_FILES = ["savemanager.py"]
 import os, shutil, sys, tempfile, zipfile
+if sys.argv[1:2] == ["upgrade"]: print("Changes: helper.py\\nWARNING: a made-up one")
 if sys.argv[1:2] == ["upgrade"]:
     mode = open("mode.txt").read() if os.path.exists("mode.txt") else ""
     open("upgraded.txt", "a").write("x")
@@ -67,7 +69,8 @@ report("10 one byte in the package is not the one it was made of: stopped before
 out = {}
 for name in ("helper.py", "Start.bat", "NasMount.sh", "CHANGES.txt"): (new / "CHANGES.txt").write_text("2.0\n  one more\n"); (live / "mode.txt").write_text(name); c, t = run("--again", "--install", str(live)); out[name] = c, f"Upgrade cancelled?): {name}." in t
 report("12 one byte in any installed file is another: stopped", out.pop("helper.py") == (0, False) and all(v == (1, True) for v in out.values()), out); (live / "mode.txt").unlink()
-c, t = run("--again", "--install", str(live)); report("13 your NAS address and other line endings are no difference", c == 0 and b"1.2.3.4" in (live / "NasMount.sh").read_bytes() and b"\r\n" in (live / "Start.bat").read_bytes(), (c, t))
+c, t = run("--again", "--install", str(live)); full = (root / "last_release.txt").read_text(encoding="utf-8"); report("14 the output is short, a warning is shown, the rest is in the file", len(t.splitlines()) < 8 and "WARNING: a made-up one" in t and "Changes: helper.py" not in t and "Changes: helper.py" in full and "test_a.py" in full and "Built " in full, (t, full))
+report("13 your NAS address and other line endings are no difference", c == 0 and b"1.2.3.4" in (live / "NasMount.sh").read_bytes() and b"\r\n" in (live / "Start.bat").read_bytes(), (c, t))
 (new / "savemanager.py").write_text((PROGRAM % "2.0").replace('"NasMount.sh"]', '"NasMount.sh", "Games.json"]')); (new / "Games.json").write_text("{}")
 c, t = run("--again"); report("9 a program list that names Games.json: nothing is built", c == 1 and "your own data" in t, (c, t))
 print("\n".join(res))

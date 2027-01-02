@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_marks
 
 ROOT = Path(__file__).resolve().parent.parent
-MARK_DOCS = ["docs/TESTING.md", "docs/TODO.md"]     # lines ending in %%t <id>%% get the user's marks
+MARK_DOCS = ["docs/TESTING.md", "docs/TODO.md", "docs/TESTING_ARCHIVE.md", "docs/TODO_ARCHIVE.md"]     # lines ending in %%t <id>%% get the user's marks
 LINE = re.compile(r"^(\d\d)-(\d\d)-(\d{4}) (\d\d:\d\d):\d\d  (\w+) +(.*)$")
 ACTION = re.compile(r"^(START|END|BIGMENU|TOOLS|ANSWER) ")
 ERROR = re.compile(r"stopped with an error|Traceback|^CRASH")
