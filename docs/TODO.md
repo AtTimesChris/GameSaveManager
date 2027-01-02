@@ -10,6 +10,11 @@ play time together, a replaced device, the Deck's own update (off), shorter menu
 After it, to be chosen: emulators on the user's phone (all new formats can hold more devices) · RetroArch and whole-emulator folders as linked games · new games from Steam shortcuts and programs the watcher saw · fewer
 doubles between the modules (path keys, notes) · how long `panel --json` takes on the Deck · an attack on the joined 16.0 by a fresh reader (left out to save tokens).
 
+384. [ ] **The Deck goes back to sleep by itself after waking up** (S to look; from the journal of 2026-12-27, 19:40): cause not known. Read `_GameSaveManager/logs/Deck/sleep.txt` when it is there. Until then: take the sleep button away, or
+     note each request to sleep in the log.
+383. [ ] **What the random days do not play yet** (S; from the journal of 2026-12-23, 15.9.14): an edited entry, `launch` handing over to the watcher, the daily check. Look first at what was added since.
+382. [ ] **Three edge cases of versions** (S; from the journal of 2026-12-22, 20:15): `push_versions` sends a version whose content is on the NAS under another name (still so in the code of 16.9). Not looked at again: a place renamed in
+     Games.json makes the copy "cut off"; with VersionCount 1, UNDO can find an older save after one more backup.
 381. [ ] (part 1 built in 16.8, part 2 in 16.9; the user's tests 13zza and 13zzb wait; part 3 open) **The architecture** (L, three versions; the user, 2027-01-02: to be done after the rules): one answer to "which save is newer", one sender, `savemanager.py` in parts and sub folders. Plan: `docs/ARCHITECTURE_PLAN.md`.
 380. [~] 🤖 ✅ (`tests/test_rules.py`, 14 checks) **Rules that a script can check are a test.** Open: the 35 waits without a reason are counted there and may only get fewer; look at them one by one. The 37 places that hid every error are done (16.9): four are left on purpose
      (`keep_mine` and `note_conflict` are done, 16.8).

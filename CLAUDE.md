@@ -11,7 +11,7 @@ the first line of this file and of README.md name it too. How I work in general:
 python savemanager.py                 # interactive menu (GameSaveManager.bat / .sh do the same)
 python savemanager.py version
 python savemanager.py <command> -h    # every command: docs/COMMANDS.md
-python -B -I tests/run_all.py [folder] [--only word,word]        # suite on a temporary copy; GSM_TEST_JOBS=8 in the environment: about a minute
+python -B -I tests/run_all.py [folder] [--only word,word]        # suite on a temporary copy; GSM_TEST_JOBS=8 in the environment: 5 to 6 minutes
 python -B -I tools/find.py settle_one                            # one function, its callers and its tests (also Class.method, file.py:name)
 python -B -I tools/release.py --install "<the live folder>"      # from the working copy, the one way to a release: docs/RELEASING.md
 python savemanager.py upgrade Backups/Packages/GameSaveManager-v<old>.zip   # back to an older version

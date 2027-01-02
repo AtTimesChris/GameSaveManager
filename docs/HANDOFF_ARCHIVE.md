@@ -2,6 +2,15 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02: the rules cleaned up (the user's 48 answers)
+**What was done:** `CLAUDE.md` from 34 KB to 7 KB. Its technical rules moved word for word to `.claude/rules/` (ten files by subject, loaded when a matching file is opened); two were reworded (the line count, the flat folder).
+New: `docs/RELEASING.md`, `docs/OVERNIGHT.md`. Corrected: README, TESTING, ARCHITECTURE, the Switch plan, DESIGN_NOTES, TODO, this file's top, the skill check-testing, the global rules and the memory notes. No program file was changed.
+Copies from before: `Testing/rules-backup-2027-01-02`.
+**Decisions made (the user):** the list of 48 answers, with two kept as Claude advised: program files are changed in a worktree, never in the live folder (1), also at night (21). To-do items only when asked for. Sub folders are
+allowed once the installer can make them (41). One journal entry for each request. An AutoTester step only where it can check something.
+**Open threads:** TODO 379 to 381. The review of 2026-12-31 need not be done again.
+**Errors:** none.
+
 ### 2027-01-01, night: 16.7 built (TODO 371 to 375; TESTING 13zz)
 **What was done:** PS2 file card in step with the folder card (`memcards.Ps2Card`, `instep.on_card` / `write_card`) · a backup for each game of PS3, PS4, PSP, Wii, Wii U (`PerGameGroup`, `newgames.SPLITS`) · names out of the
 saves, 12 of 13 3DS names · the Deck: EmuDeck first, Azahar's own folder, Lichii · Steam Cloud games of the list left out · RomM links as on the other device · N64 compared in one form. A list of every rule for the user: `Testing/16.7/RULES_REVIEW.md`.
