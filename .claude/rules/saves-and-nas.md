@@ -34,7 +34,7 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
 - The daily check (15.9.10): `healthcheck.verify_some` through the watcher's `check_some`, notes in `State/<device>-checked.json`; it only reads, and says nothing certain while an upload
   marker is there. A copy noted as damaged is compared file by file and made right (`known_damaged`, `repair_damaged`, 15.9.12): by its record alone it looks "unchanged" for ever. It is a watcher problem with the key `damaged <game>` until a later check finds it right.
 - Questions to the NAS are the time a user waits (15.9.7): list a folder once (`os.scandir`), never ask for each file or version. Sync all's first step skips a game that
-  `in_step_already` knows from this device's own files (`State/<device>-versions-sent.json`), because its second step looks at every game; plain Sync skips nothing. Count before and
+  `in_step_already` knows from this device's own files (`State/<device>-versions-sent.json`), because its second step looks at every game; plain Sync skips nothing (the watcher, the timer and the send button skip too: `sync --quick`, `only`, 16.10). Count before and
   after with `tests/test_fewer_questions.py`. Backup all asks ahead (`look_ahead`, 15.9.16): that record only serves "nothing changed"; anything else reads it again at its turn.
 - A NAS that goes away (15.9.5): Windows calls it "not found" (codes 53, 67) as well, and Python 3.14 hides every error in `exists()`, `is_dir()`, `rglob()`. So an empty list of
   files is never a save: `apply_restore` refuses it, `nas_copy_complete` wants the record, or for a copy without one a folder that answers. A fetch or restore brings everything to
@@ -61,4 +61,5 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
   `otherdevices.plain_why`, names through `said_name` / `named_ids`. The end of gaming mode is `leave_now` (os._exit); what must happen at the end is an `atexit`.
 - Backups during play (16.3): `every_minute` takes a save that rested (`QUIET_OPEN`) or at the latest after `OPEN_MOST`; `kept_open` = which save of a game was taken (two programs of one game). `session["saved"]` is the time
   from before the backup. Versions: `trim_versions(days=)` / `one_a_day`; whoever trims passes `version_days`.
+- A version or snapshot is copied with `copy_folder` / `copy_files` (16.10: big files by Windows itself, which lets the NAS do it; from eight files on four at a time), never with a loop of `copy2`. Not for a live save or Current: those go file by file through `copy_atomic`.
 - The last save changes: `State/<device>-recent.json` (`note_recent`, read by the watcher's icon; never read the NAS from that menu).

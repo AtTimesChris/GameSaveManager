@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 16.8
+# Testing — Game Save Manager 16.10
 
 Two kinds of testing:
 
@@ -11,9 +11,10 @@ Two kinds of testing:
 
 Steps that passed are in `docs/TESTING_ARCHIVE.md`. The marks on each step say what you have tried. Begin with the list below; the sections after it are older and can wait.
 
-## What to test now, in this order (after 16.8)
+## What to test now, in this order (after 16.10)
 
-0. **16.8 and 16.9 first:** 13zza.1 and 13zza.2 (PC), 13zza.3 (Deck), with 16.9 installed; then 13zzb.1 (PC). Nothing may look different.
+0. **16.10 first:** 13zzc.1 to 13zzc.3 (PC).
+0. **16.8:** 13zza.1 (PC), 13zza.3 (Deck). Nothing may look different.
 0. **Then 16.7:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
@@ -422,6 +423,12 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [ ] **13zu.5** Deck: Close a game with a new save and wait → *Two short messages: it is being saved, then: on the NAS, the Deck can sleep.* %%t 13zu.5%%
 - [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
+### 13zzc. 16.10: less waiting
+
+- [~] 🤖 ✅ **13zzc.1** PC: Click the icon by the clock, then Linked games, Back, What happened → *Each page is there at once; " ..." behind the title goes away after about a second.* %%t 13zzc.1%%
+- [~] 🤖 ✅ **13zzc.2** PC: Play and save a PS2 game, close PCSX2, wait for the backups, then Sync all → *Clearly quicker than the four to five minutes of 2 January.* %%t 13zzc.2%%
+- [~] 🤖 ✅ **13zzc.3** PC: Close PCSX2 after saving, then play, save and close Azahar right after it. Start Majora ReMasked a minute later → *It goes on with the save of Azahar.* %%t 13zzc.3%%
+
 ### 13zzb. 16.9: one way to send a backup (nothing may look different)
 
 - [x] **13zzb.1** PC: Play and save a game on the PC, close it, wait a minute, then open Restore for that game → *The save of just now is there on the NAS, and the one from before is in the list.* %%t 13zzb.1%%

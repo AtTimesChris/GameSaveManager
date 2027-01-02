@@ -9,7 +9,7 @@ The timer is two small files in ~/.config/systemd/user: no password, nothing of 
 starts with this device's own files: when nothing waits, the NAS is not touched and nothing is logged. Sending is Sync itself, with all its
 checks; a save that waits for your choice is never sent.
 """
-import json, os, shutil, subprocess, sys, time
+import argparse, json, os, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -180,8 +180,11 @@ def look(sm, config, platform, wait=time.sleep):
     return found
 
 
-def send(sm, config, platform, found, say=print):
-    """Sync, then says what is still here. Returns an exit code."""
+def send(sm, config, platform, found, say=print, only=False):
+    """
+    Sync, then says what is still here. Returns an exit code. 16.10: games that were in step at the last look are passed over, as in Sync all; only: nothing but these games
+    (a button: the user waits for it).
+    """
     settings = config.get("Settings", {})
     device = sm.get_device_name(settings, platform)
     primary, _ = sm.get_roots(settings, platform)
@@ -190,7 +193,7 @@ def send(sm, config, platform, found, say=print):
     mine = kept_mine(sm, device)
     tried = {n: {"digest": d, "when": time.time(), "mine": n in mine} for n, d in found.items()}
     sm.write_json_atomic(notes_file(sm, device), {**read_notes(sm, device), **tried})
-    code = sm.cmd_sync(None, config, platform)
+    code = sm.cmd_sync(argparse.Namespace(quick=True, alone=True, only=set(found) if only else None), config, platform)
     left, asks = not_sent(sm, settings, platform, device, primary, found)
     sent = len(found) - len(left) - len(asks)
     sm.write_json_atomic(notes_file(sm, device), {n: e for n, e in read_notes(sm, device).items() if n not in found or n in left or n in asks})

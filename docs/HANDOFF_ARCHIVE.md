@@ -2,6 +2,15 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02, night: 16.8, one answer to "which save is newer" (TODO 381, part 1; TESTING 13zza)
+**What was done:** first a table of 135 states asked of six askers, on 16.7 and on the new version (`tests/test_16_8_verdict.py`); then the start of a game asks `analyze_for_pull` (`verdict`) as Sync all does, with its own copy of the rules gone;
+`upload_runs`, `waits_by_date`; `GAME_OPENED` / `ONLY_THE_SAVE` only through `solving.py` (check 11 in `tests/test_rules.py`); `keep_mine` and `note_conflict` say in the log and in the answer when nothing could be written down.
+Suite on the package: 2191 passed. Random days: 239 worlds, all fine. `together.py`: 5 of 6 groups fine, see Errors. AutoTester off screen: the seven steps about sync, launch and the watcher pass. Preview of Sync all on the real list: 452 the same, 3 to send, no conflict. Installed on the PC; the package is on the NAS for the Deck.
+**Decisions made:** where the askers differed: `docs/ARCHITECTURE.md`, "One verdict". 44 of 810 answers changed, all of them on purpose, all in rare states (a failed upload of this device, a NAS with another clock, a cut-off first upload).
+**Open threads:** part 2 and 3 of the plan. The user's test 13zza; nothing was tried on their screen or on the Deck.
+**Errors:** the first release made in the live folder went as `docs/RELEASING.md` says. Found, and in 16.7 as well: an upload that fails halfway leaves files of two saves on the NAS, and the next upload keeps that as an ordinary version (never fetched, both real saves are
+kept). Seen once in `together.py` under a heavy load, then made on purpose in both versions. It belongs to part 2 and stands there.
+
 ### 2027-01-02, later: rules as tests, work in the live folder, a plan for the architecture
 **What was done:** `tests/test_rules.py` (10 checks, each proven with a made-up fault) · the rules changed as the user said · `docs/ARCHITECTURE_PLAN.md` · tried on made-up copies: a package with a sub folder on 16.6, and a release made in the live folder.
 **Decisions made (the user):** the rule "never change my data" is gone, here and in the global file; copies before an edit and `docs/DATA_CHANGES.md` stay. Program files are changed in the live folder, no worktrees or copies: that replaces the two

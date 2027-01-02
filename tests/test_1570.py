@@ -125,7 +125,7 @@ def sync(*words):
     asked.append(words)
     with contextlib.redirect_stdout(io.StringIO()): return sm.cmd_sync(None, config, "Windows") if works else 0
 notes.clear(); x.command, works = sync, False; x.send_waiting(nas); x.send_waiting(nas)
-report("7h a backup that cannot be sent: tried once, one notice, a save that needs a choice is not counted", asked == [("sync",)] and len(notes) == 1 and "Delta" in notes[0] and "Gamma" not in notes[0], (asked, notes))
+report("7h a backup that cannot be sent: tried once, one notice, a save that needs a choice is not counted", asked == [("sync", "--quick")] and len(notes) == 1 and "Delta" in notes[0] and "Gamma" not in notes[0], (asked, notes))
 only_here("Delta", "made later, also without", "2031-01-02T10:00:00"); works = True; notes.clear(); x.send_waiting(nas); x.send_waiting(nas)
 report("7i the next one is sent, checked as Sync does it", len(asked) == 2 and cur("Delta") == {"s": "made later, also without"} and true("Delta") and not notes and x.waiting_here(nas) == {}, (asked, notes))
 real = pcwatch.hidden; x.command = x.run_command

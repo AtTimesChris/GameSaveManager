@@ -14,6 +14,7 @@ WORKING, RESTING = 4, 60                                    # seconds between tw
 WIDTH, MARGIN = 420, 12
 COLOUR = {"ok": "#8bc34a", "warn": "#ffc82c", "fail": "#ff6b6b", "dim": "#9aa4ad"}
 PAGE, BOX, LIGHT, TEXT, GREY, LINE, ON, OFF = "#0e141b", "#23303d", "#32445a", "#e6e9ed", "#9aa4ad", "#232b34", "#1a9fff", "#3d4954"
+KEEPS = ("", "events", "linked", "problems")                # 16.10: pages that only tell something (deckpanel.PAGES): the last known one is shown while it is read anew. A choice never
 FAILED = {"format": 1, "error": "Game Save Manager gave no answer."}
 
 
@@ -45,13 +46,13 @@ def press_of(item, busy):
     return ("do", todo, say(item.get("text")) or todo[0]) if todo and not busy else None
 
 
-def lines_of(data, page="", busy="", said=None, work=None):
+def lines_of(data, page="", busy="", said=None, work=None, old=False):
     """
     A page as a list of things to draw, from top to bottom: {"type": title | small | note | button | head | row | table | switch | choice, ...}; "press" = what a click does
-    (None: nothing), "off" = it is grey. data None: the first look is still on its way.
+    (None: nothing), "off" = it is grey. data None: the first look is still on its way. old (16.10): this is the last known page, the new one is on its way.
     """
     has, made = data if isinstance(data, dict) else {}, []
-    made.append({"type": "title", "text": (say(has.get("title")) or "...") if page else NAME, "press": ("back",) if page else None})
+    made.append({"type": "title", "text": ((say(has.get("title")) or "...") if page else NAME) + " ..." * bool(old and data is not None), "press": ("back",) if page else None})
     made += [{"type": "small", "text": say(has.get("small"))}] * bool(say(has.get("small")))
     made += [{"type": "note", "text": "Looking ...", "level": "dim"}] * (data is None)
     made += [{"type": "note", "text": f"Busy: {busy} ...", "level": "warn"}] * bool(busy)
@@ -182,7 +183,7 @@ class Work:
 
     def _look(self, page, turn):
         try:
-            child = self.start(["--json"] + ([f"--page={page}"] if page else []), subprocess.PIPE)
+            child = self.start(["--json"] + ([f"--page={page}"] if page else ["--pages"]), subprocess.PIPE)
 
             try:
                 answer = last_json(child.communicate(timeout=self.look_seconds)[0].decode("utf-8", "replace"))
@@ -234,14 +235,38 @@ class Work:
         self.found.put(("done", answer))
 
 
+def read_kept(path):
+    """16.10: {page: answer} of the last time, {} when there is nothing that can be used."""
+    try:
+        found = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        return {}
+
+    return {key: one for key, one in found.items() if key in KEEPS and isinstance(one, dict) and one.get("format") == 1} if isinstance(found, dict) else {}
+
+
+def write_kept(path, pages):
+    """What an action was doing then is not kept: it is over the next time. A file that cannot be written only means that the next window begins empty."""
+    if path:
+        try:
+            temp = Path(f"{path}.{os.getpid()}.tmp")
+            temp.write_text(json.dumps({key: {name: value for name, value in one.items() if name != "progress"} for key, one in pages.items()}), encoding="utf-8")
+            os.replace(temp, path)
+        except OSError:
+            pass
+
+
 # ---------------------------------------------------------------- the window
 class Panel:
-    def __init__(self, root, work, opened=None, area=None):
+    def __init__(self, root, work, opened=None, area=None, kept=None):
         import tkinter
         from tkinter import font
         self.tk, self.root, self.work, self.opened, self.area = tkinter, root, work, opened or (lambda: None), area
         self.pages, self.seen, self.said, self.drawn, self.press_at, self.next_look = [], {}, None, None, [], 0
         self.next_bar, self.bar_parts = 0, None
+        self.kept = kept                                    # 16.10: the file with the last known pages, for the next time the window opens
+        self.seen = read_kept(kept)
+        self.old = set(self.seen)
         self.scale = root.winfo_fpixels("1i") / 96
         self.fonts = {name: font.Font(root=root, family="Segoe UI", size=-self.px(size), weight=weight) for name, size, weight in
                       (("title", 21, "bold"), ("text", 16, "normal"), ("small", 13, "normal"))}
@@ -303,7 +328,18 @@ class Panel:
 
     def take(self, page, answer):
         """The overview keeps its lines when one look fails. A page does not: its buttons may belong to a choice that is settled."""
-        old = self.seen.get(page)
+        old, pages = self.seen.get(page), answer.get("pages")
+        self.old.discard(page)
+
+        if not page and isinstance(pages, dict):            # 16.10: the other pages came with it. Not the one that is shown: it has a look of its own
+            answer = {key: value for key, value in answer.items() if key != "pages"}
+            fresh = {key: one for key, one in pages.items() if key in KEEPS and key and isinstance(one, dict) and not one.get("error")}
+            self.seen.update({key: one for key, one in fresh.items() if key != self.page})
+            self.old -= set(fresh) - {self.page}
+
+            if not answer.get("error"):
+                write_kept(self.kept, {"": answer, **fresh})
+
         self.seen[page] = dict(old, error=answer["error"]) if answer.get("error") and not page and old else answer
 
     def finished(self, answer):
@@ -341,7 +377,11 @@ class Panel:
         if self.page != page:
             self.pages.append(page)
 
-        self.seen[page] = None                              # a page is always read anew
+        if page in KEEPS and self.seen.get(page) and not self.seen[page].get("error"):      # a page is always read anew; 16.10: until then you see the last known one
+            self.old.add(page)
+        else:
+            self.seen[page] = None
+
         self.look()
 
     def back(self):
@@ -357,7 +397,7 @@ class Panel:
     # ---- how it looks
     def draw(self):
         """Only when something changed: it would lose the place and the focus."""
-        made = lines_of(self.seen.get(self.page), self.page, self.work.busy or self.work.others, self.said, self.work.far)
+        made = lines_of(self.seen.get(self.page), self.page, self.work.busy or self.work.others, self.said, self.work.far, self.page in self.old)
         bar = next((one for one in made if one["type"] == "bar"), None)
         made = [{"type": "bar"} if one is bar else one for one in made]      # 16.2: the bar moves by itself: drawing all of it anew twice a second would flicker
 
@@ -682,7 +722,7 @@ def main(sm, platform):
         root.overrideredirect(True)
         full = lambda: subprocess.Popen([pcwatch.python_exe(), str(sm.SCRIPT_DIR / "savemanager.py")], cwd=str(sm.SCRIPT_DIR), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
         root.report_callback_exception = lambda *error: sm.plog.warning("PANEL    the window: %s", error[1], exc_info=error)
-        Panel(root, Work(sm.SCRIPT_DIR / "savemanager.py"), full, work_area())
+        Panel(root, Work(sm.SCRIPT_DIR / "savemanager.py"), full, work_area(), sm.state_path("panel-seen.json"))
 
         def to_the_front():
             root.deiconify()

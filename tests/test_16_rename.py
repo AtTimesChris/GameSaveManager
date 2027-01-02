@@ -47,14 +47,14 @@ def t3():
 check("3 it stays refused: Current is whole, nothing half stays", t3)
 def t4():
     if os.name != "nt": return True, "Windows only"
-    sm = ready("four"); real, held = shutil.copytree, []
-    def copytree(a, b, *more, **words):
+    sm = ready("four"); real, held = sm.copy_folder, []
+    def copy_folder(a, b, *more, **words):
         r = real(a, b, *more, **words)
         if str(b).endswith(".partial"): f = open(Path(b) / "slot_00" / "s.dat", "rb"); held.append(1); threading.Timer(0.3, f.close).start()
         return r
-    shutil.copytree = copytree
+    sm.copy_folder = copy_folder      # 16.10: it returns when the files are there; copytree only makes the folders now
     try: backed_up(sm, G, "Windows")
-    finally: shutil.copytree = real
+    finally: sm.copy_folder = real
     return held == [1] and state("four", "local") == ("two", ["one"], []), (held, state("four", "local"))
 check("4 another program reads the new version for a moment", t4)
 print("\n".join(res))

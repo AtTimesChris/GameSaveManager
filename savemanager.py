@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.9"
+__version__ = "16.10"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -82,7 +82,7 @@ STATE_FILES = {
     "<device>-playing.now": "the game that is played now, for the play time", "<device>-playtime.json": "play time", "<device>-playtime.sent": "what was sent of it", "<device>-playtime.others": "play time of the other devices",
     "<device>-menu.json": "favourites and the last game", "<device>-progress.cache": "how far a save is, as it was read", "<device>-ryujinx-folders.json": "which folder Ryujinx used for which game",
     "<device>-logs-sent.json": "logs that are on the NAS", "<device>-settings-sent.json": "settings that are on the NAS", "shared-base": "a folder: the shared settings as they were last in step",
-    "panel-work.json": "how far an action of a panel is", "panel-notice.json": "a message of the watcher for the panel", "panel-last-run.txt": "what the last action of the PC's panel said",
+    "panel-work.json": "how far an action of a panel is", "panel-notice.json": "a message of the watcher for the panel", "panel-last-run.txt": "what the last action of the PC's panel said", "panel-seen.json": "the last pages of the PC's panel, shown while it looks anew",
     "gaming-screen.json": "the page of gaming mode that was open", "gaming-left.txt": "that gaming mode was left", "romm-auto.json": "the last automatic RomM sync", "romm-maybe.json": "RomM games that are not certain",
     "shortcuts.json": "shortcuts that were made", "switch-names.json": "names of Switch games", "half-copy-<title>.json": "a copy between two emulators that stopped halfway", "crash-seen.txt": "the last crash that was told",
     "last-seen-version.txt": "the version whose news was shown", "upgrade-<what>.json": "an update that is tried or passed over", "upgrade-halfway.txt": "an Upgrade between its first and its last file", "<turn>.turn": "whose turn it is: one program at a time"}
@@ -2546,6 +2546,66 @@ def how_far_line(total, text):
     return one_more
 
 
+BIG_FILE, AT_ONCE = 1024 * 1024, 4                          # 16.10: from this size Windows copies a file itself; so many files at the same time
+FEW_FILES = 8                                               # fewer than this: one after the other
+
+
+def copy_by_windows(source, target):
+    """
+    16.10: Windows copies the file itself (the same bytes and date as shutil.copy2). When both are on the same NAS, the NAS does it alone: 16 MB took 0.3 to 0.6 seconds,
+    3.3 when this PC read and wrote every byte. False: not possible here, nothing is left of it.
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        call = ctypes.WinDLL("kernel32", use_last_error=True).CopyFileExW
+        call.argtypes, call.restype = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD], wintypes.BOOL
+        return bool(call(os.fspath(source), os.fspath(target), None, None, None, 0)) and os.path.getsize(target) == os.path.getsize(source)
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def copy_files(pairs, tell=None):
+    """
+    16.10: copies [(file, its new place)] into folders that are there already, for a version or a snapshot, which counts only when it is whole. Many small files go four at a
+    time: each one is mostly waiting for the NAS. tell: called after each file. The first error stops what has not begun, and is raised when nothing is being written any more.
+    """
+    def one(pair):
+        if not (os.name == "nt" and os.path.getsize(pair[0]) >= BIG_FILE and copy_by_windows(*pair)):
+            shutil.copy2(*pair)
+
+    if len(pairs) >= FEW_FILES:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            try:
+                work = [pool.submit(one, pair) for pair in pairs]
+
+                for done in as_completed(work):
+                    done.result()
+
+                    if tell:
+                        tell()
+            except BaseException:
+                pool.shutdown(wait=True, cancel_futures=True)
+                raise
+
+        return
+
+    for pair in pairs:
+        one(pair)
+
+        if tell:
+            tell()
+
+
+def copy_folder(source, target, tell=None):
+    """16.10: shutil.copytree for a version: first all folders, then the files with copy_files."""
+    pairs = []
+    shutil.copytree(source, target, copy_function=lambda file, place, **_: pairs.append((file, place)))
+    copy_files(pairs, tell)
+
+
 def keep_shared_version(nas_game, tell=None, whole=True):
     """The NAS copy that is about to be replaced goes into Versions, named by who wrote it. Renamed when it is whole (15.8.1). tell: called after each file.
     whole=False (16.9): it holds files of two saves, or a damaged one (half_there): kept under a name that says so."""
@@ -2556,15 +2616,9 @@ def keep_shared_version(nas_game, tell=None, whole=True):
         time.sleep(1)
         stamp = make_stamp(author)
 
-    def copy(src, dst):
-        shutil.copy2(src, dst)
-
-        if tell:
-            tell()
-
     temp = nas_game / "Versions" / "replaced-copy.partial"
     shutil.rmtree(temp, ignore_errors=True)
-    shutil.copytree(nas_game / "Current", temp, copy_function=copy if tell else shutil.copy2)      # copy2 itself: with another function Python asks the NAS more
+    copy_folder(nas_game / "Current", temp, tell)
     replace_retry(temp, nas_game / "Versions" / stamp)      # 16.0: see rename_version
 
 
@@ -3407,7 +3461,7 @@ def backup_one_game(game, settings, platform, backup_root, device_name, dry_run,
             time.sleep(1)
             stamp = make_stamp(author)
 
-        shutil.copytree(current, versions / (stamp + ".partial"))      # 15.9.35: a version is there whole or not at all
+        copy_folder(current, versions / (stamp + ".partial"))      # 15.9.35: a version is there whole or not at all
         rename_version(versions / (stamp + ".partial"), versions / stamp)
         log.info("Version snapshot created: %s", stamp)
 
@@ -4519,11 +4573,10 @@ def apply_restore(game, settings, platform, device_name, save_set,
             time.sleep(1)
             snap = snap.with_name(make_stamp(safe_name(device_name) + "__PreRestore"))
 
-        for relative, path in dest_files.items():
-            target = snap / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
+        for folder in dict.fromkeys((snap / relative).parent for relative in dest_files):
+            folder.mkdir(parents=True, exist_ok=True)
 
+        copy_files([(path, snap / relative) for relative, path in dest_files.items()])      # 16.10
         note_undo(device_name, game["Name"], None)
         print(f"Pre-restore snapshot saved: {snap}")
         flog.info("Pre-restore snapshot: %s", snap)
@@ -5450,7 +5503,7 @@ def push_versions(local_game, nas_game, keep=DEFAULT_VERSION_COUNT, days=30):
         temp = nas_versions / (folder.name + ".partial")
 
         try:
-            shutil.copytree(folder, temp)
+            copy_folder(folder, temp)
             replace_retry(temp, target)
             copied += 1
         except OSError as error:
@@ -5849,6 +5902,8 @@ def cmd_sync(args, config, platform):
     by_folder = {game_dir(fallback, g["Name"]).name: g for g in config.get("Games", [])}
     sent, in_step = read_sent(device_name), 0               # 15.9.7
     quick = getattr(args, "quick", False)                   # Sync all: its second step looks at every game on the NAS
+    only = getattr(args, "only", None)                      # 16.10: {games}: a button that sends these; it compared every game first (3 minutes for one)
+    folders = folders if only is None else [f for f in folders if (read_meta(f).get("game") or f.name) in only]
     there = {f.name for f in game_folders(primary)} if quick else set()
     synced, chosen = (read_state(device_name), {n for n, e in load_conflicts(device_name).items() if e.get("keep") == "mine"}) if quick else ({}, set())
     later = linked_pending(device_name)                     # 16.0
@@ -18973,7 +19028,7 @@ def backup_settings_to_nas(settings, platform):
         day = datetime.now().strftime("%Y-%m-%d")
         target = device_folder / day
         files = [SCRIPT_DIR / name for name in SETTINGS_FILES]
-        files += sorted(state_files("*.json")) if state_path("").is_dir() else []
+        files += sorted(f for f in state_files("*.json") if f.name != "panel-seen.json") if state_path("").is_dir() else []
         note, there, new_day = state_path("settings-sent.json", device), set(), False
 
         try:
@@ -19093,7 +19148,9 @@ def run():
     p_restore.add_argument("--json", action="store_true", help="with --version: the last line is the result as one line of JSON")
     p_restore.set_defaults(func=cmd_restore)
 
-    sub.add_parser("sync", help="copy local fallback backups to the NAS").set_defaults(func=cmd_sync)
+    p_sync = sub.add_parser("sync", help="copy local fallback backups to the NAS")
+    p_sync.add_argument("--quick", action="store_true", help="pass over the games that were in step at the last look, as Sync all does")      # 16.10: the watcher
+    p_sync.set_defaults(func=cmd_sync, alone=True)
 
     p_service = sub.add_parser("service", help="game menu, or monitor one game (timed backups + backup on close)")
     p_service.add_argument("game", nargs="?")
@@ -19133,6 +19190,7 @@ def run():
     p_panel.add_argument("--json", action="store_true", help="what the panel shows, as one line of JSON (changes nothing)")
     p_panel.add_argument("--code", action="store_true", help=argparse.SUPPRESS)      # 16.3: the page itself, for Decky
     p_panel.add_argument("--plugin", type=int, default=0, help=argparse.SUPPRESS)      # 16.2: the number of the file that Decky has
+    p_panel.add_argument("--pages", action="store_true", help=argparse.SUPPRESS)      # 16.10: the overview with the other pages, for the window
     p_panel.add_argument("--page", default="", metavar="KEY", help="this page instead of the overview: linked, events, or the key of a problem (solve --list)")
     p_panel.add_argument("--do", nargs=argparse.REMAINDER, metavar="WORD", help="a button of the panel: backup, sync, instep, solve KEY, choose KEY SIDE TOKEN")
     p_panel.add_argument("--set", metavar="KEY", help="a setting of the panel, with --value")

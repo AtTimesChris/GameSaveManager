@@ -906,7 +906,10 @@ class Watcher:
             else:
                 self.solved("instep")
 
-        for name in games:
+        for number, name in enumerate(games):
+            if number:
+                self.step_meanwhile()
+
             self.hung, newest = False, self.newest(name)
 
             if self.command("backup", *words, name) in (0, None):
@@ -936,6 +939,35 @@ class Watcher:
                             f"{names} is saved on this Deck. It goes to the NAS later, also after sleeping." if late else f"{names} is on the NAS. The Deck can sleep now.", len(good) == len(set(games)) and not waits)
 
         return good
+
+    def step_meanwhile(self):
+        """
+        16.10: between two backups: was another linked program closed meanwhile? Its save is brought in step now. It waited until all backups of the first game were made
+        (five minutes for PCSX2), and a linked program started in that time had the old save. Its backups follow at the next look, as always.
+        """
+        try:
+            linked = {p: s for p, s in self.open.items() if p in self.friends}
+
+            if not linked:
+                return
+
+            names, numbers = self.running()
+            names = names if self.platform == "Windows" else as_known(names, self.programs)
+            launched, fresh = self.launched(numbers), {}
+
+            for program, session in linked.items():
+                newest = 0 if program in names or self.owned_by_launch(program, launched) else self.newest(None, self.linked.get(program, ()))
+
+                if newest > max(session["since"], session.get("stepped", 0)) and self.clock() - newest >= QUIET:
+                    fresh[program] = newest
+
+            if fresh and self.command("instep", "--yes") in (0, None):
+                self.log(f"{', '.join(sorted(fresh))} closed meanwhile: its save was brought in step")
+
+                for program, newest in fresh.items():
+                    linked[program]["stepped"] = newest
+        except Exception as error:                          # the ordinary step comes at the next look
+            self.log(f"could not look for programs that closed meanwhile ({error})")
 
     def not_there_yet(self, names):
         """
@@ -1678,7 +1710,7 @@ class Watcher:
         self.sent.update({n: (d, n in mine) for n, d in waits.items()})
         self.log(f"{len(waits)} backup(s) are only on this device, sending: {', '.join(sorted(waits)[:5])}")
         self.hung = False
-        code = self.command("sync")
+        code = self.command("sync", "--quick")              # 16.10: it compared all games, and nothing else was looked after for minutes
         left, asks = sendwaiting.not_sent(self.sm, self.settings, self.platform, self.device, primary, waits)
 
         if asks:                                            # 15.9.0: refused by Sync, was logged as sent

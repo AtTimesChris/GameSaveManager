@@ -1031,7 +1031,13 @@ def page_of(sm, platform, page, plain, plugin=PLUGIN):
     return {"format": 1, "error": "This page is not known here. Game Save Manager on this Deck may be older than the panel."}
 
 
-def look(sm, platform, page="", plugin=PLUGIN):
+def with_pages(sm, platform, plain, plugin=PLUGIN):
+    """16.10: the overview and, in "pages", every page that only reads: for the window of the PC, which has them at the first click. They share what takes long."""
+    now = Now(sm, platform, plain, plugin)
+    return {**PAGES[""](now), "pages": {key: made(now) for key, made in PAGES.items() if key}}
+
+
+def look(sm, platform, page="", plugin=PLUGIN, pages=False):
     """The answer for one page. Whatever goes wrong is said in it."""
     ids = sm.game_ids()
     before = ids.STATE["lists"]
@@ -1049,17 +1055,17 @@ def look(sm, platform, page="", plugin=PLUGIN):
             return {"format": 1, "error": f"Games.json cannot be read now: {error}"}
 
         work = work_now(sm)
-        return {**page_of(sm, platform, page, plain, plugin), **({"progress": work} if work else {})}
+        return {**(with_pages(sm, platform, plain, plugin) if pages and not page else page_of(sm, platform, page, plain, plugin)), **({"progress": work} if work else {})}
     except Exception as error:
         return {"format": 1, "error": f"That did not work: {error.__class__.__name__}: {error}"}
     finally:
         sm.ONLY_LOOK["on"], ids.STATE["lists"] = False, before
 
 
-def show(sm, platform, page="", plugin=PLUGIN):
+def show(sm, platform, page="", plugin=PLUGIN, pages=False):
     """panel --json: one line of JSON, only ASCII: whatever the pipe can carry. What the work prints is kept back."""
     with contextlib.redirect_stdout(io.StringIO()):
-        found = json.dumps(look(sm, platform, page, plugin))
+        found = json.dumps(look(sm, platform, page, plugin, pages))
 
     print(found, flush=True)
     return 0
@@ -1334,7 +1340,7 @@ def first(sm, platform, args):
         os._exit(0)
 
     if args.json:
-        code = show(sm, platform, args.page, args.plugin)
+        code = show(sm, platform, args.page, args.plugin, args.pages)
         os._exit(code)                                      # at once: a question that still hangs at the NAS holds up nothing
 
     try:

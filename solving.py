@@ -782,7 +782,7 @@ def work_send(sm, config, platform, entry, ask):
             sm.post_game_backup(game, settings, platform, device)
 
         found = sendwaiting.waiting(sm, settings, platform, device, primary)
-        sendwaiting.send(sm, config, platform, found) if found else sm.cmd_sync(None, config, platform)      # Sync also notes what need not be sent (the NAS has a newer one)
+        sendwaiting.send(sm, config, platform, found, only=True) if found else sm.cmd_sync(argparse.Namespace(quick=True, alone=True), config, platform)      # Sync also notes what need not be sent (the NAS has a newer one)
 
     if name in sm.waiting_conflicts(device):
         return told(True, "done", f"{entry['name']} was not sent: there are two different saves now, and it waits for your choice.")

@@ -1,5 +1,12 @@
 GAME SAVE MANAGER - CHANGES
 
+16.10
+  BETTER  The panel on the PC: a page is there at the first click. It shows the last known lines, with " ..." behind the title, until the new ones are read (about a second). A choice is always read first.
+  BETTER  The button that sends a backup looks only at the games that wait. It compared every game first: more than three minutes for one game.
+  BETTER  A version on the NAS is made much faster from the PC: the NAS copies big files by itself, and many small files go four at a time (the four also on the Deck).
+  BETTER  A linked program that you close while the watcher still backs up another game is brought in step between two of those backups. It waited until all of them were made.
+  BETTER  The watcher passes over the games that are in step when it sends a backup that waited, as Sync all does. New: python savemanager.py sync --quick.
+
 16.9
   BETTER  A backup goes to the NAS in one way, after a game and in Sync all, with one rule when it fails. There were two, and they did not do the same.
   FIXED   An upload that failed halfway left files of two saves on the NAS, and the next upload kept those in Versions as if they were one save. It is kept as "NotWhole" now. Your real saves were always kept.

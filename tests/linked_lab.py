@@ -56,7 +56,7 @@ class Device:
         self.did.append(words); sm, c = self.sm, self.conf()
         if words[0] == "instep": return self.asks_here(lambda: hush(sm.run_module, "instep", c, self.plat, ns(preview=False, yes=True, finish="--finish" in words, only_the_save="--only-the-save" in words)))
         if words[0] == "backup": return hush(sm.cmd_backup, ns(game=words[-1], skip=[], platform=None, force_nas=False, dry_run=False, only_the_save="--only-the-save" in words), c, self.plat)
-        if words[0] == "sync": return hush(sm.cmd_sync, ns(), c, self.plat)
+        if words[0] == "sync": return hush(sm.cmd_sync, ns(quick="--quick" in words, alone=True), c, self.plat)
         return 0
     def asks_here(self, f):
         """solving.something_runs asks for the programs itself: the made-up ones of this device."""

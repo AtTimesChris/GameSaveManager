@@ -16,6 +16,7 @@ For every change to the PC's or the Deck's watcher, `launch`, `launchgroup`, or 
   by `launch` alone and restarts itself after an Upgrade. Log lines start with `PCWATCH`. Design: `docs/WATCHER_PLAN.md`.
 - The Deck's watcher (15.9.0) is the same `Watcher`: `proc_programs` reads /proc (also for `launch` and keep in step: only the program itself counts, never a folder or another
   word of that name), a service of the user's own (`pcwatch --install`, run by the user), fcntl keeps it to one, no icon, no fetch. `--status` names the games it cannot see.
+- Between two backups `step_meanwhile` (16.10) brings a linked program in step that was closed meanwhile; `after` still does everything for it at the next look.
 - What the Deck's watcher does for games it cannot recognise (15.9.35): `as_known` gives an emulator every name it has on Linux (`EMULATORS`; `dolphin` alone is the file manager there); `Watcher.unseen` backs up a
   save that changed while no known program was open and rested five minutes, each change once (`--only-the-save`: an unknown emulator may be open, so no copy of one is written).
   A save that was never in step here never replaces the other device's by its date alone (`backup_one_game`, `both`). Every command that only answers is started with `NO_WINDOW` (`tests/test_deck_first.py` reads all files for it).

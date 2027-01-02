@@ -103,7 +103,7 @@ check("10 switched off", t10)
 def t11():
     said = []
     for on in (False, True):
-        e = two(f"eleven{int(on)}"); save(w / f"eleven{int(on)}dk" / "Eve" / "s.dat", "two, from the PC", 3000); hush(e["dk"].pull_now, e["dk"].load_config()["Games"][0], e["dk"].load_config(), "SteamDeck"); save(w / f"eleven{int(on)}dk" / "Eve" / "s.dat", "three", 1000); r = backed_up(e["dk"], "Eve"); e["x"].timer_sends = lambda on=on: on; e["go"](100); said.append((r, ("sync",) in e["did"]))
+        e = two(f"eleven{int(on)}"); save(w / f"eleven{int(on)}dk" / "Eve" / "s.dat", "two, from the PC", 3000); hush(e["dk"].pull_now, e["dk"].load_config()["Games"][0], e["dk"].load_config(), "SteamDeck"); save(w / f"eleven{int(on)}dk" / "Eve" / "s.dat", "three", 1000); r = backed_up(e["dk"], "Eve"); e["x"].timer_sends = lambda on=on: on; e["go"](100); said.append((r, ("sync", "--quick") in e["did"]))
     return said == [("backed_up", True), ("backed_up", False)], said
 check("11 backups made without the NAS", t11)
 def t12():
