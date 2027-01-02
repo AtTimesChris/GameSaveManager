@@ -1,5 +1,13 @@
 GAME SAVE MANAGER - CHANGES
 
+16.8
+  BETTER  "Which save is newer" has one answer for Sync all, the watcher, a game that starts and the buttons. The start of a game had rules of its own, and repairs did not always reach it.
+  FIXED   Start of a game: after an upload of this device that failed, the newer save of the other device was not fetched for two hours. It is now, as Sync all did.
+  FIXED   Start of a game: when the NAS has another clock than this device, an upload that was still going on could be missed. It waits for it now.
+  FIXED   A choice button said "busy" for two hours after an upload of this device that failed.
+  FIXED   Sync all asked about, or tried to fetch, a first upload that was cut off and that an old version had noted as whole. This device's save is sent now, and what was there is kept in Versions.
+  FIXED   When "keep this device's save" could not be written down (a full disk), nobody was told and the choice was forgotten. The log and the answer say it now.
+
 16.7
   NEW     PS2: a memory card in one file (Mcd001.ps2) can be kept in step with a card that is a folder, both ways, game by game. Only while PCSX2 is closed; the whole card is kept first, in
           Backups/Keep in step/Memory cards.

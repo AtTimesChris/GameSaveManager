@@ -116,23 +116,31 @@ def is_open(name):
 
 
 @contextlib.contextmanager
-def watch_games(sm, config, platform, game=None):
+def watch_games(sm, config, platform, game=None, ask=None):
     """
     While this works, it is asked again right before the files of a save are put in place whether something was opened (sm.game_opened); what was found is in the list that this
     gives. When something is open at the beginning, a backup writes no other emulator's copy and no linked program.
+    ask (16.8): another way to ask (the watcher's own list of programs); then only the question is set, and what a backup writes stays as it is.
+    The one place, with only_the_save, that sets GAME_OPENED and ONLY_THE_SAVE; at its end both are again what they were.
     """
     before, opened = (sm.GAME_OPENED["ask"], sm.ONLY_THE_SAVE["on"]), []
+    look = ask or (lambda: something_runs(sm, config, platform, game))
 
-    def ask():
-        opened.append(something_runs(sm, config, platform, game))
+    def question():
+        opened.append(look())
         return opened[-1] or None
 
-    sm.GAME_OPENED["ask"], sm.ONLY_THE_SAVE["on"] = ask, before[1] or bool(something_runs(sm, config, platform, game))
+    sm.GAME_OPENED["ask"], sm.ONLY_THE_SAVE["on"] = question, before[1] or not ask and bool(look())
 
     try:
         yield opened
     finally:
         sm.GAME_OPENED["ask"], sm.ONLY_THE_SAVE["on"] = before
+
+
+def only_the_save(sm, on=True):
+    """16.8: from now on a backup writes (on) no other emulator's copy and no linked program. Inside watch_games: until its end; a command of its own: until it ends."""
+    sm.ONLY_THE_SAVE["on"] = bool(on)
 
 
 # ---------------------------------------------------------------- the problems of this device
@@ -264,7 +272,7 @@ def look_at_game(sm, config, platform, key, name):
 
     if sm.held_for_choice(note.get("why", "")) and waits:
         details, meta = sm.held_details(game, settings, platform, device, primary)
-        state = ("busy" if (folder / sm.PUSH_MARKER).exists() and sm.age_there(folder / sm.PUSH_MARKER) < 7200 else
+        state = ("busy" if sm.upload_runs(folder / sm.PUSH_MARKER, device) else
                  "uptodate" if sm.same_as_shared(details, meta) else "conflict" if details["local_files"] or details["remote_files"] else "nopath")
     else:
         state, details = sm.analyze_for_pull(game, settings, platform, device, primary)
@@ -272,8 +280,8 @@ def look_at_game(sm, config, platform, key, name):
         if state == "conflict" and settings.get("StepGroups") and settings.get("KeepInStep", True) and name in sm.linked_known(device)[1]:
             import instep
             state = "local_ahead" if instep.line_goes_on(sm, game, settings, platform, sm.read_meta(folder)) else state
-        elif state == "local_ahead" and details.get("remote_files") and waits:
-            state = "conflict"                              # as pull_now
+        else:
+            state = sm.waits_by_date(device, name, state, details)
 
     if (state != "conflict" or not details.get("remote_files")) and not sm.reachable(primary):      # it went away while it was looked at: then everything looks like "nothing there"
         return answer("offline", "The NAS stopped answering. Try again later.")

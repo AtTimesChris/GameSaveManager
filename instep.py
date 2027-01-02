@@ -887,12 +887,9 @@ def run(sm, config, platform, args):
 
     if getattr(args, "finish", False):                      # 16.0: started by the watcher, seconds ago: right before a save is replaced it is asked again whether something is open
         import solving
-        sm.GAME_OPENED["ask"] = lambda: solving.something_runs(sm, config, platform) or None
 
-        try:
+        with solving.watch_games(sm, config, platform, ask=lambda: solving.something_runs(sm, config, platform)):
             done = finish(sm, config, platform, played=(), step=not getattr(args, "only_the_save", False))
-        finally:
-            sm.GAME_OPENED["ask"] = None
 
         print(f"Linked games: {len(done)} backup(s) made.")
         return 0
@@ -1288,8 +1285,8 @@ def finish(sm, config, platform, played=None, step=True, now=None):
 
     ready = notes if played is None else {**{n: note for n, note in notes.items() if set(note.get("entries") or ()) & set(played)}, **due(sm, device, now)}
     by_name = {g["Name"]: g for g in sm.known_games(settings, platform)}
-    before = sm.ONLY_THE_SAVE["on"]
-    sm.ONLY_THE_SAVE["on"] = before or not step
+    solving, before = sm.own_part("solving"), sm.ONLY_THE_SAVE["on"]
+    solving.only_the_save(sm, before or not step)
 
     try:
         for group, note in ready.items():
@@ -1315,7 +1312,7 @@ def finish(sm, config, platform, played=None, step=True, now=None):
             else:
                 forget_todo(sm, device, group)
     finally:
-        sm.ONLY_THE_SAVE["on"] = before
+        solving.only_the_save(sm, before)
 
     if done:
         sm.plog.info("INSTEP   backed up with their linked game: %s", ", ".join(done))

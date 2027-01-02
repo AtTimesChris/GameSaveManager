@@ -15,6 +15,8 @@ For every change to backup, restore, fetch, Sync, conflicts, or anything that re
 - Conflicts: a save that cannot become the shared copy is kept as `Versions/<date>__<device>__ConflictCopy` and remembered in
   `State/<device>-conflicts.json` (`note_conflict`, `waiting_conflicts`, `keep_mine`, `settle_one`). "Known here" does not mean
   "newer here": every state goes through `analyze_for_pull` (`behind_shared` finds an older save).
+- One answer to "which side changed" (16.8): `analyze_for_pull`, and `verdict` for whoever acts on it (Sync all, `pull_now`, the start of a game); nobody compares a base, a marker or a digest beside it. Is an upload running:
+  `upload_runs`. A new state or rule gets its line in the table of `tests/test_16_8_verdict.py` first. `note_conflict`, `keep_mine`, `keep_this_save` give False when nothing could be written down: say so (`kept_text`).
 - The local backup follows the save (15.8.1): Sync sends the local backup folder, not the save. Whatever replaces a save (fetch, restore, choice) ends in
   `renew_local_backup`; before a send `renew_before_sending`; "keep mine" goes through `keep_this_save`, never `keep_mine` alone; Sync all
   sends it in the same run (`keep_and_send`, 15.9.19).

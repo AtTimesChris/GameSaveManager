@@ -1111,7 +1111,7 @@ def back_up_now(sm, config, platform):
 
     with solving.watch_games(sm, config, platform):
         if platform != "Windows" and pcwatch.desktop_mode(programs_now(platform)):      # there a game can be open that nobody knows
-            sm.ONLY_THE_SAVE["on"] = True
+            solving.only_the_save(sm)
 
         for number, name in enumerate(watcher.games, start=1):
             sm.tell_count("Looking at your games", number, len(watcher.games))      # 16.2
@@ -1150,10 +1150,11 @@ def sync_all(sm, config, platform):
 
     with solving.watch_games(sm, config, platform) as opened:
         if runs or desk:
-            sm.ONLY_THE_SAVE["on"] = True
-            sm.GAME_OPENED["ask"] = lambda: runs or "the desktop, where an open game cannot be seen"
+            solving.only_the_save(sm)
             sm.WORK["stages"] = {"Sending local backups": (2, 98)}      # 16.3: the only half
-            code = sm.cmd_sync(argparse.Namespace(quick=True, alone=True), config, platform)      # it looked at each of 332 folders on the NAS: 163 instead of 8 seconds
+
+            with solving.watch_games(sm, config, platform, ask=lambda: runs or "the desktop, where an open game cannot be seen"):
+                code = sm.cmd_sync(argparse.Namespace(quick=True, alone=True), config, platform)      # it looked at each of 332 folders on the NAS: 163 instead of 8 seconds
         else:
             code = sm.cmd_syncall(argparse.Namespace(yes=True, only="", skip="", preview=False), config, platform)
 

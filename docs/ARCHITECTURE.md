@@ -98,9 +98,13 @@ Pre-restore / Unify snapshots skip day-thinning (14.6.5).
   leaves a note, so that the moved game is still found afterwards.
 - `healthcheck.look_into` lists each NAS folder once per run for all checks; what waits for the NAS is decided by `sendwaiting.waiting` alone.
 - Who changed a save is decided by digests (14.6.2): if this device's save still equals its base, any NAS
-  difference is the other device's work, so `analyze_for_pull` / `pre_launch_check` pull it and `backup_one_game`
+  difference is the other device's work, so `analyze_for_pull` says "pull" and `backup_one_game`
   returns `conflict` instead of uploading the older copy. Timestamps only decide within `AutoNewest` and the
   conflict message.
+- One verdict (16.8, `tests/test_16_8_verdict.py`: 135 states, six askers): until 16.7 `pre_launch_check` had its own copy of `analyze_for_pull`. Where they differed, and what counts now:
+  a marker of this device whose upload failed = not busy (was: the launch and the buttons of a held save waited two hours) · the age of a marker by the NAS's clock (was: not in the launch) · a first upload that was cut off and
+  that 15.6.0 noted as whole (`adopted_from_v12` with a marker) = no copy, as `unfinished_upload` says to the senders (was: only in the launch). Kept different on purpose: the launch fetches nothing while a linked
+  game waits for a choice, and does nothing with a record without files; the button of a save that is held for a choice shows both, also when Sync all would fetch.
 - Launch gate (14.6.2): `PreLaunchMaxSeconds` still limits the pre-launch checks, but once `pre_launch_check` is
   asking or copying a save in (`enter_point_of_no_return`), `cmd_launch` waits for it; after a timeout the check is
   told not to ask or copy any more.

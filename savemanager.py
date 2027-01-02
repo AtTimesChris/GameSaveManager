@@ -59,7 +59,7 @@ import textwrap    # breaks a long line at the width of the window
 from datetime import datetime, timedelta
 from pathlib import Path   # Path objects: folders and files that work on both OSes
 
-__version__ = "16.7"
+__version__ = "16.8"
 DEFAULT_VERSION_COUNT = 100
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -2118,7 +2118,7 @@ def ensure_helpers(game, game_folder, tag, source, platform):
         log.warning("Could not create the shortcut / launcher files: %s", error)
 
 
-ONLY_THE_SAVE = {"on": False}       # 15.9.35: 'backup --only-the-save': an emulator may be open that nobody knows, so no copy of an emulator is written
+ONLY_THE_SAVE = {"on": False}       # 15.9.35: 'backup --only-the-save': an emulator may be open that nobody knows, so no copy of an emulator is written. Set in solving.py only
 
 
 def backup_game(game, settings, platform, backup_root, device_name, dry_run, is_fallback=False, quiet=False, ahead=None):
@@ -2247,13 +2247,14 @@ def smaller_accepted(device_name, name, sizes, add=False):
 
 
 def note_conflict(device_name, name, why=None, back=False, **more):
-    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never fails. more (16.0): lost, sizes, kept, pinned (hold_smaller).
-    back (16.0): it waits no longer because the save from before is back, or this one was sent with its versions: see loosen."""
+    """14.8.12: remembers (why = text) or forgets (why = None) that a game's save needs your choice. Never raises. more (16.0): lost, sizes, kept, pinned (hold_smaller).
+    back (16.0): it waits no longer because the save from before is back, or this one was sent with its versions: see loosen.
+    False (16.8) = the note could not be written, and the log says so: nobody was told."""
     try:
         data = load_conflicts(device_name)
 
         if why is None and name not in data:
-            return
+            return True
 
         before = data[name] if isinstance(data.get(name), dict) else {}
 
@@ -2264,12 +2265,12 @@ def note_conflict(device_name, name, why=None, back=False, **more):
                 if SHRUNK in why:
                     more = {**{key: before[key] for key in ("lost", "sizes", "kept", "pinned") if key in before}, **more}
                 elif RESTORED_HERE not in why:
-                    return                                  # 16.0: it waits already, and only this reason knows the save from before
+                    return True                             # 16.0: it waits already, and only this reason knows the save from before
 
             if "both" in why and before.get("keep") == "mine":
                 why = CHOSEN_BEFORE                         # 15.9.0: or the save you chose would count as untouched and be replaced
             elif "both" in why and any(reason in str(before.get("why", "")) for reason in (RESTORED_HERE, PLACE_CAME_BACK, CHOSEN_BEFORE)):
-                return                                      # 15.9.36: never_by_date goes by these: a newer save elsewhere does not make it an ordinary conflict
+                return True                                 # 15.9.36: never_by_date goes by these: a newer save elsewhere does not make it an ordinary conflict
 
             data[name] = {"why": why, "when": datetime.now().isoformat(timespec="seconds"), **{key: value for key, value in more.items() if value is not None}}
 
@@ -2278,8 +2279,12 @@ def note_conflict(device_name, name, why=None, back=False, **more):
 
         if why is not None and (not before or before.get("keep") == "mine"):      # 16.0: it did not wait yet
             note_event(device_name, "conflict", name, holds_less(data[name]) if SHRUNK in why else "")
-    except Exception:
-        pass
+    except Exception as error:
+        log.warning("%s: the note %s could not be written (%s). No save was changed by that; it is looked at again at the next Sync all.", name,
+                    "that it waits for your choice" if why is not None else "that nothing waits for your choice any more", error)
+        return False
+
+    return True
 
 
 def make_room(target, root):
@@ -2306,8 +2311,12 @@ def waiting_conflicts(device_name):
     return {n: e for n, e in load_conflicts(device_name).items() if not (isinstance(e, dict) and e.get("keep") == "mine")}
 
 
+NOT_NOTED = "could not be written down"                     # 16.8
+
+
 def keep_mine(device_name, name, chosen=None):
-    """14.8.12: you chose this device's save: the next backup replaces the shared copy, whatever its layout. chosen (16.0): the fingerprint of that save (hold_smaller)."""
+    """14.8.12: you chose this device's save: the next backup replaces the shared copy, whatever its layout. chosen (16.0): the fingerprint of that save (hold_smaller).
+    False (16.8) = the choice could not be written down: it was forgotten, and nobody was told. Never raises."""
     try:
         data = load_conflicts(device_name)
         before = data.get(name)
@@ -2318,8 +2327,11 @@ def keep_mine(device_name, name, chosen=None):
 
         if isinstance(before, dict) and SHRUNK in str(before.get("why", "")) and before.get("sizes"):
             smaller_accepted(device_name, name, before["sizes"], add=True)
-    except Exception:
-        pass
+    except Exception as error:
+        log.warning("%s: your choice (this device's save) %s (%s). No save was changed. When the game still waits in NEEDS YOU, choose again.", name, NOT_NOTED, error)
+        return False
+
+    return True
 
 
 def renew_local_backup(game, settings, platform, device_name, shared_meta=None, newer=False, look=False):
@@ -2441,10 +2453,19 @@ def renew_before_sending(game, settings, platform, device_name):
 
 
 def keep_this_save(game, settings, platform, device_name):
-    """15.8.1: keep_mine, and the local backup becomes the save you were shown: Sync sends the local backup, not the save."""
-    keep_mine(device_name, game["Name"], save_digest(game, settings, platform))
-    note_event(device_name, "chosen", game["Name"], by=device_name)      # 16.0
+    """15.8.1: keep_mine, and the local backup becomes the save you were shown: Sync sends the local backup, not the save. False (16.8): see keep_mine."""
+    noted = keep_mine(device_name, game["Name"], save_digest(game, settings, platform))
+
+    if noted:
+        note_event(device_name, "chosen", game["Name"], by=device_name)      # 16.0
+
     renew_local_backup(game, settings, platform, device_name)
+    return noted
+
+
+def kept_text(noted, then):
+    """16.8: what you hear after "keep this device's save"; then: what happens next. Not "kept" as if all were well when the choice could not be written down."""
+    return f"Kept this device's save. {then}" if noted else f"Kept this device's save, but your choice {NOT_NOTED} (the log says why). When the game still waits in NEEDS YOU, choose again."
 
 
 def how_far_line(total, text):
@@ -2708,10 +2729,10 @@ def settle_one(game, config, platform, choose, only_choice=False):
         if meta.get("digest"):
             set_base(device_name, name, meta["digest"])     # 15.9.0: chosen against this copy; a newer one from there is asked again
 
-        keep_this_save(game, settings, platform, device_name)
+        noted = keep_this_save(game, settings, platform, device_name)
         loosen_copies(folder, device_name)                  # 16.0
         settle_linked(game, "mine", settings, platform, device_name)      # 16.0
-        return "Kept this device's save. It replaces the shared copy at the next backup (the shared one stays in Versions)."
+        return kept_text(noted, "It replaces the shared copy at the next backup (the shared one stays in Versions).")
 
     if pick == "nas":
         result = restore_version(game, folder / "Current", config, platform)
@@ -4071,7 +4092,7 @@ def put_in_place(copy, target):
             pass
 
 
-GAME_OPENED = {"ask": None}      # 15.9.36: the watcher's own question "was a game started just now?", asked right before the files of a save are replaced
+GAME_OPENED = {"ask": None}      # 15.9.36: the watcher's own question "was a game started just now?", asked right before the files of a save are replaced. Set by solving.watch_games only
 
 
 def game_opened():
@@ -4881,10 +4902,10 @@ def choose_after_restore(game, settings, platform, device_name, others=True, ans
     note_restored(game, settings, platform, device_name)    # 15.9.3: first, so that leaving at the question is a no as well
 
     if ask("Use the save you restored on your other devices too? [y/N]: ").strip().lower() == "y" if answer is None else answer:
-        keep_this_save(game, settings, platform, device_name)
+        noted = keep_this_save(game, settings, platform, device_name)
         settle_linked(game, "mine", settings, platform, device_name)      # 16.0: also as the save of its other entry
         print("Noted: the next backup or Sync all sends it to the NAS (the save that is there now goes to Versions). If another device\n"
-              "saves before that, you are asked again.")
+              "saves before that, you are asked again." if noted else f"Your choice {NOT_NOTED} (the log says why): the save waits in NEEDS YOU, choose again there.")
     else:
         print("It stays on this device only and is not sent: it waits for your choice in NEEDS YOU / Sync all.")
 
@@ -4985,7 +5006,7 @@ def cmd_backup(args, config, platform):
     for name in excluded:
         log.info("Excluded (SkipOn / --skip): %s", name)
 
-    ONLY_THE_SAVE["on"] = bool(getattr(args, "only_the_save", False))
+    own_part("solving").only_the_save(sys.modules[__name__], bool(getattr(args, "only_the_save", False)))
 
     if not getattr(args, "dry_run", False) and not ONLY_THE_SAVE["on"]:
         stepped = stepped_switch_games(step_now(settings, platform, "before a backup"), games)      # 15.0.0
@@ -5180,6 +5201,17 @@ def left_behind(marker, device_name):
         note = json.loads(Path(marker).read_text(encoding="utf-8"))
         return note.get("device") == device_name and (bool(note.get("failed")) or "pid" in note and not pid_alive(note["pid"]))
     except (OSError, ValueError, AttributeError):
+        return False
+
+
+def upload_runs(marker, device_name):
+    """
+    16.8: does this marker on the NAS say that an upload is going on now? By the clock of the NAS, at most two hours, and never an upload of this device that ended without
+    finishing. The one place for whoever fetches, asks or compares; whoever writes asks unfinished_upload and being_uploaded.
+    """
+    try:
+        return age_there(marker) < 7200 and not left_behind(marker, device_name)
+    except FileNotFoundError:
         return False
 
 
@@ -6015,70 +6047,56 @@ def pre_launch_check(game, settings, platform, device_name, called=None):
         log.warning("%s: %s. Nothing is fetched before that.", name, linked_hold(device_name, name))
         return True
 
-    game_folder = game_dir(root, name)
-    current = game_folder / "Current"
+    state, details = verdict(game, settings, platform, device_name, root)      # 16.8: the launch had its own copy of these rules, and repairs of the one did not reach it
 
-    if not current.exists():
-        log.info("No cloud backup of this game yet.")
+    if state == "nopath":
         return True
 
-    marker = game_folder / PUSH_MARKER
+    if state == "linked":                                   # a step was made meanwhile
+        log.warning("%s: %s. Nothing is fetched before that.", name, details["why"])
+        return True
 
-    if marker.exists() and time.time() - marker.stat().st_mtime < 7200:
+    if state == "nocloud":
+        if details.get("unfinished"):                       # 15.9.0
+            log.warning("The first upload of this save was cut off - the cloud copy is not used. The next backup makes it whole.")
+        else:
+            log.info("No cloud backup of this game yet.")
+
+        return True
+
+    if state == "busy":
         log.warning("Another device is still uploading this save - skipping the cloud check this time.")
         return True
 
-    if unfinished_upload(game_folder, device_name):         # 15.9.0
-        log.warning("The first upload of this save was cut off - the cloud copy is not used. The next backup makes it whole.")
-        return True
+    game_folder, current = details["game_folder"], details["current"]
+    remote_digest, remote_device, local_files = details["remote_digest"], details["device"], details["local_files"]
 
-    include = game.get("Include", [])
-    exclude = list(settings.get("GlobalExclude", [])) + list(game.get("Exclude", []))
-    remote_files = in_its_places(game, list_files(current, include, exclude))
-
-    if not remote_files:
-        return True
-
-    meta = read_meta(game_folder)
-    remote_digest = meta.get("digest") or folder_digest(remote_files)
-    remote_device = meta.get("last_device") or "another device"
-    local_files = save_set.files(include, exclude)
-    local_digest = folder_digest(local_files) if local_files else None
-    follow_line(game, settings, platform, device_name, meta)      # 16.0
-    base = get_base(device_name, name)
-
-    if local_digest == remote_digest or (local_digest and record_digest(game_folder, remote_digest) == local_digest) or holds_part(
-            name, settings, platform, local_digest, remote_digest):       # 15.7.0, 15.8.1
+    if state == "uptodate":
         log.info("This device already has the latest save.")
         set_base(device_name, name, remote_digest)
         note_conflict(device_name, name, None)              # 15.9.0: as Sync all does: nothing left to choose
         return True
 
-    chosen = False                                          # 16.0: by you, or by the policy
-    behind = bool(local_files) and base == remote_digest and (behind_shared(
-        name, device_name, local_digest, meta, get_roots(settings, platform)[1]) or
-        from_new_place(game, settings, platform, device_name, save_set, local_files))      # 15.9.23
-
-    if local_files and base == remote_digest and not behind:
+    if state == "local_ahead" and "remote_files" not in details:
         log.info("This device has changes that are not backed up yet - they will be backed up after the game.")
         return True
 
-    remote_newest = max(p.stat().st_mtime for p in remote_files.values())
-    local_newest = max((p.stat().st_mtime for p in local_files.values()), default=None)
+    chosen = False                                          # 16.0: by you, or by the policy
+    remote_files, behind, further = details["remote_files"], details["behind"], details.get("further", "")
+
+    if not remote_files:                                    # a record without files: nothing to fetch and nothing to ask about
+        return True
+
+    remote_newest, local_newest = details["remote_newest"], details["local_newest"]
     local_size = sum(p.stat().st_size for p in local_files.values())
 
-    if not local_files:
+    if state == "pull":
         use_remote = True
-        log.info("No local save found - pulling the save from %s.", remote_device)
-    elif unchanged_since_sync(game, settings, platform, device_name, save_set, local_digest, game_folder):
-        use_remote = True
-        log.info("%s saved a newer version and nothing changed here - pulling it.", remote_device)
+        log.info("%s saved a newer version and nothing changed here - pulling it." if local_files else "No local save found - pulling the save from %s.", remote_device)
     else:
-        both_changed = base is not None
-        newer_here = not both_changed and remote_newest <= local_newest + TIME_TOLERANCE_SECONDS
-        further = never_met(game, settings, local_files, remote_files) if newer_here else ""      # 15.9.1, 16.0
+        both_changed = get_base(device_name, name) is not None
 
-        if newer_here and not further:
+        if state == "local_ahead":
             log.info("No sync history yet, and this device's save is newer - keeping it.")
             set_base(device_name, name, remote_digest)
 
@@ -9602,6 +9620,8 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
     """
     Decides what to do about this game WITHOUT changing anything. Returns (state, details):
       uptodate / local_ahead / pull / conflict / nocloud / nopath / busy / linked (16.0: linked_hold; not with gate=False, for whoever settles exactly that)
+    16.8: the one answer to "which side changed since both were the same", for Sync all, the watcher, a game that starts and the buttons (tests/test_16_8_verdict.py has every
+    state). Which save is further when both changed is another question (furthest_side). nocloud with "unfinished" in details: a first upload that was cut off.
     """
     save_set = get_save_set(game, settings, platform)
 
@@ -9632,7 +9652,7 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
     if "Current" not in there:
         return "nocloud", {}
 
-    if PUSH_MARKER in there and age_there(game_folder / PUSH_MARKER) < 7200 and not left_behind(game_folder / PUSH_MARKER, device_name):
+    if PUSH_MARKER in there and upload_runs(game_folder / PUSH_MARKER, device_name):
         return "busy", {}
 
     include = game.get("Include", [])
@@ -9643,7 +9663,7 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
     remote_digest = meta.get("digest") or current_digest(game_folder, name)
 
     if not remote_digest:
-        return "nocloud", {}
+        return "nocloud", {"unfinished": PUSH_MARKER in there}
 
     base = get_base(device_name, name)
     details = {"save_set": save_set, "local_files": local_files, "remote_digest": remote_digest,
@@ -9655,6 +9675,9 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
 
     if holds_part(name, settings, platform, local_digest, remote_digest):       # 15.8.1
         return "uptodate", details
+
+    if details["stopped"] and meta.get("adopted_from_v12"):                     # 16.8: as the launch and the senders (unfinished_upload): half a save counts for nothing
+        return "nocloud", {"unfinished": True}
 
     details["behind"] = bool(local_files) and base == remote_digest and (behind_shared(      # 14.8.20
         name, device_name, local_digest, read_meta(game_folder), get_roots(settings, platform)[1]) or
@@ -9684,6 +9707,24 @@ def analyze_for_pull(game, settings, platform, device_name, root, gate=True):
         return "conflict" if details["further"] else "local_ahead", details
 
     return "conflict", details
+
+
+def verdict(game, settings, platform, device_name, root):
+    """
+    16.8: analyze_for_pull for whoever acts on the answer. "Changed on both devices" may only be an earlier save of the same linked game: that is noted (follow_line), and the
+    answer made again.
+    """
+    state, details = analyze_for_pull(game, settings, platform, device_name, root)
+
+    if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
+        state, details = analyze_for_pull(game, settings, platform, device_name, root)
+
+    return state, details
+
+
+def waits_by_date(device_name, name, state, details):
+    """15.9.0: a save that waits for your choice and is newer only by its date (never in step from here) is a choice for whoever shows the two: Sync refused it."""
+    return "conflict" if state == "local_ahead" and details.get("remote_files") and name in waiting_conflicts(device_name) else state
 
 
 def nas_copy_complete(game_folder, remote_files):
@@ -10642,10 +10683,7 @@ def cmd_syncall(args, config, platform):
                 state, details = quick.get(name, (None, None))
 
                 if state not in ("uptodate", "busy", "nopath"):
-                    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
-
-                if state == "conflict" and follow_line(game, settings, platform, device_name):      # 16.0
-                    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+                    state, details = verdict(game, settings, platform, device_name, primary)
             except Exception:
                 log.exception("FAILED: %s", called(name))
                 failed.append(name)
@@ -11673,7 +11711,7 @@ def put_row_back(row, config, platform, sure=None, others=None):
     others: is it for the other devices too? None = ask, as after every restore; False = it stays here and waits in NEEDS YOU. Returns the RESULT.
     """
     solving = own_part("solving")
-    game, settings, before = row["game"], config.get("Settings", {}), GAME_OPENED["ask"]
+    game, settings = row["game"], config.get("Settings", {})
     device_name, name = get_device_name(settings, platform), game["Name"]
     runs = lambda: solving.something_runs(sys.modules[__name__], config, platform, game)
     save_set = get_save_set(game, settings, platform)
@@ -11701,18 +11739,17 @@ def put_row_back(row, config, platform, sure=None, others=None):
     if sure and not sure(compare_lines(game, kept, mine, (f"{row['device']}, {format_time(row['saved'])}", "Your save now"))):
         return outcome(False, "failed", "Nothing was changed.")
 
-    said, seen = [], []
+    said, seen = [], ()
     listener = logging.Handler(logging.WARNING)
     listener.emit = lambda record: said.append(record.getMessage())
     log.addHandler(listener)
-    GAME_OPENED["ask"] = lambda: seen.append(runs()) or seen[-1] or None
 
     try:
-        text = restore_version(game, row["near"], config, platform)
+        with solving.watch_games(sys.modules[__name__], config, platform, ask=runs) as seen:
+            text = restore_version(game, row["near"], config, platform)
     except OSError as error:                                # the NAS or a drive went away; what was begun is put back by apply_restore
         text = f"It could not be read or written ({error})."
     finally:
-        GAME_OPENED["ask"] = before
         log.removeHandler(listener)
 
     if not text.startswith("Done"):
@@ -13950,16 +13987,12 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
     if choose and shrunk(device_name, name):                # 16.0: there can be a third answer
         return settle_one(game, config, platform, choose, only_choice)
 
-    state, details = analyze_for_pull(game, settings, platform, device_name, primary)
-
-    if state == "conflict" and not only_choice and follow_line(game, settings, platform, device_name):      # 16.0
-        state, details = analyze_for_pull(game, settings, platform, device_name, primary)
+    state, details = (analyze_for_pull if only_choice else verdict)(game, settings, platform, device_name, primary)
 
     if state == "linked":                                   # 16.0
         return f"Nothing was changed: {details['why']}."
 
-    if state == "local_ahead" and details.get("remote_files") and name in waiting_conflicts(device_name):
-        state = "conflict"                                  # 15.9.0: never synced here, so newer by date only: Sync refused it and you choose
+    state = waits_by_date(device_name, name, state, details)
 
     if only_choice and state not in ("conflict", "uptodate"):
         return CHANGED
@@ -13988,9 +14021,9 @@ def pull_now(game, config, platform, choose=None, only_choice=False):
         if pick == "mine":
             set_base(device_name, name, details["remote_digest"])
             plog.info("PULLNOW  %s: both changed - this device's save kept", name)
-            keep_this_save(game, settings, platform, device_name)                           # 14.8.20 (was: forgotten)
+            noted = keep_this_save(game, settings, platform, device_name)                   # 14.8.20 (was: forgotten)
             settle_linked(game, "mine", settings, platform, device_name)                    # 16.0
-            return "Kept this device's save. It is sent to the NAS at the next backup or Sync all."
+            return kept_text(noted, "It is sent to the NAS at the next backup or Sync all.")
 
         if pick != "nas" and details.get("further"):        # 15.9.1
             if name not in waiting_conflicts(device_name):

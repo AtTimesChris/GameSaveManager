@@ -3,21 +3,20 @@
 Three versions, in this order, each tested and released by itself (`docs/RELEASING.md`), best in a new chat each. Nothing the user sees changes: every command, menu number, setting, State file name and log line stays.
 Source: the review of 2026-12-31 (`architecture-review-20261231-145048.html`, only on this PC, made from 16.3: look again at each place), looked at again in 16.7 on 2027-01-02.
 
-## 1. One answer to "which save is newer" (review 1 and 4)
+## 1. One answer to "which save is newer" (review 1 and 4): built in 16.8
 
-Two questions, and only the first gets one answer for all games:
-- **Which side changed since both were the same?** Fingerprints against the base, the upload marker, linked games, a choice that waits. The same for every game, and today worked out more than once: `analyze_for_pull` (Sync all, watcher),
-  `pre_launch_check` (launch), the buttons (`solving.py`, `conflict_state`: its "busy" does not know `left_behind`, `analyze_for_pull` does). One function gives the verdict; the launch keeps its time limit, its question and the start.
-- **Which save is further, when both changed?** Different for each game: the readers of `saveread.py`. The verdict only asks `saveread.settles` and never looks into a save itself. No reader, or one that cannot show every slot: the user chooses.
-
-Before changing anything: a table test of all states (marker mine / other / old / failed, base, linked, waiting, no record, NAS gone) against today's answers of each asker; where they differ, decide which is right and say so.
-Along with it: `GAME_OPENED` and `ONLY_THE_SAVE` only through `solving.watch_games` (today also set by hand in `instep`, `newdevice`, `pcwatch`, `deckpanel`, `savemanager`).
+`analyze_for_pull` / `verdict`, `upload_runs`, `waits_by_date`; the two switches only through `solving.watch_games` / `only_the_save`. What differed and what was decided: `docs/ARCHITECTURE.md`, "One verdict"; every state: `tests/test_16_8_verdict.py`.
+Which save is further, when both changed, stays a question of its own (`saveread.settles`, different for each game).
 
 ## 2. Sending and settling (review 2, 3, 5)
 
 - One sender of a local backup instead of `push_to_nas` and `sync_game_folder`, with one rule for a failure: today one leaves the marker and the other removes it.
 - A fetch or choice gives back an outcome beside its sentence. Today `pcwatch`, `newdevice` and `solving` read the first words of the text ("Fetched", "Both devices", "This device already").
-- **`keep_mine` and `note_conflict` hide every error:** when the note cannot be written, "keep mine" is forgotten and nobody is told. Found by `tests/test_rules.py`, not seen to happen. Then the other names in its `HIDES`, one by one.
+- **A half upload becomes an ordinary version (found 2027-01-02, in 16.7 as well, by `together.py` under a heavy load; shown by a made-up failure at the second file):** the copy on the NAS then holds files of two saves, and the next
+  upload of this device keeps it in Versions as if it were whole (`keep_shared_version` in `push_to_nas` and `sync_game_folder`; `backup_one_game` calls such a one `NotWhole`). The half copy is never fetched (`nas_copy_complete`), and both real saves are
+  kept; but Restore shows a version that is none. Goes with the one rule for a failure.
+- `keep_mine` and `note_conflict` are done (16.8). The other names in `HIDES` of `tests/test_rules.py`, one by one.
+- Four places still ask the age of a marker by this device's clock (`layout_moves`, two in `repair`, `healthcheck`): `age_there`, never `time.time()`.
 - One place for the names of the State files (TODO 308).
 
 ## 3. savemanager.py in parts, program files in sub folders

@@ -10,6 +10,7 @@ What is tested, and why:
 8     Batch files: Windows line endings, and no brackets in an echo inside an if ( ... ) block.
 9     The rule documents: CLAUDE.md stays short, its table names the rule files that exist, and every file that a rule file is meant for exists.
 10    Each check above really finds its fault: a made-up program with that fault in it does not pass.
+    11 The two switches GAME_OPENED and ONLY_THE_SAVE are set only in solving.py (watch_games, only_the_save): set by hand, one watch switched off another (16.8).
 What should happen: no finding. A finding names the file, the line and what to do instead."""
 import ast, re, sys
 from functools import lru_cache
@@ -19,8 +20,8 @@ prog, repo = Path(sys.argv[1]), Path(__file__).resolve().parent.parent; res = []
 def report(name, ok, detail=""): res.append(f"{'PASS' if ok else 'FAIL'} {name} {' / '.join(map(str, detail))[:900] if isinstance(detail, list) else detail}")
 
 # Functions by name, not by file: they may move to another file.
-HIDES = Counter({"_key_reader": 1, "_pad_reader": 1, "check_damage": 1, "copy_to_clipboard": 1, "do_download": 1, "end": 1, "keep_mine": 1, "keep_package": 1, "leave_now": 1,
-                   "load_config": 1, "main": 2, "menu_needs": 1, "never_backed_up": 1, "newer_on_nas": 1, "note_conflict": 1, "note_version_on_nas": 1, "notify": 1,
+HIDES = Counter({"_key_reader": 1, "_pad_reader": 1, "check_damage": 1, "copy_to_clipboard": 1, "do_download": 1, "end": 1, "keep_package": 1, "leave_now": 1,
+                   "load_config": 1, "main": 2, "menu_needs": 1, "never_backed_up": 1, "newer_on_nas": 1, "note_version_on_nas": 1, "notify": 1,
                    "overlapping_saves": 1, "package_versions": 1, "prefix_names": 1, "read_games_json": 1, "restore_missing_program_files": 1, "romm_auto_sync": 1, "run": 2,
                    "ryujinx_folders_changed": 1, "show_notice": 1, "show_whats_new": 1, "start": 1, "status_screen": 3, "steam_root": 1, "sure_links": 1, "switch_names": 1,
                    "tell_panel": 1, "tell_work": 1, "write": 1})
@@ -109,10 +110,12 @@ if (repo / "CLAUDE.md").is_file() and rules.is_dir():
         if not wanted: bad.append(f"{p.name} has no paths: it would load in every chat")
         bad += [f"{p.name}: {w} does not exist" for w in wanted if "*" not in w and not any(repo.glob(w)) and not any((repo / d).glob(f"**/{w}") for d in ("docs", "tools", "tests")) ]
     report("9 the rule documents fit together", not bad, bad)
+def switches(files): return [f"{f}:{n}" for f, text in files.items() if Path(f).name != "solving.py" for n, line in enumerate(text.splitlines(), 1) if re.search(r"(GAME_OPENED|ONLY_THE_SAVE)\[[^]]+\]((,[^=(]*)? = |\s*[|+&-]= )", line.split("#")[0])]
+bad = switches(files); report("11 the watch over a game that opens is set in solving.py only", not bad, bad)
 fault = lambda text: {"made_up.py": text}
 found = {"1": game_folders(fault("x = root / safe_name(name)\n")), "2": nas_folders(fault("x = primary / sm.NAS_SETTINGS / 'a'\n")), "3": strangers(fault("import requests\n")), "4": questions(fault("def f():\n    input('x')\n")),
          "5": more(hidden(fault("def new():\n    try: x()\n    except Exception:\n        pass\n")), HIDES, ""), "6": more(waits(fault("import time\n\ndef new():\n    time.sleep(1)\n")), WAITS, ""),
-         "7": strangers_call(fault("def new():\n    sm.pull_now(1)\n")), "8 ends": batch("a.bat", b"echo a\n"), "8 echo": batch("a.bat", b"if exist x (\r\necho a (b)\r\n)\r\n")}
-fine = [batch("a.bat", b"if exist x (\r\necho a\r\n)\r\necho a (b)\r\n"), nas_folders(fault("if (root / sm.NAS_SETTINGS).is_dir(): pass\n")), more(waits(fault("import time\n\ndef new():\n    time.sleep(1)   # the NAS needs it\n")), WAITS, "")]
+         "7": strangers_call(fault("def new():\n    sm.pull_now(1)\n")), "11": switches(fault("sm.GAME_OPENED['ask'], x = None, 1\n")), "8 ends": batch("a.bat", b"echo a\n"), "8 echo": batch("a.bat", b"if exist x (\r\necho a (b)\r\n)\r\n")}
+fine = [switches(fault("x = f(on=sm.ONLY_THE_SAVE['on'])\nif sm.ONLY_THE_SAVE['on'] == 1: pass\n")), batch("a.bat", b"if exist x (\r\necho a\r\n)\r\necho a (b)\r\n"), nas_folders(fault("if (root / sm.NAS_SETTINGS).is_dir(): pass\n")), more(waits(fault("import time\n\ndef new():\n    time.sleep(1)   # the NAS needs it\n")), WAITS, "")]
 report("10 each check finds its own made-up fault, and lets the right form pass", all(found.values()) and not any(fine), [k for k, v in found.items() if not v] + [f for f in fine if f])
 print("\n".join(res))

@@ -1,4 +1,4 @@
-# Testing — Game Save Manager 16.7
+# Testing — Game Save Manager 16.8
 
 Two kinds of testing:
 
@@ -11,9 +11,10 @@ Two kinds of testing:
 
 The marks on each step say what you have tried. Begin with the list below; the sections after it are older and can wait.
 
-## What to test now, in this order (after 16.7)
+## What to test now, in this order (after 16.8)
 
-0. **16.7 first:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
+0. **16.8 first:** 13zza.1 and 13zza.2 (PC), 13zza.3 (Deck): nothing may look different.
+0. **Then 16.7:** 13zz.1 to 13zz.5. Then 16.6: 13zy.1 to 13zy.4. Then 16.5: 13zx.1 to 13zx.3. Then 16.4: 13zw.1 to 13zw.3 (PC). Then 16.3: 13zv.2 and 13zv.3 (PC).
 0. **16.2:** Deck 13zu.1, 13zu.2, then 13zu.3 to 13zu.6 on both.
 0. **Then 16.1:** PC 13zt.1 to 13zt.6 (ten minutes), Deck 13zt.7 (install, close, start, close). Then the list of 16.0:
 
@@ -519,6 +520,12 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 - [~] ~ **13zu.6** Deck: Panel: Sync all, then sleep → *When it is finished the Deck goes to sleep by itself.* %%t 13zu.6%%
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 - [x] **13zu.7** Deck: At the next version: panel, Install version ... now → *The steps, then "installed". The panel shows the new version after opening it again.* %%t 13zu.7%%
+
+### 13zza. 16.8: one answer to "which save is newer" (nothing may look different)
+
+- [ ] **13zza.1** PC: Play and save a game on the Deck, close it, wait a minute, then start the same game on the PC from Steam → *It goes on where the Deck stopped, without a question.* %%t 13zza.1%%
+- [ ] **13zza.2** PC: Sync all → *It ends as always; no game asks for a choice that you did not expect.* %%t 13zza.2%%
+- [ ] **13zza.3** Deck: Install 16.8, then play and save a game on the PC, close it, and start it on the Deck in gaming mode → *It goes on where the PC stopped.* %%t 13zza.3%%
 
 ### 13zz. 16.7: PS2 cards in step, PS3 to Wii U game by game, the Deck's emulators
 

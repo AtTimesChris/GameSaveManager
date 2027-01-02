@@ -1892,12 +1892,8 @@ class Watcher:
                         self.next_fetch = 0                 # you are syncing: look again in a minute
                         return True
 
-                    sm.GAME_OPENED["ask"], opened = lambda: opened.append(self.now_open()) or opened[-1], []
-
-                    try:
+                    with sm.own_part("solving").watch_games(sm, self.config, self.platform, ask=self.now_open) as opened:
                         text = sm.pull_now(sm.newest_switch_copy(game, self.platform), self.config, self.platform)
-                    finally:
-                        sm.GAME_OPENED["ask"] = None
 
                 if any(opened) and not text.startswith("Fetched"):      # 15.9.36: started while the save was on its way here: nothing was changed
                     self.log(f"{name}: {opened[-1]} was opened: the newer save is fetched later")

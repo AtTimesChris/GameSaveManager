@@ -462,8 +462,7 @@ def fetch_saves(at, plan):
         for name, further in plan["mine"]:
             sm.note_conflict(at.device, name, further or sm.NEVER_IN_STEP)
 
-        try:
-            sm.GAME_OPENED["ask"] = started                 # asked again right before the files of a save are put in place
+        with sm.own_part("solving").watch_games(sm, at.config, at.platform, ask=started):      # asked again right before the files of a save are put in place
             todo = plan["same"] + plan["fetch"]
 
             for number, game in enumerate(todo, start=1):
@@ -496,8 +495,6 @@ def fetch_saves(at, plan):
                     return False
 
                 at.failed[game["Name"]] = text
-        finally:
-            sm.GAME_OPENED["ask"] = None
 
     sm.plog.info("NEWDEV   %d save(s) fetched, %d were here, %d wait for a choice, %d not fetched", fetched, len(plan["same"]), len(plan["mine"]), len(at.failed))
     return True
