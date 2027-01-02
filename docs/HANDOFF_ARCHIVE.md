@@ -2,6 +2,13 @@
 
 Older journal entries, newest first (moved out of `SessionHandoff.md`, which keeps the last five). Not normally read.
 
+### 2027-01-02, later: rules as tests, work in the live folder, a plan for the architecture
+**What was done:** `tests/test_rules.py` (10 checks, each proven with a made-up fault) · the rules changed as the user said · `docs/ARCHITECTURE_PLAN.md` · tried on made-up copies: a package with a sub folder on 16.6, and a release made in the live folder.
+**Decisions made (the user):** the rule "never change my data" is gone, here and in the global file; copies before an edit and `docs/DATA_CHANGES.md` stay. Program files are changed in the live folder, no worktrees or copies: that replaces the two
+exceptions of the entry below. `savemanager.py` is split and sub folders come, after the rules, in a new chat.
+**Open threads:** TODO 379 to 381. What may go from `Testing/`. The first release made in the live folder: tried only on a made-up one.
+**Errors:** none. Found by reading: `keep_mine` and `note_conflict` hide every error (TODO 380).
+
 ### 2027-01-02: the rules cleaned up (the user's 48 answers)
 **What was done:** `CLAUDE.md` from 34 KB to 7 KB. Its technical rules moved word for word to `.claude/rules/` (ten files by subject, loaded when a matching file is opened); two were reworded (the line count, the flat folder).
 New: `docs/RELEASING.md`, `docs/OVERNIGHT.md`. Corrected: README, TESTING, ARCHITECTURE, the Switch plan, DESIGN_NOTES, TODO, this file's top, the skill check-testing, the global rules and the memory notes. No program file was changed.

@@ -40,6 +40,20 @@ Points 3 and 4 were written down on 2026-12-23 and not looked at again since: ch
 
 ## Journal
 
+### 2027-01-02, afternoon: why the PC panel and Sync all feel slow, test check (no program file changed)
+**What was done:** measured and read, nothing built. TESTING: 13zza.2, 13zz.1, 13zw.1, 13zzb.1 pass; 13zt.1 partly (pages open slowly).
+- Panel: every page is a new process, about 1.0 s on this PC. Reading `savemanager.py` is 0.15 s of it; most is building the whole game list (`local_config`, about 0.46 s) and the programs of the games (`something_runs`, about 0.29 s), with 2,700 file looks. `pcpanel.open` empties the page first.
+- Sync all 12:20:02 to 12:24:51: 53 s from OoT Remake (renewed) to the next game, 41 s for the Pre-restore snapshot of the PCSX2 card, about 27 s RomM and settings.
+- "Send" for one game (12:26:49, 198 s) ran `cmd_sync(None)`, which is not `quick`: it compared all 333 games.
+- A version on the NAS is `shutil.copytree` from the NAS to the NAS: PCSX2_Full (81 MB) about 115 to 160 s, save states (44 MB) 62 s.
+- Keep in step ran by itself (14:00:40, 14:05:43). The watcher does one thing at a time: the PCSX2 backups (14:00:43 to 14:05:46) held up Citra, whose save was written at 14:02. The buttons answered "busy" after 20 s.
+
+**Decisions made:** none yet.
+
+**Open threads:** the speed fixes wait for the user's yes. Part 3 of the architecture does not solve them: it can save about 0.15 s a page.
+
+**Errors:** `panel --json` ended with OSError 22 at 12:29:06 (also 2026-12-28), when its answer could not be written; the cause was not looked into.
+
 ### 2027-01-02, later in the morning: where the checks come from, nothing lost, this project's own switches (no program file changed)
 **What was done:** Looked at the suite: 152 files, 2214 checks; no test removed. All 3605 old lines of the handoff, TODO, TESTING and the archive compared with today's: five differ (headers and the count of checks), all in git at `1949d64`.
 Plans that stood only in old journal entries are now TODO 382 to 384 (384, the Deck that went back to sleep, closed the same day: solved, the user believes). `.claude/settings.local.json` of the live folder (not in git): plugins and skills of claude.ai and artifacts off, 17 built-in or own skills hidden from Claude (typed `/name` stays),
@@ -85,9 +99,3 @@ Suite on the package: 2191 passed. Random days: 239 worlds, all fine. `together.
 **Errors:** the first release made in the live folder went as `docs/RELEASING.md` says. Found, and in 16.7 as well: an upload that fails halfway leaves files of two saves on the NAS, and the next upload keeps that as an ordinary version (never fetched, both real saves are
 kept). Seen once in `together.py` under a heavy load, then made on purpose in both versions. It belongs to part 2 and stands there.
 
-### 2027-01-02, later: rules as tests, work in the live folder, a plan for the architecture
-**What was done:** `tests/test_rules.py` (10 checks, each proven with a made-up fault) · the rules changed as the user said · `docs/ARCHITECTURE_PLAN.md` · tried on made-up copies: a package with a sub folder on 16.6, and a release made in the live folder.
-**Decisions made (the user):** the rule "never change my data" is gone, here and in the global file; copies before an edit and `docs/DATA_CHANGES.md` stay. Program files are changed in the live folder, no worktrees or copies: that replaces the two
-exceptions of the entry below. `savemanager.py` is split and sub folders come, after the rules, in a new chat.
-**Open threads:** TODO 379 to 381. What may go from `Testing/`. The first release made in the live folder: tried only on a made-up one.
-**Errors:** none. Found by reading: `keep_mine` and `note_conflict` hide every error (TODO 380).

@@ -126,6 +126,7 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **6.3** Game menu `9` right after 6.2 → *Your previous save comes back.* %%t 6.3%%
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797903599-2'; after undo: 'alpha before the restore'.
     - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1797991683-2'; after undo: 'alpha before the restore'.
+    - 🤖 🖥️ off screen (no picture): Save before: 'alpha before the restore'; after restore: 'alpha level 1798859408-2'; after undo: 'alpha before the restore'.
 
 ## 7. Playing through Steam (PC)
 
@@ -295,7 +296,7 @@ Each step: what to do → *what you should see*. Why: the first two are faults o
 - [ ] **13l.2** In the same menu: D-pad or left stick, A, B on the Steam Controller → *The marked line moves, A chooses, B goes back. If not: tell Claude; the Steam log shows which layout the controller got.* %%t 13l.2%%
 - [~] 🤖 ✅ **13l.3** `python savemanager.py romm list` → *The Switch and PS2 folder saves are "in step", not "changed in RomM".* %%t 13l.3%%
     - 🤖 🖥️ 88 in step, 1 really changed.
-- [ ] **13l.4** More tools > RomM: link new games, type `1 2 3` → *"Linked 3 game(s)": the numbers are now the games to link.* %%t 13l.4%%
+- [x] **13l.4** More tools > RomM: link new games, type `1 2 3` → *"Linked 3 game(s)": the numbers are now the games to link.* %%t 13l.4%%
 ### 13m. 15.5.0: the furthest save, one comparison screen, faster RomM (PC)
 
 Each step: what to do → *what you should see*.
@@ -404,7 +405,8 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 
 ### 13zt. 16.1: the panel on the PC, and what the test of 16.0 found
 
-- [ ] **13zt.1** PC: Left click on the icon by the clock → *The panel is there within about two seconds, by the clock, and is sharp. Right click: the old menu.* %%t 13zt.1%%
+- [~] ~ **13zt.1** PC: Left click on the icon by the clock → *The panel is there within about two seconds, by the clock, and is sharp. Right click: the old menu.* %%t 13zt.1%%
+    - opening it and going to a new page feels slow
 - [ ] **13zt.2** PC and Deck: Look at the panel of the PC and of the Deck at the same moment → *The same lines, but for the Deck's own switches.* %%t 13zt.2%%
 - [ ] **13zt.3** PC: Two different saves (13zs.3): compare and choose in the window → *Both devices have that save.* %%t 13zt.3%%
 - [ ] **13zt.4** PC: Back up now and Sync all, also with a game open → *With a game open it only sends.* %%t 13zt.4%%
@@ -422,17 +424,17 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
     - It slept; later the Deck went back to sleep by itself several times when it was woken, until it was plugged in
 ### 13zzb. 16.9: one way to send a backup (nothing may look different)
 
-- [ ] **13zzb.1** PC: Play and save a game on the PC, close it, wait a minute, then open Restore for that game → *The save of just now is there on the NAS, and the one from before is in the list.* %%t 13zzb.1%%
+- [x] **13zzb.1** PC: Play and save a game on the PC, close it, wait a minute, then open Restore for that game → *The save of just now is there on the NAS, and the one from before is in the list.* %%t 13zzb.1%%
 
 ### 13zza. 16.8: one answer to "which save is newer" (nothing may look different)
 
 - [ ] **13zza.1** PC: Play and save a game on the Deck, close it, wait a minute, then start the same game on the PC from Steam → *It goes on where the Deck stopped, without a question.* %%t 13zza.1%%
-- [ ] **13zza.2** PC: Sync all → *It ends as always; no game asks for a choice that you did not expect.* %%t 13zza.2%%
+- [x] **13zza.2** PC: Sync all → *It ends as always; no game asks for a choice that you did not expect.* %%t 13zza.2%%
 - [ ] **13zza.3** Deck: Install 16.9, then play and save a game on the PC, close it, and start it on the Deck in gaming mode → *It goes on where the PC stopped.* %%t 13zza.3%%
 
 ### 13zz. 16.7: PS2 cards in step, PS3 to Wii U game by game, the Deck's emulators
 
-- [ ] **13zz.1** PC: Save once in a PS2 game, close PCSX2, wait a minute, then put `Mcd001.ps2` in slot 1 and open that game → *The same save is on both cards, and the other games are still there.* %%t 13zz.1%%
+- [x] **13zz.1** PC: Save once in a PS2 game, close PCSX2, wait a minute, then put `Mcd001.ps2` in slot 1 and open that game → *The same save is on both cards, and the other games are still there.* %%t 13zz.1%%
 - [ ] **13zz.2** PC: Play and save one PS3 game, close RPCS3, wait a minute → *Only that game has a new backup, with its real name in brackets.* %%t 13zz.2%%
 - [ ] **13zz.3** Deck: Install 16.7, then ADD A GAME, New games found on this device → *Azahar, RPCS3, PPSSPP, Dolphin, Cemu and Lichii are found; Halo MCC is not.* %%t 13zz.3%%
 - [ ] **13zz.4** Deck: Add Azahar, then look at Majora's Mask 3D in NEEDS YOU → *Both saves are shown with their dates (the program cannot read how far this game is, TODO 378), and nothing is replaced before you choose.* %%t 13zz.4%%
@@ -453,7 +455,7 @@ First: Upgrade on the PC AND on the Deck (menu U) on the same day, then Sync all
 
 ### 13zw. 16.4: links for 3DS games, and the search for new games
 
-- [ ] **13zw.1** PC: Play and save in Majora ReMasked, close it, wait a minute, open the same game in Azahar → *Azahar goes on with that save.* %%t 13zw.1%%
+- [x] **13zw.1** PC: Play and save in Majora ReMasked, close it, wait a minute, open the same game in Azahar → *Azahar goes on with that save.* %%t 13zw.1%%
 - [ ] **13zw.2** PC: Main menu N, then 5 → *It shows what it looks at, and the list is there in well under half a minute.* %%t 13zw.2%%
 - [ ] **13zw.3** PC: The same list → *No game that Steam Cloud keeps is in it; it says how many were left out.* %%t 13zw.3%%
 
@@ -517,8 +519,9 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13t.3** Nothing to set since 15.9.2 (Furthest is the default). When a Zelda, Dread or Scarlet save differs on both devices: Sync all → *One line which save was used and why ("Play time 21:10 h against 18:02 h"), or the question with the reason why it could not decide.* %%t 13t.3%%
     - 🤖 🖥️ off screen (no picture): [5/7] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save
     - 🤖 🖥️ off screen (no picture): [6/8] Zelda Slots: The save from Deck is further and is used: Play time 21:00 h against 18:00 h, Hearts 9 against 7. The other one is kept in Versions. The save
-- [~] 🤖 ✅ **13t.4** PC: `python savemanager.py health` → *No game under "not on the NAS yet" that has its newest save there; new parts "Steam Cloud" and "Memory cards"; it is ready clearly sooner than the 50 seconds of before.* %%t 13t.4%%
+- [~] 🤖 ❌ **13t.4** PC: `python savemanager.py health` → *No game under "not on the NAS yet" that has its newest save there; new parts "Steam Cloud" and "Memory cards"; it is ready clearly sooner than the 50 seconds of before.* %%t 13t.4%%
     - 🤖 🖥️ off screen (no picture): Backup made without the NAS: [WARN] 1 game(s) saved locally are not on the NAS yet Alpha (menu Y or the next launch sends them). After a newer backup on the NAS
+    - 🤖 🖥️ off screen (no picture): The step itself failed: FileNotFoundError: [WinError 2] The system cannot find the file specified: 'D:\\Program Files - Mine\\GameSaveManager\\AutoTester\\sandb
 
 ### 13s. 15.9.0: cut-off uploads, NEEDS YOU and the question after a restore
 
@@ -526,6 +529,7 @@ Each step: what to do → *what you should see*.
 - [~] 🤖 ✅ **13s.1** PC: Restore an older version of a game you do not mind, type YES, answer `n` → *One question "on your other devices too?"; the game is then in NEEDS YOU and is not sent.* %%t 13s.1%%
     - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1797972234-2', on the NAS 'alpha shared 1797972235'. The NAS holds another save of this game. Your other 
     - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'made without the NAS 1797991842', on the NAS 'alpha shared 1797991844'. The NAS holds another save of this game. Your
+    - 🤖 🖥️ off screen (no picture): Question asked: yes. After Sync all: here 'alpha level 1798859395-2', on the NAS 'alpha shared 1798859396'. The NAS holds another save of this game. Your other 
 - [ ] **13s.2** The same game in NEEDS YOU: keep this device's save, then Sync all → *It is sent; the save that was on the NAS is in Versions.* %%t 13s.2%%
 - [ ] **13s.3** Gaming mode, FULL MENU, Restore: at that question press B → *YES and NO as lines, it stands on NO; B sends nothing.* %%t 13s.3%%
 
@@ -536,7 +540,7 @@ the launch option is still needed, or Sync all before you play. Tested only with
 
 Each step: what to do → *what you should see*.
 - [ ] **13r.2** Deck: `python savemanager.py pcwatch --status` → *Under it the games that cannot be watched because Games.json has no program name for them. Tell Claude which of them you want watched.* %%t 13r.2%%
-- [ ] **13r.4** Deck: a game with the launch option, closed from the game's own menu → *Backed up by the launch option; the watcher's line says "started through the program, nothing to do".* %%t 13r.4%%
+- [x] **13r.4** Deck: a game with the launch option, closed from the game's own menu → *Backed up by the launch option; the watcher's line says "started through the program, nothing to do".* %%t 13r.4%%
 - [ ] **13r.5** Deck: the same game, now Steam button > Exit game → *One line `WATCHED`, and no `PCWATCH ... backed up` for that game.* %%t 13r.5%%
 - [ ] **13r.6** Restart the Deck, then `pcwatch --status`; the same after a night asleep → *"running".* %%t 13r.6%%
 - [ ] **13r.8** Only if you want it gone: `python savemanager.py pcwatch --remove` → *"Done"; `--status` says "Starts with the Deck: no" and "not running".* %%t 13r.8%%
@@ -553,7 +557,7 @@ Each step: what to do → *what you should see*.
 ### 13p. 15.8.0: the Deck sends waiting backups by itself
 
 Each step: what to do → *what you should see*.
-- [ ] **13p.2** Deck: play and save with the NAS or Wi-Fi off, close the game, switch it on again, wait 15 to 20 minutes (or let the Deck sleep and wake it) → *`sendwaiting --status`: "Nothing waits"; the log has "SENDER ... sent to the NAS".* %%t 13p.2%%
+- [x] **13p.2** Deck: play and save with the NAS or Wi-Fi off, close the game, switch it on again, wait 15 to 20 minutes (or let the Deck sleep and wake it) → *`sendwaiting --status`: "Nothing waits"; the log has "SENDER ... sent to the NAS".* %%t 13p.2%%
 
 ### 13n. 15.6.0: memory cards, Ocarina of Time (PC)
 
