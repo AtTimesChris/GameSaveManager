@@ -32,7 +32,7 @@ Read `CLAUDE.md` first, then this file. Planned work: `docs/TODO.md`; what the u
    adding the ROMs there makes a link possible. The file `Metroid Prime [010012101468C000].nsp` is titled "Metroid Prime 4: Beyond" there (RomM's match is wrong; the link goes by the file).
 
 5. **Still open from older journal entries** (in `docs/HANDOFF_ARCHIVE.md`, by date; not looked at again on 2027-01-02):
-   - 2026-12-27: the Deck goes back to sleep by itself: TODO 384. "An error on the gaming mode screen, about the display": a picture is needed (Steam + R1).
+   - 2026-12-27: "An error on the gaming mode screen, about the display": a picture is needed (Steam + R1).
    - 2026-12-27: the old NAS copy of `zEmu_GC - Dolphin` (19 files there, 2 here) · `DuckStation - Parasite Eve (USA) (Disc 1)_1` changed here and in RomM (`romm sync`) · the left-over `Versions/2026-12-23__18-36-40__PC.partial` of a Switch title: the user decides.
    - 2027-01-01: on the Deck, is `saves/azahar/saves` a link or an older second copy; does RetroArch from Steam hold saves of its own. (A PS3 save in the Steam version: TODO 377.)
 
@@ -42,7 +42,7 @@ Points 3 and 4 were written down on 2026-12-23 and not looked at again since: ch
 
 ### 2027-01-02, later in the morning: where the checks come from, nothing lost, this project's own switches (no program file changed)
 **What was done:** Looked at the suite: 152 files, 2214 checks; no test removed. All 3605 old lines of the handoff, TODO, TESTING and the archive compared with today's: five differ (headers and the count of checks), all in git at `1949d64`.
-Plans that stood only in old journal entries are now TODO 382 to 384. `.claude/settings.local.json` of the live folder (not in git): plugins and skills of claude.ai and artifacts off, 17 built-in or own skills hidden from Claude (typed `/name` stays),
+Plans that stood only in old journal entries are now TODO 382 to 384 (384, the Deck that went back to sleep, closed the same day: solved, the user believes). `.claude/settings.local.json` of the live folder (not in git): plugins and skills of claude.ai and artifacts off, 17 built-in or own skills hidden from Claude (typed `/name` stays),
 auto-compact `auto` for every model. A new chat in the command line program: 32,500 tokens before, 21,800 after.
 **Decisions made:** the user asked for the switches, for this project only; `~/.claude/settings.json` was not changed. Workflows stay on, for when the user asks for one.
 **Open threads:** the whole suite takes 272 s with 16 jobs and 335 s with 8, no longer about a minute; the cause is not known. The size of a new chat in the desktop app was not measured. The app's own Browser, Chrome and computer use are switches of the user.

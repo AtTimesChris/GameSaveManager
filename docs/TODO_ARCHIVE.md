@@ -3,6 +3,8 @@
 Built, dropped or repeated items, moved word for word out of `docs/TODO.md` (first on 2027-01-02), under the headings they had there. Not normally read: search it for an item number.
 
 ## Open, best first (2026-12-27, after 16.0)
+384. [x] (the user, 2027-01-02: believes that case is solved; not checked in a log) **The Deck goes back to sleep by itself after waking up** (S to look; from the journal of 2026-12-27, 19:40): cause not known. Read `_GameSaveManager/logs/Deck/sleep.txt` when it is there. Until then: take the sleep button away, or
+     note each request to sleep in the log.
 375. [x] (built in 16.7, the user's test 13zz waits) **RomM: 7 games to fix on the Deck, 2 on the PC**: RomM.json is never shared, so the Deck asked about games that the PC had linked. Sonic Frontiers is only loose `.part` files in RomM: the user puts them in one folder.
 374. [x] (built in 16.7, the user's test 13zz waits) **Lichii on the Deck** (`Emulation/saves/switch2/lichii/user/save`) is not in the list and is not found; and item 370.
 373. [x] (built in 16.7; 12 of the 13, see 376) **Names**: PS3 and PSP from `PARAM.SFO` (TITLE), PS4, Wii, Wii U where they can be read; 13 of 34 3DS games have no readable ROM here.
